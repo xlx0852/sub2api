@@ -69,6 +69,9 @@ type PricingPriceSummary struct {
 	CacheWritePerToken  float64             `json:"cache_write_per_token,omitempty"`
 	InputPriorityToken  float64             `json:"input_priority_per_token,omitempty"`
 	OutputPriorityToken float64             `json:"output_priority_per_token,omitempty"`
+	ImageOutputPerToken float64             `json:"image_output_per_token,omitempty"`
+	CacheCreation5m     float64             `json:"cache_creation_5m_per_token,omitempty"`
+	CacheCreation1h     float64             `json:"cache_creation_1h_per_token,omitempty"`
 	LongContext         *PricingLongContext `json:"long_context,omitempty"`
 }
 
@@ -327,6 +330,9 @@ func priceSummary(p *ModelPricing) *PricingPriceSummary {
 		CacheWritePerToken:  p.CacheCreationPricePerToken,
 		InputPriorityToken:  p.InputPricePerTokenPriority,
 		OutputPriorityToken: p.OutputPricePerTokenPriority,
+		ImageOutputPerToken: p.ImageOutputPricePerToken,
+		CacheCreation5m:     p.CacheCreation5mPrice,
+		CacheCreation1h:     p.CacheCreation1hPrice,
 	}
 	if p.LongContextInputThreshold > 0 && (p.LongContextInputMultiplier > 0 || p.LongContextOutputMultiplier > 0) {
 		summary.LongContext = &PricingLongContext{
