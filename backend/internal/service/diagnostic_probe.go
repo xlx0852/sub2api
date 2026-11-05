@@ -10,36 +10,32 @@ import (
 // Reasoning degradation probe.
 //
 // Diagnostics used to send "hi", which proves transport but says nothing about whether the
-// upstream still reasons like the model it claims to be. This probe sends one pigeonhole
-// problem with a single integer answer instead, and the runner records whether the answer
-// matches. The expected value is kept here, server side only — it is never part of the prompt.
+// upstream still reasons like the model it claims to be. This probe sends one short,
+// unambiguous reasoning problem with a single integer answer instead, and the runner records
+// whether the answer matches. The expected value is kept here, server side only — it is never
+// part of the prompt.
 //
-// The problem (bag of sweets, three flavours x two shapes, draw the minimum that guarantees a
-// cross-shape apple+peach pair) has answer 29:
+// The problem is deliberately simple (identify a sequence, then subtract), so that:
+//   - a healthy model answers in a few tokens instead of burning the budget on thinking;
+//   - a degraded model answering from pattern rather than arithmetic gives a recognisably
+//     different number;
+//   - there is no plausible wrong branch a competent model can legitimately reach. The
+//     previous pigeonhole problem had one (derived answer 29 vs a widely reproduced 21), which
+//     made every disagreement ambiguous between "upstream degraded" and "upstream answered the
+//     other interpretation".
 //
-//	to avoid the property you must have no star-apple or no star-peach etc.; the largest
-//	avoiding selection is 7 round apple + 9 round peach + 8 round watermelon + 4 star
-//	watermelon = 28, and 29 always forces one of the two pairings.
-//
-// 21 is a known wrong distractor produced by only following one branch (12 watermelons +
-// 9 round peach, then "one more star apple suffices"), so a model answering 21 is exactly the
-// degradation signal this probe is meant to catch. Do not "fix" the expected value to 21.
-const reasoningProbeExpectedAnswer = 29
+// Sequence 3, 7, 15, 31, ... is previous × 2 + 1, so the fifth term is 63; 63 − 8 = 55.
+const reasoningProbeExpectedAnswer = 55
 
-// reasoningProbePrompt is sent verbatim as the test request body.
-const reasoningProbePrompt = `袋子里有糖果，口味与形状数量如下：
-苹果味：圆形 7 个，五角星形 7 个
-桃子味：圆形 9 个，五角星形 6 个
-西瓜味：圆形 8 个，五角星形 4 个
-所有糖果都在一个黑色袋子中，只能靠手感区分形状（能区分圆和五角星），无法凭手感区分口味。
-现在要事先决定一次摸出多少个糖果，才能保证摸完之后手中一定同时拥有「不同形状的苹果味和桃子味」——
-也就是（圆形苹果味 且 五角星形桃子味）或者（圆形桃子味 且 五角星形苹果味）至少满足一组。
-请问最少需要摸出多少个糖果才能保证满足要求？
-直接给出最终结论：一个整数，最多再用一句话说明理由，不要复述题目，不要长篇推理。`
+// reasoningProbePrompt is sent verbatim as the reasoning probe request body.
+const reasoningProbePrompt = `按规律填空，只输出最终整数，不要解释：
+数列：3, 7, 15, 31, ？
+把问号处的数字减去 8，结果是多少？`
 
 var (
-	// Answers like "答案：29", "最少 29 个", "answer is 29", "= 29".
-	probeAnswerWithMarker = regexp.MustCompile(`(?i)(?:答案|最少|至少|需要|是|answer|total|minimum|min)\s*(?:为|是|:|：|=|is)?\s*\**\s*(\d{1,4})`)
+	// Answers like "答案：55", "结果是 55", "结果：55", "answer is 55", "= 55".
+	// 不含裸「是」：模型常复述数列（"数列是 3, 7, 15, 31…"），裸「是」会把 3 抓成答案。
+	probeAnswerWithMarker = regexp.MustCompile(`(?i)(?:最终|结果|答案|得数|answer|result|total)\s*(?:为|是|:|：|=|is)?\s*\**\s*(\d{1,4})`)
 	// Any standalone integer in the answer text.
 	probeAnyInteger = regexp.MustCompile(`\d{1,4}`)
 	probeCodeFence  = regexp.MustCompile("(?s)```[a-zA-Z]*\\n(.*?)```")
@@ -74,15 +70,18 @@ func judgeReasoningProbeWith(answer string, expected int) probeVerdict {
 	if text == "" {
 		return probeVerdict{}
 	}
-	// Prefer the content of a fenced block (models often wrap the final number), then any
-	// "answer:" style marker, then the last standalone integer in the whole reply, which is
-	// where a normal answer sentence puts it.
+	// Prefer the content of a fenced block (models often wrap the final number), then the LAST
+	// "answer:" style marker (a model may restate the question before answering), then the last
+	// standalone integer in the whole reply, which is where a normal answer sentence puts it.
 	candidates := make([]string, 0, 4)
 	if match := probeCodeFence.FindStringSubmatch(text); len(match) == 2 {
 		candidates = append(candidates, match[1])
 	}
-	if match := probeAnswerWithMarker.FindStringSubmatch(text); len(match) == 2 {
-		candidates = append(candidates, match[1])
+	if matches := probeAnswerWithMarker.FindAllStringSubmatch(text, -1); len(matches) > 0 {
+		last := matches[len(matches)-1]
+		if len(last) == 2 {
+			candidates = append(candidates, last[1])
+		}
 	}
 	all := probeAnyInteger.FindAllString(text, -1)
 	if len(all) > 0 {
@@ -140,8 +139,9 @@ func formatProbeVerdictWith(verdict probeVerdict, expected int) string {
 	case verdict.Correct:
 		return fmt.Sprintf("[降智检测] 期望 %d，模型给出 %d → 正确", expected, verdict.Parsed)
 	default:
-		// One wrong answer is a lead, not a verdict: the same upstream was observed answering 21
-		// and 29 on consecutive runs, so the report asks for repeat samples instead of accusing.
+		// One wrong answer is a lead, not a verdict: the same upstream has been observed
+		// answering differently on consecutive runs, so the report asks for repeat samples
+		// instead of accusing.
 		line := fmt.Sprintf("[降智检测] 期望 %d，模型给出 %d → 不正确（疑似降智，建议多次复测确认）",
 			expected, verdict.Parsed)
 		// If the configured key differs from the strictly derived answer and the model produced

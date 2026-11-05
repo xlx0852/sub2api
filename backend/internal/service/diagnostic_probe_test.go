@@ -13,25 +13,34 @@ import (
 )
 
 func TestReasoningProbePromptNeverLeaksTheAnswer(t *testing.T) {
-	// The whole point is that the model has to work it out; leaking either the correct answer
-	// or the popular wrong distractor would invalidate the probe.
-	if strings.Contains(reasoningProbePrompt, "29") {
-		t.Error("prompt contains the correct answer")
+	// The whole point is that the model has to work it out; leaking the answer (or the
+	// intermediate sequence term) would invalidate the probe.
+	for _, leak := range []string{"55", "63"} {
+		if strings.Contains(reasoningProbePrompt, leak) {
+			t.Errorf("prompt contains %q, which gives the answer or its last step away", leak)
+		}
 	}
-	if strings.Contains(reasoningProbePrompt, "21") {
-		t.Error("prompt contains the common wrong answer, which would anchor the model")
-	}
-	if !strings.Contains(reasoningProbePrompt, "苹果味") || !strings.Contains(reasoningProbePrompt, "五角星") {
-		t.Error("prompt lost the problem statement")
+	if !strings.Contains(reasoningProbePrompt, "3, 7, 15, 31") {
+		t.Error("prompt lost the sequence")
 	}
 }
 
 func TestReasoningProbeExpectedAnswerIsTheVerifiedValue(t *testing.T) {
-	// Verified by exhaustive case analysis: 7 round apple + 9 round peach + 8 round watermelon
-	// + 4 star watermelon = 28 sweets without any valid pairing, and 29 always forces one.
-	// 21 is the distractor produced by following only the "round peach" branch.
-	if reasoningProbeExpectedAnswer != 29 {
-		t.Fatalf("expected answer changed to %d; redo the case analysis before trusting the probe", reasoningProbeExpectedAnswer)
+	// Sequence 3, 7, 15, 31 is previous×2+1, so the fifth term is 63; 63 − 8 = 55.
+	// The key stays a plain integer with a single derivable value, so a disagreement means the
+	// upstream did not compute rather than "it picked the other interpretation".
+	if reasoningProbeExpectedAnswer != 55 {
+		t.Fatalf("expected answer changed to %d; redo the derivation before trusting the probe", reasoningProbeExpectedAnswer)
+	}
+	// The prompt must have exactly one answer to give: one blank in the sequence and one
+	// subtraction, both spelled out, so a wrong answer means the upstream did not compute
+	// rather than "it read the question differently".
+	if strings.Count(reasoningProbePrompt, "？") != 2 {
+		t.Errorf("prompt should ask the sequence blank and the subtraction, got %d questions",
+			strings.Count(reasoningProbePrompt, "？"))
+	}
+	if !strings.Contains(reasoningProbePrompt, "减去 8") {
+		t.Error("prompt lost the explicit operation that makes the answer unambiguous")
 	}
 }
 
@@ -43,16 +52,16 @@ func TestJudgeReasoningProbeParsesRealAnswerShapes(t *testing.T) {
 		wantValue int
 		wantOK    bool
 	}{
-		{"plain integer", "29", true, 29, true},
-		{"chinese sentence", "最少需要取出 29 个糖果。", true, 29, true},
-		{"marker with colon", "答案：29", true, 29, true},
-		{"english", "The minimum is 29 candies.", true, 29, true},
-		{"fenced block", "```\n29\n```", true, 29, true},
-		{"bold", "**29** 个", true, 29, true},
-		{"wrong answer 21", "最少需要 21 个糖果。", true, 21, false},
-		{"wrong answer 28", "需要 28 个", true, 28, false},
-		{"reasoning then answer", "星形必须取到，所以答案是 29 个。", true, 29, true},
-		{"restates the table then answers", "圆形 7 9 8，星形 7 6 4，因此最少 29 个。", true, 29, true},
+		{"plain integer", "55", true, 55, true},
+		{"chinese sentence", "结果是 55。", true, 55, true},
+		{"marker with colon", "答案：55", true, 55, true},
+		{"english", "The result is 55.", true, 55, true},
+		{"fenced block", "```\n55\n```", true, 55, true},
+		{"bold", "**55**", true, 55, true},
+		{"wrong answer: forgot to subtract", "63", true, 63, false},
+		{"wrong answer: wrong rule", "47", true, 47, false},
+		{"reasoning then answer", "差值是 8，因此答案是 55。", true, 55, true},
+		{"restates the sequence then answers", "3, 7, 15, 31, 63，减去 8 等于 55。", true, 55, true},
 		{"refusal", "抱歉，我无法回答这个问题。", false, 0, false},
 		{"empty", "   ", false, 0, false},
 	}
@@ -81,13 +90,13 @@ func TestDiagnosticPayloadsUseTheProbe(t *testing.T) {
 	}
 
 	responses := createOpenAIDiagnosticPayload("gpt-5.5", true)
-	if !strings.Contains(strings.Join([]string{stringifyPayload(t, responses)}, ""), "苹果味") {
+	if !strings.Contains(stringifyPayload(t, responses), "3, 7, 15, 31") {
 		t.Errorf("responses diagnostic payload is not the probe: %+v", responses)
 	}
 
 	// The usage/quota probe must stay cheap.
 	usage := createOpenAITestPayload("gpt-5.5", true)
-	if strings.Contains(stringifyPayload(t, usage), "苹果味") {
+	if strings.Contains(stringifyPayload(t, usage), "3, 7, 15, 31") {
 		t.Error("usage probe must keep the trivial prompt")
 	}
 }
@@ -113,7 +122,7 @@ func TestEmitReasoningProbeVerdictAppendsJudgement(t *testing.T) {
 		return recorder.Body.String()
 	}
 
-	out := render("data: {\"type\":\"content\",\"text\":\"最少需要 21 个糖果\"}\n")
+	out := render("data: {\"type\":\"content\",\"text\":\"答案是 63\"}\n")
 	if !strings.Contains(out, "降智检测") || !strings.Contains(out, "不正确") {
 		t.Fatalf("verdict not appended for a wrong answer: %q", out)
 	}
@@ -130,8 +139,8 @@ func TestEmitReasoningProbeVerdictAppendsJudgement(t *testing.T) {
 func TestDiagnosticVerdictIsRecordedExactlyOnce(t *testing.T) {
 	// The SSE wrapper appends the verdict; the background runner must not annotate again, or the
 	// diagnostics history shows the judgement twice (this happened in production).
-	body := "data: {\"type\":\"content\",\"text\":\"29\"}\n" +
-		"data: {\"type\":\"content\",\"text\":\"\\n" + formatProbeVerdict(judgeReasoningProbe("29")) + "\"}\n"
+	body := "data: {\"type\":\"content\",\"text\":\"55\"}\n" +
+		"data: {\"type\":\"content\",\"text\":\"\\n" + formatProbeVerdict(judgeReasoningProbe("55")) + "\"}\n"
 	responseText, errMsg := parseTestSSEOutput(body)
 	if errMsg != "" {
 		t.Fatalf("unexpected error: %s", errMsg)
@@ -154,28 +163,28 @@ func TestDiagnosticVerdictIsRecordedExactlyOnce(t *testing.T) {
 
 func TestProbeAnswerKeyIsConfigurable(t *testing.T) {
 	// The answer key can be overridden by configuration (env DIAGNOSTICS_REASONING_PROBE_EXPECTED_ANSWER)
-	// so an operator is not blocked on a rebuild. The default stays the verified value, and the
+	// so an operator is not blocked on a rebuild. The default stays the derived value, and the
 	// report always states which key was used, so a wrong key is visible rather than silent.
-	if got := (&AccountTestService{}).expectedProbeAnswer(); got != 29 {
-		t.Fatalf("default key = %d, want the verified 29", got)
+	if got := (&AccountTestService{}).expectedProbeAnswer(); got != 55 {
+		t.Fatalf("default key = %d, want the derived 55", got)
 	}
-	configured := &AccountTestService{cfg: &config.Config{Diagnostics: config.DiagnosticsConfig{ReasoningProbeExpectedAnswer: 21}}}
-	if got := configured.expectedProbeAnswer(); got != 21 {
-		t.Fatalf("configured key = %d, want 21", got)
+	configured := &AccountTestService{cfg: &config.Config{Diagnostics: config.DiagnosticsConfig{ReasoningProbeExpectedAnswer: 63}}}
+	if got := configured.expectedProbeAnswer(); got != 63 {
+		t.Fatalf("configured key = %d, want 63", got)
 	}
 
-	verdict := judgeReasoningProbeWith("21", 21)
+	verdict := judgeReasoningProbeWith("63", 63)
 	if !verdict.Correct {
-		t.Error("with a 21 key, a 21 answer must count as correct")
+		t.Error("with a 63 key, a 63 answer must count as correct")
 	}
-	line := formatProbeVerdictWith(verdict, 21)
-	if !strings.Contains(line, "期望 21") || !strings.Contains(line, "正确") {
+	line := formatProbeVerdictWith(verdict, 63)
+	if !strings.Contains(line, "期望 63") || !strings.Contains(line, "正确") {
 		t.Errorf("report must name the key actually used: %q", line)
 	}
-	// Sanity: the same answer against the verified key is wrong, which is exactly why the key matters.
-	wrong := judgeReasoningProbeWith("21", 29)
+	// Sanity: the same answer against the derived key is wrong, which is exactly why the key matters.
+	wrong := judgeReasoningProbeWith("63", 55)
 	if wrong.Correct {
-		t.Error("21 must not count as correct against the verified key")
+		t.Error("63 must not count as correct against the derived key")
 	}
 }
 
@@ -205,24 +214,24 @@ func TestProbeTimeoutWithPartialContentIsNotAFailure(t *testing.T) {
 
 func TestProbePromptAsksForABriefAnswer(t *testing.T) {
 	// Latency is the probe's main cost; the prompt must ask for a short answer.
-	if !strings.Contains(reasoningProbePrompt, "不要长篇推理") {
+	if !strings.Contains(reasoningProbePrompt, "不要解释") {
 		t.Error("prompt no longer asks for a brief answer, which raises diagnostics latency")
 	}
 }
 
 func TestConfiguredKeyDoesNotHideTheStrictAnswer(t *testing.T) {
-	// The operator may set their own answer key. When it differs from the strictly derived value
-	// and the model produced that value, the report must say so rather than silently calling a
-	// correct derivation wrong.
-	line := formatProbeVerdictWith(judgeReasoningProbeWith("29", 21), 21)
-	if !strings.Contains(line, "期望 21") || !strings.Contains(line, "模型给出 29") {
+	// The operator may set their own answer key. When it differs from the derived value and the
+	// model produced that value, the report must say so rather than silently calling a correct
+	// derivation wrong.
+	line := formatProbeVerdictWith(judgeReasoningProbeWith("55", 63), 63)
+	if !strings.Contains(line, "期望 63") || !strings.Contains(line, "模型给出 55") {
 		t.Errorf("report must state the configured key and the observed answer: %q", line)
 	}
-	if !strings.Contains(line, "严格推导应为 29") {
+	if !strings.Contains(line, "严格推导应为 55") {
 		t.Errorf("report must disclose the strict derivation: %q", line)
 	}
 	// With the default key the note is unnecessary noise and must not appear.
-	if got := formatProbeVerdictWith(judgeReasoningProbeWith("29", 29), 29); strings.Contains(got, "严格推导") {
+	if got := formatProbeVerdictWith(judgeReasoningProbeWith("55", 55), 55); strings.Contains(got, "严格推导") {
 		t.Errorf("unexpected note with the default key: %q", got)
 	}
 }

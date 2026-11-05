@@ -167,10 +167,11 @@ type ModelCatalogConfig struct {
 
 // DiagnosticsConfig controls the reasoning probe used by account tests and diagnostics.
 type DiagnosticsConfig struct {
-	// ReasoningProbeExpectedAnswer is the answer the probe's arithmetic problem must produce.
-	// Default 29 (verified: 28 sweets can avoid the required pairing, so 29 is the minimum).
+	// ReasoningProbeExpectedAnswer is the answer the probe's problem must produce.
+	// Default 55: the sequence 3, 7, 15, 31 is previous×2+1, so the fifth term is 63,
+	// and 63 − 8 = 55.
 	// It is kept in configuration rather than only in code so an operator can set their own
 	// answer key without a rebuild — but note that a wrong key inverts the degradation signal,
-	// so change it only if your source for the problem disagrees, and re-run the probe tests.
+	// so leave it empty unless the prompt itself was changed, and re-run the probe tests.
 	ReasoningProbeExpectedAnswer int `mapstructure:"reasoning_probe_expected_answer"`
 }

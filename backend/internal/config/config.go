@@ -583,7 +583,9 @@ func setDefaults() {
 	viper.SetDefault("model_catalog.max_body_bytes", int64(8<<20))
 
 	// Diagnostics reasoning probe: the answer key lives here (env: DIAGNOSTICS_REASONING_PROBE_EXPECTED_ANSWER).
-	viper.SetDefault("diagnostics.reasoning_probe_expected_answer", 29)
+	// Leave it at 0 so the probe's built-in key for the current prompt applies; a stale value here
+	// silently inverts the degradation signal.
+	viper.SetDefault("diagnostics.reasoning_probe_expected_answer", 0)
 
 	// Timezone (default to Asia/Shanghai for Chinese users)
 	viper.SetDefault("timezone", "Asia/Shanghai")
