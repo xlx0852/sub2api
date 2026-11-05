@@ -77,6 +77,7 @@ func TestDescribeCoverageAuditClassifiesGapModels(t *testing.T) {
 		{ID: "m-registry-only", Platform: "openai", Enabled: true, PriceRowCount: 1},
 		{ID: "m-broken-row", Platform: "openai", Enabled: true, PriceRowCount: 1},
 		{ID: "m-group-only", Platform: "openai", Enabled: true, PriceRowCount: 3},
+		{ID: "m-policy-img", Platform: "openai", Enabled: true, PriceRowCount: 0},
 		{ID: "m-retired", Platform: "openai", Enabled: false, Retired: true, PriceRowCount: 1},
 	}
 
@@ -117,6 +118,12 @@ func TestDescribeCoverageAuditClassifiesGapModels(t *testing.T) {
 			}
 		},
 		legacySource: func(model string) string { return "static" },
+		policyPricing: func(model string) (string, bool) {
+			if model == "m-policy-img" {
+				return "image", true
+			}
+			return "", false
+		},
 	}
 
 	audit, err := describeCoverageAudit(context.Background(), deps)
@@ -124,14 +131,17 @@ func TestDescribeCoverageAuditClassifiesGapModels(t *testing.T) {
 		t.Fatalf("audit failed: %v", err)
 	}
 
-	if audit.TotalModels != 7 {
-		t.Fatalf("expected 7 live models (retired skipped), got %d", audit.TotalModels)
+	if audit.TotalModels != 8 {
+		t.Fatalf("expected 8 live models (retired skipped), got %d", audit.TotalModels)
 	}
 	if audit.Summary["skipped_retired_or_disabled"] != 1 {
 		t.Fatalf("expected 1 skipped, got %v", audit.Summary)
 	}
 	if audit.Summary[CoverageStatusGroupRowOnly] != 1 {
 		t.Fatalf("expected group_row_only=1, got %v", audit.Summary)
+	}
+	if audit.Summary[CoverageStatusPolicyPriced] != 1 {
+		t.Fatalf("expected policy_priced=1, got %v", audit.Summary)
 	}
 
 	statuses := map[string]string{}
@@ -157,6 +167,9 @@ func TestDescribeCoverageAuditClassifiesGapModels(t *testing.T) {
 	}
 	if _, ok := statuses["m-group-only"]; ok {
 		t.Fatal("group-row-only model must not appear in problem entries")
+	}
+	if _, ok := statuses["m-policy-img"]; ok {
+		t.Fatal("policy-priced model must not appear in problem entries")
 	}
 	if audit.Summary[CoverageStatusOK] != 1 || audit.Summary[CoverageStatusRegistryOnly] != 1 {
 		t.Fatalf("expected ok=1 registry_only=1, got %v", audit.Summary)

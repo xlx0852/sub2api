@@ -30,6 +30,7 @@ const (
 	CoverageStatusOK              = "ok"                // 注册表与 legacy 等价
 	CoverageStatusRegistryOnly    = "registry_only"     // 仅注册表有价（legacy 未命中，无影响）
 	CoverageStatusGroupRowOnly    = "group_row_only"    // 无默认行且 legacy 未命中，但有组行：实际分组计费可解析
+	CoverageStatusPolicyPriced    = "policy_priced"     // 无任何注册表价，但售价策略有 per-request/image 计价行（渠道短路计费）
 	CoverageStatusPriceDiffers    = "price_differs"     // 删除 legacy 层会改价
 	CoverageStatusWouldFailClosed = "would_fail_closed" // 无默认行但 legacy 有价：删除 legacy 层会 fail-closed
 	CoverageStatusUnpriced        = "unpriced"          // 现在就无有效价（无任何行且 legacy 未命中）
@@ -224,6 +225,7 @@ type coverageAuditDeps struct {
 	rowToPricing  func(ctx context.Context, row *domain.ModelPriceRow) (*ModelPricing, error)
 	legacyPricing func(model string) (*ModelPricing, error)
 	legacySource  func(model string) string
+	policyPricing func(model string) (string, bool)
 }
 
 // DescribeCoverageAudit 对全部登记模型做 legacy 层删除 dry-run（只读）。
@@ -244,6 +246,7 @@ func (r *ModelPricingResolver) DescribeCoverageAudit(ctx context.Context) (*Pric
 		rowToPricing:  r.channelService.modelPriceRowToPricing,
 		legacyPricing: r.billingService.GetModelPricing,
 		legacySource:  r.billingService.LegacyPricingSource,
+		policyPricing: r.channelService.HasPolicyPerRequestPricing,
 	}
 	return describeCoverageAudit(ctx, deps)
 }
@@ -303,12 +306,19 @@ func describeCoverageAudit(ctx context.Context, deps coverageAuditDeps) (*Pricin
 			// 只有新组（无组行）才落 fail-closed —— 不进问题清单，计数留痕。
 			item.Status = CoverageStatusGroupRowOnly
 		default:
-			// 无任何行且 legacy 未命中，或有默认行但解析不出价（fx_auto 缺成本基等）：
-			// 图片/视频类模型常属前者，需运营补 image 档或下架。
-			item.Status = CoverageStatusUnpriced
+			// 无任何行且 legacy 未命中：若售价策略有 per-request/image 计价行，
+			// 渠道短路计费不依赖默认 token 行，视为已覆盖；否则现在就无价
+			// （图片/视频类模型常属此类，需运营补 image 档或下架）。
+			if mode, ok := deps.policyPricing(entry.ID); ok {
+				item.Status = CoverageStatusPolicyPriced
+				item.Note = "priced via sell-policy " + mode + " row (resolver short-circuit)"
+			} else {
+				item.Status = CoverageStatusUnpriced
+			}
 		}
 		audit.Summary[item.Status]++
-		if item.Status != CoverageStatusOK && item.Status != CoverageStatusRegistryOnly && item.Status != CoverageStatusGroupRowOnly {
+		if item.Status != CoverageStatusOK && item.Status != CoverageStatusRegistryOnly &&
+			item.Status != CoverageStatusGroupRowOnly && item.Status != CoverageStatusPolicyPriced {
 			audit.Entries = append(audit.Entries, item)
 		}
 	}

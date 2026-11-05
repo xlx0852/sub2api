@@ -569,7 +569,6 @@ func (s *ChannelService) GetChannelModelPricing(ctx context.Context, groupID int
 	if lk == nil {
 		return nil
 	}
-
 	modelLower := strings.ToLower(model)
 	pricing := lookupPricingAcrossPlatforms(lk.cache, groupID, lk.platform, modelLower)
 	if pricing == nil {
@@ -578,6 +577,48 @@ func (s *ChannelService) GetChannelModelPricing(ctx context.Context, groupID int
 
 	cp := pricing.Clone()
 	return &cp
+}
+
+// HasPolicyPerRequestPricing 报告售价策略里是否存在对该模型的 per-request/image 计价行（含价）。
+// 供 coverage 审计使用：这类模型在 model_prices 模式下经 resolver 的按次/图片短路计费，
+// 不依赖注册表默认 token 行；只扫缓存快照（诊断是低频管理操作，不触发刷新）。
+func (s *ChannelService) HasPolicyPerRequestPricing(model string) (string, bool) {
+	if s == nil || strings.TrimSpace(model) == "" {
+		return "", false
+	}
+	cached, ok := s.cache.Load().(*channelCache)
+	if !ok || cached == nil {
+		return "", false
+	}
+	modelLower := strings.ToLower(strings.TrimSpace(model))
+	for _, ch := range cached.byID {
+		if ch == nil {
+			continue
+		}
+		for i := range ch.ModelPricing {
+			row := &ch.ModelPricing[i]
+			if row.BillingMode != BillingModePerRequest && row.BillingMode != BillingModeImage {
+				continue
+			}
+			matched := false
+			for _, name := range row.Models {
+				if strings.EqualFold(strings.TrimSpace(name), modelLower) {
+					matched = true
+					break
+				}
+			}
+			if !matched {
+				continue
+			}
+			hasPrice := (row.PerRequestPrice != nil && *row.PerRequestPrice > 0) ||
+				(row.ImageOutputPrice != nil && *row.ImageOutputPrice > 0) ||
+				len(row.Intervals) > 0 || len(row.ImageTiers) > 0
+			if hasPrice {
+				return string(row.BillingMode), true
+			}
+		}
+	}
+	return "", false
 }
 
 // ResolveChannelMapping 解析渠道级模型映射（热路径 O(1)）
