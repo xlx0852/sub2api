@@ -1,0 +1,176 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"github.com/Wei-Shaw/sub2api/internal/config"
+	"github.com/Wei-Shaw/sub2api/internal/domain"
+)
+
+func TestRuntimeDataMatchDistinguishesFileLayerFromStaticFallback(t *testing.T) {
+	s := NewPricingService(&config.Config{}, nil)
+	s.pricingData["gpt-5.4"] = &LiteLLMModelPricing{InputCostPerToken: 1e-6}
+
+	if key, ok := s.RuntimeDataMatch("gpt-5.4"); !ok || key != "gpt-5.4" {
+		t.Fatalf("expected file-layer hit for gpt-5.4, got key=%q ok=%v", key, ok)
+	}
+	if _, ok := s.RuntimeDataMatch("gpt-5.4-20260101"); !ok {
+		// 带日期后缀没有精确键，但第 3 步去版本号模糊匹配按 base name 命中 gpt-5.4。
+		// 文档化当前语义：如未来收紧模糊匹配，请同步更新本断言。
+		t.Fatal("expected date-suffixed variant to hit via base-name fuzzy match")
+	}
+	if _, ok := s.RuntimeDataMatch("gpt-9.9-unknown"); ok {
+		t.Fatal("expected file-layer miss for unknown model")
+	}
+	if kind, ok := s.StaticLayerMatch("gpt-5.4-unknown-suffix"); !ok || kind != "openai-prefix" {
+		t.Fatalf("expected static prefix fallback, got kind=%q ok=%v", kind, ok)
+	}
+}
+
+func TestDescribeResolutionWithoutWiredServicesDoesNotPanic(t *testing.T) {
+	r := &ModelPricingResolver{}
+	report := r.DescribeResolution(context.Background(), "gpt-5.4", nil)
+	if report == nil {
+		t.Fatal("expected a report")
+	}
+	if report.WinningSource != "" || report.FailClosed {
+		t.Fatalf("unexpected resolution result without wired services: %+v", report)
+	}
+	if len(report.Layers) != 5 {
+		t.Fatalf("expected 5 layer reports, got %d", len(report.Layers))
+	}
+	for _, layer := range report.Layers[:2] {
+		if !layer.Skipped {
+			t.Fatalf("registry/policy should be skipped without group context: %+v", layer)
+		}
+	}
+}
+
+func TestDescribeResolutionWithGroupSkipsRegistryWhenUnwired(t *testing.T) {
+	r := &ModelPricingResolver{}
+	groupID := int64(7)
+	report := r.DescribeResolution(context.Background(), "gpt-5.4", &groupID)
+	if report == nil {
+		t.Fatal("expected a report")
+	}
+	for _, layer := range report.Layers {
+		if layer.Layer == PricingLayerRegistry && layer.Skipped {
+			t.Fatal("registry layer should be probed when a group is given")
+		}
+	}
+}
+
+func TestDescribeCoverageAuditClassifiesGapModels(t *testing.T) {
+	in := func(v float64) *float64 { return &v }
+
+	registryRow := func(modelID string, inPrice, outPrice float64) *domain.ModelPriceRow {
+		return &domain.ModelPriceRow{ModelID: modelID, InputPrice: in(inPrice), OutputPrice: in(outPrice)}
+	}
+
+	models := []domain.ModelRegistryEntry{
+		{ID: "m-ok", Platform: "openai", Enabled: true, PriceRowCount: 1},
+		{ID: "m-differs", Platform: "openai", Enabled: true, PriceRowCount: 2},
+		{ID: "m-gap", Platform: "openai", Enabled: true, PriceRowCount: 0},
+		{ID: "m-unpriced", Platform: "openai", Enabled: true, PriceRowCount: 0},
+		{ID: "m-registry-only", Platform: "openai", Enabled: true, PriceRowCount: 1},
+		{ID: "m-broken-row", Platform: "openai", Enabled: true, PriceRowCount: 1},
+		{ID: "m-retired", Platform: "openai", Enabled: false, Retired: true, PriceRowCount: 1},
+	}
+
+	deps := coverageAuditDeps{
+		listModels: func(ctx context.Context) ([]domain.ModelRegistryEntry, error) {
+			return models, nil
+		},
+		defaultRow: func(ctx context.Context, model string) (*domain.ModelPriceRow, error) {
+			switch model {
+			case "m-ok":
+				return registryRow(model, 2e-6, 3e-5), nil
+			case "m-differs":
+				return registryRow(model, 5e-6, 3e-5), nil
+			case "m-registry-only":
+				return registryRow(model, 2e-6, 3e-5), nil
+			case "m-broken-row":
+				return registryRow(model, 2e-6, 3e-5), nil
+			default:
+				return nil, nil
+			}
+		},
+		rowToPricing: func(ctx context.Context, row *domain.ModelPriceRow) (*ModelPricing, error) {
+			if row.ModelID == "m-broken-row" {
+				return nil, ErrPriceCostMissing
+			}
+			return &ModelPricing{
+				Currency:            domain.PricingCurrencyUSD,
+				InputPricePerToken:  *row.InputPrice,
+				OutputPricePerToken: *row.OutputPrice,
+			}, nil
+		},
+		legacyPricing: func(model string) (*ModelPricing, error) {
+			switch model {
+			case "m-ok", "m-broken-row", "m-gap", "m-differs":
+				return &ModelPricing{InputPricePerToken: 2e-6, OutputPricePerToken: 3e-5}, nil
+			default:
+				return nil, nil
+			}
+		},
+		legacySource: func(model string) string { return "static" },
+	}
+
+	audit, err := describeCoverageAudit(context.Background(), deps)
+	if err != nil {
+		t.Fatalf("audit failed: %v", err)
+	}
+
+	if audit.TotalModels != 6 {
+		t.Fatalf("expected 6 live models (retired skipped), got %d", audit.TotalModels)
+	}
+	if audit.Summary["skipped_retired_or_disabled"] != 1 {
+		t.Fatalf("expected 1 skipped, got %v", audit.Summary)
+	}
+
+	statuses := map[string]string{}
+	for _, entry := range audit.Entries {
+		statuses[entry.Model] = entry.Status
+	}
+	want := map[string]string{
+		"m-differs":    CoverageStatusPriceDiffers,
+		"m-gap":        CoverageStatusWouldFailClosed,
+		"m-unpriced":   CoverageStatusUnpriced,
+		"m-broken-row": CoverageStatusWouldFailClosed,
+	}
+	for model, wantStatus := range want {
+		if got := statuses[model]; got != wantStatus {
+			t.Fatalf("model %s: expected status %q, got %q", model, wantStatus, got)
+		}
+	}
+	if _, ok := statuses["m-ok"]; ok {
+		t.Fatal("ok model must not appear in problem entries")
+	}
+	if _, ok := statuses["m-registry-only"]; ok {
+		t.Fatal("registry-only model must not appear in problem entries")
+	}
+	if audit.Summary[CoverageStatusOK] != 1 || audit.Summary[CoverageStatusRegistryOnly] != 1 {
+		t.Fatalf("expected ok=1 registry_only=1, got %v", audit.Summary)
+	}
+	for _, entry := range audit.Entries {
+		if entry.Model == "m-broken-row" && entry.Note == "" {
+			t.Fatal("broken row entry should carry a note")
+		}
+		if entry.LegacySource != "static" {
+			t.Fatalf("legacy source not propagated for %s: %q", entry.Model, entry.LegacySource)
+		}
+	}
+}
+
+func TestDescribeCoverageAuditPropagatesListError(t *testing.T) {
+	deps := coverageAuditDeps{
+		listModels: func(ctx context.Context) ([]domain.ModelRegistryEntry, error) {
+			return nil, errors.New("db down")
+		},
+	}
+	if _, err := describeCoverageAudit(context.Background(), deps); err == nil {
+		t.Fatal("expected list error to propagate")
+	}
+}

@@ -12,6 +12,7 @@ DELETE /api/v1/admin/groups/:id
 DELETE /api/v1/admin/groups/:id/rate-multipliers
 DELETE /api/v1/admin/groups/:id/rpm-overrides
 DELETE /api/v1/admin/kimi/oauth/device/session
+DELETE /api/v1/admin/models/:id/price
 DELETE /api/v1/admin/openai/oauth/device/session
 DELETE /api/v1/admin/ops/alert-rules/:id
 DELETE /api/v1/admin/payment/providers/:id
@@ -24,6 +25,7 @@ DELETE /api/v1/admin/risk-control/hashes/all
 DELETE /api/v1/admin/scheduled-test-plans/:id
 DELETE /api/v1/admin/sell-price-policies/:id
 DELETE /api/v1/admin/settings/admin-api-key
+DELETE /api/v1/admin/settings/price-costs/:id
 DELETE /api/v1/admin/tls-fingerprint-profiles/:id
 DELETE /api/v1/admin/user-attributes/:id
 DELETE /api/v1/admin/users/:id
@@ -64,6 +66,7 @@ GET /api/v1/admin/backups/schedule
 GET /api/v1/admin/channels
 GET /api/v1/admin/channels/:id
 GET /api/v1/admin/channels/model-pricing
+GET /api/v1/admin/channels/overview
 GET /api/v1/admin/channels/pricing/sync-models
 GET /api/v1/admin/compliance
 GET /api/v1/admin/dashboard/api-keys-trend
@@ -102,6 +105,9 @@ GET /api/v1/admin/groups/usage-summary
 GET /api/v1/admin/kimi/oauth/device/status
 GET /api/v1/admin/mirasim/oauth/providers
 GET /api/v1/admin/model-catalog
+GET /api/v1/admin/models
+GET /api/v1/admin/models/:id/aliases
+GET /api/v1/admin/models/:id/prices
 GET /api/v1/admin/openai/accounts/:id/quota
 GET /api/v1/admin/openai/oauth/device/status
 GET /api/v1/admin/ops/account-availability
@@ -142,6 +148,8 @@ GET /api/v1/admin/payment/dashboard
 GET /api/v1/admin/payment/orders
 GET /api/v1/admin/payment/orders/:id
 GET /api/v1/admin/payment/providers
+GET /api/v1/admin/pricing/coverage-audit
+GET /api/v1/admin/pricing/resolution
 GET /api/v1/admin/profit/configs
 GET /api/v1/admin/profit/configs/:account_id/cycles
 GET /api/v1/admin/profit/overview
@@ -170,6 +178,7 @@ GET /api/v1/admin/scheduled-test-plans/:id/results
 GET /api/v1/admin/sell-price-policies
 GET /api/v1/admin/sell-price-policies/:id
 GET /api/v1/admin/sell-price-policies/model-pricing
+GET /api/v1/admin/sell-price-policies/overview
 GET /api/v1/admin/sell-price-policies/pricing/sync-models
 GET /api/v1/admin/settings
 GET /api/v1/admin/settings/admin-api-key
@@ -177,6 +186,8 @@ GET /api/v1/admin/settings/beta-policy
 GET /api/v1/admin/settings/email-templates
 GET /api/v1/admin/settings/email-templates/:event/:locale
 GET /api/v1/admin/settings/overload-cooldown
+GET /api/v1/admin/settings/price-costs
+GET /api/v1/admin/settings/pricing-pipeline
 GET /api/v1/admin/settings/rate-limit-429-cooldown
 GET /api/v1/admin/settings/rectifier
 GET /api/v1/admin/settings/stream-timeout
@@ -394,6 +405,7 @@ POST /api/v1/admin/sell-price-policies/model-pricing/batch
 POST /api/v1/admin/settings/admin-api-key/regenerate
 POST /api/v1/admin/settings/email-template-preview
 POST /api/v1/admin/settings/email-templates/:event/:locale/restore-official
+POST /api/v1/admin/settings/price-costs
 POST /api/v1/admin/settings/send-test-email
 POST /api/v1/admin/settings/test-smtp
 POST /api/v1/admin/settings/web-search-emulation/reset-usage
@@ -505,6 +517,9 @@ PUT /api/v1/admin/groups/:id/rate-multipliers
 PUT /api/v1/admin/groups/:id/rpm-overrides
 PUT /api/v1/admin/groups/:id/sell-price-policy
 PUT /api/v1/admin/groups/sort-order
+PUT /api/v1/admin/models
+PUT /api/v1/admin/models/:id/aliases
+PUT /api/v1/admin/models/:id/price
 PUT /api/v1/admin/ops/advanced-settings
 PUT /api/v1/admin/ops/alert-events/:id/status
 PUT /api/v1/admin/ops/alert-rules/:id
@@ -528,6 +543,7 @@ PUT /api/v1/admin/settings
 PUT /api/v1/admin/settings/beta-policy
 PUT /api/v1/admin/settings/email-templates/:event/:locale
 PUT /api/v1/admin/settings/overload-cooldown
+PUT /api/v1/admin/settings/pricing-pipeline
 PUT /api/v1/admin/settings/rate-limit-429-cooldown
 PUT /api/v1/admin/settings/rectifier
 PUT /api/v1/admin/settings/stream-timeout

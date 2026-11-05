@@ -33,6 +33,7 @@ import adminComplianceAPI from './compliance'
 import profitAPI from './profit'
 import deviceOAuthAPI from './deviceOAuth'
 import modelRegistryAPI from './modelRegistry'
+import pricingDiagnosticsAPI from './pricingDiagnostics'
 
 /**
  * Unified admin API object for convenient access
@@ -40,6 +41,7 @@ import modelRegistryAPI from './modelRegistry'
 export const adminAPI = {
   dashboard: dashboardAPI,
   models: modelRegistryAPI,
+  pricingDiagnostics: pricingDiagnosticsAPI,
   users: usersAPI,
   groups: groupsAPI,
   accounts: accountsAPI,

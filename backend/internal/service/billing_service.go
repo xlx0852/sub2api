@@ -225,6 +225,47 @@ func (s *BillingService) fallbackPrice(key string) *ModelPricing {
 	return nil
 }
 
+// --- 定价层诊断（openspec: retire-legacy-pricing-layers Phase 2；只读，不参与扣费） ---
+
+// RuntimePricingFileMatch 诊断用：运行期定价文件层是否命中，返回命中键。
+func (s *BillingService) RuntimePricingFileMatch(model string) (string, bool) {
+	if s == nil || s.pricingService == nil {
+		return "", false
+	}
+	return s.pricingService.RuntimeDataMatch(model)
+}
+
+// StaticPricingMatch 诊断用：静态常量/模型家族兜底层是否命中。
+func (s *BillingService) StaticPricingMatch(model string) (string, bool) {
+	if s == nil || s.pricingService == nil {
+		return "", false
+	}
+	return s.pricingService.StaticLayerMatch(model)
+}
+
+// CatalogFallbackMatch 诊断用：内嵌 catalog fallback_pricing 是否命中。
+func (s *BillingService) CatalogFallbackMatch(model string) bool {
+	if s == nil {
+		return false
+	}
+	return s.getFallbackPricing(strings.ToLower(strings.TrimSpace(model))) != nil
+}
+
+// LegacyPricingSource 诊断用：legacy 取价链当前由哪层供价（file/static/catalog/none）。
+// 顺序与 GetModelPricing 一致：运行期数据层 → 静态兜底 → catalog。
+func (s *BillingService) LegacyPricingSource(model string) string {
+	if _, ok := s.RuntimePricingFileMatch(model); ok {
+		return "file"
+	}
+	if _, ok := s.StaticPricingMatch(model); ok {
+		return "static"
+	}
+	if s.CatalogFallbackMatch(model) {
+		return "catalog"
+	}
+	return "none"
+}
+
 // getFallbackPricing 根据模型系列获取回退价格
 func (s *BillingService) getFallbackPricing(model string) *ModelPricing {
 	modelLower := strings.ToLower(model)

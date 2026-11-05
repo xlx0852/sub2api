@@ -696,6 +696,13 @@ func registerChannelRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 		models.PUT("/:id/price", h.Admin.Channel.UpsertModelPrice)
 		models.DELETE("/:id/price", h.Admin.Channel.DeleteModelPrice)
 	}
+
+	// 定价解析诊断（openspec: retire-legacy-pricing-layers Phase 2；只读）
+	pricingDiagnostics := admin.Group("/pricing")
+	{
+		pricingDiagnostics.GET("/resolution", h.Admin.Channel.DescribePricingResolution)
+		pricingDiagnostics.GET("/coverage-audit", h.Admin.Channel.DescribePricingCoverageAudit)
+	}
 }
 
 func registerSellPricePolicyRoutes(g *gin.RouterGroup, h *handler.Handlers) {

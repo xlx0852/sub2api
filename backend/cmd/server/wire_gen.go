@@ -228,7 +228,7 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	tlsFingerprintProfileHandler := admin.NewTLSFingerprintProfileHandler(tlsFingerprintProfileService)
 	adminAPIKeyHandler := admin.NewAdminAPIKeyHandler(adminService)
 	scheduledTestHandler := admin.NewScheduledTestHandler(scheduledTestService)
-	channelHandler := admin.NewChannelHandler(channelService, billingService, pricingService)
+	channelHandler := admin.NewChannelHandler(channelService, billingService, pricingService, modelPricingResolver)
 	v65 := repository.NewContentModerationRepository(db)
 	v66 := repository.NewContentModerationHashCache(redisClient)
 	contentModerationService := service.NewContentModerationServiceWithAPIKeyRepository(v4, v65, v66, v5, v, v11, apiKeyAuthCacheInvalidator, emailService)

@@ -16,14 +16,47 @@ import (
 
 // ChannelHandler handles admin channel management
 type ChannelHandler struct {
-	channelService *service.ChannelService
-	billingService *service.BillingService
-	pricingService *service.PricingService
+	channelService  *service.ChannelService
+	billingService  *service.BillingService
+	pricingService  *service.PricingService
+	pricingResolver *service.ModelPricingResolver
 }
 
 // NewChannelHandler creates a new admin channel handler
-func NewChannelHandler(channelService *service.ChannelService, billingService *service.BillingService, pricingService *service.PricingService) *ChannelHandler {
-	return &ChannelHandler{channelService: channelService, billingService: billingService, pricingService: pricingService}
+func NewChannelHandler(channelService *service.ChannelService, billingService *service.BillingService, pricingService *service.PricingService, pricingResolver *service.ModelPricingResolver) *ChannelHandler {
+	return &ChannelHandler{channelService: channelService, billingService: billingService, pricingService: pricingService, pricingResolver: pricingResolver}
+}
+
+// DescribePricingResolution 报告某 (model, group) 各定价层的数据与生效层（只读诊断）。
+// GET /api/v1/admin/pricing/resolution?model=xxx&group_id=1
+// group_id 省略时注册表/售价策略两层标记 skipped（与计费路径一致）。
+func (h *ChannelHandler) DescribePricingResolution(c *gin.Context) {
+	model := strings.TrimSpace(c.Query("model"))
+	if model == "" {
+		response.ErrorFrom(c, infraerrors.BadRequest("MODEL_REQUIRED", "model query parameter is required"))
+		return
+	}
+	var groupID *int64
+	if raw := strings.TrimSpace(c.Query("group_id")); raw != "" {
+		id, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || id <= 0 {
+			response.ErrorFrom(c, infraerrors.BadRequest("INVALID_GROUP_ID", "group_id must be a positive integer"))
+			return
+		}
+		groupID = &id
+	}
+	response.Success(c, h.pricingResolver.DescribeResolution(c.Request.Context(), model, groupID))
+}
+
+// DescribePricingCoverageAudit 全量 dry-run：若删除 legacy 定价层会受影响的在售模型清单。
+// GET /api/v1/admin/pricing/coverage-audit
+func (h *ChannelHandler) DescribePricingCoverageAudit(c *gin.Context) {
+	audit, err := h.pricingResolver.DescribeCoverageAudit(c.Request.Context())
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, audit)
 }
 
 // --- Request / Response types ---

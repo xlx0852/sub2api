@@ -837,33 +837,9 @@ func (s *PricingService) GetModelPricing(modelName string) *LiteLLMModelPricing 
 	modelLower := strings.ToLower(strings.TrimSpace(modelName))
 	lookupCandidates := s.buildModelLookupCandidates(modelLower)
 
-	// 1. 精确匹配
-	for _, candidate := range lookupCandidates {
-		if candidate == "" {
-			continue
-		}
-		if pricing, ok := s.pricingData[candidate]; ok {
-			return pricing
-		}
-	}
-
-	// 2. 处理常见的模型名称变体
-	// claude-opus-4-5-20251101 -> claude-opus-4.5-20251101
-	for _, candidate := range lookupCandidates {
-		normalized := strings.ReplaceAll(candidate, "-4-5-", "-4.5-")
-		if pricing, ok := s.pricingData[normalized]; ok {
-			return pricing
-		}
-	}
-
-	// 3. 尝试模糊匹配（去掉版本号后缀）
-	// claude-opus-4-5-20251101 -> claude-opus-4.5
-	baseName := s.extractBaseName(lookupCandidates[0])
-	for key, pricing := range s.pricingData {
-		keyBase := s.extractBaseName(strings.ToLower(key))
-		if keyBase == baseName {
-			return pricing
-		}
+	// 1-3. 运行期数据层：精确 → 变体归一 → 去版本号模糊匹配
+	if _, pricing := s.runtimeDataLookup(lookupCandidates); pricing != nil {
+		return pricing
 	}
 
 	// 4. 基于模型系列匹配（Claude）
@@ -877,6 +853,74 @@ func (s *PricingService) GetModelPricing(modelName string) *LiteLLMModelPricing 
 	}
 
 	return nil
+}
+
+// runtimeDataLookup 返回运行期数据层（pricingData，来自定价文件装载）的命中键与价格，
+// 即 GetModelPricing 的第 1-3 步。供 GetModelPricing 与诊断（RuntimeDataMatch）共用，
+// 保证「生效判断」只有一份实现。
+func (s *PricingService) runtimeDataLookup(lookupCandidates []string) (string, *LiteLLMModelPricing) {
+	// 1. 精确匹配
+	for _, candidate := range lookupCandidates {
+		if candidate == "" {
+			continue
+		}
+		if pricing, ok := s.pricingData[candidate]; ok {
+			return candidate, pricing
+		}
+	}
+
+	// 2. 处理常见的模型名称变体
+	// claude-opus-4-5-20251101 -> claude-opus-4.5-20251101
+	for _, candidate := range lookupCandidates {
+		normalized := strings.ReplaceAll(candidate, "-4-5-", "-4.5-")
+		if pricing, ok := s.pricingData[normalized]; ok {
+			return normalized, pricing
+		}
+	}
+
+	// 3. 尝试模糊匹配（去掉版本号后缀）
+	// claude-opus-4-5-20251101 -> claude-opus-4.5
+	baseName := s.extractBaseName(lookupCandidates[0])
+	for key, pricing := range s.pricingData {
+		keyBase := s.extractBaseName(strings.ToLower(key))
+		if keyBase == baseName {
+			return key, pricing
+		}
+	}
+	return "", nil
+}
+
+// RuntimeDataMatch 诊断用：仅报告运行期数据层（定价文件装载）是否命中。
+// 不做家族/前缀兜底，用于区分「文件里有这条价」与「静态常量兜上来的」。
+func (s *PricingService) RuntimeDataMatch(modelName string) (string, bool) {
+	if s == nil || modelName == "" {
+		return "", false
+	}
+	modelLower := strings.ToLower(strings.TrimSpace(modelName))
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	key, _ := s.runtimeDataLookup(s.buildModelLookupCandidates(modelLower))
+	return key, key != ""
+}
+
+// StaticLayerMatch 诊断用：报告静态兜底层（OpenAI 前缀常量 / 模型家族）是否命中，
+// 即 GetModelPricing 的第 4-5 步。
+func (s *PricingService) StaticLayerMatch(modelName string) (string, bool) {
+	if s == nil || modelName == "" {
+		return "", false
+	}
+	modelLower := strings.ToLower(strings.TrimSpace(modelName))
+	candidates := s.buildModelLookupCandidates(modelLower)
+	if strings.HasPrefix(candidates[0], "gpt-") {
+		if s.matchOpenAIModel(candidates[0]) != nil {
+			return "openai-prefix", true
+		}
+		return "", false
+	}
+	if s.matchByModelFamily(candidates[0]) != nil {
+		return "model-family", true
+	}
+	return "", false
 }
 
 func (s *PricingService) buildModelLookupCandidates(modelLower string) []string {

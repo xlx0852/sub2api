@@ -10,6 +10,9 @@
             <button type="button" class="btn btn-secondary" :disabled="loading" @click="load">
               {{ loading ? t('common.loading') : t('common.refresh') }}
             </button>
+            <button type="button" class="btn btn-secondary" @click="openDiagnostics()">
+              {{ t('admin.models.diagnostics') }}
+            </button>
           </div>
           <div class="flex flex-shrink-0 flex-wrap items-center gap-2 lg:justify-end">
             <button type="button" class="btn btn-primary" @click="openCreate">
@@ -54,6 +57,9 @@
                 <span v-else class="rounded bg-emerald-100 px-1.5 py-0.5 text-[11px] text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300">{{ t('admin.models.enabled') }}</span>
               </td>
               <td class="px-3 py-2.5 text-right">
+                <button type="button" class="mr-3 text-primary-600 hover:text-primary-700" @click="openDiagnostics(m.id)">
+                  {{ t('admin.models.diagnostics') }}
+                </button>
                 <button type="button" class="text-primary-600 hover:text-primary-700" @click="openEdit(m)">
                   {{ t('admin.models.edit') }}
                 </button>
@@ -215,6 +221,108 @@
         </div>
       </template>
     </BaseDialog>
+
+    <BaseDialog :show="diagOpen" :title="t('admin.models.diagTitle')" width="extra-wide" @close="diagOpen = false">
+      <div class="space-y-4">
+        <!-- 解析查询：逐层生效诊断 -->
+        <section class="rounded-lg border border-gray-200 p-3 dark:border-dark-600">
+          <h3 class="text-sm font-medium">{{ t('admin.models.diagResolveTitle') }}</h3>
+          <div class="mt-2 flex flex-wrap items-end gap-2">
+            <label class="text-xs">
+              <span class="text-gray-500">{{ t('admin.models.colId') }}</span>
+              <input v-model="diagModel" class="input mt-1 w-56 text-sm font-mono" @keyup.enter="runResolution" />
+            </label>
+            <label class="text-xs">
+              <span class="text-gray-500">{{ t('admin.models.colGroup') }}</span>
+              <input v-model.number="diagGroup" type="number" class="input mt-1 w-28 text-sm" :placeholder="t('admin.models.diagGroupPlaceholder')" />
+            </label>
+            <button type="button" class="btn btn-primary btn-sm" :disabled="diagLoading || !diagModel.trim()" @click="runResolution">
+              {{ diagLoading ? t('common.loading') : t('admin.models.diagRun') }}
+            </button>
+          </div>
+
+          <div v-if="diagReport" class="mt-3">
+            <p class="flex flex-wrap items-center gap-2 text-xs text-gray-500">
+              <span>{{ t('admin.models.diagWinner') }}: <span class="font-mono text-gray-700 dark:text-gray-200">{{ diagReport.winning_source || '-' }}</span></span>
+              <span v-if="diagReport.fail_closed" class="rounded bg-red-100 px-1.5 py-0.5 text-[11px] text-red-700 dark:bg-red-900/30 dark:text-red-300">{{ t('admin.models.diagFailClosed') }}</span>
+              <span class="font-mono text-[11px] text-gray-400">source={{ diagReport.model_pricing_source_setting }} / pipeline={{ diagReport.pipeline_mode }}</span>
+            </p>
+            <table class="mt-2 min-w-full text-xs">
+              <thead class="text-left text-gray-500">
+                <tr class="border-b border-gray-100 dark:border-dark-700">
+                  <th class="w-[16%] py-1.5 pr-2 font-medium">{{ t('admin.models.diagLayer') }}</th>
+                  <th class="w-[14%] py-1.5 pr-2 font-medium">{{ t('admin.models.diagPresent') }}</th>
+                  <th class="py-1.5 font-medium">{{ t('admin.models.diagDetail') }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="layer in diagReport.layers" :key="layer.layer" class="border-t border-gray-100 dark:border-dark-700">
+                  <td class="py-1 pr-2 font-mono">{{ layer.layer }}</td>
+                  <td class="py-1 pr-2">
+                    <span v-if="layer.skipped" class="text-gray-400">{{ t('admin.models.diagSkipped') }}</span>
+                    <span v-else-if="layer.present" class="text-emerald-600 dark:text-emerald-400">{{ t('admin.models.diagPresentYes') }}</span>
+                    <span v-else class="text-gray-400">{{ t('admin.models.diagPresentNo') }}</span>
+                  </td>
+                  <td class="py-1 font-mono text-[11px] text-gray-500">{{ layer.detail || '-' }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- coverage 审计：删除 legacy 层 dry-run -->
+        <section class="rounded-lg border border-gray-200 p-3 dark:border-dark-600">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-medium">{{ t('admin.models.diagAuditTitle') }}</h3>
+            <button type="button" class="btn btn-secondary btn-sm" :disabled="auditLoading" @click="runAudit">
+              {{ auditLoading ? t('common.loading') : t('admin.models.diagRun') }}
+            </button>
+          </div>
+          <p class="mt-1 text-[11px] text-gray-400">{{ t('admin.models.diagAuditHint') }}</p>
+
+          <div v-if="audit" class="mt-3">
+            <p class="text-xs text-gray-500">
+              {{ t('admin.models.diagAuditTotal', { total: audit.total_models }) }}
+              · ok {{ audit.summary.ok || 0 }}
+              · registry_only {{ audit.summary.registry_only || 0 }}
+            </p>
+            <div class="mt-2 overflow-x-auto">
+              <table class="min-w-full text-xs">
+                <thead class="text-left text-gray-500">
+                  <tr class="border-b border-gray-100 dark:border-dark-700">
+                    <th class="py-1.5 pr-2 font-medium">{{ t('admin.models.colId') }}</th>
+                    <th class="py-1.5 pr-2 font-medium">{{ t('admin.models.diagStatus') }}</th>
+                    <th class="py-1.5 pr-2 font-medium">legacy</th>
+                    <th class="py-1.5 pr-2 text-right font-medium">{{ t('admin.models.diagRegistryPrice') }}</th>
+                    <th class="py-1.5 pr-2 text-right font-medium">{{ t('admin.models.diagLegacyPrice') }}</th>
+                    <th class="py-1.5 font-medium">{{ t('admin.models.diagDetail') }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="entry in audit.entries" :key="entry.model" class="border-t border-gray-100 dark:border-dark-700">
+                    <td class="py-1 pr-2 font-mono">{{ entry.model }}</td>
+                    <td class="py-1 pr-2" :class="statusClass(entry.status)">{{ t('admin.models.diagStatuses.' + entry.status) }}</td>
+                    <td class="py-1 pr-2 font-mono text-[11px]">{{ entry.legacy_source }}</td>
+                    <td class="py-1 pr-2 text-right font-mono text-[11px]">{{ priceSummaryLabel(entry.registry_price) }}</td>
+                    <td class="py-1 pr-2 text-right font-mono text-[11px]">{{ priceSummaryLabel(entry.legacy_price) }}</td>
+                    <td class="py-1 text-[11px] text-gray-500">{{ entry.note || '-' }}</td>
+                  </tr>
+                  <tr v-if="!audit.entries.length">
+                    <td colspan="6" class="py-2 text-center text-emerald-600 dark:text-emerald-400">{{ t('admin.models.diagAuditClean') }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <template #footer>
+        <div class="flex justify-end">
+          <button type="button" class="btn btn-secondary" @click="diagOpen = false">{{ t('common.cancel') }}</button>
+        </div>
+      </template>
+    </BaseDialog>
   </AppLayout>
 </template>
 
@@ -229,6 +337,7 @@ import adminAPI from '@/api/admin'
 import { useAppStore } from '@/stores/app'
 import { apiErrorMessage } from '@/api/client'
 import type { ModelPriceRow, ModelRegistryEntry } from '@/api/admin/modelRegistry'
+import type { PricingCoverageAudit, PricingPriceSummary, PricingResolutionReport } from '@/api/admin/pricingDiagnostics'
 import type { AdminGroup } from '@/types'
 
 const { t } = useI18n()
@@ -423,4 +532,63 @@ onMounted(() => {
   void load()
   void loadGroups()
 })
+
+// --- 定价解析诊断（openspec: retire-legacy-pricing-layers Phase 2，只读） ---
+
+const diagOpen = ref(false)
+const diagModel = ref('')
+const diagGroup = ref<number | null>(null)
+const diagLoading = ref(false)
+const diagReport = ref<PricingResolutionReport | null>(null)
+const audit = ref<PricingCoverageAudit | null>(null)
+const auditLoading = ref(false)
+
+function openDiagnostics(modelID?: string) {
+  diagModel.value = modelID || ''
+  diagReport.value = null
+  diagOpen.value = true
+  if (modelID) void runResolution()
+}
+
+async function runResolution() {
+  if (!diagModel.value.trim()) return
+  diagLoading.value = true
+  try {
+    diagReport.value = await adminAPI.pricingDiagnostics.describePricingResolution(
+      diagModel.value.trim(),
+      diagGroup.value || null
+    )
+  } catch (error) {
+    appStore.showError(apiErrorMessage(error))
+  } finally {
+    diagLoading.value = false
+  }
+}
+
+async function runAudit() {
+  auditLoading.value = true
+  try {
+    audit.value = await adminAPI.pricingDiagnostics.describePricingCoverageAudit()
+  } catch (error) {
+    appStore.showError(apiErrorMessage(error))
+  } finally {
+    auditLoading.value = false
+  }
+}
+
+const diagStatusClass: Record<string, string> = {
+  price_differs: 'text-red-600 dark:text-red-400',
+  would_fail_closed: 'text-red-600 dark:text-red-400',
+  unpriced: 'text-red-600 dark:text-red-400'
+}
+
+function statusClass(status: string) {
+  return diagStatusClass[status] || 'text-amber-600 dark:text-amber-400'
+}
+
+function priceSummaryLabel(summary: PricingPriceSummary | null | undefined) {
+  if (!summary) return '-'
+  const parts = [summary.input_per_mtok, summary.output_per_mtok]
+  return parts.map((v) => (v == null ? '-' : String(v))).join(' / ') + (summary.currency ? ` ${summary.currency}` : '')
+}
 </script>
