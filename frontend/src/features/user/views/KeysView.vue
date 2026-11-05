@@ -91,7 +91,7 @@
           @sort="handleSort"
         >
           <template #cell-models="{ row }">
-            <div class="max-w-[260px]">
+            <div class="w-full text-left sm:max-w-[260px]">
               <div v-if="modelsLoading[row.id]" class="text-xs text-gray-400">
                 {{ t('common.loading') }}...
               </div>
@@ -99,14 +99,15 @@
                 <span
                   v-for="model in visibleModelsFor(row.id)"
                   :key="model"
-                  class="rounded bg-gray-100 px-1.5 py-0.5 text-[11px] text-gray-600 dark:bg-dark-700 dark:text-gray-300"
+                  class="max-w-full truncate rounded bg-gray-100 px-1.5 py-0.5 text-[11px] text-gray-600 dark:bg-dark-700 dark:text-gray-300"
+                  :title="model"
                 >
                   {{ model }}
                 </span>
                 <button
                   v-if="keyModels[row.id].length > MODELS_PREVIEW_COUNT"
                   type="button"
-                  class="rounded px-1.5 py-0.5 text-[11px] text-primary-600 hover:underline dark:text-primary-400"
+                  class="shrink-0 rounded px-1.5 py-0.5 text-[11px] text-primary-600 hover:underline dark:text-primary-400"
                   @click="toggleModelsExpanded(row.id)"
                 >
                   {{ modelsExpanded[row.id] ? t('keys.showFewerModels') : t('keys.showAllModels', { count: keyModels[row.id].length }) }}

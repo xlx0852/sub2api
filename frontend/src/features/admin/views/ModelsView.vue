@@ -3,28 +3,28 @@
     <TablePageLayout>
       <template #filters>
         <div class="flex flex-col justify-between gap-3 lg:flex-row lg:items-start">
-          <div class="flex flex-wrap items-center gap-2">
-            <input v-model="search" class="input w-64" :placeholder="t('admin.models.searchPlaceholder')" @keyup.enter="load" />
-            <Select v-model="scope" :options="scopeOptions" class="w-52" />
-            <Select v-model="platform" :options="platformOptions" class="w-40" @update:modelValue="load" />
-            <button type="button" class="btn btn-secondary" :disabled="loading" @click="load">
-              {{ loading ? t('common.loading') : t('common.refresh') }}
-            </button>
-            <button type="button" class="btn btn-secondary" @click="openDiagnostics()">
-              {{ t('admin.models.diagnostics') }}
-            </button>
-          </div>
-          <div class="flex flex-shrink-0 flex-wrap items-center gap-2 lg:justify-end">
-            <button type="button" class="btn btn-primary" @click="openCreate">
-              + {{ t('admin.models.create') }}
-            </button>
-          </div>
+          <div class="flex w-full flex-wrap items-center gap-2 lg:w-auto">
+          <input v-model="search" class="input w-full sm:w-64" :placeholder="t('admin.models.searchPlaceholder')" @keyup.enter="load" />
+          <Select v-model="scope" :options="scopeOptions" class="w-full sm:w-52" />
+          <Select v-model="platform" :options="platformOptions" class="w-full sm:w-40" @update:modelValue="load" />
+          <button type="button" class="btn btn-secondary" :disabled="loading" @click="load">
+            {{ loading ? t('common.loading') : t('common.refresh') }}
+          </button>
+          <button type="button" class="btn btn-secondary" @click="openDiagnostics()">
+            {{ t('admin.models.diagnostics') }}
+          </button>
+        </div>
+        <div class="flex flex-shrink-0 flex-wrap items-center gap-2 lg:justify-end">
+          <button type="button" class="btn btn-primary w-full sm:w-auto" @click="openCreate">
+            + {{ t('admin.models.create') }}
+          </button>
+        </div>
         </div>
       </template>
 
       <template #table>
 
-      <div class="overflow-x-auto">
+      <div class="hidden overflow-x-auto md:block">
         <table class="min-w-full text-sm">
           <thead class="table-header bg-[#f0f0ec] text-left text-xs font-medium uppercase tracking-wider text-gray-500 dark:bg-dark-800 dark:text-dark-400">
             <tr>
@@ -71,6 +71,51 @@
           </tbody>
         </table>
       </div>
+
+      <!-- 移动端卡片视图：窄屏下表格的列太多，横向滚动不可用 -->
+      <div class="space-y-2 md:hidden">
+        <div
+          v-for="m in visibleModels"
+          :key="`card-${m.id}`"
+          class="rounded-lg border border-gray-200 bg-white p-3 dark:border-dark-600 dark:bg-dark-800"
+        >
+          <div class="flex items-start justify-between gap-2">
+            <span class="min-w-0 break-all font-mono text-sm font-medium text-gray-900 dark:text-gray-100">{{ m.id }}</span>
+            <span
+              v-if="m.retired"
+              class="shrink-0 rounded bg-gray-100 px-1.5 py-0.5 text-[11px] dark:bg-dark-700"
+            >{{ t('admin.models.retired') }}</span>
+            <span
+              v-else-if="!m.enabled"
+              class="shrink-0 rounded bg-gray-100 px-1.5 py-0.5 text-[11px] dark:bg-dark-700"
+            >{{ t('admin.models.disabled') }}</span>
+            <span
+              v-else
+              class="shrink-0 rounded bg-emerald-100 px-1.5 py-0.5 text-[11px] text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300"
+            >{{ t('admin.models.enabled') }}</span>
+          </div>
+
+          <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
+            <span v-if="m.platform">{{ m.platform }}</span>
+            <span v-else class="rounded bg-gray-100 px-1.5 py-0.5 text-[11px] dark:bg-dark-700" :title="t('admin.models.legacyTagHint')">{{ t('admin.models.legacyTag') }}</span>
+            <span v-if="m.display_name" class="min-w-0 break-words">{{ m.display_name }}</span>
+            <span v-if="m.context_window">{{ m.context_window }}</span>
+            <span v-if="m.price_row_count">{{ t('admin.models.colPrices') }} {{ m.price_row_count }}</span>
+            <span v-else-if="!m.platform" class="text-gray-400">{{ t('admin.models.priceViaAlias') }}</span>
+            <span v-else class="text-amber-600 dark:text-amber-400">0</span>
+          </div>
+
+          <div class="mt-3 flex items-center justify-end gap-4 border-t border-gray-100 pt-2 text-sm dark:border-dark-700">
+            <button type="button" class="text-primary-600 hover:text-primary-700" @click="openDiagnostics(m.id)">
+              {{ t('admin.models.diagnostics') }}
+            </button>
+            <button type="button" class="text-primary-600 hover:text-primary-700" @click="openEdit(m)">
+              {{ t('admin.models.edit') }}
+            </button>
+          </div>
+        </div>
+        <p v-if="!visibleModels.length" class="py-6 text-center text-gray-400">{{ t('admin.models.empty') }}</p>
+      </div>
       </template>
     </TablePageLayout>
 
@@ -79,7 +124,7 @@
         <!-- 身份与能力 -->
         <section class="rounded-lg border border-gray-200 p-3 dark:border-dark-600">
           <h3 class="text-sm font-medium">{{ t('admin.models.identity') }}</h3>
-          <div class="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div class="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <label class="text-xs">
               <span class="text-gray-500">{{ t('admin.models.colId') }}</span>
               <input v-model="editing.id" :disabled="isExisting" class="input mt-1 text-sm font-mono disabled:opacity-60" />
@@ -141,7 +186,7 @@
           <h3 class="text-sm font-medium">{{ t('admin.models.prices') }}</h3>
           <p class="mt-1 text-[11px] text-gray-400">{{ t('admin.models.pricesHint') }}</p>
           <div class="mt-2 overflow-x-auto">
-            <table class="min-w-full text-xs">
+            <table class="min-w-[34rem] text-xs sm:min-w-full">
               <thead class="text-left text-gray-500">
                 <tr class="border-b border-gray-100 dark:border-dark-700">
                   <th class="w-[22%] py-1.5 pr-2 text-left font-medium">{{ t('admin.models.colGroup') }}</th>
@@ -175,7 +220,7 @@
           <!-- 新增/更新一行价格 -->
           <div class="mt-3 rounded-lg border border-dashed border-gray-300 p-3 dark:border-dark-500">
             <p class="text-xs font-medium text-gray-700 dark:text-gray-200">{{ t('admin.models.newPriceRow') }}</p>
-            <div class="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            <div class="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-6">
               <label class="text-xs">
                 <span class="text-gray-500">{{ t('admin.models.colGroup') }}</span>
                 <Select v-model="draft.group_id" :options="groupOptions" class="mt-1 text-xs" />
@@ -247,7 +292,7 @@
               <span v-if="diagReport.fail_closed" class="rounded bg-red-100 px-1.5 py-0.5 text-[11px] text-red-700 dark:bg-red-900/30 dark:text-red-300">{{ t('admin.models.diagFailClosed') }}</span>
               <span class="font-mono text-[11px] text-gray-400">source={{ diagReport.model_pricing_source_setting }} / pipeline={{ diagReport.pipeline_mode }}</span>
             </p>
-            <table class="mt-2 min-w-full text-xs">
+            <table class="mt-2 hidden min-w-full text-xs sm:table">
               <thead class="text-left text-gray-500">
                 <tr class="border-b border-gray-100 dark:border-dark-700">
                   <th class="w-[16%] py-1.5 pr-2 font-medium">{{ t('admin.models.diagLayer') }}</th>
@@ -267,6 +312,23 @@
                 </tr>
               </tbody>
             </table>
+
+            <!-- 窄屏：逐层一行，detail 换行显示，避免横向滚动 -->
+            <ul class="mt-2 space-y-1.5 sm:hidden">
+              <li
+                v-for="layer in diagReport.layers"
+                :key="`m-${layer.layer}`"
+                class="rounded border border-gray-100 px-2 py-1.5 text-xs dark:border-dark-700"
+              >
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-mono">{{ layer.layer }}</span>
+                  <span v-if="layer.skipped" class="text-gray-400">{{ t('admin.models.diagSkipped') }}</span>
+                  <span v-else-if="layer.present" class="text-emerald-600 dark:text-emerald-400">{{ t('admin.models.diagPresentYes') }}</span>
+                  <span v-else class="text-gray-400">{{ t('admin.models.diagPresentNo') }}</span>
+                </div>
+                <p v-if="layer.detail" class="mt-0.5 break-words font-mono text-[11px] text-gray-500">{{ layer.detail }}</p>
+              </li>
+            </ul>
           </div>
         </section>
 
@@ -286,7 +348,7 @@
               · ok {{ audit.summary.ok || 0 }}
               · registry_only {{ audit.summary.registry_only || 0 }}
             </p>
-            <div class="mt-2 overflow-x-auto">
+            <div class="mt-2 hidden overflow-x-auto sm:block">
               <table class="min-w-full text-xs">
                 <thead class="text-left text-gray-500">
                   <tr class="border-b border-gray-100 dark:border-dark-700">
@@ -313,6 +375,29 @@
                 </tbody>
               </table>
             </div>
+
+            <!-- 窄屏：每条审计一行卡片 -->
+            <ul class="mt-2 space-y-1.5 sm:hidden">
+              <li
+                v-for="entry in audit.entries"
+                :key="`m-${entry.model}`"
+                class="rounded border border-gray-100 px-2 py-1.5 text-xs dark:border-dark-700"
+              >
+                <div class="flex items-start justify-between gap-2">
+                  <span class="min-w-0 break-all font-mono">{{ entry.model }}</span>
+                  <span class="shrink-0" :class="statusClass(entry.status)">{{ t('admin.models.diagStatuses.' + entry.status) }}</span>
+                </div>
+                <div class="mt-1 space-y-0.5 font-mono text-[11px] text-gray-500">
+                  <p>legacy: {{ entry.legacy_source }}</p>
+                  <p class="break-all">registry: {{ priceSummaryLabel(entry.registry_price) }}</p>
+                  <p class="break-all">legacy: {{ priceSummaryLabel(entry.legacy_price) }}</p>
+                  <p v-if="entry.note" class="break-words">{{ entry.note }}</p>
+                </div>
+              </li>
+              <li v-if="!audit.entries.length" class="py-2 text-center text-emerald-600 dark:text-emerald-400">
+                {{ t('admin.models.diagAuditClean') }}
+              </li>
+            </ul>
           </div>
         </section>
       </div>
