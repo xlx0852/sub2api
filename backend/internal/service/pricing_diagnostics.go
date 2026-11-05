@@ -29,9 +29,10 @@ const (
 const (
 	CoverageStatusOK              = "ok"                // 注册表与 legacy 等价
 	CoverageStatusRegistryOnly    = "registry_only"     // 仅注册表有价（legacy 未命中，无影响）
+	CoverageStatusGroupRowOnly    = "group_row_only"    // 无默认行且 legacy 未命中，但有组行：实际分组计费可解析
 	CoverageStatusPriceDiffers    = "price_differs"     // 删除 legacy 层会改价
 	CoverageStatusWouldFailClosed = "would_fail_closed" // 无默认行但 legacy 有价：删除 legacy 层会 fail-closed
-	CoverageStatusUnpriced        = "unpriced"          // 现在就无有效价（无默认行或有行解析不出价）
+	CoverageStatusUnpriced        = "unpriced"          // 现在就无有效价（无任何行且 legacy 未命中）
 )
 
 // PricingLayerReport 单个定价层在诊断时刻的状态。
@@ -54,12 +55,29 @@ type PricingResolutionReport struct {
 	Layers             []PricingLayerReport `json:"layers"`
 }
 
-// PricingPriceSummary 诊断视图里的单价的摘要（每百万 token）。
+// PricingPriceSummary 诊断视图里的单价的摘要。
+// *_per_mtok 供 UI 展示；*_per_token 是原始值，供种子生成器做逐字节保真的回填。
 type PricingPriceSummary struct {
 	InputPerMTok  float64 `json:"input_per_mtok,omitempty"`
 	OutputPerMTok float64 `json:"output_per_mtok,omitempty"`
 	CacheReadMTok float64 `json:"cache_read_per_mtok,omitempty"`
 	Currency      string  `json:"currency,omitempty"`
+
+	InputPerToken       float64             `json:"input_per_token,omitempty"`
+	OutputPerToken      float64             `json:"output_per_token,omitempty"`
+	CacheReadPerToken   float64             `json:"cache_read_per_token,omitempty"`
+	CacheWritePerToken  float64             `json:"cache_write_per_token,omitempty"`
+	InputPriorityToken  float64             `json:"input_priority_per_token,omitempty"`
+	OutputPriorityToken float64             `json:"output_priority_per_token,omitempty"`
+	LongContext         *PricingLongContext `json:"long_context,omitempty"`
+}
+
+// PricingLongContext legacy 解析出的长上下文加价参数（注册表行暂无法表达，
+// GPT-5.4 家族由 applyModelSpecificPricingPolicy 在计费侧继续兜底，其余记为退役残余缺口）。
+type PricingLongContext struct {
+	ThresholdTokens  int     `json:"threshold_tokens"`
+	InputMultiplier  float64 `json:"input_multiplier"`
+	OutputMultiplier float64 `json:"output_multiplier"`
 }
 
 // PricingCoverageEntry coverage 审计里单个模型的判定。
@@ -277,13 +295,17 @@ func describeCoverageAudit(ctx context.Context, deps coverageAuditDeps) (*Pricin
 			item.Status = CoverageStatusRegistryOnly
 		case legacy != nil:
 			item.Status = CoverageStatusWouldFailClosed
+		case item.GroupRows > 0:
+			// legacy 未命中但有组行：model_prices 模式下组内请求经组行解析，
+			// 只有新组（无组行）才落 fail-closed —— 不进问题清单，计数留痕。
+			item.Status = CoverageStatusGroupRowOnly
 		default:
-			// 无默认行且 legacy 未命中，或有行但解析不出价（fx_auto 缺成本基等）：
-			// 两种情况在 registry 模式下都已 fail-closed，Note 里区分。
+			// 无任何行且 legacy 未命中，或有默认行但解析不出价（fx_auto 缺成本基等）：
+			// 图片/视频类模型常属前者，需运营补 image 档或下架。
 			item.Status = CoverageStatusUnpriced
 		}
 		audit.Summary[item.Status]++
-		if item.Status != CoverageStatusOK && item.Status != CoverageStatusRegistryOnly {
+		if item.Status != CoverageStatusOK && item.Status != CoverageStatusRegistryOnly && item.Status != CoverageStatusGroupRowOnly {
 			audit.Entries = append(audit.Entries, item)
 		}
 	}
@@ -294,10 +316,24 @@ func priceSummary(p *ModelPricing) *PricingPriceSummary {
 	if p == nil {
 		return nil
 	}
-	return &PricingPriceSummary{
-		InputPerMTok:  p.InputPricePerToken * 1e6,
-		OutputPerMTok: p.OutputPricePerToken * 1e6,
-		CacheReadMTok: p.CacheReadPricePerToken * 1e6,
-		Currency:      string(domain.NormalizePricingCurrency(string(p.Currency))),
+	summary := &PricingPriceSummary{
+		InputPerMTok:        p.InputPricePerToken * 1e6,
+		OutputPerMTok:       p.OutputPricePerToken * 1e6,
+		CacheReadMTok:       p.CacheReadPricePerToken * 1e6,
+		Currency:            string(domain.NormalizePricingCurrency(string(p.Currency))),
+		InputPerToken:       p.InputPricePerToken,
+		OutputPerToken:      p.OutputPricePerToken,
+		CacheReadPerToken:   p.CacheReadPricePerToken,
+		CacheWritePerToken:  p.CacheCreationPricePerToken,
+		InputPriorityToken:  p.InputPricePerTokenPriority,
+		OutputPriorityToken: p.OutputPricePerTokenPriority,
 	}
+	if p.LongContextInputThreshold > 0 && (p.LongContextInputMultiplier > 0 || p.LongContextOutputMultiplier > 0) {
+		summary.LongContext = &PricingLongContext{
+			ThresholdTokens:  p.LongContextInputThreshold,
+			InputMultiplier:  p.LongContextInputMultiplier,
+			OutputMultiplier: p.LongContextOutputMultiplier,
+		}
+	}
+	return summary
 }
