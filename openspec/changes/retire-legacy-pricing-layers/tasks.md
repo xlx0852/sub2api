@@ -14,7 +14,8 @@
 
 - [x] 3.1 Generate the missing-default-row seeds with `scripts/gen_model_registry_seed.py` (no hand-written inserts) from the coverage audit output. — 新生成器 `tools/model-registry/gen_pricing_backfill_seed.py`（快照驱动，catalog v17/v18 的 alias_of 条目 + 4 个 dated claude id 的 ops 文件家族价，全部取线上逐字段解析原值）；快照 fixture `tools/model-registry/coverage-audit-20261106.json`。
 - [x] 3.2 Migration applies the seeds idempotently; post-assertion: every live model has a default row and resolves to its pre-migration value. — 迁移 220：38 INSERT + gpt-5.4 UPDATE（cache_write/priority 置 NULL 对齐静态常量）+ DO 断言；scratch DB 双跑幂等；Go 保真测试 `TestBackfilledDefaultRowsReproduceLegacyPrices`（converter 输出 == 快照）；生产 DB 抽查 6/6 在位。
-- [x] 3.3 Coverage audit re-run is empty before any retirement step. — 复审：would_fail_closed 38→**0**、price_differs 1→**0**、ok 68→**107**。残余 10 条 `unpriced`（grok-imagine ×7、gpt-image-2、codex-auto-review、grok-composer-2.5-fast）为图片/视频/agent 类，无 legacy 价可保真——非退役回归（今天也已无 token 价），需运营决策（补 image 档计价或下架）后闸门才绝对清零；6 条 `group_row_only` 组内可解析不阻塞。
+- [x] 3.3 Coverage audit re-run is empty before any retirement step. — 复审：would_fail_closed 38→**0**、price_differs 1→**0**、ok 68→**107**。残余处置（2026-11-06 当日完成）：grok-imagine ×8（30 天零流量、任何通道无价、分组视频/图片档均未配置）已通过管理端禁用；`gpt-image-2` 与 `codex-auto-review` 保持启用、列为运营决策残余（今日即按 $0 结算：前者策略行是 token 模式且无 token 基价、image_output_price 无从生效；后者挂在无价模型清单行，30 天 3 次 $0）。审计新增 `policy_priced` 分类（0.1.414）：售价策略 per-request/image 计价行经 resolver 短路计费的模型不再误报。退役闸门在「补齐或禁用这 2 条」后绝对清零；6 条 `group_row_only` 不阻塞。
+- [x] 3.4 Dual 模式 mismatch 巡检：6h 内仅 1 条（01:55 `grok-4.7` group 23，registry 1.5× 验证性抬价）——并行会话验证后已还原（现行 input 2e-6 == legacy，审计分类 ok）。`pricing_pipeline.shadow_diff` 6h 内 0 条，unified 切换（依赖项 unify 7.3）无阴影差异。
 
 ## 4. Layer retirement (one step per release, dual dry-run + 24h soak each)
 
@@ -32,6 +33,11 @@
 
 ## 7. Deploy log
 
+- 2026-11-06 0.1.414 (db9f307ea): coverage audit `policy_priced` classification — models priced
+  via sell-policy per-request/image rows (resolver short-circuit) no longer report as unpriced.
+  grok-imagine ×8 disabled via the admin API (zero 30-day traffic, no pricing anywhere, no
+  group video/image tiers). Audit now: ok 107 · unpriced 2 (operator list: gpt-image-2,
+  codex-auto-review) · group_row_only 6.
 - 2026-11-06 0.1.411 (ace2003df): audit fidelity snapshot — cache-write/priority/long-context
   fields + raw per-token values; `group_row_only` status (models priced only via group rows
   are resolvable in their groups, counted not listed). Rollback artifact `sub2api.bak-20261106-0.1.410`.
