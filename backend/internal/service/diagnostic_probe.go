@@ -121,9 +121,12 @@ func probeTruncatedVerdict() string {
 
 // probeNoAnswerVerdict marks a sample that produced no answer text at all. Such a sample must be
 // labelled explicitly: an empty response otherwise reads exactly like a passing test.
-// The most common cause is a reasoning model burning the whole max_tokens budget on thinking.
+// Two causes dominate and the operator needs both named: a reasoning model burning the whole
+// max_tokens budget on thinking, and an upstream that answers 200 with only reasoning/empty
+// content because it is out of capacity (observed: zai-glm-5-3 returning
+// backend_out_of_capacity as a 200 stream with no message content).
 func probeNoAnswerVerdict() string {
-	return "[降智检测] 未收到答案正文 → 本样本未判定（推理模型常见原因：max_tokens 预算被 thinking 耗尽）"
+	return "[降智检测] 未收到答案正文 → 本样本未判定（常见原因：推理预算被 thinking 耗尽，或上游容量不足/限流；请复测或查该上游状态）"
 }
 
 // formatProbeVerdict renders the one-line report appended to a diagnostic answer, so both the
