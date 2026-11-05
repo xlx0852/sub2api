@@ -55,7 +55,7 @@ func TestCreateTestPayload_NonClaudePayloadHasNoClaudeIdentity(t *testing.T) {
 	require.NotContains(t, body, "Anthropic's official CLI")
 	require.Contains(t, body, accountTestNeutralSystemPrompt)
 	// 探针题目与非 Claude 身份判定是两件事，题目必须照发。
-	require.Contains(t, body, "糖果")
+	require.Contains(t, body, "3, 7, 15, 31")
 }
 
 // Claude 模型的请求体保持既有形态，不应被这次改动影响。
@@ -69,7 +69,7 @@ func TestCreateTestPayload_ClaudePayloadKeepsClaudeCodeIdentity(t *testing.T) {
 	body := string(raw)
 	require.Contains(t, body, claudeCodeSystemPrompt)
 	require.NotContains(t, body, accountTestNeutralSystemPrompt)
-	require.Contains(t, body, "糖果")
+	require.Contains(t, body, "3, 7, 15, 31")
 }
 
 // system 块必须始终存在且只有一个，避免"非 Claude 就把 system 整个删掉"的写法

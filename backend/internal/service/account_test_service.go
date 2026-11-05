@@ -1539,7 +1539,10 @@ func createOpenAIChatCompletionsTestPayload(modelID string, prompt string) map[s
 				"content": testPrompt,
 			},
 		},
-		"stream": true,
+		// 与 Claude 路径共用同一预算：不给 max_tokens 时上游用更小的默认值，推理模型会把
+		// 整个预算吃在 thinking 上，答案正文为空，测试就只剩「未判定」。
+		"max_tokens": accountTestMaxTokens,
+		"stream":     true,
 	}
 }
 
