@@ -30,6 +30,24 @@
 - [ ] 5.3 Delete the legacy resolution chain: `PricingService` name-variant/family/prefix matching (post `move-model-registry-to-db` 3.5), `BillingService` legacy pricing chain, channel token-override legacy path, and their fixture files; the resolver keeps one readable resolution order.
 - [ ] 5.4 Regression: `usage-billing-core` behavior-preservation fixtures (including OpenAI missing-pricing zero-cost settlement) pass unchanged; replay a sample of historical usage with byte-identical charges.
 
+## 7. Deploy log
+
+- 2026-11-06 0.1.410 (af528f70d, clean tree) deployed to production via hot-swap on the
+  candidate container (binary bind-mount path `/opt/sub2api/api/releases/0.1.391-noinject-a33b47ef9/sub2api`,
+  API on 127.0.0.1:18373); frontend released as `0.1.418-pricingdiag` with `current` symlink flipped,
+  rollback → `0.1.417-hint`. Superseded the parallel-session build 0.1.409-advanced (73eb53d9+dirty),
+  whose follow-up commits were already merged into this lineage. Rollback artifact:
+  `sub2api.bak-20261106-0.1.409-advanced`.
+- Verification: health 200; `pricing_pipeline=shadow` / `model_pricing_source=dual` unchanged;
+  both new endpoints behind admin auth (401 unauth vs 404 control); resolution for `gpt-5.5`
+  live-confirms the static-layer short-circuit (`static: openai-prefix` wins, catalog present);
+  post-restart logs zero ERROR/panic; nginx serves the new asset bundle.
+- Coverage audit on live data (123 live models): ok 68 · price_differs 1 (`gpt-5.4`, cache-price
+  divergence) · would_fail_closed 38 (catalog-sourced: claude family, grok variants, kimi-k3, …)
+  · unpriced 16. Full list archived at
+  `/opt/sub2api/api/releases/0.1.410-pricingdiag/coverage-audit.json`. This is the Phase 3
+  backfill input; the gate (empty problem list) is 54 entries away.
+
 ## 6. Specs and docs
 
 - [ ] 6.1 Update `model-catalog` spec per the MODIFIED delta (Qwen/MiMo resolve through the registry); confirm the `update-openai-gpt61-sol-catalog` / `update-openai-gpt55-fallback-pricing` deltas still apply or are superseded.
