@@ -90,6 +90,32 @@
           default-sort-order="desc"
           @sort="handleSort"
         >
+          <template #cell-models="{ row }">
+            <div class="max-w-[260px]">
+              <div v-if="modelsLoading[row.id]" class="text-xs text-gray-400">
+                {{ t('common.loading') }}...
+              </div>
+              <div v-else-if="keyModels[row.id]?.length" class="flex flex-wrap gap-1">
+                <span
+                  v-for="model in visibleModelsFor(row.id)"
+                  :key="model"
+                  class="rounded bg-gray-100 px-1.5 py-0.5 text-[11px] text-gray-600 dark:bg-dark-700 dark:text-gray-300"
+                >
+                  {{ model }}
+                </span>
+                <button
+                  v-if="keyModels[row.id].length > MODELS_PREVIEW_COUNT"
+                  type="button"
+                  class="rounded px-1.5 py-0.5 text-[11px] text-primary-600 hover:underline dark:text-primary-400"
+                  @click="toggleModelsExpanded(row.id)"
+                >
+                  {{ modelsExpanded[row.id] ? t('keys.showFewerModels') : t('keys.showAllModels', { count: keyModels[row.id].length }) }}
+                </button>
+              </div>
+              <span v-else class="text-xs text-gray-400">{{ t('keys.noModels') }}</span>
+            </div>
+          </template>
+
           <template #cell-key="{ value, row }">
             <div class="flex items-center gap-2">
               <code class="code text-xs">
@@ -1132,7 +1158,7 @@
 
 <script setup lang="ts">
 import { apiErrorMessage } from '@/api/client'
-	import { ref, reactive, computed, onMounted, onUnmounted, type ComponentPublicInstance } from 'vue'
+	import { ref, reactive, computed, onMounted, onUnmounted, watch, type ComponentPublicInstance } from 'vue'
 	import { useI18n } from 'vue-i18n'
 	import { useAppStore } from '@/stores/app'
 	import { useOnboardingStore } from '@/stores/onboarding'
@@ -1194,6 +1220,7 @@ const allColumns = computed<Column[]>(() => [
   { key: 'name', label: t('common.name'), sortable: true },
   { key: 'key', label: t('keys.apiKey'), sortable: false },
   { key: 'group', label: t('keys.group'), sortable: false },
+  { key: 'models', label: t('keys.availableModels'), sortable: false },
   { key: 'current_concurrency', label: t('keys.currentConcurrency'), sortable: false },
   { key: 'usage', label: t('keys.usage'), sortable: false },
   { key: 'rate_limit', label: t('keys.rateLimitColumn'), sortable: false },
@@ -1213,6 +1240,46 @@ const COLUMN_SETTINGS_VERSION = 1
 const toggleableColumns = computed(() =>
   allColumns.value.filter((col) => !ALWAYS_VISIBLE_COLUMNS.has(col.key))
 )
+
+// --- 可用模型列：按 key 懒加载，口径与客户端 GET /v1/models 一致 ---
+const MODELS_PREVIEW_COUNT = 6
+const keyModels = reactive<Record<number, string[]>>({})
+const modelsLoading = reactive<Record<number, boolean>>({})
+const modelsExpanded = reactive<Record<number, boolean>>({})
+const modelsLoaded = new Set<number>()
+
+const visibleModelsFor = (keyID: number): string[] => {
+  const models = keyModels[keyID] || []
+  return modelsExpanded[keyID] ? models : models.slice(0, MODELS_PREVIEW_COUNT)
+}
+
+const toggleModelsExpanded = (keyID: number) => {
+  modelsExpanded[keyID] = !modelsExpanded[keyID]
+}
+
+/** 只在列可见时请求，避免给每个 key 都发一次无用的请求。 */
+const loadModelsForVisibleKeys = async () => {
+  if (hiddenColumns.has('models') || !columns.value.some((col) => col.key === 'models')) return
+  const pending = apiKeys.value
+    .map((row) => row.id)
+    .filter((id) => !modelsLoaded.has(id) && !modelsLoading[id])
+  if (!pending.length) return
+  await Promise.all(
+    pending.map(async (id) => {
+      modelsLoading[id] = true
+      try {
+        const result = await keysAPI.getAvailableModels(id)
+        keyModels[id] = result.models || []
+        modelsLoaded.add(id)
+      } catch {
+        // 面板是辅助信息：失败就显示「无」，不打断列表。
+        keyModels[id] = []
+      } finally {
+        modelsLoading[id] = false
+      }
+    })
+  )
+}
 
 const hiddenColumns = reactive<Set<string>>(new Set())
 
@@ -1266,6 +1333,11 @@ const columns = computed<Column[]>(() =>
 )
 
 const apiKeys = ref<ApiKey[]>([])
+
+// 列表或列可见性变化时补拉缺失的模型清单（首次由 onMounted 触发，避免初始化顺序问题）。
+watch([() => apiKeys.value.map((k) => k.id).join(','), () => columns.value.map((c) => c.key).join(',')], () => {
+  void loadModelsForVisibleKeys()
+})
 const groups = ref<Group[]>([])
 const loading = ref(false)
 const submitting = ref(false)
@@ -1953,7 +2025,7 @@ function formatResetTime(resetAt: string | null): string {
 
 onMounted(() => {
   loadSavedColumns()
-  loadApiKeys()
+  loadApiKeys().then(() => loadModelsForVisibleKeys())
   loadGroups()
   loadUserGroupRates()
   loadPublicSettings()

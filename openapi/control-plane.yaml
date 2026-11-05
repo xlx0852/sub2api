@@ -1284,6 +1284,33 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
+  /api/v1/keys/{id}/models:
+    get:
+      operationId: getKeysIdModels
+      tags: [user]
+      summary: GET /api/v1/keys/:id/models
+      description: >-
+        Models the key can actually call. Resolved with the same logic as the gateway
+        GET /v1/models for the key's group (account model_mapping aggregation, group
+        custom model list override, OpenAI catalog merge), so the panel and the client
+        never disagree.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/idPath'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/APIEnvelope'
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
   /api/v1/model-catalog:
     get:
       operationId: getModelCatalog

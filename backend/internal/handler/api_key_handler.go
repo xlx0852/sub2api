@@ -18,8 +18,9 @@ import (
 
 // APIKeyHandler handles API key-related requests
 type APIKeyHandler struct {
-	apiKeyService *service.APIKeyService
-	idempotency   *service.IdempotencyCoordinator
+	apiKeyService  *service.APIKeyService
+	idempotency    *service.IdempotencyCoordinator
+	gatewayService *service.GatewayService
 }
 
 // NewAPIKeyHandler creates a new APIKeyHandler
@@ -28,6 +29,15 @@ func NewAPIKeyHandler(apiKeyService *service.APIKeyService, idempotency *service
 		apiKeyService: apiKeyService,
 		idempotency:   idempotency,
 	}
+}
+
+// SetGatewayService 注入模型清单解析依赖。
+// gatewayService 在本 handler 之后构造，故用 setter 而非构造参数（与 AccountHandler 同一模式）。
+func (h *APIKeyHandler) SetGatewayService(gatewayService *service.GatewayService) {
+	if h == nil {
+		return
+	}
+	h.gatewayService = gatewayService
 }
 
 // CreateAPIKeyRequest represents the create API key request payload
@@ -112,6 +122,51 @@ func (h *APIKeyHandler) List(c *gin.Context) {
 		out = append(out, *dto.APIKeyFromService(&keys[i]))
 	}
 	response.Paginated(c, out, result.Total, page, pageSize)
+}
+
+// GetAvailableModels 返回该 API Key 实际可用的模型清单。
+// GET /api/v1/keys/:id/models
+//
+// 口径与客户端 GET /v1/models 完全一致（同一 service 解析入口）：账号 model_mapping 聚合
+// + 分组自定义清单覆盖 + OpenAI 目录合并。面板因此不会与客户端看到的列表漂移。
+func (h *APIKeyHandler) GetAvailableModels(c *gin.Context) {
+	subject, ok := middleware2.GetAuthSubjectFromContext(c)
+	if !ok {
+		response.Unauthorized(c, "User not authenticated")
+		return
+	}
+
+	keyID, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil {
+		response.BadRequest(c, "Invalid key ID")
+		return
+	}
+
+	key, err := h.apiKeyService.GetByID(c.Request.Context(), keyID)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	if key.UserID != subject.UserID {
+		response.NotFound(c, "API key not found")
+		return
+	}
+
+	payload := gin.H{"models": []string{}, "platform": "", "group_id": nil}
+	if key.Group != nil {
+		payload["platform"] = key.Group.Platform
+		payload["group_id"] = key.Group.ID
+		if h.gatewayService != nil {
+			groupID := key.Group.ID
+			models := h.gatewayService.ResolveGroupAvailableModels(c.Request.Context(), &groupID, key.Group.Platform)
+			models, _ = service.ResolveGroupCustomModelsList(key.Group.Platform, models, key.Group.ModelsListConfig)
+			if models == nil {
+				models = []string{}
+			}
+			payload["models"] = models
+		}
+	}
+	response.Success(c, payload)
 }
 
 // GetByID handles getting a single API key

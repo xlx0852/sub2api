@@ -155,9 +155,31 @@ export async function toggleStatus(id: number, status: 'active' | 'inactive'): P
   return update(id, { status })
 }
 
+export interface KeyAvailableModels {
+  models: string[]
+  platform: string
+  group_id: number | null
+}
+
+/**
+ * Models this key can actually call.
+ *
+ * Resolved server-side with the same logic as the gateway GET /v1/models for the key's
+ * group, so what the user sees in the panel is exactly what their client will get.
+ */
+export async function getAvailableModels(id: number): Promise<KeyAvailableModels> {
+  const { data } = await controlPlaneRequest<
+    '/api/v1/keys/{id}/models',
+    'get',
+    KeyAvailableModels
+  >('get', '/api/v1/keys/{id}/models', { pathParams: { id } })
+  return data
+}
+
 export const keysAPI = {
   list,
   getById,
+  getAvailableModels,
   create,
   update,
   delete: deleteKey,

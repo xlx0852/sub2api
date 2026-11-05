@@ -7,6 +7,7 @@ import KeysView from '@/features/user/views/KeysView.vue'
 
 const {
   listKeys,
+  getAvailableModels,
   getPublicSettings,
   getDashboardApiKeysUsage,
   getAvailableGroups,
@@ -18,6 +19,7 @@ const {
   nextStep,
 } = vi.hoisted(() => ({
   listKeys: vi.fn(),
+  getAvailableModels: vi.fn(),
   getPublicSettings: vi.fn(),
   getDashboardApiKeysUsage: vi.fn(),
   getAvailableGroups: vi.fn(),
@@ -56,6 +58,7 @@ const messages: Record<string, string> = {
 vi.mock('@/api', () => ({
   keysAPI: {
     list: listKeys,
+    getAvailableModels,
     create: vi.fn(),
     update: vi.fn(),
     delete: vi.fn(),
@@ -225,6 +228,7 @@ describe('user KeysView column settings', () => {
     localStorage.clear()
 
     listKeys.mockReset()
+    getAvailableModels.mockReset()
     getPublicSettings.mockReset()
     getDashboardApiKeysUsage.mockReset()
     getAvailableGroups.mockReset()
@@ -242,6 +246,7 @@ describe('user KeysView column settings', () => {
       page_size: 20,
       pages: 1,
     })
+    getAvailableModels.mockResolvedValue({ models: [], platform: 'openai', group_id: null })
     getPublicSettings.mockResolvedValue({})
     getDashboardApiKeysUsage.mockResolvedValue({ stats: {} })
     getAvailableGroups.mockResolvedValue([])
@@ -256,6 +261,7 @@ describe('user KeysView column settings', () => {
       'name',
       'key',
       'group',
+      'models',
       'current_concurrency',
       'usage',
       'expires_at',
@@ -288,6 +294,7 @@ describe('user KeysView column settings', () => {
     expect(visibleColumnKeys(wrapper)).toEqual([
       'name',
       'key',
+      'models',
       'current_concurrency',
       'usage',
       'rate_limit',
