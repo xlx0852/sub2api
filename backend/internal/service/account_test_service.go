@@ -1714,12 +1714,12 @@ func (s *AccountTestService) processOpenAIChatCompletionsStream(c *gin.Context, 
 				continue
 			}
 			if delta, ok := choice["delta"].(map[string]any); ok {
-				if text, ok := delta["content"].(string); ok && text != "" {
+				if text := chatCompletionContentText(delta); text != "" {
 					s.sendEvent(c, TestEvent{Type: "content", Text: text})
 				}
 			}
 			if message, ok := choice["message"].(map[string]any); ok {
-				if text, ok := message["content"].(string); ok && text != "" {
+				if text := chatCompletionContentText(message); text != "" {
 					s.sendEvent(c, TestEvent{Type: "content", Text: text})
 				}
 			}
@@ -1728,6 +1728,59 @@ func (s *AccountTestService) processOpenAIChatCompletionsStream(c *gin.Context, 
 			}
 		}
 	}
+}
+
+// chatCompletionContentText extracts the visible answer text from a chat-completions
+// delta/message object.
+//
+// The OpenAI schema says content is a string, but aggregator upstreams (observed: the Mistral
+// La Plateforme endpoint serving zai-glm-5-3) send a block array instead:
+//
+//	"content": [{"type":"thinking","thinking":[{"type":"text","text":"..."}],"closed":true},
+//	            {"type":"text","text":"42"}]
+//
+// A plain `content.(string)` assertion silently drops those answers, so the diagnostic reports
+// "no answer text" for an upstream that is actually replying correctly. Only text blocks are
+// returned; thinking blocks are reasoning, not the answer, and must not be judged.
+func chatCompletionContentText(msg map[string]any) string {
+	raw, ok := msg["content"]
+	if !ok || raw == nil {
+		return ""
+	}
+	switch value := raw.(type) {
+	case string:
+		return value
+	case map[string]any:
+		return blockText(value)
+	case []any:
+		var b strings.Builder
+		for _, item := range value {
+			block, ok := item.(map[string]any)
+			if !ok {
+				continue
+			}
+			b.WriteString(blockText(block))
+		}
+		return b.String()
+	}
+	return ""
+}
+
+// blockText returns the text of one content block, or "" for non-text blocks (thinking,
+// tool calls, images) so they never reach the answer judgement.
+func blockText(block map[string]any) string {
+	kind, _ := block["type"].(string)
+	switch kind {
+	case "text", "output_text":
+		if text, ok := block["text"].(string); ok {
+			return text
+		}
+	case "": // untyped block: accept only an obvious text field
+		if text, ok := block["text"].(string); ok {
+			return text
+		}
+	}
+	return ""
 }
 
 // processOpenAIStream processes the SSE stream from OpenAI Responses API
