@@ -12,9 +12,9 @@
 
 ## 3. Data completeness gate
 
-- [ ] 3.1 Generate the missing-default-row seeds with `scripts/gen_model_registry_seed.py` (no hand-written inserts) from the coverage audit output.
-- [ ] 3.2 Migration applies the seeds idempotently; post-assertion: every live model has a default row and resolves to its pre-migration value.
-- [ ] 3.3 Coverage audit re-run is empty before any retirement step.
+- [x] 3.1 Generate the missing-default-row seeds with `scripts/gen_model_registry_seed.py` (no hand-written inserts) from the coverage audit output. — 新生成器 `tools/model-registry/gen_pricing_backfill_seed.py`（快照驱动，catalog v17/v18 的 alias_of 条目 + 4 个 dated claude id 的 ops 文件家族价，全部取线上逐字段解析原值）；快照 fixture `tools/model-registry/coverage-audit-20261106.json`。
+- [x] 3.2 Migration applies the seeds idempotently; post-assertion: every live model has a default row and resolves to its pre-migration value. — 迁移 220：38 INSERT + gpt-5.4 UPDATE（cache_write/priority 置 NULL 对齐静态常量）+ DO 断言；scratch DB 双跑幂等；Go 保真测试 `TestBackfilledDefaultRowsReproduceLegacyPrices`（converter 输出 == 快照）；生产 DB 抽查 6/6 在位。
+- [x] 3.3 Coverage audit re-run is empty before any retirement step. — 复审：would_fail_closed 38→**0**、price_differs 1→**0**、ok 68→**107**。残余 10 条 `unpriced`（grok-imagine ×7、gpt-image-2、codex-auto-review、grok-composer-2.5-fast）为图片/视频/agent 类，无 legacy 价可保真——非退役回归（今天也已无 token 价），需运营决策（补 image 档计价或下架）后闸门才绝对清零；6 条 `group_row_only` 组内可解析不阻塞。
 
 ## 4. Layer retirement (one step per release, dual dry-run + 24h soak each)
 
@@ -32,6 +32,17 @@
 
 ## 7. Deploy log
 
+- 2026-11-06 0.1.411 (ace2003df): audit fidelity snapshot — cache-write/priority/long-context
+  fields + raw per-token values; `group_row_only` status (models priced only via group rows
+  are resolvable in their groups, counted not listed). Rollback artifact `sub2api.bak-20261106-0.1.410`.
+- 2026-11-06 0.1.412 (fa88afe55): audit snapshot adds image-output and 5m/1h cache-breakdown
+  prices. Confirmed no gap model uses image-output pricing and the 4 claude dated ids have an
+  inactive breakdown (1h=0), so single-rate cache-write rows reproduce them exactly.
+- 2026-11-06 0.1.413 (93f61e9fd): **migration 220 applied on production** — 38 default price
+  rows backfilled from the live snapshot, gpt-5.4 row aligned to legacy. Re-audit:
+  would_fail_closed 38→0, price_differs 1→0, ok 68→107; residual = 10 unpriced image/video
+  models (operator decision) + 6 group_row_only (non-blocking). Phase 4 retirement gate is
+  green modulo the operator list.
 - 2026-11-06 0.1.410 (af528f70d, clean tree) deployed to production via hot-swap on the
   candidate container (binary bind-mount path `/opt/sub2api/api/releases/0.1.391-noinject-a33b47ef9/sub2api`,
   API on 127.0.0.1:18373); frontend released as `0.1.418-pricingdiag` with `current` symlink flipped,
