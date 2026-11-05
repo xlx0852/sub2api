@@ -31,6 +31,30 @@
 - [ ] 5.3 Delete the legacy resolution chain: `PricingService` name-variant/family/prefix matching (post `move-model-registry-to-db` 3.5), `BillingService` legacy pricing chain, channel token-override legacy path, and their fixture files; the resolver keeps one readable resolution order.
 - [ ] 5.4 Regression: `usage-billing-core` behavior-preservation fixtures (including OpenAI missing-pricing zero-cost settlement) pass unchanged; replay a sample of historical usage with byte-identical charges.
 
+## 8. Phase 4 pre-flight runbook（切换窗口执行清单）
+
+门控时间线（2026-11-06 基准）：`pricing_pipeline=shadow` 与 `model_pricing_source=dual` 均于
+00:24 起算 24h 观察窗 → **2026-11-07 00:24 后可切**。切换当天先复查三项：`shadow_diff` 日志
+0 条（已确认 6h 内 0）、`pricing_source.mismatch` 无新增（已见的 1 条为 grok-4.7 验证残留，
+已还原）、coverage 审计问题清单仍只有 2 条运营项。
+
+切换顺序（每步独立可回滚，均为设置面板翻转，10s TTL 生效，无需换二进制）：
+
+1. **registry 5.2：`model_pricing_source` dual → model_prices**
+   - 依据：迁移 220 后审计 ok=107，registry 与 legacy 逐字节一致
+   - 验证：`GET /admin/pricing/resolution?model=grok-4.7&group_id=23` → winning_source=registry；
+     审计重跑 ok 不减；抽样 30 分钟 usage_logs 金额与切换前同模型同时段一致
+   - 观察点：既往分歧模型（grok-4.7、gpt-5.4）与新模型首单
+2. **unify 7.3：`pricing_pipeline` shadow → unified**
+   - 依据：shadow_diff=0；切换后峰谷走 L3，legacy 谷时折扣自动停用（无双重叠加）
+   - 验证：DeepSeek 模型谷时段（01:00-04:00/06:00-10:00 UTC）单价比对；modifer_ids 落账
+   - 回滚：设置翻回 shadow/legacy
+3. **soak 一个 release 后启动 Phase 4**：4.1（删静态常量层，前置 unify 4.6 落地）→
+   4.2（删 catalog fallback_pricing）→ 4.3（删文件层）→ 4.4（删特设补丁），每步独立发版、
+   dual dry-run + 24h 观察不变
+
+两条运营残余（gpt-image-2 / codex-auto-review）定价或禁用后，闸门绝对清零；不阻塞上述切换。
+
 ## 7. Deploy log
 
 - 2026-11-06 0.1.414 (db9f307ea): coverage audit `policy_priced` classification — models priced
