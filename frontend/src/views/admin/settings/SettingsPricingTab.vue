@@ -1,6 +1,6 @@
 <template>
   <div class="space-y-6">
-    <!-- 定价管线开关 -->
+    <!-- 定价设置：管线与价格来源已固定，只剩注册表装载源可切换 -->
     <section class="rounded-lg border border-gray-200 bg-white p-4 dark:border-dark-600 dark:bg-dark-800">
       <h3 class="text-sm font-semibold text-gray-900 dark:text-white">
         {{ t('admin.settings.pricing.pipelineTitle') }}
@@ -8,59 +8,13 @@
       <p class="mt-1 text-xs leading-5 text-gray-500 dark:text-gray-400">
         {{ t('admin.settings.pricing.pipelineHint') }}
       </p>
-
-      <div class="mt-3 flex flex-wrap items-center gap-3">
-        <Select
-          :modelValue="pipelineMode"
-          :options="pipelineOptions"
-          class="w-56"
-          @update:modelValue="onSelectMode"
-        />
-        <button
-          type="button"
-          class="btn btn-primary btn-sm"
-          :disabled="pipelineSaving || pipelineMode === pipelineSaved"
-          @click="savePipeline"
-        >
-          {{ pipelineSaving ? t('common.saving') : t('common.save') }}
-        </button>
-        <span class="text-xs text-gray-500 dark:text-gray-400">
-          {{ t('admin.settings.pricing.pipelineCurrent', { mode: pipelineSaved || 'legacy' }) }}
-        </span>
-      </div>
-
-      <p class="mt-2 rounded bg-amber-50 px-2 py-1.5 text-[11px] leading-5 text-amber-800 dark:bg-amber-950/20 dark:text-amber-200">
-        {{ t('admin.settings.pricing.pipelineWarning') }}
+      <p class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
+        <span>{{ t('admin.settings.pricing.pipelineCurrent', { mode: pipelineSaved }) }}</span>
+        <span>{{ t('admin.settings.pricing.priceSourceCurrent', { source: priceSourceSaved }) }}</span>
       </p>
 
       <div class="mt-4 border-t border-gray-100 pt-3 dark:border-dark-700">
         <h4 class="text-xs font-semibold text-gray-900 dark:text-white">
-          {{ t('admin.settings.pricing.priceSourceTitle') }}
-        </h4>
-        <p class="mt-1 text-[11px] leading-5 text-gray-500 dark:text-gray-400">
-          {{ t('admin.settings.pricing.priceSourceHint') }}
-        </p>
-        <div class="mt-2 flex flex-wrap items-center gap-3">
-          <Select
-            :modelValue="priceSource"
-            :options="priceSourceOptions"
-            class="w-64"
-            @update:modelValue="onSelectPriceSource"
-          />
-          <button
-            type="button"
-            class="btn btn-primary btn-sm"
-            :disabled="priceSourceSaving || priceSource === priceSourceSaved"
-            @click="savePriceSource"
-          >
-            {{ priceSourceSaving ? t('common.saving') : t('common.save') }}
-          </button>
-          <span class="text-xs text-gray-500 dark:text-gray-400">
-            {{ t('admin.settings.pricing.priceSourceCurrent', { source: priceSourceSaved }) }}
-          </span>
-        </div>
-
-        <h4 class="mt-4 text-xs font-semibold text-gray-900 dark:text-white">
           {{ t('admin.settings.pricing.registrySourceTitle') }}
         </h4>
         <p class="mt-1 text-[11px] leading-5 text-gray-500 dark:text-gray-400">
@@ -178,43 +132,15 @@ const { t } = useI18n()
 const appStore = useAppStore()
 
 // 双跑（shadow / dual）已收口：统一管线与注册表是唯一对外模式，不再暴露切换项。
-const pipelineMode = ref<'unified'>('unified')
 const pipelineSaved = ref<'unified'>('unified')
-const pipelineSaving = ref(false)
-const pipelineOptions = computed(() => [
-  { value: 'unified', label: t('admin.settings.pricing.pipelineOptionUnified') }
-])
-
-const priceSource = ref<'model_prices'>('model_prices')
 const priceSourceSaved = ref<'model_prices'>('model_prices')
-const priceSourceSaving = ref(false)
-const priceSourceOptions = computed(() => [
-  { value: 'model_prices', label: t('admin.settings.pricing.priceSourceOptionRegistry') }
-])
 
-function onSelectPriceSource(value: unknown) {
-  priceSource.value = value as typeof priceSource.value
-}
 
-async function savePriceSource() {
-  priceSourceSaving.value = true
-  try {
-    const data = await adminAPI.settings.updatePricingPipeline({ pricing_source: priceSource.value })
-    priceSourceSaved.value = data.pricing_source
-    appStore.showSuccess(t('admin.settings.pricing.priceSourceSaved', { source: data.pricing_source }))
-  } catch (error) {
-    appStore.showError(apiErrorMessage(error))
-  } finally {
-    priceSourceSaving.value = false
-  }
-}
-
-const registrySource = ref<'file' | 'dual' | 'db'>('file')
-const registrySourceSaved = ref<'file' | 'dual' | 'db'>('file')
+const registrySource = ref<'file' | 'db'>('file')
+const registrySourceSaved = ref<'file' | 'db'>('file')
 const registrySaving = ref(false)
 const registryOptions = computed(() => [
   { value: 'file', label: t('admin.settings.pricing.registryOptionFile') },
-  { value: 'dual', label: t('admin.settings.pricing.registryOptionDual') },
   { value: 'db', label: t('admin.settings.pricing.registryOptionDb') }
 ])
 
@@ -226,7 +152,7 @@ async function saveRegistrySource() {
   registrySaving.value = true
   try {
     const data = await adminAPI.settings.updatePricingPipeline({ registry_source: registrySource.value })
-    registrySourceSaved.value = data.registry_source
+    registrySourceSaved.value = data.registry_source === 'db' ? 'db' : 'file'
     appStore.showSuccess(t('admin.settings.pricing.registrySourceSaved', { source: data.registry_source }))
   } catch (error) {
     appStore.showError(apiErrorMessage(error))
@@ -252,34 +178,16 @@ const draft = reactive({
   discount_pct: 0
 })
 
-function onSelectMode(value: unknown) {
-  pipelineMode.value = value as typeof pipelineMode.value
-}
-
 async function loadPipeline() {
   try {
     const data = await adminAPI.settings.getPricingPipeline()
-    pipelineMode.value = data.mode
     pipelineSaved.value = data.mode
-    priceSource.value = data.pricing_source || 'legacy'
-    priceSourceSaved.value = data.pricing_source || 'legacy'
-    registrySource.value = data.registry_source || 'file'
-    registrySourceSaved.value = data.registry_source || 'file'
+    priceSourceSaved.value = data.pricing_source
+    const reg = data.registry_source === 'db' ? 'db' : 'file'
+    registrySource.value = reg
+    registrySourceSaved.value = reg
   } catch (error) {
     appStore.showError(apiErrorMessage(error))
-  }
-}
-
-async function savePipeline() {
-  pipelineSaving.value = true
-  try {
-    const data = await adminAPI.settings.updatePricingPipeline({ mode: pipelineMode.value })
-    pipelineSaved.value = data.mode
-    appStore.showSuccess(t('admin.settings.pricing.pipelineSaved', { mode: data.mode }))
-  } catch (error) {
-    appStore.showError(apiErrorMessage(error))
-  } finally {
-    pipelineSaving.value = false
   }
 }
 

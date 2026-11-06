@@ -161,9 +161,8 @@ type BillingService struct {
 	// 让 "[Billing] Using fallback pricing" 每个模型每进程最多打一条,
 	// 避免热路径上每请求刷屏(issue #3394)。零值即可用,无需在构造函数初始化。
 	fallbackWarnSeen sync.Map
-	// 统一定价管线开关与设置读取器（后台可切，见 pricing_pipeline_setting.go）。
+	// 设置读取器（供仍保留的运维开关使用，见 pricing_pipeline_setting.go）。
 	settingsReader billingSettingsReader
-	pipelineCache  pipelineSettingCache
 }
 
 // NewBillingService 创建计费服务实例

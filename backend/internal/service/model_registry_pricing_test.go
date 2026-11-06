@@ -5,7 +5,6 @@ package service
 import (
 	"context"
 	"testing"
-	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/domain"
 	"github.com/stretchr/testify/require"
@@ -21,10 +20,9 @@ func newRegistryStub(rows map[string]*domain.ModelPriceRow, costs map[int64]*dom
 				return nil, nil
 			},
 		},
-		costs:              costs,
-		settingsReader:     &stubSettingsReader{value: "model_prices"},
-		pricingSourceCache: modelPricingSourceCache{value: "model_prices", loadedAt: time.Now()},
-		modifiersLoaded:    true,
+		costs:           costs,
+		settingsReader:  &stubSettingsReader{value: "model_prices"},
+		modifiersLoaded: true,
 	}
 }
 
@@ -107,15 +105,19 @@ func TestApplyRegistryPricingOverridesAndFailsClosed(t *testing.T) {
 	require.Nil(t, missing.BasePricing, "注册表里没有价时必须 fail-closed")
 }
 
-// legacy 来源：完全不动现有结果。
-func TestApplyRegistryPricingLegacyIsNoop(t *testing.T) {
-	svc := newRegistryStub(nil, nil)
-	svc.pricingSourceCache = modelPricingSourceCache{value: "legacy", loadedAt: time.Now()}
+// 价格来源已固定为 model_prices：即使设置项残留 legacy，也走注册表。
+func TestApplyRegistryPricingIgnoresRetiredLegacySetting(t *testing.T) {
+	svc := newRegistryStub(map[string]*domain.ModelPriceRow{
+		"hinoki-offensive": {ModelID: "hinoki-offensive", Currency: "USD", FxMode: domain.PricingFxModeManual,
+			InputPrice: regF64(5.6e-6), OutputPrice: regF64(8.4e-6)},
+	}, nil)
+	svc.settingsReader = &stubSettingsReader{value: "legacy"}
 	resolver := &ModelPricingResolver{channelService: svc}
 	groupID := int64(49)
 	resolved := &ResolvedPricing{Mode: BillingModeToken, BasePricing: &ModelPricing{InputPricePerToken: 1e-6}}
 	resolver.applyRegistryPricing(context.Background(), PricingInput{Model: "hinoki-offensive", GroupID: &groupID}, resolved)
-	require.InDelta(t, 1e-6, resolved.BasePricing.InputPricePerToken, 1e-15)
+	require.Equal(t, PricingSourceRegistry, resolved.Source, "来源恒为注册表")
+	require.InDelta(t, 5.6e-6, resolved.BasePricing.InputPricePerToken, 1e-15)
 }
 
 // dual 模式：注册表价格与现有链路不同时不得改扣费，只打点。
@@ -125,7 +127,6 @@ func TestApplyRegistryPricingLegacyDualValueNowOverrides(t *testing.T) {
 		"grok-4.7": {ModelID: "grok-4.7", Currency: "USD", FxMode: domain.PricingFxModeManual,
 			InputPrice: regF64(3e-6), OutputPrice: regF64(9e-6)},
 	}, nil)
-	svc.pricingSourceCache = modelPricingSourceCache{value: "dual", loadedAt: time.Now()}
 	resolver := &ModelPricingResolver{channelService: svc}
 	groupID := int64(23)
 	legacy := &ResolvedPricing{Mode: BillingModeToken, Currency: domain.PricingCurrencyUSD,

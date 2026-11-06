@@ -4,8 +4,6 @@ import (
 	"context"
 	"log/slog"
 	"strings"
-	"sync"
-	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/domain"
 )
@@ -33,33 +31,14 @@ func normalizeModelPricingSource(value string) string {
 	}
 }
 
-// modelPricingSourceCache 缓存设置项 10 秒，避免每请求查库。
-type modelPricingSourceCache struct {
-	mu       sync.RWMutex
-	value    string
-	loadedAt time.Time
-}
-
+// modelPricingSource 恒为 model_prices。
+//
+// 价格来源开关已随双跑收口退役（openspec: retire-legacy-pricing-layers 5.1）：
+// 生产自 2026-11-06 起只用注册表，legacy 链路仅作为「注册表无价」时的内部兜底，
+// 不再由外部配置选择。
 func (s *ChannelService) modelPricingSource(ctx context.Context) string {
-	// 注入的设置读取器由 SetSettingsReader 提供；未注入时永远 legacy。
-	if s == nil || s.settingsReader == nil || ctx == nil {
-		return PricingModelSourceLegacy
-	}
-	s.pricingSourceCache.mu.RLock()
-	cached, loadedAt := s.pricingSourceCache.value, s.pricingSourceCache.loadedAt
-	s.pricingSourceCache.mu.RUnlock()
-	if !loadedAt.IsZero() && time.Since(loadedAt) < pipelineSettingTTL {
-		return normalizeModelPricingSource(cached)
-	}
-	raw, err := s.settingsReader.GetRawValue(ctx, SettingKeyModelPricingSource)
-	if err != nil {
-		return normalizeModelPricingSource(cached)
-	}
-	s.pricingSourceCache.mu.Lock()
-	s.pricingSourceCache.value = raw
-	s.pricingSourceCache.loadedAt = time.Now()
-	s.pricingSourceCache.mu.Unlock()
-	return normalizeModelPricingSource(raw)
+	_ = ctx
+	return PricingModelSourceRegistry
 }
 
 // SetSettingsReader 让渠道服务也能读运维开关（与 BillingService 共用同一个读取器）。

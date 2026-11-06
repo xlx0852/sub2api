@@ -132,9 +132,8 @@ type ChannelService struct {
 	costsMu         sync.RWMutex
 	costs           map[int64]*domain.PriceCost
 
-	// 定价来源开关（legacy / dual / model_prices）
-	settingsReader     billingSettingsReader
-	pricingSourceCache modelPricingSourceCache
+	// 设置读取器（供仍保留的运维开关使用）。价格来源已固定为 model_prices。
+	settingsReader billingSettingsReader
 }
 
 // NewChannelService 创建渠道服务实例。

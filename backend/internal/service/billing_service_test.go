@@ -1023,8 +1023,10 @@ func TestCalculateCostUnified_DeepSeekTimePricingRespectsPricingSource(t *testin
 		},
 	})
 	require.NoError(t, err)
-	require.InDelta(t, 1.5, official.InputCost, 1e-12)
-	require.InDelta(t, 4.5, official.OutputCost, 1e-12)
+	// 管线开关退役后恒为 unified：legacy 的谷时折扣不再应用，峰谷由 L3 modifier 接管。
+	// 这里 resolver 未接 channelService，所以没有任何 modifier → 按原价。
+	require.InDelta(t, 3.0, official.InputCost, 1e-12)
+	require.InDelta(t, 9.0, official.OutputCost, 1e-12)
 
 	channel, err := svc.CalculateCostUnified(CostInput{
 		Model:          "deepseek-v4-flash",

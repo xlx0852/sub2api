@@ -14,9 +14,9 @@ import (
 
 func TestNormalizePricingPipelineMode(t *testing.T) {
 	cases := map[string]string{
-		"":            PricingPipelineLegacy,
-		"  ":          PricingPipelineLegacy,
-		"legacy":      PricingPipelineLegacy,
+		"":       PricingPipelineLegacy,
+		"  ":     PricingPipelineLegacy,
+		"legacy": PricingPipelineLegacy,
 		// 双跑已收口：存量 "shadow" 收敛到 unified
 		"SHADOW":      PricingPipelineUnified,
 		" unified ":   PricingPipelineUnified,
@@ -241,19 +241,13 @@ func TestApplyPriceModifiersDeepSeekSeedShape(t *testing.T) {
 	}
 }
 
-func TestPipelineModeReadsConfig(t *testing.T) {
-	legacy := NewBillingService(&config.Config{}, nil)
-	require.Equal(t, PricingPipelineLegacy, legacy.resolvePipelineMode(context.Background()), "默认必须是 legacy")
-
-	cfg := &config.Config{}
-	cfg.Pricing.Pipeline = "shadow"
-	require.Equal(t, PricingPipelineUnified, NewBillingService(cfg, nil).resolvePipelineMode(context.Background()), "存量 shadow 收敛到 unified")
-
-	cfg.Pricing.Pipeline = "UNIFIED"
-	require.Equal(t, PricingPipelineUnified, NewBillingService(cfg, nil).resolvePipelineMode(context.Background()))
-
-	cfg.Pricing.Pipeline = "nonsense"
-	require.Equal(t, PricingPipelineLegacy, NewBillingService(cfg, nil).resolvePipelineMode(context.Background()))
+// 管线开关已退役：配置文件里的任何值都不再影响结果，恒为 unified。
+func TestPipelineModeIgnoresConfig(t *testing.T) {
+	for _, v := range []string{"", "legacy", "shadow", "UNIFIED", "nonsense"} {
+		cfg := &config.Config{}
+		cfg.Pricing.Pipeline = v
+		require.Equal(t, PricingPipelineUnified, NewBillingService(cfg, nil).resolvePipelineMode(context.Background()), "配置 %q 不生效", v)
+	}
 }
 
 func newStubChannelService(mods []PriceModifier, costs map[int64]*PriceCost) *ChannelService {
@@ -405,38 +399,26 @@ func (s *stubSettingsReader) GetRawValue(ctx context.Context, key string) (strin
 	return s.value, s.err
 }
 
-// 设置项优先于配置文件；空值回落配置；读失败保留上一次结果。
-func TestResolvePipelineModePrefersSettings(t *testing.T) {
+// 管线开关已退役：resolvePipelineMode 恒为 unified，与配置、设置项、读取失败都无关。
+//
+// 这条测试锁住退役语义——任何外部输入都不能把计费切回 legacy 路径。
+func TestResolvePipelineModeIsAlwaysUnified(t *testing.T) {
+	// 配置里写 legacy 也不生效
 	cfg := &config.Config{}
 	cfg.Pricing.Pipeline = "legacy"
 	svc := NewBillingService(cfg, nil)
+	require.Equal(t, PricingPipelineUnified, svc.resolvePipelineMode(context.Background()), "配置不再影响")
 
-	require.Equal(t, PricingPipelineLegacy, svc.resolvePipelineMode(context.Background()), "无设置读取器时用配置")
+	// 设置项写 shadow / legacy / 垃圾值也不生效
+	for _, v := range []string{"shadow", "legacy", "garbage", ""} {
+		reader := &stubSettingsReader{value: v}
+		svc.SetSettingsReader(reader)
+		require.Equal(t, PricingPipelineUnified, svc.resolvePipelineMode(context.Background()), "设置项 %q 不生效", v)
+	}
 
-	reader := &stubSettingsReader{value: "shadow"}
-	svc.SetSettingsReader(reader)
-	require.Equal(t, PricingPipelineUnified, svc.resolvePipelineMode(context.Background()), "设置项优先，存量 shadow 收敛到 unified")
-
-	// 设置项清空 → 回落配置
-	reader.value = ""
-	svc.pipelineCache.loadedAt = time.Time{} // 绕过 10s 缓存
-	require.Equal(t, PricingPipelineLegacy, svc.resolvePipelineMode(context.Background()))
-
-	// 设置项改为 unified
-	reader.value = "unified"
-	svc.pipelineCache.loadedAt = time.Time{}
-	require.Equal(t, PricingPipelineUnified, svc.resolvePipelineMode(context.Background()))
-
-	// 读失败 → 保持上一次的 unified，不静默回退
-	reader.err = errStubSettings
-	svc.pipelineCache.loadedAt = time.Time{}
-	require.Equal(t, PricingPipelineUnified, svc.resolvePipelineMode(context.Background()))
-
-	// 未知值 → legacy
-	reader.err = nil
-	reader.value = "garbage"
-	svc.pipelineCache.loadedAt = time.Time{}
-	require.Equal(t, PricingPipelineLegacy, svc.resolvePipelineMode(context.Background()))
+	// 读取失败同样不影响
+	svc.SetSettingsReader(&stubSettingsReader{err: errStubSettings})
+	require.Equal(t, PricingPipelineUnified, svc.resolvePipelineMode(context.Background()), "读失败不影响")
 }
 
 var errStubSettings = errorsNew("settings unavailable")

@@ -345,7 +345,10 @@ func resolveUsageChannelPricing(ctx context.Context, resolver *ModelPricingResol
 	}
 	groupID := apiKey.Group.ID
 	resolved := resolver.Resolve(ctx, PricingInput{Model: billingModel, GroupID: &groupID})
-	if resolved.Source != PricingSourceChannel {
+	// 视频/图片的按次计价既可以来自 channel 策略，也可以来自注册表行
+	//（model_prices.billing_mode = per_request/image）。开关退役后注册表是主来源，
+	// 只认 channel 会让这类模型的按次计价失效、退回按分辨率兜底。
+	if resolved.Source != PricingSourceChannel && resolved.Source != PricingSourceRegistry {
 		return nil
 	}
 	return resolved

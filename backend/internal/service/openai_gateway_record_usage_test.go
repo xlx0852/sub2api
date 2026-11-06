@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
+	"github.com/Wei-Shaw/sub2api/internal/domain"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/ctxkey"
 	"github.com/stretchr/testify/require"
 )
@@ -2360,6 +2361,19 @@ func newOpenAIImageChannelPricingResolverForTest(t *testing.T, groupID int64, mo
 	cache.loadedAt = time.Now()
 	cs := &ChannelService{}
 	cs.cache.Store(cache)
+	// 开关退役后注册表是唯一 token 价来源：给这个模型补一条注册表行，
+	// 否则 resolver 会 fail-closed，测试想验证的「token 计费保留 video 元数据」就走不到。
+	cs.repo = &mockChannelRepository{
+		getModelPriceFn: func(_ context.Context, modelID string, _ *int64) (*domain.ModelPriceRow, error) {
+			if modelID != model {
+				return nil, nil
+			}
+			return &domain.ModelPriceRow{
+				ModelID: model, Currency: "USD", FxMode: domain.PricingFxModeManual,
+				InputPrice: testPtrFloat64(3e-6), OutputPrice: testPtrFloat64(15e-6),
+			}, nil
+		},
+	}
 	return NewModelPricingResolver(cs, NewBillingService(&config.Config{}, nil))
 }
 

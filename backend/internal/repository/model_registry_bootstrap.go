@@ -12,12 +12,13 @@ import (
 
 // 模型注册表来源开关：
 //
-//	file —— 只用编译进二进制的 catalog 文件（默认，行为与今天一致）
-//	dual —— 同时读取注册表并比对差异，只打日志，不覆盖
+//	file —— 只用编译进二进制的 catalog 文件（灾难回退）
 //	db   —— 用注册表重建 catalog 的 models / aliases / 默认价（ui_presets 仍来自文件）
+//
+// dual（读注册表只比对打点）已随双跑收口退役：存量 "dual" 视为 db，否则会静默退回
+// 编译进二进制的旧数据。
 const (
 	modelRegistrySourceFile = "file"
-	modelRegistrySourceDual = "dual"
 	modelRegistrySourceDB   = "db"
 
 	settingKeyModelRegistrySource = "model_registry_source"
@@ -25,9 +26,7 @@ const (
 
 func normalizeModelRegistrySource(v string) string {
 	switch strings.ToLower(strings.TrimSpace(v)) {
-	case modelRegistrySourceDual:
-		return modelRegistrySourceDual
-	case modelRegistrySourceDB, "database":
+	case modelRegistrySourceDB, "database", "dual":
 		return modelRegistrySourceDB
 	default:
 		return modelRegistrySourceFile
@@ -54,21 +53,6 @@ func ApplyModelRegistrySource(ctx context.Context, db *sql.DB) {
 	case modelRegistrySourceFile:
 		slog.Info("model_registry.source", "source", source, "action", "file catalog in use")
 		return
-	case modelRegistrySourceDual:
-		snap, err := loadRegistrySnapshot(ctx, db)
-		if err != nil {
-			slog.Warn("model_registry.dual_load_failed", "error", err)
-			return
-		}
-		diffs, err := modelcatalog.DiffRegistry(snap)
-		if err != nil {
-			slog.Warn("model_registry.dual_diff_failed", "error", err)
-			return
-		}
-		for _, d := range diffs {
-			slog.Warn("model_registry.mismatch", "diff", d)
-		}
-		slog.Info("model_registry.source", "source", source, "diffs", len(diffs))
 	case modelRegistrySourceDB:
 		snap, err := loadRegistrySnapshot(ctx, db)
 		if err != nil {

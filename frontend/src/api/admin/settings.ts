@@ -1462,7 +1462,7 @@ export interface PricingPipelineSettings {
   /** 双算（dual）已收口，后端只返回 model_prices。 */
   pricing_source: 'model_prices'
   pricing_sources: string[]
-  registry_source: 'file' | 'dual' | 'db'
+  registry_source: 'file' | 'db'
   registry_sources: string[]
 }
 
