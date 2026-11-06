@@ -32,8 +32,8 @@ type ModelAliasEntry struct {
 
 // SupplyGapRow 是「有价无供给」审计的一行：模型有启用价格，但没有任何可调度账号映射它。
 type SupplyGapRow struct {
-	ModelID     string
-	Platform    string
-	AliasTarget bool // 是否被别名指向（仍可通过别名调用）
-	LastUsedAt  *string
+	ModelID     string  `json:"model_id"`
+	Platform    string  `json:"platform"`
+	AliasTarget bool    `json:"alias_target"` // 是否被别名指向（仍可通过别名调用）
+	LastUsedAt  *string `json:"last_used_at,omitempty"`
 }
