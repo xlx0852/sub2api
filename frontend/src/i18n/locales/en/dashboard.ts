@@ -334,6 +334,7 @@ export default {
     tokens: 'Tokens',
     cost: 'Cost',
     latency: 'Latency',
+    latencyAndRate: 'Latency / Rate',
     latencyFirstToken: 'First',
     latencyTotal: 'Total',
     timingDetail: {

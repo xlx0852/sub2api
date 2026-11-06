@@ -338,6 +338,7 @@ export default {
     tokens: 'Token',
     cost: '费用',
     latency: '延迟',
+    latencyAndRate: '延迟 / 速率',
     latencyFirstToken: '首字',
     latencyTotal: '总耗时',
     timingDetail: {

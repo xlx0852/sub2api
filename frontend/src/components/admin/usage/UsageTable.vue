@@ -102,7 +102,7 @@
 
             <div class="space-y-3 p-4">
               <section
-                v-if="isColumnVisible('cost') || isColumnVisible('tokens') || isColumnVisible('latency') || isColumnVisible('output_rate')"
+                v-if="isColumnVisible('cost') || isColumnVisible('tokens') || isColumnVisible('latency')"
                 class="grid grid-cols-2 gap-2"
               >
                 <div
@@ -159,7 +159,7 @@
                   :title="t('usage.timingDetail.open')"
                   @click="emit('timingClick', row)"
                 >
-                  <div class="text-[11px] font-medium text-gray-400 dark:text-dark-500">{{ t('usage.latency') }}</div>
+                  <div class="text-[11px] font-medium text-gray-400 dark:text-dark-500">{{ t('usage.latencyAndRate') }}</div>
                   <div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
                     <span class="flex items-center gap-1 whitespace-nowrap text-gray-400">
                       {{ t('usage.latencyFirstToken') }}
@@ -173,18 +173,15 @@
                         {{ formatDuration(row.duration_ms) }}
                       </span>
                     </span>
+                    <span
+                      class="whitespace-nowrap font-semibold tabular-nums"
+                      :class="getOutputRateTextClass(row)"
+                      :title="t('usage.outputRateHint')"
+                    >
+                      {{ formatOutputRate(row) }}
+                    </span>
                   </div>
                 </button>
-
-                <div
-                  v-if="isColumnVisible('output_rate')"
-                  class="rounded-lg bg-black/[0.03] px-3 py-2.5 dark:bg-white/[0.04]"
-                >
-                  <div class="text-[11px] font-medium text-gray-400 dark:text-dark-500">{{ t('usage.outputRate') }}</div>
-                  <div class="mt-1.5 text-sm font-semibold tabular-nums" :class="getOutputRateTextClass(row)">
-                    {{ formatOutputRate(row) }}
-                  </div>
-                </div>
               </section>
 
               <section v-if="hasMobileMeta(row)" class="space-y-2 border-t border-black/[0.06] pt-3 dark:border-white/[0.07]">
@@ -471,7 +468,7 @@
             :title="t('usage.timingDetail.open')"
             @click="emit('timingClick', row)"
           >
-            <!-- 首字与总耗时合并成一行，避免两行卡片把行高撑高一倍 -->
+            <!-- 首字 / 总耗时 / 速率合并在一列，单行显示 -->
             <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 rounded-md bg-gray-50/80 px-1.5 py-0.5 text-sm tabular-nums dark:bg-gray-800/50">
               <span class="flex items-center gap-1.5 whitespace-nowrap text-xs text-gray-400 dark:text-gray-500">
                 <span class="h-1.5 w-1.5 rounded-full" :class="getLatencyBarClass(row.first_token_ms, 'first_token')"></span>
@@ -487,18 +484,15 @@
                   {{ formatDuration(row.duration_ms) }}
                 </span>
               </span>
+              <span
+                class="whitespace-nowrap text-xs font-semibold"
+                :class="getOutputRateTextClass(row)"
+                :title="t('usage.outputRateHint')"
+              >
+                {{ formatOutputRate(row) }}
+              </span>
             </div>
           </button>
-        </template>
-
-        <template #cell-output_rate="{ row }">
-          <span
-            class="inline-flex min-w-[5.5rem] items-center justify-end rounded-md bg-gray-50/80 px-1.5 py-0.5 text-sm font-semibold tabular-nums dark:bg-gray-800/50"
-            :class="getOutputRateTextClass(row)"
-            :title="t('usage.outputRateHint')"
-          >
-            {{ formatOutputRate(row) }}
-          </span>
         </template>
 
         <template #cell-created_at="{ value }">
