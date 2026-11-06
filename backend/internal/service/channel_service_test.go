@@ -260,6 +260,10 @@ func (m *mockChannelRepository) ListModelPrices(ctx context.Context, modelID str
 	return nil, nil
 }
 
+func (m *mockChannelRepository) ListPricedModelsWithoutSupply(ctx context.Context) ([]domain.SupplyGapRow, error) {
+	return nil, nil
+}
+
 func (m *mockChannelRepository) ListGroupRefsByPolicy(ctx context.Context) (map[int64][]domain.GroupPolicyBinding, error) {
 	if m.listGroupRefsFn != nil {
 		return m.listGroupRefsFn(ctx)
