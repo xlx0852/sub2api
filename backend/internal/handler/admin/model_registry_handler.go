@@ -261,3 +261,14 @@ func (h *ChannelHandler) ListModelPrices(c *gin.Context) {
 	}
 	response.Success(c, gin.H{"items": out})
 }
+
+// DescribeSupplyGaps 列出「有价无供给」的模型（只读诊断）。
+// GET /api/v1/admin/models/supply-gaps
+func (h *ChannelHandler) DescribeSupplyGaps(c *gin.Context) {
+	gaps, err := h.channelService.DescribeSupplyGaps(c.Request.Context())
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, gaps)
+}

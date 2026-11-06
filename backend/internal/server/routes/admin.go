@@ -689,6 +689,7 @@ func registerChannelRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 	models := admin.Group("/models")
 	{
 		models.GET("", h.Admin.Channel.ListModels)
+		models.GET("/supply-gaps", h.Admin.Channel.DescribeSupplyGaps)
 		models.PUT("", h.Admin.Channel.UpsertModel)
 		models.GET("/:id/aliases", h.Admin.Channel.ListModelAliases)
 		models.PUT("/:id/aliases", h.Admin.Channel.ReplaceModelAliases)

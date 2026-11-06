@@ -47,6 +47,7 @@ type ChannelRepository interface {
 
 	// —— 模型注册表后台管理 ——
 	ListModelRegistry(ctx context.Context, platform, search string) ([]domain.ModelRegistryEntry, error)
+	ListPricedModelsWithoutSupply(ctx context.Context) ([]domain.SupplyGapRow, error)
 	UpsertModelRegistry(ctx context.Context, m *domain.ModelRegistryEntry, expectedVersion int64) (int64, error)
 	ListModelAliases(ctx context.Context, modelID string) ([]domain.ModelAliasEntry, error)
 	AliasConflict(ctx context.Context, alias, platform, modelID string) (string, error)

@@ -108,6 +108,7 @@ GET /api/v1/admin/model-catalog
 GET /api/v1/admin/models
 GET /api/v1/admin/models/:id/aliases
 GET /api/v1/admin/models/:id/prices
+GET /api/v1/admin/models/supply-gaps
 GET /api/v1/admin/openai/accounts/:id/quota
 GET /api/v1/admin/openai/oauth/device/status
 GET /api/v1/admin/ops/account-availability

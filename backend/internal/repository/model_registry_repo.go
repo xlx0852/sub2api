@@ -295,3 +295,46 @@ func (r *channelRepository) ListModelPrices(ctx context.Context, modelID string)
 	}
 	return out, rows.Err()
 }
+
+// ListPricedModelsWithoutSupply 返回有启用价格、但没有任何 active+schedulable 账号
+// 在 model_mapping 中声明的模型。platform 为空的 price-only 兼容 id 不返回（它们本就不直接供给）。
+func (r *channelRepository) ListPricedModelsWithoutSupply(ctx context.Context) ([]domain.SupplyGapRow, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		WITH priced AS (
+			SELECT DISTINCT model_id FROM model_prices WHERE enabled
+		),
+		supplied AS (
+			SELECT DISTINCT k AS model_id
+			FROM accounts a, jsonb_object_keys(coalesce(a.credentials->'model_mapping','{}'::jsonb)) k
+			WHERE a.deleted_at IS NULL AND a.status = 'active' AND a.schedulable
+		)
+		SELECT m.id, m.platform,
+		       EXISTS(SELECT 1 FROM model_aliases a WHERE a.model_id = m.id) AS alias_target,
+		       to_char((SELECT max(u.created_at) FROM usage_logs u WHERE u.model = m.id), 'YYYY-MM-DD') AS last_used
+		FROM models m
+		JOIN priced p ON p.model_id = m.id
+		LEFT JOIN supplied s ON s.model_id = m.id
+		WHERE s.model_id IS NULL
+		  AND trim(coalesce(m.platform,'')) <> ''
+		  AND m.enabled AND NOT m.retired
+		ORDER BY m.platform, m.id`)
+	if err != nil {
+		return nil, fmt.Errorf("list priced models without supply: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var out []domain.SupplyGapRow
+	for rows.Next() {
+		var row domain.SupplyGapRow
+		var lastUsed sql.NullString
+		if err := rows.Scan(&row.ModelID, &row.Platform, &row.AliasTarget, &lastUsed); err != nil {
+			return nil, fmt.Errorf("scan supply gap: %w", err)
+		}
+		if lastUsed.Valid {
+			v := lastUsed.String
+			row.LastUsedAt = &v
+		}
+		out = append(out, row)
+	}
+	return out, rows.Err()
+}

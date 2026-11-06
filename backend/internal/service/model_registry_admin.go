@@ -166,3 +166,32 @@ func (s *ChannelService) ListModelPricesFor(ctx context.Context, modelID string)
 	}
 	return s.repo.ListModelPrices(ctx, strings.TrimSpace(modelID))
 }
+
+// SupplyGap 是「有价无供给」审计结果。
+type SupplyGap struct {
+	Total       int                   `json:"total"`
+	CallableVia int                   `json:"callable_via_alias"`
+	Entries     []domain.SupplyGapRow `json:"entries"`
+}
+
+// DescribeSupplyGaps 列出「有启用价格、但没有任何可调度账号映射」的模型。
+//
+// 这类模型在注册表里可见、价格正确，但客户调用会 503（无可用账号）。区分两种：
+//   - AliasTarget=true：仍可通过别名调用（别名解析到别的模型）
+//   - AliasTarget=false：完全不可达，属于配置残留或供给缺失
+func (s *ChannelService) DescribeSupplyGaps(ctx context.Context) (*SupplyGap, error) {
+	if s == nil || s.repo == nil {
+		return nil, fmt.Errorf("%w: repository unavailable", ErrInvalidInput)
+	}
+	rows, err := s.repo.ListPricedModelsWithoutSupply(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := &SupplyGap{Total: len(rows), Entries: rows}
+	for _, row := range rows {
+		if row.AliasTarget {
+			out.CallableVia++
+		}
+	}
+	return out, nil
+}
