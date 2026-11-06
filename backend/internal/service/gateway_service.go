@@ -1177,14 +1177,31 @@ func (s *GatewayService) getOAuthToken(ctx context.Context, account *Account) (s
 }
 
 // GetAvailableModels returns the list of models available for a group
-// It aggregates model_mapping keys from all schedulable accounts in the group
+// It aggregates model_mapping keys from all schedulable accounts in the group.
+//
+// 返回 allowAll 表示「组内存在没有任何 model_mapping 的可调度账号」——这类账号对全部模型
+// 放行，调用方因此要并入平台目录默认模型。只有显式 mapping 的组必须只返回映射到的模型：
+// 早先无条件并入目录模型，会让「国模」组显示 gpt-5.x/6.x 全家桶（运营实测反馈）。
 func (s *GatewayService) GetAvailableModels(ctx context.Context, groupID *int64, platform string) []string {
+	models, allowAll, _ := s.getAvailableModels(ctx, groupID, platform)
+	_ = allowAll
+	return models
+}
+
+// GetAvailableModelsWithWildcard 同 GetAvailableModels，并报告是否需要对全部模型放行。
+func (s *GatewayService) GetAvailableModelsWithWildcard(ctx context.Context, groupID *int64, platform string) ([]string, bool) {
+	models, allowAll, _ := s.getAvailableModels(ctx, groupID, platform)
+	return models, allowAll
+}
+
+// getAvailableModels 返回模型清单、是否允许全部模型，以及组内是否存在可调度账号。
+func (s *GatewayService) getAvailableModels(ctx context.Context, groupID *int64, platform string) ([]string, bool, bool) {
 	cacheKey := modelsListCacheKey(groupID, platform)
 	if s.modelsListCache != nil {
 		if cached, found := s.modelsListCache.Get(cacheKey); found {
-			if models, ok := cached.([]string); ok {
+			if entry, ok := cached.(modelsListCacheEntry); ok {
 				modelsListCacheHitTotal.Add(1)
-				return cloneStringSlice(models)
+				return cloneStringSlice(entry.models), entry.allowAll, entry.hasAccounts
 			}
 		}
 	}
@@ -1200,7 +1217,7 @@ func (s *GatewayService) GetAvailableModels(ctx context.Context, groupID *int64,
 	}
 
 	if err != nil || len(accounts) == 0 {
-		return nil
+		return nil, false, false
 	}
 
 	// Filter by platform if specified
@@ -1212,31 +1229,33 @@ func (s *GatewayService) GetAvailableModels(ctx context.Context, groupID *int64,
 			}
 		}
 		accounts = filtered
+		if len(accounts) == 0 {
+			return nil, false, false
+		}
 	}
 
-	// Collect unique models from all accounts
+	// Collect unique models from all accounts. An account with no mapping accepts
+	// every model, so the group must fall back to the platform catalog.
 	modelSet := make(map[string]struct{})
 	hasAnyMapping := false
+	allowAll := false
 
 	for _, acc := range accounts {
 		mapping := acc.GetModelMapping()
-		if len(mapping) > 0 {
-			hasAnyMapping = true
-			for model := range mapping {
-				modelSet[model] = struct{}{}
-			}
+		if len(mapping) == 0 {
+			allowAll = true
+			continue
+		}
+		hasAnyMapping = true
+		for model := range mapping {
+			modelSet[model] = struct{}{}
 		}
 	}
 
-	if !hasAnyMapping {
-		if s.modelsListCache != nil {
-			s.modelsListCache.Set(cacheKey, []string(nil), s.modelsListCacheTTL)
-			modelsListCacheStoreTotal.Add(1)
-		}
-		return nil
+	if !hasAnyMapping && !allowAll {
+		return nil, false, false
 	}
 
-	// Convert to slice
 	models := make([]string, 0, len(modelSet))
 	for model := range modelSet {
 		models = append(models, model)
@@ -1244,10 +1263,21 @@ func (s *GatewayService) GetAvailableModels(ctx context.Context, groupID *int64,
 	sort.Strings(models)
 
 	if s.modelsListCache != nil {
-		s.modelsListCache.Set(cacheKey, cloneStringSlice(models), s.modelsListCacheTTL)
+		s.modelsListCache.Set(cacheKey, modelsListCacheEntry{
+			models:      cloneStringSlice(models),
+			allowAll:    allowAll,
+			hasAccounts: true,
+		}, s.modelsListCacheTTL)
 		modelsListCacheStoreTotal.Add(1)
 	}
-	return cloneStringSlice(models)
+	return cloneStringSlice(models), allowAll, true
+}
+
+// modelsListCacheEntry 缓存模型清单与「是否对全部模型放行」，避免只凭清单长度反推语义。
+type modelsListCacheEntry struct {
+	models      []string
+	allowAll    bool
+	hasAccounts bool
 }
 
 func (s *GatewayService) InvalidateAvailableModelsCache(groupID *int64, platform string) {

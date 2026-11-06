@@ -175,15 +175,12 @@ func TestGatewayModels_CustomModelsListDisabledKeepsOriginalModels(t *testing.T)
 	var got gatewayModelsResponseForTest
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
 	ids := modelIDsForTest(got.Data)
-	// Catalog is always merged for OpenAI so mapping lag cannot hide new families.
-	require.Contains(t, ids, "gpt-5.4")
-	require.Contains(t, ids, "gpt-5.5")
-	require.Contains(t, ids, "gpt-5.6-sol")
-	require.Contains(t, ids, "gpt-5.6-terra")
-	require.Contains(t, ids, "gpt-5.6-luna")
+	// 账号都有显式 mapping 时，清单只等于映射并集：catalog 默认集不再并入，
+	// 否则会列出该组根本调不通的模型（运营实测：国模组显示 gpt-6 全家桶）。
+	require.ElementsMatch(t, []string{"gpt-5.5", "gpt-5.4"}, ids)
 }
 
-func TestGatewayModels_OpenAIMergesCatalogWhenAccountMappingLags(t *testing.T) {
+func TestGatewayModels_OpenAIListsOnlyMappedModelsForExplicitMapping(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
 	groupID := int64(29)
@@ -222,18 +219,16 @@ func TestGatewayModels_OpenAIMergesCatalogWhenAccountMappingLags(t *testing.T) {
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
 	ids := modelIDsForTest(got.Data)
 
-	// Catalog families surface first even when mapping is stale.
-	require.Contains(t, ids, "gpt-5.6-sol")
-	require.Contains(t, ids, "gpt-5.6-terra")
-	require.Contains(t, ids, "gpt-5.6-luna")
-	require.Contains(t, ids, "gpt-5.5")
-	// Account-only mapping extras are preserved.
-	require.Contains(t, ids, "account-only-id")
+	// 只列账号 mapping 真正声明的模型；catalog 里的新家族不冒充「可用」。
+	require.ElementsMatch(t, []string{"gpt-5.5", "account-only-id"}, ids)
+	require.NotContains(t, ids, "gpt-5.6-sol")
 	// OpenAI response shape (not Claude created_at-only list).
 	require.NotEmpty(t, got.Data)
-	require.Equal(t, "model", got.Data[0].Object)
-	require.NotZero(t, got.Data[0].Created)
-	require.Equal(t, "openai", got.Data[0].OwnedBy)
+	for i := range got.Data {
+		require.Equal(t, "model", got.Data[i].Object)
+		require.NotZero(t, got.Data[i].Created)
+		require.Equal(t, "openai", got.Data[i].OwnedBy)
+	}
 }
 
 func TestGatewayModels_CustomModelsListFiltersAndOrdersMappedModels(t *testing.T) {
@@ -585,7 +580,7 @@ func TestGatewayModels_CustomModelsListFiltersDefaultFallbackModels(t *testing.T
 			Platform: service.PlatformOpenAI,
 			ModelsListConfig: service.GroupModelsListConfig{
 				Enabled: true,
-				Models:  []string{"gpt-5.5", "legacy-gpt-2024", "gpt-5.4"},
+				Models:  []string{"gpt-5.5", "legacy-gpt-2024", "gpt-5.6-terra"},
 			},
 		},
 	})
@@ -596,7 +591,7 @@ func TestGatewayModels_CustomModelsListFiltersDefaultFallbackModels(t *testing.T
 
 	var got gatewayModelsResponseForTest
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
-	require.Equal(t, []string{"gpt-5.5", "gpt-5.4"}, modelIDsForTest(got.Data))
+	require.Equal(t, []string{"gpt-5.5", "gpt-5.6-terra"}, modelIDsForTest(got.Data))
 }
 
 func TestGatewayModels_OpenAICustomModelsListKeepsOpenAIResponseShapeForDefaultFallback(t *testing.T) {
@@ -622,7 +617,7 @@ func TestGatewayModels_OpenAICustomModelsListKeepsOpenAIResponseShapeForDefaultF
 			Platform: service.PlatformOpenAI,
 			ModelsListConfig: service.GroupModelsListConfig{
 				Enabled: true,
-				Models:  []string{"gpt-5.5", "gpt-5.4"},
+				Models:  []string{"gpt-5.5", "gpt-5.6-terra"},
 			},
 		},
 	})
@@ -633,7 +628,7 @@ func TestGatewayModels_OpenAICustomModelsListKeepsOpenAIResponseShapeForDefaultF
 
 	var got gatewayModelsResponseForTest
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
-	require.Equal(t, []string{"gpt-5.5", "gpt-5.4"}, modelIDsForTest(got.Data))
+	require.Equal(t, []string{"gpt-5.5", "gpt-5.6-terra"}, modelIDsForTest(got.Data))
 	require.Equal(t, "model", got.Data[0].Object)
 	require.NotZero(t, got.Data[0].Created)
 	require.Equal(t, "openai", got.Data[0].OwnedBy)

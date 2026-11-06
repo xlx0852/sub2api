@@ -18,15 +18,16 @@ import (
 // ResolveGroupAvailableModels 返回某分组对客户端暴露的模型清单。
 // groupID 为 nil 时按平台聚合全部可调度账号（与 /v1/models 无分组上下文时一致）。
 //
-// OpenAI 始终并入目录默认模型：既覆盖账号 model_mapping 落后于新 Codex 家族的情况，
-// 也让「账号没有任何 mapping」时仍然给出可售清单（旧 handler 的同等行为）。
+// OpenAI 目录默认模型只在「组内存在无 mapping 的账号」时并入：那种账号对全部模型放行，
+// 清单必须包含目录。反过来，组内账号全部配了显式 mapping 时清单就只等于映射并集——
+// 否则「国模」组会显示 gpt-5.x/6.x 全家桶（运营实测反馈的错数）。
 func (s *GatewayService) ResolveGroupAvailableModels(ctx context.Context, groupID *int64, platform string) []string {
 	if s == nil {
 		return nil
 	}
 	platform = strings.TrimSpace(platform)
-	models := s.GetAvailableModels(ctx, groupID, platform)
-	if platform == PlatformOpenAI {
+	models, allowAll := s.GetAvailableModelsWithWildcard(ctx, groupID, platform)
+	if platform == PlatformOpenAI && allowAll {
 		models = MergeModelIDs(openai.DefaultModelIDs(), models)
 	}
 	return models
@@ -35,16 +36,20 @@ func (s *GatewayService) ResolveGroupAvailableModels(ctx context.Context, groupI
 // ResolveGroupCustomModelsList 在分组配置了自定义清单时按清单过滤，返回最终对外列表。
 // enabled=false（未配置或已关闭）时返回 availableModels 原样。
 //
-// source 语义：Anthropic 组把内置默认模型并进候选（自定义清单可以勾选账号 mapping 里没有
-// 但平台内置支持的模型）；非 Anthropic 只用账号聚合结果。source 为空时 filterModelsByCustomList
-// 退回 fallbackModels，与 /v1/models 在「空 mapping」时的兜底一致。
+// 语义（两条独立原则，不要混）：
+//   - 没有自定义清单时，清单 = 账号 mapping 并集。不并入 catalog，避免列出调不通的模型。
+//   - 运营显式启用了自定义清单时，其勾选视同人工裁决：清单内的模型只要平台内置支持就放行，
+//     即使账号 mapping 里暂时没有（运营可能刚上架、mapping 还没补）。
+//
+// Anthropic 额外把 antigravity 模型并入候选（沿用旧行为）。
 func ResolveGroupCustomModelsList(platform string, availableModels []string, cfg GroupModelsListConfig) ([]string, bool) {
 	if !cfg.Enabled || len(cfg.Models) == 0 {
 		return availableModels, false
 	}
 	fallbackModels := DefaultModelIDsForPlatform(platform)
 	source := availableModels
-	if platform == PlatformAnthropic && len(availableModels) > 0 {
+	if len(availableModels) > 0 || len(cfg.Models) > 0 {
+		// 运营勾选的模型可以来自「账号 mapping 并集」或「平台内置清单」。
 		source = MergeModelIDs(availableModels, fallbackModels)
 	}
 	return filterModelsByCustomList(source, fallbackModels, cfg.Models), true
