@@ -160,26 +160,31 @@
                   @click="emit('timingClick', row)"
                 >
                   <div class="text-[11px] font-medium text-gray-400 dark:text-dark-500">{{ t('usage.latencyAndRate') }}</div>
-                  <div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-                    <span class="flex items-center gap-1 whitespace-nowrap text-gray-400">
-                      {{ t('usage.latencyFirstToken') }}
-                      <span class="font-semibold tabular-nums" :class="getLatencyTextClass(row.first_token_ms, 'first_token')">
-                        {{ formatDuration(row.first_token_ms) }}
-                      </span>
+                  <div class="mt-1.5 flex items-stretch gap-2">
+                    <span class="flex w-0.5 shrink-0 flex-col gap-px" aria-hidden="true">
+                      <span class="flex-1 rounded-t-full" :class="getLatencyBarClass(row.first_token_ms, 'first_token')"></span>
+                      <span class="flex-1 rounded-b-full" :class="getLatencyBarClass(row.duration_ms, 'duration')"></span>
                     </span>
-                    <span class="flex items-center gap-1 whitespace-nowrap text-gray-400">
-                      {{ t('usage.latencyTotal') }}
-                      <span class="font-semibold tabular-nums" :class="getLatencyTextClass(row.duration_ms, 'duration')">
-                        {{ formatDuration(row.duration_ms) }}
-                      </span>
-                    </span>
-                    <span
-                      class="whitespace-nowrap font-semibold tabular-nums"
-                      :class="getOutputRateTextClass(row)"
-                      :title="t('usage.outputRateHint')"
-                    >
-                      {{ formatOutputRate(row) }}
-                    </span>
+                    <div class="grid min-w-0 gap-0.5 text-xs">
+                      <div class="flex items-baseline justify-between gap-2">
+                        <span class="whitespace-nowrap text-gray-400">{{ t('usage.latencyFirstToken') }}</span>
+                        <span class="font-semibold tabular-nums" :class="getLatencyTextClass(row.first_token_ms, 'first_token')">
+                          {{ formatDuration(row.first_token_ms) }}
+                        </span>
+                      </div>
+                      <div class="flex items-baseline justify-between gap-2">
+                        <span class="whitespace-nowrap text-gray-400">{{ t('usage.latencyTotal') }}</span>
+                        <span class="font-semibold tabular-nums" :class="getLatencyTextClass(row.duration_ms, 'duration')">
+                          {{ formatDuration(row.duration_ms) }}
+                        </span>
+                      </div>
+                      <div class="flex items-baseline justify-between gap-2">
+                        <span class="whitespace-nowrap text-gray-400">{{ t('usage.outputRateShort') }}</span>
+                        <span class="font-semibold tabular-nums" :class="getOutputRateTextClass(row)" :title="t('usage.outputRateHint')">
+                          {{ formatOutputRate(row) }}
+                        </span>
+                      </div>
+                    </div>
                   </div>
                 </button>
               </section>
@@ -468,29 +473,32 @@
             :title="t('usage.timingDetail.open')"
             @click="emit('timingClick', row)"
           >
-            <!-- 首字 / 总耗时 / 速率合并在一列，单行显示 -->
-            <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 rounded-md bg-gray-50/80 px-1.5 py-0.5 text-sm tabular-nums dark:bg-gray-800/50">
-              <span class="flex items-center gap-1.5 whitespace-nowrap text-xs text-gray-400 dark:text-gray-500">
-                <span class="h-1.5 w-1.5 rounded-full" :class="getLatencyBarClass(row.first_token_ms, 'first_token')"></span>
-                {{ t('usage.latencyFirstToken') }}
-                <span class="font-semibold" :class="getLatencyTextClass(row.first_token_ms, 'first_token')">
-                  {{ formatDuration(row.first_token_ms) }}
-                </span>
+            <!-- 三行竖排 + 左侧分段色条：上段首字等级、下段总耗时等级 -->
+            <div class="flex min-w-0 items-stretch gap-2">
+              <span class="flex w-0.5 shrink-0 flex-col gap-px" aria-hidden="true">
+                <span class="flex-1 rounded-t-full" :class="getLatencyBarClass(row.first_token_ms, 'first_token')"></span>
+                <span class="flex-1 rounded-b-full" :class="getLatencyBarClass(row.duration_ms, 'duration')"></span>
               </span>
-              <span class="flex items-center gap-1.5 whitespace-nowrap text-xs text-gray-400 dark:text-gray-500">
-                <span class="h-1.5 w-1.5 rounded-full" :class="getLatencyBarClass(row.duration_ms, 'duration')"></span>
-                {{ t('usage.latencyTotal') }}
-                <span class="font-semibold" :class="getLatencyTextClass(row.duration_ms, 'duration')">
-                  {{ formatDuration(row.duration_ms) }}
-                </span>
-              </span>
-              <span
-                class="whitespace-nowrap text-xs font-semibold"
-                :class="getOutputRateTextClass(row)"
-                :title="t('usage.outputRateHint')"
-              >
-                {{ formatOutputRate(row) }}
-              </span>
+              <div class="grid min-w-0 gap-0.5 text-sm tabular-nums">
+                <div class="flex items-baseline gap-2">
+                  <span class="whitespace-nowrap text-xs text-gray-400 dark:text-gray-500">{{ t('usage.latencyFirstToken') }}</span>
+                  <span class="font-semibold" :class="getLatencyTextClass(row.first_token_ms, 'first_token')">
+                    {{ formatDuration(row.first_token_ms) }}
+                  </span>
+                </div>
+                <div class="flex items-baseline gap-2">
+                  <span class="whitespace-nowrap text-xs text-gray-400 dark:text-gray-500">{{ t('usage.latencyTotal') }}</span>
+                  <span class="font-semibold" :class="getLatencyTextClass(row.duration_ms, 'duration')">
+                    {{ formatDuration(row.duration_ms) }}
+                  </span>
+                </div>
+                <div class="flex items-baseline gap-2">
+                  <span class="whitespace-nowrap text-xs text-gray-400 dark:text-gray-500">{{ t('usage.outputRateShort') }}</span>
+                  <span class="font-semibold" :class="getOutputRateTextClass(row)" :title="t('usage.outputRateHint')">
+                    {{ formatOutputRate(row) }}
+                  </span>
+                </div>
+              </div>
             </div>
           </button>
         </template>

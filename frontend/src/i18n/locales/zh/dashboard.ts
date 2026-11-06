@@ -422,6 +422,7 @@ export default {
       noCacheHit: '无缓存命中'
     },
     outputRate: '速率',
+    outputRateShort: '输出 TPS',
     outputRateHint: '输出 Token 速率 = output_tokens / (总耗时 - 首字延迟)，仅统计生成阶段',
     firstToken: '首 Token',
     duration: '耗时',

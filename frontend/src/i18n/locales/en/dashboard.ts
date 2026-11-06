@@ -418,6 +418,7 @@ export default {
       noCacheHit: 'No cache hit'
     },
     outputRate: 'Rate',
+    outputRateShort: 'Output TPS',
     outputRateHint: 'Output token rate = output_tokens / (total duration - first token latency), generation phase only',
     firstToken: 'First Token',
     duration: 'Duration',
