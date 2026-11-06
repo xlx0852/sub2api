@@ -4,8 +4,10 @@ package service
 
 import (
 	"bytes"
+	"encoding/json"
 	"log"
 	"math"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -33,7 +35,33 @@ func captureStdLog(t *testing.T) *bytes.Buffer {
 }
 
 func newTestBillingService() *BillingService {
-	return NewBillingService(&config.Config{}, nil)
+	s := NewBillingService(&config.Config{}, nil)
+	s.initTestFallbackPricing()
+	return s
+}
+
+// initTestFallbackPricing 从 fixture 给测试实例注入价格基准。
+//
+// 生产已退役 catalog fallback（Phase 4.2：注册表是唯一来源），但大量测试以这些价格
+// 作为断言基准。fixture 是退役前从 catalog v18 提取的快照，保证测试断言不受
+// 注册表内容变化的影响，也不再依赖会被 DB 注册表覆盖的全局 catalog 单例。
+func (s *BillingService) initTestFallbackPricing() {
+	raw, err := os.ReadFile("testdata/fallback_pricing_fixture.json")
+	if err != nil {
+		return
+	}
+	var fixture struct {
+		Entries map[string]modelcatalog.PriceEntry `json:"entries"`
+	}
+	if err := json.Unmarshal(raw, &fixture); err != nil {
+		return
+	}
+	for key, entry := range fixture.Entries {
+		e := entry
+		if p := priceEntryToModelPricing(e); p != nil {
+			s.fallbackPrices[key] = p
+		}
+	}
 }
 
 func TestCalculateCost_BasicComputation(t *testing.T) {

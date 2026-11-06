@@ -11,6 +11,12 @@ import (
 )
 
 func newTestBillingServiceForResolver() *BillingService {
+	s := NewBillingService(&config.Config{}, nil)
+	s.initTestFallbackPricing()
+	return s
+}
+
+func newTestBillingServiceForResolverUnused() *BillingService {
 	bs := &BillingService{
 		fallbackPrices: make(map[string]*ModelPricing),
 	}

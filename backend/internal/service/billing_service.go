@@ -4,9 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
 	"strings"
-	"sync"
 	"time"
 
 	appbilling "github.com/Wei-Shaw/sub2api/internal/app/billing"
@@ -157,10 +155,6 @@ type BillingService struct {
 	fallbackPrices map[string]*ModelPricing // 硬编码回退价格
 	now            func() time.Time
 
-	// fallbackWarnSeen 记录已打过 fallback 警告日志的(已小写化)模型名,
-	// 让 "[Billing] Using fallback pricing" 每个模型每进程最多打一条,
-	// 避免热路径上每请求刷屏(issue #3394)。零值即可用,无需在构造函数初始化。
-	fallbackWarnSeen sync.Map
 	// 设置读取器（供仍保留的运维开关使用，见 pricing_pipeline_setting.go）。
 	settingsReader billingSettingsReader
 }
@@ -173,9 +167,6 @@ func NewBillingService(cfg *config.Config, pricingService *PricingService) *Bill
 		fallbackPrices: make(map[string]*ModelPricing),
 		now:            time.Now,
 	}
-
-	// 初始化硬编码回退价格（当动态价格不可用时使用）
-	s.initFallbackPricing()
 
 	return s
 }
@@ -587,17 +578,9 @@ func (s *BillingService) GetModelPricing(model string) (*ModelPricing, error) {
 	}
 
 	// 2. 使用硬编码回退价格
-	fallback := s.getFallbackPricing(model)
-	if fallback != nil {
-		// 按模型名去重:每个模型每进程最多打一条 warn,避免热路径每请求刷屏（issue #3394）。
-		// model 在函数入口已 ToLower,故 GLM-5.2 / glm-5.2 视为同一条目。
-		if _, seen := s.fallbackWarnSeen.LoadOrStore(model, struct{}{}); !seen {
-			log.Printf("[Billing] Using fallback pricing for model: %s", model)
-		}
-		pricing := s.applyModelSpecificPricingPolicy(model, fallback)
-		return applyDeepSeekOfficialPeakPricing(model, pricing), nil
-	}
-
+	// catalog fallback_pricing 层已随 Phase 4 退役（openspec: retire-legacy-pricing-layers 4.2）：
+	// model_prices 注册表是唯一价格来源，未命中即 fail-closed。
+	// 删除前已验证 catalog 的 91 条 fallback 全部被注册表默认行覆盖。
 	return nil, fmt.Errorf("%w for model: %s", ErrModelPricingUnavailable, model)
 }
 

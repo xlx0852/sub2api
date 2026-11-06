@@ -1,6 +1,8 @@
 package modelcatalog
 
 import (
+	"encoding/json"
+	"os"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -9,7 +11,21 @@ import (
 // Fast mode（service_tier=priority/fast）下缓存写入与输入同倍率，因此 catalog 价格条目
 // 必须能表达 cache_creation_input_token_cost_priority；缺字段会导致
 // priceEntryToModelPricing 丢档、fast 请求按标准价少收。
+// fixture 是退役前的 catalog v18 fallback_pricing 快照：数据完整性检查改用它，
+// 不再依赖会被 DB 注册表覆盖、且生产已清空的全局 catalog。
+func loadFallbackPricingFixture(t *testing.T) map[string]PriceEntry {
+	t.Helper()
+	raw, err := os.ReadFile("../../service/testdata/fallback_pricing_fixture.json")
+	require.NoErrorf(t, err, "fixture: %v", err)
+	var f struct {
+		Entries map[string]PriceEntry `json:"entries"`
+	}
+	require.NoErrorf(t, json.Unmarshal(raw, &f), "fixture: %v", err)
+	return f.Entries
+}
+
 func TestFallbackPricingCarriesCacheWritePriority(t *testing.T) {
+	fixture := loadFallbackPricingFixture(t)
 	cases := map[string]float64{
 		// 官方 Fast 表 cache-write 列（USD per MTok）
 		"gpt-6-astra":   2.5e-05,
@@ -22,8 +38,8 @@ func TestFallbackPricingCarriesCacheWritePriority(t *testing.T) {
 	}
 
 	for model, want := range cases {
-		entry, ok := ResolvePriceEntry(model)
-		require.Truef(t, ok, "%s missing from fallback_pricing", model)
+		entry, ok := fixture[model]
+		require.Truef(t, ok, "%s missing from fixture", model)
 		require.NotZerof(t, entry.CacheCreationInputTokenCostPriority,
 			"%s must declare a Fast-tier cache-write price", model)
 		require.InDeltaf(t, want, entry.CacheCreationInputTokenCostPriority, 1e-15,
@@ -45,9 +61,10 @@ func TestGPT61SolCacheReadIsFivePercentOfInput(t *testing.T) {
 		"gpt-6-sol":   2e-07, // 官方 $0.20/MTok
 		"gpt-6.1-sol": 1e-07, // 官方 $0.10/MTok
 	}
+	fixture := loadFallbackFixture(t)
 	for model, want := range cases {
-		entry, ok := ResolvePriceEntry(model)
-		require.Truef(t, ok, "%s missing from fallback_pricing", model)
+		entry, ok := fixture[model]
+		require.Truef(t, ok, "%s missing from fixture", model)
 		require.InDeltaf(t, want, entry.CacheReadInputTokenCost, 1e-15,
 			"%s cache read price", model)
 		require.InDeltaf(t, 2*want, entry.CacheReadInputTokenCostPriority, 1e-15,
@@ -55,8 +72,8 @@ func TestGPT61SolCacheReadIsFivePercentOfInput(t *testing.T) {
 	}
 
 	// 6.1 不应命中 6-sol 的条目（前缀匹配放宽即会退化为 $0.20/MTok）。
-	sol, _ := ResolvePriceEntry("gpt-6-sol")
-	sixOne, ok := ResolvePriceEntry("gpt-6.1-sol")
+	sol := fixture["gpt-6-sol"]
+	sixOne, ok := fixture["gpt-6.1-sol"]
 	require.True(t, ok)
 	require.NotEqual(t, sol.CacheReadInputTokenCost, sixOne.CacheReadInputTokenCost,
 		"gpt-6.1-sol must resolve its own cache-read price, not gpt-6-sol's")
@@ -66,7 +83,7 @@ func TestGPT61SolCacheReadIsFivePercentOfInput(t *testing.T) {
 // 否则会给官方未定义的档位按高价计费。
 func TestCyberModelsHaveNoLongContextPricing(t *testing.T) {
 	for _, model := range []string{"gpt-5.6-cyber", "gpt-5.5-cyber"} {
-		entry, ok := ResolvePriceEntry(model)
+		entry, ok := fallbackFixture(t)[model]
 		if !ok {
 			continue // 未登记在 catalog fallback_pricing 时由定价镜像承担，跳过
 		}
