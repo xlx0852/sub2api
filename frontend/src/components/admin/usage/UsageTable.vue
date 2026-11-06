@@ -272,16 +272,16 @@
         </template>
 
         <template #cell-model="{ row }">
-          <div v-if="row.model_mapping_chain && row.model_mapping_chain.includes('→')" class="space-y-0.5 text-xs">
+          <div v-if="row.model_mapping_chain && row.model_mapping_chain.includes('→')" class="min-w-0 space-y-0.5 text-xs">
             <div
               v-for="(step, i) in row.model_mapping_chain.split('→')"
               :key="i"
-              class="inline-flex max-w-full items-center gap-1 break-all"
+              class="flex min-w-0 items-start gap-1"
               :class="i === 0 ? 'font-medium text-gray-900 dark:text-white' : 'text-gray-500 dark:text-gray-400'"
               :style="i > 0 ? `padding-left: ${i * 0.75}rem` : ''"
             >
-              <span v-if="i > 0" class="mr-0.5">↳</span>
-              <span>{{ step }}</span>
+              <span v-if="i > 0" class="shrink-0">↳</span>
+              <span class="min-w-0 break-all">{{ step }}</span>
               <Icon
                 v-if="i === 0 && isFastServiceTier(row.service_tier)"
                 name="bolt"
@@ -291,9 +291,9 @@
               />
             </div>
           </div>
-          <div v-else-if="row.upstream_model && row.upstream_model !== row.model" class="space-y-0.5 text-xs">
-            <div class="inline-flex max-w-full items-center gap-1 break-all font-medium text-gray-900 dark:text-white">
-              <span>{{ row.model }}</span>
+          <div v-else-if="row.upstream_model && row.upstream_model !== row.model" class="min-w-0 space-y-0.5 text-xs">
+            <div class="flex min-w-0 items-start gap-1 font-medium text-gray-900 dark:text-white">
+              <span class="min-w-0 break-all">{{ row.model }}</span>
               <Icon
                 v-if="isFastServiceTier(row.service_tier)"
                 name="bolt"
