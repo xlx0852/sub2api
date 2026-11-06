@@ -17,151 +17,8 @@ import (
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
-	"github.com/Wei-Shaw/sub2api/internal/pkg/openai"
 	"github.com/Wei-Shaw/sub2api/internal/ports"
 	"github.com/Wei-Shaw/sub2api/internal/util/urlvalidator"
-	"go.uber.org/zap"
-)
-
-var (
-	openAIModelDatePattern     = regexp.MustCompile(`-\d{8}$`)
-	openAIModelBasePattern     = regexp.MustCompile(`^(gpt-\d+(?:\.\d+)?)(?:-|$)`)
-	openAIGPT54FallbackPricing = &LiteLLMModelPricing{
-		InputCostPerToken:               2.5e-06, // $2.5 per MTok
-		OutputCostPerToken:              1.5e-05, // $15 per MTok
-		CacheReadInputTokenCost:         2.5e-07, // $0.25 per MTok
-		LongContextInputTokenThreshold:  272000,
-		LongContextInputCostMultiplier:  2.0,
-		LongContextOutputCostMultiplier: 1.5,
-		LiteLLMProvider:                 "openai",
-		Mode:                            "chat",
-		SupportsPromptCaching:           true,
-	}
-	openAIGPT56SolFallbackPricing = &LiteLLMModelPricing{
-		InputCostPerToken:                   4e-06,
-		InputCostPerTokenPriority:           8e-06,
-		OutputCostPerToken:                  2e-05,
-		OutputCostPerTokenPriority:          4e-05,
-		CacheCreationInputTokenCost:         5e-06,
-		CacheCreationInputTokenCostPriority: 1e-05,
-		CacheReadInputTokenCost:             4e-07,
-		CacheReadInputTokenCostPriority:     8e-07,
-		LongContextInputTokenThreshold:      openAIGPT54LongContextInputThreshold,
-		LongContextInputCostMultiplier:      openAIGPT54LongContextInputMultiplier,
-		LongContextOutputCostMultiplier:     openAIGPT54LongContextOutputMultiplier,
-		SupportsServiceTier:                 true,
-		LiteLLMProvider:                     "openai",
-		Mode:                                "chat",
-		SupportsPromptCaching:               true,
-	}
-	openAIGPT56TerraFallbackPricing = &LiteLLMModelPricing{
-		InputCostPerToken:                   2e-06,   // $2.00 per MTok (2026-07-30)
-		InputCostPerTokenPriority:           4e-06,   // $4.00 per MTok
-		OutputCostPerToken:                  1.2e-05, // $12.00 per MTok
-		OutputCostPerTokenPriority:          2.4e-05, // $24.00 per MTok
-		CacheCreationInputTokenCost:         2.5e-06,
-		CacheCreationInputTokenCostPriority: 5e-06,
-		CacheReadInputTokenCost:             2e-07,
-		CacheReadInputTokenCostPriority:     4e-07,
-		LongContextInputTokenThreshold:      openAIGPT54LongContextInputThreshold,
-		LongContextInputCostMultiplier:      openAIGPT54LongContextInputMultiplier,
-		LongContextOutputCostMultiplier:     openAIGPT54LongContextOutputMultiplier,
-		SupportsServiceTier:                 true,
-		LiteLLMProvider:                     "openai",
-		Mode:                                "chat",
-		SupportsPromptCaching:               true,
-	}
-	openAIGPT56LunaFallbackPricing = &LiteLLMModelPricing{
-		// 官方基准价 $0.20/$1.20 per MTok；售卖加价走 channel_model_pricing，勿抬高此处以免污染利润成本
-		InputCostPerToken:                   2e-07,   // $0.20 per MTok
-		InputCostPerTokenPriority:           4e-07,   // $0.40 per MTok
-		OutputCostPerToken:                  1.2e-06, // $1.20 per MTok
-		OutputCostPerTokenPriority:          2.4e-06, // $2.40 per MTok
-		CacheCreationInputTokenCost:         2.5e-07,
-		CacheCreationInputTokenCostPriority: 5e-07,
-		CacheReadInputTokenCost:             2e-08,
-		CacheReadInputTokenCostPriority:     4e-08,
-		LongContextInputTokenThreshold:      openAIGPT54LongContextInputThreshold,
-		LongContextInputCostMultiplier:      openAIGPT54LongContextInputMultiplier,
-		LongContextOutputCostMultiplier:     openAIGPT54LongContextOutputMultiplier,
-		SupportsServiceTier:                 true,
-		LiteLLMProvider:                     "openai",
-		Mode:                                "chat",
-		SupportsPromptCaching:               true,
-	}
-	// GPT-6 Sol/Luna：官方 $2/$10 与 $0.10/$0.50 per MTok，服务档位与 >272K 长上下文
-	// 阶梯沿用 GPT-6 家族规则（输入 2x / 输出 1.5x）。静态兜底避免未知 gpt-6-sol* 名
-	// 落到 DefaultTestModel 定价。
-	openAIGPT6SolFallbackPricing = &LiteLLMModelPricing{
-		InputCostPerToken:                   2e-06,
-		InputCostPerTokenPriority:           4e-06,
-		OutputCostPerToken:                  1e-05,
-		OutputCostPerTokenPriority:          2e-05,
-		CacheCreationInputTokenCost:         2.5e-06,
-		CacheCreationInputTokenCostPriority: 5e-06,
-		CacheReadInputTokenCost:             2e-07,
-		CacheReadInputTokenCostPriority:     4e-07,
-		LongContextInputTokenThreshold:      openAIGPT54LongContextInputThreshold,
-		LongContextInputCostMultiplier:      openAIGPT54LongContextInputMultiplier,
-		LongContextOutputCostMultiplier:     openAIGPT54LongContextOutputMultiplier,
-		SupportsServiceTier:                 true,
-		LiteLLMProvider:                     "openai",
-		Mode:                                "chat",
-		SupportsPromptCaching:               true,
-	}
-	// GPT-6.1 Sol：官方 $2/$10 per MTok，与 GPT-6 Sol 同价，但缓存读取按官方
-	// “5% of the uncached input token rate”（$0.10 vs Sol 的 $0.20）计。其余档位与
-	// GPT-6 家族一致：缓存写入 1.25x 输入价、Fast 档 2x、>272K 输入 2x / 输出 1.5x。
-	openAIGPT61SolFallbackPricing = &LiteLLMModelPricing{
-		InputCostPerToken:                   2e-06,
-		InputCostPerTokenPriority:           4e-06,
-		OutputCostPerToken:                  1e-05,
-		OutputCostPerTokenPriority:          2e-05,
-		CacheCreationInputTokenCost:         2.5e-06,
-		CacheCreationInputTokenCostPriority: 5e-06,
-		CacheReadInputTokenCost:             1e-07,
-		CacheReadInputTokenCostPriority:     2e-07,
-		LongContextInputTokenThreshold:      openAIGPT54LongContextInputThreshold,
-		LongContextInputCostMultiplier:      openAIGPT54LongContextInputMultiplier,
-		LongContextOutputCostMultiplier:     openAIGPT54LongContextOutputMultiplier,
-		SupportsServiceTier:                 true,
-		LiteLLMProvider:                     "openai",
-		Mode:                                "chat",
-		SupportsPromptCaching:               true,
-	}
-	openAIGPT6LunaFallbackPricing = &LiteLLMModelPricing{
-		InputCostPerToken:                   1e-07,
-		InputCostPerTokenPriority:           2e-07,
-		OutputCostPerToken:                  5e-07,
-		OutputCostPerTokenPriority:          1e-06,
-		CacheCreationInputTokenCost:         1.25e-07,
-		CacheCreationInputTokenCostPriority: 2.5e-07,
-		CacheReadInputTokenCost:             1e-08,
-		CacheReadInputTokenCostPriority:     2e-08,
-		LongContextInputTokenThreshold:      openAIGPT54LongContextInputThreshold,
-		LongContextInputCostMultiplier:      openAIGPT54LongContextInputMultiplier,
-		LongContextOutputCostMultiplier:     openAIGPT54LongContextOutputMultiplier,
-		SupportsServiceTier:                 true,
-		LiteLLMProvider:                     "openai",
-		Mode:                                "chat",
-		SupportsPromptCaching:               true,
-	}
-	openAIGPT54MiniFallbackPricing = &LiteLLMModelPricing{
-		InputCostPerToken:       7.5e-07,
-		OutputCostPerToken:      4.5e-06,
-		CacheReadInputTokenCost: 7.5e-08,
-		LiteLLMProvider:         "openai",
-		Mode:                    "chat",
-		SupportsPromptCaching:   true,
-	}
-	openAIGPT54NanoFallbackPricing = &LiteLLMModelPricing{
-		InputCostPerToken:       2e-07,
-		OutputCostPerToken:      1.25e-06,
-		CacheReadInputTokenCost: 2e-08,
-		LiteLLMProvider:         "openai",
-		Mode:                    "chat",
-		SupportsPromptCaching:   true,
-	}
 )
 
 // LiteLLMModelPricing LiteLLM价格数据结构
@@ -220,27 +77,6 @@ type LiteLLMRawEntry struct {
 }
 
 // PricingService 动态价格服务
-
-func newGPT6AstraFallbackPricing() *LiteLLMModelPricing {
-	return &LiteLLMModelPricing{
-
-		InputCostPerToken:                   1e-05,
-		InputCostPerTokenPriority:           2e-05,
-		OutputCostPerToken:                  5e-05,
-		OutputCostPerTokenPriority:          1e-04,
-		CacheCreationInputTokenCost:         1.25e-05,
-		CacheCreationInputTokenCostPriority: 2.5e-05,
-		CacheReadInputTokenCost:             1e-06,
-		CacheReadInputTokenCostPriority:     2e-06,
-		LongContextInputTokenThreshold:      272000,
-		LongContextInputCostMultiplier:      2.0,
-		LongContextOutputCostMultiplier:     1.5,
-		SupportsServiceTier:                 true,
-		LiteLLMProvider:                     "openai",
-		Mode:                                "responses",
-		SupportsPromptCaching:               true,
-	}
-}
 
 type PricingService struct {
 	cfg          *config.Config
@@ -837,21 +673,14 @@ func (s *PricingService) GetModelPricing(modelName string) *LiteLLMModelPricing 
 	modelLower := strings.ToLower(strings.TrimSpace(modelName))
 	lookupCandidates := s.buildModelLookupCandidates(modelLower)
 
-	// 1-3. 运行期数据层：精确 → 变体归一 → 去版本号模糊匹配
+	// 运行期数据层：精确 → 变体归一 → 去版本号模糊匹配。
+	//
+	// 静态常量层（openAIGPT5x* 系列）与模型家族/前缀匹配已随 Phase 4 退役：
+	// 生产自 2026-11-06 起价格来自 model_prices 注册表，静态层只会用过期常量
+	// 覆盖正确价（gpt-5.5 曾因此少收一半）。未命中即返回 nil，由调用方 fail-closed。
 	if _, pricing := s.runtimeDataLookup(lookupCandidates); pricing != nil {
 		return pricing
 	}
-
-	// 4. 基于模型系列匹配（Claude）
-	if pricing := s.matchByModelFamily(lookupCandidates[0]); pricing != nil {
-		return pricing
-	}
-
-	// 5. OpenAI 模型回退策略
-	if strings.HasPrefix(lookupCandidates[0], "gpt-") {
-		return s.matchOpenAIModel(lookupCandidates[0])
-	}
-
 	return nil
 }
 
@@ -903,24 +732,31 @@ func (s *PricingService) RuntimeDataMatch(modelName string) (string, bool) {
 	return key, key != ""
 }
 
-// StaticLayerMatch 诊断用：报告静态兜底层（OpenAI 前缀常量 / 模型家族）是否命中，
-// 即 GetModelPricing 的第 4-5 步。
+// StaticLayerMatch 诊断用：静态兜底层已退役（Phase 4），恒返回未命中。
+//
+// 保留函数是为了让诊断端点仍能报告「这一层不存在」，而不是从响应里消失——
+// 运维看到的是「static: 无」，而不是要猜这一层去哪了。
 func (s *PricingService) StaticLayerMatch(modelName string) (string, bool) {
-	if s == nil || modelName == "" {
-		return "", false
-	}
-	modelLower := strings.ToLower(strings.TrimSpace(modelName))
-	candidates := s.buildModelLookupCandidates(modelLower)
-	if strings.HasPrefix(candidates[0], "gpt-") {
-		if s.matchOpenAIModel(candidates[0]) != nil {
-			return "openai-prefix", true
-		}
-		return "", false
-	}
-	if s.matchByModelFamily(candidates[0]) != nil {
-		return "model-family", true
-	}
 	return "", false
+}
+
+// extractBaseName 提取基础模型名称（去掉日期版本号与 v1:0 之类的版本标记）。
+// runtimeDataLookup 第 3 步（去版本号模糊匹配）使用。
+func (s *PricingService) extractBaseName(model string) string {
+	parts := strings.Split(model, "-")
+	result := make([]string, 0, len(parts))
+	for _, part := range parts {
+		// 跳过看起来像日期的部分（8位数字）
+		if len(part) == 8 && isNumeric(part) {
+			continue
+		}
+		// 跳过版本号（如 v1:0）
+		if strings.Contains(part, ":") {
+			continue
+		}
+		result = append(result, part)
+	}
+	return strings.Join(result, "-")
 }
 
 func (s *PricingService) buildModelLookupCandidates(modelLower string) []string {
@@ -989,289 +825,6 @@ func lastSegment(model string) string {
 		return model[idx+1:]
 	}
 	return model
-}
-
-// extractBaseName 提取基础模型名称（去掉日期版本号）
-func (s *PricingService) extractBaseName(model string) string {
-	// 移除日期后缀 (如 -20251101, -20241022)
-	parts := strings.Split(model, "-")
-	result := make([]string, 0, len(parts))
-	for _, part := range parts {
-		// 跳过看起来像日期的部分（8位数字）
-		if len(part) == 8 && isNumeric(part) {
-			continue
-		}
-		// 跳过版本号（如 v1:0）
-		if strings.Contains(part, ":") {
-			continue
-		}
-		result = append(result, part)
-	}
-	return strings.Join(result, "-")
-}
-
-// matchByModelFamily 基于模型系列匹配
-func (s *PricingService) matchByModelFamily(model string) *LiteLLMModelPricing {
-	// modelFamily 定义一个模型系列的匹配和定价查找规则。
-	type modelFamily struct {
-		name    string   // 系列名称
-		match   []string // 用于将模型归类到此系列的模式（strings.Contains 匹配）
-		pricing []string // 用于在定价数据中查找价格的模式（nil 则复用 match；可包含低版本 fallback）
-	}
-
-	// 按特异性降序排列：高版本号在前，避免 "claude-opus-4"（opus-4 系列）
-	// 因子串关系误匹配 "claude-opus-4-7"（opus-4.7 系列）。
-	// 注意：原 map 实现存在 Go map 迭代随机性导致的同类 bug，此处改为有序切片修复。
-	families := []modelFamily{
-		// Opus 5 与 4.8 同价；动态价格滞后时不能落到旧 Opus 的 $15/$75。
-		{name: "opus-5", match: []string{"claude-opus-5"}, pricing: []string{"claude-opus-5", "claude-opus-4-8"}},
-		{name: "opus-4.8", match: []string{"claude-opus-4-8", "claude-opus-4.8"}, pricing: []string{"claude-opus-4-8", "claude-opus-4.8", "claude-opus-4-7"}},
-		{name: "opus-4.7", match: []string{"claude-opus-4-7", "claude-opus-4.7"}, pricing: []string{"claude-opus-4-7", "claude-opus-4.7", "claude-opus-4-6"}},
-		{name: "opus-4.6", match: []string{"claude-opus-4-6", "claude-opus-4.6"}},
-		{name: "opus-4.5", match: []string{"claude-opus-4-5", "claude-opus-4.5"}},
-		{name: "opus-4", match: []string{"claude-opus-4", "claude-3-opus"}},
-		{name: "sonnet-4.5", match: []string{"claude-sonnet-4-5", "claude-sonnet-4.5"}},
-		{name: "sonnet-4", match: []string{"claude-sonnet-4", "claude-3-5-sonnet"}},
-		{name: "sonnet-3.5", match: []string{"claude-3-5-sonnet", "claude-3.5-sonnet"}},
-		{name: "sonnet-3", match: []string{"claude-3-sonnet"}},
-		{name: "haiku-3.5", match: []string{"claude-3-5-haiku", "claude-3.5-haiku"}},
-		{name: "haiku-3", match: []string{"claude-3-haiku"}},
-	}
-
-	// Phase 1: 按有序切片归类（最具体的系列优先匹配）
-	var matched *modelFamily
-	for i := range families {
-		for _, pattern := range families[i].match {
-			if strings.Contains(model, pattern) || strings.Contains(model, strings.ReplaceAll(pattern, "-", "")) {
-				matched = &families[i]
-				break
-			}
-		}
-		if matched != nil {
-			break
-		}
-	}
-
-	// Phase 2: 二次兜底——当模型 ID 不含已知模式串时，按关键字粗分
-	if matched == nil {
-		var fallbackName string
-		switch {
-		case strings.Contains(model, "opus"):
-			switch {
-			case strings.Contains(model, "opus-5") || strings.Contains(model, "opus5"):
-				fallbackName = "opus-5"
-			case strings.Contains(model, "4.8") || strings.Contains(model, "4-8"):
-				fallbackName = "opus-4.8"
-			case strings.Contains(model, "4.7") || strings.Contains(model, "4-7"):
-				fallbackName = "opus-4.7"
-			case strings.Contains(model, "4.6") || strings.Contains(model, "4-6"):
-				fallbackName = "opus-4.6"
-			case strings.Contains(model, "4.5") || strings.Contains(model, "4-5"):
-				fallbackName = "opus-4.5"
-			default:
-				fallbackName = "opus-4"
-			}
-		case strings.Contains(model, "sonnet"):
-			switch {
-			case strings.Contains(model, "4.5") || strings.Contains(model, "4-5"):
-				fallbackName = "sonnet-4.5"
-			case strings.Contains(model, "3-5") || strings.Contains(model, "3.5"):
-				fallbackName = "sonnet-3.5"
-			default:
-				fallbackName = "sonnet-4"
-			}
-		case strings.Contains(model, "haiku"):
-			switch {
-			case strings.Contains(model, "3-5") || strings.Contains(model, "3.5"):
-				fallbackName = "haiku-3.5"
-			default:
-				fallbackName = "haiku-3"
-			}
-		}
-		if fallbackName != "" {
-			for i := range families {
-				if families[i].name == fallbackName {
-					matched = &families[i]
-					break
-				}
-			}
-		}
-	}
-
-	if matched == nil {
-		return nil
-	}
-
-	// Phase 3: 在定价数据中查找该系列的价格
-	lookups := matched.pricing
-	if lookups == nil {
-		lookups = matched.match
-	}
-	for _, pattern := range lookups {
-		for key, pricing := range s.pricingData {
-			keyLower := strings.ToLower(key)
-			if strings.Contains(keyLower, pattern) {
-				logger.LegacyPrintf("service.pricing", "[Pricing] Fuzzy matched %s -> %s", model, key)
-				return pricing
-			}
-		}
-	}
-
-	return nil
-}
-
-// matchOpenAIModel OpenAI 模型回退匹配策略
-// 回退顺序：
-// 1. gpt-5.3-codex-spark* -> gpt-5.1-codex（按业务要求固定计费）
-// 2. gpt-5.2-codex -> gpt-5.2（去掉后缀如 -codex, -mini, -max 等）
-// 3. gpt-5.2-20251222 -> gpt-5.2（去掉日期版本号）
-// 4. gpt-5.3-codex -> gpt-5.2-codex
-// 5. gpt-5.4* -> 业务静态兜底价
-// 6. 最终回退到 DefaultTestModel (gpt-5.1-codex)
-func (s *PricingService) matchOpenAIModel(model string) *LiteLLMModelPricing {
-	if strings.HasPrefix(model, "gpt-6-astra") {
-		logger.With(zap.String("component", "service.pricing")).
-			Info(fmt.Sprintf("[Pricing] OpenAI fallback matched %s -> %s(static)", model, "gpt-6-astra"))
-		return newGPT6AstraFallbackPricing()
-	}
-	// gpt-6.1-sol 是 gpt-6-sol 的继任版本，id 前缀不含 "gpt-6-"，因此两个分支
-	// 互不覆盖；共用一个分支会把 6.1 的缓存读取价多收一倍（官方 5% vs 10%）。
-	if strings.HasPrefix(model, "gpt-6.1-sol") {
-		logger.With(zap.String("component", "service.pricing")).
-			Info(fmt.Sprintf("[Pricing] OpenAI fallback matched %s -> %s(static)", model, "gpt-6.1-sol"))
-		return openAIGPT61SolFallbackPricing
-	}
-	if strings.HasPrefix(model, "gpt-6-sol") {
-		logger.With(zap.String("component", "service.pricing")).
-			Info(fmt.Sprintf("[Pricing] OpenAI fallback matched %s -> %s(static)", model, "gpt-6-sol"))
-		return openAIGPT6SolFallbackPricing
-	}
-	if strings.HasPrefix(model, "gpt-6-luna") {
-		logger.With(zap.String("component", "service.pricing")).
-			Info(fmt.Sprintf("[Pricing] OpenAI fallback matched %s -> %s(static)", model, "gpt-6-luna"))
-		return openAIGPT6LunaFallbackPricing
-	}
-	if strings.HasPrefix(model, "gpt-5.3-codex-spark") {
-		if pricing, ok := s.pricingData["gpt-5.1-codex"]; ok {
-			logger.LegacyPrintf("service.pricing", "[Pricing][SparkBilling] %s -> %s billing", model, "gpt-5.1-codex")
-			logger.With(zap.String("component", "service.pricing")).
-				Info(fmt.Sprintf("[Pricing] OpenAI fallback matched %s -> %s", model, "gpt-5.1-codex"))
-			return pricing
-		}
-	}
-
-	// 尝试的回退变体
-	variants := s.generateOpenAIModelVariants(model, openAIModelDatePattern)
-
-	for _, variant := range variants {
-		if pricing, ok := s.pricingData[variant]; ok {
-			logger.With(zap.String("component", "service.pricing")).
-				Info(fmt.Sprintf("[Pricing] OpenAI fallback matched %s -> %s", model, variant))
-			return pricing
-		}
-	}
-
-	if strings.HasPrefix(model, "gpt-5.3-codex") {
-		if pricing, ok := s.pricingData["gpt-5.2-codex"]; ok {
-			logger.With(zap.String("component", "service.pricing")).
-				Info(fmt.Sprintf("[Pricing] OpenAI fallback matched %s -> %s", model, "gpt-5.2-codex"))
-			return pricing
-		}
-	}
-
-	if strings.HasPrefix(model, "gpt-5.6-sol") {
-		logger.With(zap.String("component", "service.pricing")).
-			Info(fmt.Sprintf("[Pricing] OpenAI fallback matched %s -> %s", model, "gpt-5.6-sol(static)"))
-		return openAIGPT56SolFallbackPricing
-	}
-	if strings.HasPrefix(model, "gpt-5.6-terra") {
-		logger.With(zap.String("component", "service.pricing")).
-			Info(fmt.Sprintf("[Pricing] OpenAI fallback matched %s -> %s", model, "gpt-5.6-terra(static)"))
-		return openAIGPT56TerraFallbackPricing
-	}
-	if strings.HasPrefix(model, "gpt-5.6-luna") {
-		logger.With(zap.String("component", "service.pricing")).
-			Info(fmt.Sprintf("[Pricing] OpenAI fallback matched %s -> %s", model, "gpt-5.6-luna(static)"))
-		return openAIGPT56LunaFallbackPricing
-	}
-
-	// GPT-5.5 回退到 GPT-5.4 定价
-	if strings.HasPrefix(model, "gpt-5.5") {
-		logger.With(zap.String("component", "service.pricing")).
-			Info(fmt.Sprintf("[Pricing] OpenAI fallback matched %s -> %s", model, "gpt-5.4(static)"))
-		return openAIGPT54FallbackPricing
-	}
-
-	if strings.HasPrefix(model, "gpt-5.4-mini") {
-		logger.With(zap.String("component", "service.pricing")).
-			Info(fmt.Sprintf("[Pricing] OpenAI fallback matched %s -> %s", model, "gpt-5.4-mini(static)"))
-		return openAIGPT54MiniFallbackPricing
-	}
-
-	if strings.HasPrefix(model, "gpt-5.4-nano") {
-		logger.With(zap.String("component", "service.pricing")).
-			Info(fmt.Sprintf("[Pricing] OpenAI fallback matched %s -> %s", model, "gpt-5.4-nano(static)"))
-		return openAIGPT54NanoFallbackPricing
-	}
-
-	if strings.HasPrefix(model, "gpt-5.4") {
-		logger.With(zap.String("component", "service.pricing")).
-			Info(fmt.Sprintf("[Pricing] OpenAI fallback matched %s -> %s", model, "gpt-5.4(static)"))
-		return openAIGPT54FallbackPricing
-	}
-
-	if isOpenAIImageGenerationModel(model) {
-		for _, candidate := range []string{"gpt-image-2", "gpt-image-1.5", "gpt-image-1"} {
-			if pricing, ok := s.pricingData[candidate]; ok {
-				logger.LegacyPrintf("service.pricing", "[Pricing] OpenAI image fallback matched %s -> %s", model, candidate)
-				return pricing
-			}
-		}
-		return nil
-	}
-
-	// 最终回退到 DefaultTestModel
-	defaultModel := strings.ToLower(openai.CurrentDefaultTestModel())
-	if pricing, ok := s.pricingData[defaultModel]; ok {
-		logger.LegacyPrintf("service.pricing", "[Pricing] OpenAI fallback to default model %s -> %s", model, defaultModel)
-		return pricing
-	}
-
-	return nil
-}
-
-// generateOpenAIModelVariants 生成 OpenAI 模型的回退变体列表
-func (s *PricingService) generateOpenAIModelVariants(model string, datePattern *regexp.Regexp) []string {
-	seen := make(map[string]bool)
-	var variants []string
-
-	addVariant := func(v string) {
-		if v != model && !seen[v] {
-			seen[v] = true
-			variants = append(variants, v)
-		}
-	}
-
-	// 1. 去掉日期版本号: gpt-5.2-20251222 -> gpt-5.2
-	withoutDate := datePattern.ReplaceAllString(model, "")
-	if withoutDate != model {
-		addVariant(withoutDate)
-	}
-
-	// 2. 提取基础版本号: gpt-5.2-codex -> gpt-5.2
-	// 只匹配纯数字版本号格式 gpt-X 或 gpt-X.Y，不匹配 gpt-4o 这种带字母后缀的
-	if matches := openAIModelBasePattern.FindStringSubmatch(model); len(matches) > 1 {
-		addVariant(matches[1])
-	}
-
-	// 3. 同时去掉日期后再提取基础版本号
-	if withoutDate != model {
-		if matches := openAIModelBasePattern.FindStringSubmatch(withoutDate); len(matches) > 1 {
-			addVariant(matches[1])
-		}
-	}
-
-	return variants
 }
 
 // GetStatus 获取服务状态
