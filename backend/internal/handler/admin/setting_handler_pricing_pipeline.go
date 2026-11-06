@@ -71,13 +71,13 @@ type updatePricingPipelineSettingsRequest struct {
 }
 
 // UpdatePricingPipelineSettings 切换定价管线：
-// legacy 保持现有 11 层路径，shadow 双算打点但按 legacy 扣费，unified 全量走统一管线。
+// 双跑（shadow/dual）已收口：mode 只接受 unified，pricing_source 只接受 model_prices。
 // PUT /api/v1/admin/settings/pricing-pipeline
 func (h *SettingHandler) UpdatePricingPipelineSettings(c *gin.Context) {
 	var req updatePricingPipelineSettingsRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.ErrorFrom(c, infraerrors.BadRequest("INVALID_PRICING_PIPELINE_MODE",
-			"mode must be one of legacy, shadow, unified"))
+			"mode must be unified (shadow/dual comparison modes were retired)"))
 		return
 	}
 	if strings.TrimSpace(req.Mode) == "" && strings.TrimSpace(req.PricingSource) == "" && strings.TrimSpace(req.RegistrySource) == "" {
