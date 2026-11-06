@@ -3,9 +3,6 @@ package service
 import (
 	"context"
 	"log/slog"
-	"strconv"
-	"strings"
-	"sync"
 
 	"github.com/Wei-Shaw/sub2api/internal/domain"
 )
@@ -151,41 +148,12 @@ func (r *ModelPricingResolver) applyRegistryPricing(ctx context.Context, input P
 		return
 	}
 
-	if source == PricingModelSourceDual {
-		if priceTuplesDiffer(resolved.BasePricing, registryPricing) {
-			r.logRegistryMismatch(input, resolved, registryPricing, row)
-		}
-		return
-	}
-
 	resolved.BasePricing = registryPricing
 	resolved.Source = PricingSourceRegistry
 	resolved.Currency = domain.NormalizePricingCurrency(string(registryPricing.Currency))
 	if row.BillingMode != "" {
 		resolved.Mode = BillingMode(row.BillingMode)
 	}
-}
-
-var registryMismatchSeen sync.Map
-
-func (r *ModelPricingResolver) logRegistryMismatch(input PricingInput, legacy *ResolvedPricing, registry *ModelPricing, row *domain.ModelPriceRow) {
-	key := strings.ToLower(strings.TrimSpace(input.Model)) + "|" + strconv.FormatInt(groupIDValue(input.GroupID), 10)
-	if _, loaded := registryMismatchSeen.LoadOrStore(key, struct{}{}); loaded {
-		return
-	}
-	var legacyPricing *ModelPricing
-	if legacy != nil {
-		legacyPricing = legacy.BasePricing
-	}
-	slog.Warn("pricing_source.mismatch",
-		"model", input.Model,
-		"group_id", groupIDValue(input.GroupID),
-		"legacy_source", sourceOf(legacy),
-		"legacy_input", priceOrZero(legacyPricing),
-		"registry_input", registry.InputPricePerToken,
-		"registry_output", registry.OutputPricePerToken,
-		"registry_row_group", row.GroupID,
-	)
 }
 
 func sourceOf(resolved *ResolvedPricing) string {

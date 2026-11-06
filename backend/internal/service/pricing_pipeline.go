@@ -19,11 +19,10 @@ import (
 //   - 修饰因子按 vendor_time → request_tier → group_time 的固定顺序连乘，并记录生效的
 //     modifier id，便于账单事后复盘。
 const (
-	// PricingPipelineLegacy 保留现有 11 层解析路径（默认值，行为不变）。
+	// PricingPipelineLegacy 保留 11 层解析路径。生产已于 2026-11-06 切到 unified；
+	// 保留该常量仅作内部回退与旧配置兼容，不再作为可选开关暴露。
 	PricingPipelineLegacy = "legacy"
-	// PricingPipelineShadow 双算：按 legacy 扣费，同时计算 unified 并记录差异。
-	PricingPipelineShadow = "shadow"
-	// PricingPipelineUnified 全量走统一管线。
+	// PricingPipelineUnified 全量走统一管线（唯一对外模式）。
 	PricingPipelineUnified = "unified"
 )
 
@@ -39,12 +38,14 @@ const (
 	FxModeAuto PricingFxMode = domain.PricingFxModeAuto
 )
 
-// NormalizePricingPipelineMode 把外部配置值收敛为受支持的模式，未知值降级为 legacy（安全默认）。
+// NormalizePricingPipelineMode 把外部配置值收敛为受支持的模式。
+//
+// 双跑（shadow）已随 2026-11-06 的统一切换收口：存量配置里残留的 "shadow" 视为 unified
+// —— 双跑的全部意义是「按 legacy 扣费 + 记录差异」，而 legacy 已不再是生产路径，
+// 继续按它扣费会让价格回退。未知值仍降级为 legacy（安全默认，避免静默改价）。
 func NormalizePricingPipelineMode(value string) string {
 	switch strings.ToLower(strings.TrimSpace(value)) {
-	case PricingPipelineShadow:
-		return PricingPipelineShadow
-	case PricingPipelineUnified:
+	case PricingPipelineUnified, "shadow":
 		return PricingPipelineUnified
 	default:
 		return PricingPipelineLegacy

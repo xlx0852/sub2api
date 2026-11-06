@@ -54,9 +54,9 @@ func (h *SettingHandler) GetPricingPipelineSettings(c *gin.Context) {
 	response.Success(c, PricingPipelineSettings{
 		Mode:            mode,
 		Configured:      strings.TrimSpace(raw),
-		Modes:           []string{service.PricingPipelineLegacy, service.PricingPipelineShadow, service.PricingPipelineUnified},
+		Modes:           []string{service.PricingPipelineUnified},
 		PricingSource:   service.NormalizeModelPricingSourceForAPI(pricingSource),
-		PricingSources:  []string{service.PricingModelSourceLegacy, service.PricingModelSourceDual, service.PricingModelSourceRegistry},
+		PricingSources:  []string{service.PricingModelSourceRegistry},
 		RegistrySource:  service.NormalizeModelRegistrySourceForAPI(registrySource),
 		RegistrySources: []string{service.ModelRegistrySourceFile, service.ModelRegistrySourceDual, service.ModelRegistrySourceDB},
 	})
@@ -65,8 +65,8 @@ func (h *SettingHandler) GetPricingPipelineSettings(c *gin.Context) {
 // updatePricingPipelineSettingsRequest 更新定价管线开关请求。
 type updatePricingPipelineSettingsRequest struct {
 	// 三个字段至少给一个；分别独立更新，互不影响。
-	Mode           string `json:"mode" binding:"omitempty,oneof=legacy shadow unified"`
-	PricingSource  string `json:"pricing_source" binding:"omitempty,oneof=legacy dual model_prices"`
+	Mode           string `json:"mode" binding:"omitempty,oneof=unified"`
+	PricingSource  string `json:"pricing_source" binding:"omitempty,oneof=model_prices"`
 	RegistrySource string `json:"registry_source" binding:"omitempty,oneof=file dual db"`
 }
 

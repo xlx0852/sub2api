@@ -734,7 +734,7 @@ func (s *BillingService) calculateTokenCost(resolved *ResolvedPricing, input Cos
 		pricing = legacyPricing
 	} else {
 		// 统一管线自己负责峰谷，所以喂给它的 base 是未打折的价格。
-		unified, applied, ok := input.Resolver.UnifiedTokenPrice(input.Ctx, resolved, UnifiedPriceRequest{
+		unified, _, ok := input.Resolver.UnifiedTokenPrice(input.Ctx, resolved, UnifiedPriceRequest{
 			Model:               input.Model,
 			GroupID:             groupIDValue(input.GroupID),
 			ServiceTier:         input.ServiceTier,
@@ -745,10 +745,8 @@ func (s *BillingService) calculateTokenCost(resolved *ResolvedPricing, input Cos
 		switch {
 		case pipeline == PricingPipelineUnified && ok && unified != nil:
 			pricing = unified
-		case pipeline == PricingPipelineShadow && ok && unified != nil && priceTuplesDiffer(legacyPricing, unified):
-			s.logShadowDiff(input.Model, groupIDValue(input.GroupID), legacyPricing, unified, applied)
-			pricing = legacyPricing
 		default:
+			// 统一管线数据不足（fx_auto 缺成本基等）时保持 legacy 结果，宁可少算一层。
 			pricing = legacyPricing
 		}
 	}

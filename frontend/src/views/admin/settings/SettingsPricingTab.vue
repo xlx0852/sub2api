@@ -177,21 +177,18 @@ import type { PriceCost } from '@/api/admin/settings'
 const { t } = useI18n()
 const appStore = useAppStore()
 
-const pipelineMode = ref<'legacy' | 'shadow' | 'unified'>('legacy')
-const pipelineSaved = ref<'legacy' | 'shadow' | 'unified'>('legacy')
+// 双跑（shadow / dual）已收口：统一管线与注册表是唯一对外模式，不再暴露切换项。
+const pipelineMode = ref<'unified'>('unified')
+const pipelineSaved = ref<'unified'>('unified')
 const pipelineSaving = ref(false)
 const pipelineOptions = computed(() => [
-  { value: 'legacy', label: t('admin.settings.pricing.pipelineOptionLegacy') },
-  { value: 'shadow', label: t('admin.settings.pricing.pipelineOptionShadow') },
   { value: 'unified', label: t('admin.settings.pricing.pipelineOptionUnified') }
 ])
 
-const priceSource = ref<'legacy' | 'dual' | 'model_prices'>('legacy')
-const priceSourceSaved = ref<'legacy' | 'dual' | 'model_prices'>('legacy')
+const priceSource = ref<'model_prices'>('model_prices')
+const priceSourceSaved = ref<'model_prices'>('model_prices')
 const priceSourceSaving = ref(false)
 const priceSourceOptions = computed(() => [
-  { value: 'legacy', label: t('admin.settings.pricing.priceSourceOptionLegacy') },
-  { value: 'dual', label: t('admin.settings.pricing.priceSourceOptionDual') },
   { value: 'model_prices', label: t('admin.settings.pricing.priceSourceOptionRegistry') }
 ])
 

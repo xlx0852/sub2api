@@ -80,7 +80,8 @@ func TestModelPriceRowToPricingFailsWhenCostMissing(t *testing.T) {
 
 func TestNormalizeModelPricingSource(t *testing.T) {
 	require.Equal(t, PricingModelSourceLegacy, normalizeModelPricingSource(""))
-	require.Equal(t, PricingModelSourceDual, normalizeModelPricingSource("DUAL"))
+	// 双算已收口：存量 "dual" 收敛到注册表模式
+	require.Equal(t, PricingModelSourceRegistry, normalizeModelPricingSource("DUAL"))
 	require.Equal(t, PricingModelSourceRegistry, normalizeModelPricingSource("model_prices"))
 	require.Equal(t, PricingModelSourceRegistry, normalizeModelPricingSource("registry"))
 	require.Equal(t, PricingModelSourceLegacy, normalizeModelPricingSource("nonsense"))
@@ -118,7 +119,8 @@ func TestApplyRegistryPricingLegacyIsNoop(t *testing.T) {
 }
 
 // dual 模式：注册表价格与现有链路不同时不得改扣费，只打点。
-func TestApplyRegistryPricingDualDoesNotOverride(t *testing.T) {
+// 双算（dual）已收口：存量 "dual" 现在等同 model_prices，注册表价直接生效。
+func TestApplyRegistryPricingLegacyDualValueNowOverrides(t *testing.T) {
 	svc := newRegistryStub(map[string]*domain.ModelPriceRow{
 		"grok-4.7": {ModelID: "grok-4.7", Currency: "USD", FxMode: domain.PricingFxModeManual,
 			InputPrice: regF64(3e-6), OutputPrice: regF64(9e-6)},
@@ -129,6 +131,6 @@ func TestApplyRegistryPricingDualDoesNotOverride(t *testing.T) {
 	legacy := &ResolvedPricing{Mode: BillingModeToken, Currency: domain.PricingCurrencyUSD,
 		Source: PricingSourceLiteLLM, BasePricing: &ModelPricing{InputPricePerToken: 2e-6}}
 	resolver.applyRegistryPricing(context.Background(), PricingInput{Model: "grok-4.7", GroupID: &groupID}, legacy)
-	require.Equal(t, PricingSourceLiteLLM, legacy.Source, "dual 不得改来源")
-	require.InDelta(t, 2e-6, legacy.BasePricing.InputPricePerToken, 1e-15, "dual 不得改扣费价格")
+	require.Equal(t, PricingSourceRegistry, legacy.Source, "存量 dual 现在等同注册表模式")
+	require.InDelta(t, 3e-6, legacy.BasePricing.InputPricePerToken, 1e-15, "注册表价生效")
 }

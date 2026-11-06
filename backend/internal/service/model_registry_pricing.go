@@ -13,19 +13,20 @@ import (
 // 定价来源开关（注册表价格 vs 现有链路）。
 const (
 	PricingModelSourceLegacy   = "legacy"
-	PricingModelSourceDual     = "dual"
 	PricingModelSourceRegistry = "model_prices"
 
-	// SettingKeyModelPricingSource 控制价格来源：legacy（现有链路）/ dual（双算打点）/
-	// model_prices（只用 model_prices 表）。
+	// SettingKeyModelPricingSource 控制价格来源：legacy（旧链路，仅内部回退）/
+	// model_prices（只用 model_prices 表，生产唯一对外值）。
 	SettingKeyModelPricingSource = "model_pricing_source"
 )
 
+// normalizeModelPricingSource 收敛价格来源。
+//
+// 双算（dual）已随 2026-11-06 的注册表切换收口：存量 "dual" 视为 model_prices ——
+// 双算的全部意义是「按旧链路扣费 + 比对打点」，而旧链路已不是生产路径。
 func normalizeModelPricingSource(value string) string {
 	switch strings.ToLower(strings.TrimSpace(value)) {
-	case PricingModelSourceDual:
-		return PricingModelSourceDual
-	case PricingModelSourceRegistry, "registry":
+	case PricingModelSourceRegistry, "registry", "dual":
 		return PricingModelSourceRegistry
 	default:
 		return PricingModelSourceLegacy

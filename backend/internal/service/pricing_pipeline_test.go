@@ -17,7 +17,8 @@ func TestNormalizePricingPipelineMode(t *testing.T) {
 		"":            PricingPipelineLegacy,
 		"  ":          PricingPipelineLegacy,
 		"legacy":      PricingPipelineLegacy,
-		"SHADOW":      PricingPipelineShadow,
+		// 双跑已收口：存量 "shadow" 收敛到 unified
+		"SHADOW":      PricingPipelineUnified,
 		" unified ":   PricingPipelineUnified,
 		"unknown-xyz": PricingPipelineLegacy,
 	}
@@ -246,7 +247,7 @@ func TestPipelineModeReadsConfig(t *testing.T) {
 
 	cfg := &config.Config{}
 	cfg.Pricing.Pipeline = "shadow"
-	require.Equal(t, PricingPipelineShadow, NewBillingService(cfg, nil).resolvePipelineMode(context.Background()))
+	require.Equal(t, PricingPipelineUnified, NewBillingService(cfg, nil).resolvePipelineMode(context.Background()), "存量 shadow 收敛到 unified")
 
 	cfg.Pricing.Pipeline = "UNIFIED"
 	require.Equal(t, PricingPipelineUnified, NewBillingService(cfg, nil).resolvePipelineMode(context.Background()))
@@ -325,7 +326,8 @@ func TestUnifiedTokenPriceFailsClosedWhenCostOrRateMissing(t *testing.T) {
 
 func TestPipelineSkipsLegacyTimeOfDay(t *testing.T) {
 	require.False(t, pipelineSkipsLegacyTimeOfDay("legacy"))
-	require.False(t, pipelineSkipsLegacyTimeOfDay("shadow"), "shadow 仍按 legacy 扣费，谷时折扣照旧")
+	// 双跑已收口：存量 shadow 等同 unified，统一管线接管峰谷。
+	require.True(t, pipelineSkipsLegacyTimeOfDay("shadow"), "存量 shadow 等同 unified")
 	require.True(t, pipelineSkipsLegacyTimeOfDay("unified"))
 }
 
@@ -413,7 +415,7 @@ func TestResolvePipelineModePrefersSettings(t *testing.T) {
 
 	reader := &stubSettingsReader{value: "shadow"}
 	svc.SetSettingsReader(reader)
-	require.Equal(t, PricingPipelineShadow, svc.resolvePipelineMode(context.Background()), "设置项优先")
+	require.Equal(t, PricingPipelineUnified, svc.resolvePipelineMode(context.Background()), "设置项优先，存量 shadow 收敛到 unified")
 
 	// 设置项清空 → 回落配置
 	reader.value = ""

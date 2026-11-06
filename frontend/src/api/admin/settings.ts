@@ -1455,10 +1455,12 @@ export default settingsAPI;
 // ==================== 定价管线（统一 5 层） ====================
 
 export interface PricingPipelineSettings {
-  mode: 'legacy' | 'shadow' | 'unified'
+  /** 双跑（shadow）已收口，后端只返回 unified。 */
+  mode: 'unified'
   configured: string
   modes: string[]
-  pricing_source: 'legacy' | 'dual' | 'model_prices'
+  /** 双算（dual）已收口，后端只返回 model_prices。 */
+  pricing_source: 'model_prices'
   pricing_sources: string[]
   registry_source: 'file' | 'dual' | 'db'
   registry_sources: string[]
