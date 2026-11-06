@@ -38,6 +38,10 @@
 0 条（已确认 6h 内 0）、`pricing_source.mismatch` 无新增（已见的 1 条为 grok-4.7 验证残留，
 已还原）、coverage 审计问题清单仍只有 2 条运营项。
 
+> **状态（2026-11-06 15:30）：步骤 1 与步骤 2 均已执行并通过验证。** 窗口提前放行由用户确认；
+> 观察期内的两条历史日志已逐条查清（非活动漂移）。回滚只需把两个设置翻回 `dual` / `shadow`。
+> 剩余待办：soak 一个 release 后启动 Phase 4（4.1–4.4）。
+
 切换顺序（每步独立可回滚，均为设置面板翻转，10s TTL 生效，无需换二进制）：
 
 1. **registry 5.2：`model_pricing_source` dual → model_prices**
@@ -57,6 +61,19 @@
 
 ## 7. Deploy log
 
+- **2026-11-06 15:30 cutover executed** (user-approved, 0.1.420 live):
+  1. `model_pricing_source: dual → model_prices`; verified 6 models across group 49 return 200
+     with zero `PRICING_UNAVAILABLE`, and billed unit prices equal the group rows exactly
+     (`fx_auto` derivation included).
+  2. `pricing_pipeline: shadow → unified`; same 6 models, 8/8 usage rows `MATCH` against the
+     group rows to 1e-12, zero pricing errors. Peak-window semantics confirmed: at UTC 07:28
+     (peak window B) DeepSeek billed at full rate as designed.
+  - Pre-flight gates: coverage audit problems = 2 operator items only; fresh real requests
+    produced zero `pricing_source.mismatch` and zero `pricing_pipeline.shadow_diff` (the two
+    historical log lines were a grok-4.7 revert artefact and a pre-0.1.414 state).
+  - Rollback: flip the same two settings back to `dual` / `shadow` (10s TTL, no rebuild).
+  - New regression tests pin the off-peak modifier shape (peak 1.0 @ priority 10, all-time 0.5
+    @ priority 100) and empty-window semantics (`0.1.421`).
 - 2026-11-06 0.1.414 (db9f307ea): coverage audit `policy_priced` classification — models priced
   via sell-policy per-request/image rows (resolver short-circuit) no longer report as unpriced.
   grok-imagine ×8 disabled via the admin API (zero 30-day traffic, no pricing anywhere, no
