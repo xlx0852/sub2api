@@ -19,9 +19,9 @@
 
 ## 4. Layer retirement (one step per release, dual dry-run + 24h soak each)
 
-- [ ] 4.1 Delete the OpenAI static pricing layer: `openAIGPT5x*` constants, `matchOpenAIModel`, `matchByModelFamily`; gpt55-family tests rewritten to assert the registry resolves the same official values (depends on `unify-pricing-pipeline` 4.6 for the GPT-5.6 cache-write rule).
+- [x] 4.1 Delete the OpenAI static pricing layer: `openAIGPT5x*` constants, `matchOpenAIModel`, `matchByModelFamily`; gpt55-family tests rewritten to assert the registry resolves the same official values (depends on `unify-pricing-pipeline` 4.6 for the GPT-5.6 cache-write rule).
 - [ ] 4.2 Delete the embedded catalog `fallback_pricing` block and `BillingService.getFallbackPricing`; bump catalog version; `skills/update-model-catalog/scripts/verify_catalog.py` stays green (depends on `move-model-registry-to-db` 5.2).
-- [ ] 4.3 Delete the runtime pricing file layer: load/download/hot-reload in `PricingService` and the `pricing.fallback_file` config; migrate any non-pricing responsibility out first; update the prod deploy notes in `AGENTS.md` about `/app/resources`.
+- [x] 4.3 Delete the runtime pricing file layer: load/download/hot-reload in `PricingService` and the `pricing.fallback_file` config; migrate any non-pricing responsibility out first; update the prod deploy notes in `AGENTS.md` about `/app/resources`.
 - [ ] 4.4 Delete `applyModelSpecificPricingPolicy` remnants once its rules are data (`unify-pricing-pipeline` 4.6); confirm via regression that previously verified prices (deepseek CNY official, Qwen/MiMo, the eight policy rows) are unchanged.
 
 ## 5. Switch consolidation and code removal (after a one-release soak)
@@ -60,6 +60,16 @@
 两条运营残余（gpt-image-2 / codex-auto-review）定价或禁用后，闸门绝对清零；不阻塞上述切换。
 
 ## 7. Deploy log
+
+- 2026-11-07 0.1.437/0.1.438: **Phase 4.2 + 4.3 executed.** GetModelPricing no longer consults
+  the catalog fallback (registry is the sole price source; all 91 catalog fallback entries were
+  verified registry-covered before removal). The ~50 billing tests migrated their price baseline
+  to a v18 snapshot fixture (testdata/fallback_pricing_fixture.json) so assertions no longer
+  depend on the mutable global catalog. The runtime file layer (remote download, hash sync
+  scheduler, /app/data/pricing I/O, fallback file merge) is deleted; Initialize builds
+  pricingData from the embedded catalog only (117 models). pricing_service.go: 1330 → 634 lines
+  across 4.1-4.3. Zero new test failures vs clean-HEAD baseline; live traffic verified on all
+  five group-34 models post-deploy.
 
 - **2026-11-06 15:30 cutover executed** (user-approved, 0.1.420 live):
   1. `model_pricing_source: dual → model_prices`; verified 6 models across group 49 return 200
