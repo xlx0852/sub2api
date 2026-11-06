@@ -93,6 +93,15 @@ func (h *OpenAIGatewayHandler) ChatCompletions(c *gin.Context) {
 		return
 	}
 
+	// 严格 schema 上游（智谱 GLM，经 OpenCode Go）用 Pydantic 校验，遇到未知顶层字段
+	// 直接 422 extra_forbidden。客户端常带 thinking / enable_thinking / 非对象 reasoning，
+	// 必须在入口就剥掉——放在这里而不是某个 forward 分支里，是因为该模型可能走
+	// CC→Responses 转换、CC 直转或 bridge 三条不同路径，逐条改容易漏。
+	if stripped, changed := service.StripUnsupportedChatCompletionsFields(body, reqModel); changed {
+		body = stripped
+		reqLog.Debug("openai_chat_completions.stripped_unsupported_fields", zap.String("model", reqModel))
+	}
+
 	reqLog = reqLog.With(zap.String("model", reqModel), zap.Bool("stream", reqStream))
 
 	setOpsRequestContext(c, reqModel, reqStream)
