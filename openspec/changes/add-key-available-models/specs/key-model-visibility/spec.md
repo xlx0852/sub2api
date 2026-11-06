@@ -38,6 +38,25 @@ the group's custom model list override, and the OpenAI catalog merge.
 - **THEN** both the panel and `/v1/models` reflect that filtered list rather than the raw
   account mappings
 
+#### Scenario: Explicit mappings are not padded with the platform catalog
+
+- **WHEN** every schedulable account in an OpenAI group declares a `model_mapping`
+- **THEN** the model list contains exactly the union of those mappings, and platform catalog
+  models that no account maps are NOT listed
+
+#### Scenario: An account with no mapping opens the catalog
+
+- **WHEN** at least one schedulable account in the group has an empty `model_mapping`
+- **THEN** the group's model list also includes the platform catalog, because that account
+  accepts those models
+
+#### Scenario: Operator selection wins over mapping presence
+
+- **WHEN** a group enables a custom model list naming a platform catalog model that no account
+  currently maps
+- **THEN** that model is still listed, so an operator can put it on sale before its mapping
+  lands
+
 ### Requirement: Model visibility survives narrow screens
 
 The models administration page SHALL remain usable at phone widths: list rows and diagnostic

@@ -21,3 +21,13 @@
 - 2026-11-06 0.1.419（`71d0a5007`）：后端 `GET /keys/:id/models` + Keys 页可用模型列。
 - 2026-11-06 0.1.420（`0807ba60b`）：模型注册表页与可用模型列的移动端布局；后端仅版本对齐
   （自 0.1.419 起无代码变更）。前端 `current → 0.1.420-mobile`，`rollback → 0.1.419-keymodels`。
+
+## 4. Model list truthfulness fix
+
+- [x] 4.1 `GetAvailableModels` 返回 `allowAll`（组内存在无 mapping 账号），缓存改为带语义的 entry。
+- [x] 4.2 `ResolveGroupAvailableModels` 只在 `allowAll` 时并入 OpenAI catalog。
+- [x] 4.3 `ResolveGroupCustomModelsList`：启用清单时把平台内置模型并入 source，让运营勾选生效。
+- [x] 4.4 更新 3 个断言「无条件并入 catalog」的既有测试；把已从 catalog 移除的 `gpt-5.4` 期望换成 `gpt-5.6-terra`。
+- [x] 4.5 新增单测：显式 mapping 不掺 catalog / 启用清单放行 catalog 模型 / 未启用清单原样返回。
+- [x] 4.6 线上数据修正：账号 149 的 mapping 清掉上游自映射条目（`zai-glm-5-3`、`deepseek-v4-1-flash-1017`），只留标准 ID → 上游 ID。
+- [x] 4.7 部署 0.1.422 后实测：组 49 的 `/v1/models` 与 `/keys/:id/models` **均为 8 个**且完全一致；真实请求 200。
