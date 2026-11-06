@@ -1489,3 +1489,56 @@ func NormalizeChineseLLMThinking(body []byte, mappedModel string) ([]byte, bool)
 	}
 	return modified, true
 }
+
+// StripUnsupportedChatCompletionsFields 删除上游严格校验会拒绝的顶层字段。
+//
+// OpenCode Go 上的智谱模型（glm-5.3 等）用 Pydantic 校验请求体，遇到未知顶层字段直接
+// 422 extra_forbidden。客户端常带的 thinking / enable_thinking / reasoning 是非标准的
+// 兼容字段（来自各类 OpenAI 兼容客户端的扩展），必须在上游转发前删掉，否则请求根本
+// 到不了推理阶段。
+//
+// 只对这些严格上游生效：官方 OpenAI 接受（或忽略）这些字段，删掉反而可能改变语义。
+func StripUnsupportedChatCompletionsFields(body []byte, mappedModel string) ([]byte, bool) {
+	if !isStrictSchemaChatUpstream(mappedModel) {
+		return body, false
+	}
+	const (
+		thinkingKey       = "thinking"
+		enableThinkingKey = "enable_thinking"
+		reasoningKey      = "reasoning"
+	)
+	// reasoning 只在它是「非对象」时才删：OpenAI 的 reasoning 可能是 {effort:...}，
+	// 那种形态由 NormalizeGLMOpenAIReasoningEffort 处理，不能整块删掉。
+	dropReasoning := false
+	if raw := gjson.GetBytes(body, reasoningKey); raw.Exists() && !raw.IsObject() {
+		dropReasoning = true
+	}
+	if !gjson.GetBytes(body, thinkingKey).Exists() &&
+		!gjson.GetBytes(body, enableThinkingKey).Exists() &&
+		!dropReasoning {
+		return body, false
+	}
+	out, err := sjson.DeleteBytes(body, thinkingKey)
+	if err != nil {
+		return body, false
+	}
+	out, err = sjson.DeleteBytes(out, enableThinkingKey)
+	if err != nil {
+		return body, false
+	}
+	if dropReasoning {
+		out, err = sjson.DeleteBytes(out, reasoningKey)
+		if err != nil {
+			return body, false
+		}
+	}
+	return out, true
+}
+
+// isStrictSchemaChatUpstream 报告该上游是否对 chat/completions 请求体做严格 schema 校验。
+//
+// 目前已知：OpenCode Go 上的智谱 GLM 系列（Pydantic extra_forbidden）。
+func isStrictSchemaChatUpstream(mappedModel string) bool {
+	m := strings.ToLower(strings.TrimSpace(mappedModel))
+	return strings.HasPrefix(m, "glm-")
+}

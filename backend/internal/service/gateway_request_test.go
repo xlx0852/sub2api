@@ -1683,3 +1683,70 @@ func TestGLMDeepSeekV4ReasoningEffort(t *testing.T) {
 		})
 	}
 }
+
+// 智谱 GLM 上游用 Pydantic 严格校验，未知顶层字段直接 422 extra_forbidden。
+// 客户端常带 thinking / enable_thinking / reasoning，必须在转发前删掉。
+func TestStripUnsupportedChatCompletionsFields(t *testing.T) {
+	cases := []struct {
+		name         string
+		body         string
+		model        string
+		wantStripped bool
+		wantKeys     []string // 断言这些字段已不存在
+		keepKeys     []string // 断言这些字段仍存在
+	}{
+		{
+			name:         "glm with thinking and enable_thinking",
+			body:         `{"model":"glm-5.3-flash","thinking":{"type":"enabled"},"enable_thinking":true,"messages":[]}`,
+			model:        "glm-5.3-flash",
+			wantStripped: true,
+			wantKeys:     []string{"thinking", "enable_thinking"},
+			keepKeys:     []string{"model", "messages"},
+		},
+		{
+			name:         "glm with non-object reasoning",
+			body:         `{"model":"glm-5.3","reasoning":true,"messages":[]}`,
+			model:        "glm-5.3",
+			wantStripped: true,
+			wantKeys:     []string{"reasoning"},
+			keepKeys:     []string{"model", "messages"},
+		},
+		{
+			name:         "glm keeps object reasoning (effort form)",
+			body:         `{"model":"glm-5.3","reasoning":{"effort":"high"},"messages":[]}`,
+			model:        "glm-5.3",
+			wantStripped: false,
+			keepKeys:     []string{"reasoning", "model"},
+		},
+		{
+			name:         "non-glm upstream untouched",
+			body:         `{"model":"gpt-5.5","thinking":{"type":"enabled"},"messages":[]}`,
+			model:        "gpt-5.5",
+			wantStripped: false,
+			keepKeys:     []string{"thinking"},
+		},
+		{
+			name:         "glm without offending fields",
+			body:         `{"model":"glm-5.3","messages":[]}`,
+			model:        "glm-5.3",
+			wantStripped: false,
+		},
+	}
+	for _, tc := range cases {
+		out, stripped := StripUnsupportedChatCompletionsFields([]byte(tc.body), tc.model)
+		if stripped != tc.wantStripped {
+			t.Errorf("%s: stripped=%v want %v", tc.name, stripped, tc.wantStripped)
+			continue
+		}
+		for _, k := range tc.wantKeys {
+			if gjson.GetBytes(out, k).Exists() {
+				t.Errorf("%s: field %q should be removed, body=%s", tc.name, k, out)
+			}
+		}
+		for _, k := range tc.keepKeys {
+			if !gjson.GetBytes(out, k).Exists() {
+				t.Errorf("%s: field %q should be kept, body=%s", tc.name, k, out)
+			}
+		}
+	}
+}

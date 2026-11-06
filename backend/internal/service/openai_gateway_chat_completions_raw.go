@@ -91,6 +91,10 @@ func (s *OpenAIGatewayService) forwardAsRawChatCompletions(
 	if normalizedBody, normalized := NormalizeGLMOpenAIReasoningEffort(upstreamBody, upstreamModel); normalized {
 		upstreamBody = normalizedBody
 	}
+	// 严格 schema 上游（智谱 GLM）会 422 拒绝 thinking / enable_thinking 等非标准顶层字段。
+	if strippedBody, stripped := StripUnsupportedChatCompletionsFields(upstreamBody, upstreamModel); stripped {
+		upstreamBody = strippedBody
+	}
 
 	// 4. Apply OpenAI fast policy on the CC body
 	updatedBody, policyErr := s.applyOpenAIFastPolicyToBody(ctx, account, upstreamModel, upstreamBody, forceOpenAIFastFromContext(c))

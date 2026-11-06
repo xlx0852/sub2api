@@ -21,6 +21,13 @@ import (
 
 // ChatCompletions handles OpenAI Chat Completions API requests.
 // POST /v1/chat/completions
+// openAIFailoverBudget 是一轮请求内换号重试的总时长上限。
+//
+// 上游持续 429（如 OpenCode Go 的 glm-5.3-flash 容量不足）时，按账号数重试最多 10 次、
+// 每次还带退避等待，累计可达 90 秒以上；客户端通常 60 秒就断开，表现为 499。
+// 45 秒留出余量：超过即把最后一个 429 直接返回，让客户端按自己的节奏重试。
+const openAIFailoverBudget = 45 * time.Second
+
 func (h *OpenAIGatewayHandler) ChatCompletions(c *gin.Context) {
 	streamStarted := false
 	defer h.recoverResponsesPanic(c, &streamStarted)
@@ -135,6 +142,10 @@ func (h *OpenAIGatewayHandler) ChatCompletions(c *gin.Context) {
 
 	maxAccountSwitches := h.maxAccountSwitches
 	switchCount := 0
+	// failoverStartedAt 用于给整轮换号设总时长上限：上游持续 429 时，无限重试只会
+	// 让客户端等到自己超时（线上 glm-5.3-flash 的 499 就是这么来的）。超过预算就
+	// 立即把最后一个 429 返回给客户端，让它自己决定重试节奏。
+	failoverStartedAt := time.Now()
 	failedAccountIDs := make(map[int64]struct{})
 	sameAccountRetryCount := make(map[int64]int)
 	var lastFailoverErr *service.UpstreamFailoverError
@@ -347,6 +358,17 @@ func (h *OpenAIGatewayHandler) ChatCompletions(c *gin.Context) {
 					failedAccountIDs[account.ID] = struct{}{}
 					lastFailoverErr = failoverErr
 					if switchCount >= maxAccountSwitches {
+						h.handleFailoverExhausted(c, failoverErr, streamStarted)
+						return
+					}
+					if elapsed := time.Since(failoverStartedAt); elapsed > openAIFailoverBudget {
+						reqLog.Warn("openai_chat_completions.failover_budget_exhausted",
+							zap.Int64("account_id", account.ID),
+							zap.Int("upstream_status", failoverErr.StatusCode),
+							zap.Duration("elapsed", elapsed),
+							zap.Duration("budget", openAIFailoverBudget),
+							zap.Int("switch_count", switchCount),
+						)
 						h.handleFailoverExhausted(c, failoverErr, streamStarted)
 						return
 					}
