@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/domain"
@@ -31,6 +32,7 @@ const (
 	CoverageStatusRegistryOnly    = "registry_only"     // 仅注册表有价（legacy 未命中，无影响）
 	CoverageStatusGroupRowOnly    = "group_row_only"    // 无默认行且 legacy 未命中，但有组行：实际分组计费可解析
 	CoverageStatusPolicyPriced    = "policy_priced"     // 无任何注册表价，但售价策略有 per-request/image 计价行（渠道短路计费）
+	CoverageStatusMeteredNonToken = "metered_non_token" // 注册表行是 per-request/image/video 且带价：按次计费，不需要 token 价
 	CoverageStatusPriceDiffers    = "price_differs"     // 删除 legacy 层会改价
 	CoverageStatusWouldFailClosed = "would_fail_closed" // 无默认行但 legacy 有价：删除 legacy 层会 fail-closed
 	CoverageStatusUnpriced        = "unpriced"          // 现在就无有效价（无任何行且 legacy 未命中）
@@ -306,9 +308,16 @@ func describeCoverageAudit(ctx context.Context, deps coverageAuditDeps) (*Pricin
 			// 只有新组（无组行）才落 fail-closed —— 不进问题清单，计数留痕。
 			item.Status = CoverageStatusGroupRowOnly
 		default:
-			// 无任何行且 legacy 未命中：若售价策略有 per-request/image 计价行，
-			// 渠道短路计费不依赖默认 token 行，视为已覆盖；否则现在就无价
-			// （图片/视频类模型常属此类，需运营补 image 档或下架）。
+			// 注册表行是 per-request / image / video 模式且带价：这类模型按次或按图计费，
+			// 本来就没有 token 价。rowToPricing 对它们返回 nil（缺 token 价），
+			// 若不单独识别就会被误报成 unpriced（Grok 的 imagine 系列即是）。
+			if mode, ok := nonTokenRegistryPricing(row); ok {
+				item.Status = CoverageStatusMeteredNonToken
+				item.Note = "billed per-request/image/video via registry row (" + mode + ")"
+				break
+			}
+			// 无任何注册表行且 legacy 未命中：若售价策略有 per-request/image 计价行，
+			// 渠道短路计费不依赖默认 token 行，视为已覆盖；否则现在就无价。
 			if mode, ok := deps.policyPricing(entry.ID); ok {
 				item.Status = CoverageStatusPolicyPriced
 				item.Note = "priced via sell-policy " + mode + " row (resolver short-circuit)"
@@ -318,7 +327,8 @@ func describeCoverageAudit(ctx context.Context, deps coverageAuditDeps) (*Pricin
 		}
 		audit.Summary[item.Status]++
 		if item.Status != CoverageStatusOK && item.Status != CoverageStatusRegistryOnly &&
-			item.Status != CoverageStatusGroupRowOnly && item.Status != CoverageStatusPolicyPriced {
+			item.Status != CoverageStatusGroupRowOnly && item.Status != CoverageStatusPolicyPriced &&
+			item.Status != CoverageStatusMeteredNonToken {
 			audit.Entries = append(audit.Entries, item)
 		}
 	}
@@ -352,4 +362,29 @@ func priceSummary(p *ModelPricing) *PricingPriceSummary {
 		}
 	}
 	return summary
+}
+
+// nonTokenRegistryPricing 判断注册表行是否属于「按次/按图/按视频」计费且确实带价。
+//
+// 这类模型不需要 token 单价：per-request 用 per_request_price，图片用 image_output_price
+// 或 image_tiers，视频走分组/策略的 video 档。coverage 审计只看 token 价会把它们误判为
+// 「无价」——Grok 的 imagine 系列就是典型。
+func nonTokenRegistryPricing(row *domain.ModelPriceRow) (string, bool) {
+	if row == nil {
+		return "", false
+	}
+	switch strings.ToLower(strings.TrimSpace(row.BillingMode)) {
+	case string(BillingModePerRequest):
+		return "per_request", row.PerRequestPrice != nil && *row.PerRequestPrice > 0
+	case string(BillingModeImage):
+		if row.ImageOutputPrice != nil && *row.ImageOutputPrice > 0 {
+			return "image", true
+		}
+		return "image", len(row.ImageTiers) > 2
+	case string(BillingModeVideo):
+		// 视频价格在分组配置或策略行里，注册表行只要声明了 video 模式即视为已登记。
+		return "video", true
+	default:
+		return "", false
+	}
 }

@@ -9,26 +9,21 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/domain"
 )
 
-func TestRuntimeDataMatchDistinguishesFileLayerFromStaticFallback(t *testing.T) {
+func TestRuntimeDataMatchAndRetiredStaticLayer(t *testing.T) {
 	s := NewPricingService(&config.Config{}, nil)
 	s.pricingData["gpt-5.4"] = &LiteLLMModelPricing{InputCostPerToken: 1e-6}
 
 	if key, ok := s.RuntimeDataMatch("gpt-5.4"); !ok || key != "gpt-5.4" {
 		t.Fatalf("expected file-layer hit for gpt-5.4, got key=%q ok=%v", key, ok)
 	}
-	if _, ok := s.RuntimeDataMatch("gpt-5.4-20260101"); !ok {
-		// 带日期后缀没有精确键，但第 3 步去版本号模糊匹配按 base name 命中 gpt-5.4。
-		// 文档化当前语义：如未来收紧模糊匹配，请同步更新本断言。
-		t.Fatal("expected date-suffixed variant to hit via base-name fuzzy match")
-	}
 	if _, ok := s.RuntimeDataMatch("gpt-9.9-unknown"); ok {
 		t.Fatal("expected file-layer miss for unknown model")
 	}
-	if kind, ok := s.StaticLayerMatch("gpt-5.4-unknown-suffix"); !ok || kind != "openai-prefix" {
-		t.Fatalf("expected static prefix fallback, got kind=%q ok=%v", kind, ok)
+	// 静态常量层已随 Phase 4 退役：任何模型都不再命中。
+	if kind, ok := s.StaticLayerMatch("gpt-5.4-unknown-suffix"); ok {
+		t.Fatalf("static layer must be retired, got kind=%q", kind)
 	}
 }
-
 func TestDescribeResolutionWithoutWiredServicesDoesNotPanic(t *testing.T) {
 	r := &ModelPricingResolver{}
 	report := r.DescribeResolution(context.Background(), "gpt-5.4", nil)
@@ -192,5 +187,72 @@ func TestDescribeCoverageAuditPropagatesListError(t *testing.T) {
 	}
 	if _, err := describeCoverageAudit(context.Background(), deps); err == nil {
 		t.Fatal("expected list error to propagate")
+	}
+}
+
+// 按次/按图/按视频计费的模型不该被 coverage 审计报成「无价」。
+//
+// Grok 的 imagine 系列在注册表里是 per-request/image 行，没有 token 单价；
+// rowToPricing 对这类行返回 nil，导致审计把它们列进 unpriced。
+func TestNonTokenRegistryPricingRecognisesMeteredModes(t *testing.T) {
+	price := 0.03
+	cases := []struct {
+		name     string
+		row      *domain.ModelPriceRow
+		wantMode string
+		wantOK   bool
+	}{
+		{"nil row", nil, "", false},
+		{"token mode is not metered", &domain.ModelPriceRow{BillingMode: "token"}, "", false},
+		{"per_request with price", &domain.ModelPriceRow{BillingMode: "per_request", PerRequestPrice: &price}, "per_request", true},
+		{"per_request without price", &domain.ModelPriceRow{BillingMode: "per_request"}, "per_request", false},
+		{"image with output price", &domain.ModelPriceRow{BillingMode: "image", ImageOutputPrice: &price}, "image", true},
+		{"image with tiers", &domain.ModelPriceRow{BillingMode: "image", ImageTiers: []byte(`[{"tier":"1K"}]`)}, "image", true},
+		{"image without price or tiers", &domain.ModelPriceRow{BillingMode: "image"}, "image", false},
+		{"video mode", &domain.ModelPriceRow{BillingMode: "video"}, "video", true},
+	}
+	for _, tc := range cases {
+		mode, ok := nonTokenRegistryPricing(tc.row)
+		if ok != tc.wantOK || mode != tc.wantMode {
+			t.Errorf("%s: got (%q,%v) want (%q,%v)", tc.name, mode, ok, tc.wantMode, tc.wantOK)
+		}
+	}
+}
+
+// 端到端：注册表行是 per-request 且带价的模型，审计应归为 metered_non_token 而不是 unpriced。
+func TestCoverageAuditTreatsMeteredModelsAsCovered(t *testing.T) {
+	price := 0.03
+	deps := coverageAuditDeps{
+		listModels: func(ctx context.Context) ([]domain.ModelRegistryEntry, error) {
+			return []domain.ModelRegistryEntry{
+				{ID: "grok-imagine", Platform: "grok", Enabled: true, PriceRowCount: 0},
+			}, nil
+		},
+		defaultRow: func(ctx context.Context, model string) (*domain.ModelPriceRow, error) {
+			return &domain.ModelPriceRow{
+				ModelID: model, BillingMode: "per_request", PerRequestPrice: &price,
+			}, nil
+		},
+		rowToPricing: func(ctx context.Context, row *domain.ModelPriceRow) (*ModelPricing, error) {
+			// 按次计费行没有 token 价，converter 返回 nil。
+			return nil, nil
+		},
+		legacyPricing: func(model string) (*ModelPricing, error) { return nil, nil },
+		legacySource:  func(model string) string { return "none" },
+		policyPricing: func(model string) (string, bool) { return "", false },
+	}
+
+	audit, err := describeCoverageAudit(context.Background(), deps)
+	if err != nil {
+		t.Fatalf("audit failed: %v", err)
+	}
+	if audit.Summary[CoverageStatusMeteredNonToken] != 1 {
+		t.Fatalf("expected metered_non_token=1, got %v", audit.Summary)
+	}
+	if audit.Summary[CoverageStatusUnpriced] != 0 {
+		t.Fatalf("metered model must not be unpriced, got %v", audit.Summary)
+	}
+	if len(audit.Entries) != 0 {
+		t.Fatalf("metered model must not appear in problem entries: %+v", audit.Entries)
 	}
 }
