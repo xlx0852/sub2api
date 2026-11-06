@@ -2,7 +2,7 @@
 
 - [x] 1.1 `openspec validate retire-legacy-pricing-layers --strict`.
 - [x] 1.2 User approves proposal + design. Phase 2 (observability) may proceed before the dependency cutovers land. — approved 2026-11-06 ("开工"); Phase 2 only.
-- [ ] 1.3 Record dependency status: `unify-pricing-pipeline` 7.3 (pending — shadow live in prod since 2026-11-06, watching before cutover), `move-model-registry-to-db` 5.1–5.2 (pending — `model_pricing_source=dual` live, `pricing_pipeline=shadow`), and `update-openai-gpt55-fallback-pricing` release (0/21 tasks, not started).
+- [x] 1.3 Record dependency status: `unify-pricing-pipeline` 7.3 **已在 2026-11-06 15:30 执行**（`pricing_pipeline=unified`）；`move-model-registry-to-db` 5.2 **已执行**（`model_pricing_source=model_prices`）；`update-openai-gpt55-fallback-pricing` 仍未开始——它修的是静态常量层的当下正确性，但该层已进入退役队列（4.1），二者不冲突（见 4.1 备注）。
 
 ## 2. Observability (incremental, no behavior change)
 
