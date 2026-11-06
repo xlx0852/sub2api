@@ -1030,7 +1030,7 @@ func (h *GatewayHandler) Models(c *gin.Context) {
 	// Get available models from account configurations for the selected group platform.
 	// 解析统一放在 service.ResolveGroupAvailableModels：用户侧「此 Key 可用模型」面板
 	// 复用同一入口，面板与 /v1/models 不会漂移。
-	availableModels := h.gatewayService.ResolveGroupAvailableModels(c.Request.Context(), groupID, platform)
+	availableModels, allowAll, _ := h.gatewayService.ResolveGroupAvailableModelsScope(c.Request.Context(), groupID, platform)
 	if apiKey != nil && apiKey.Group != nil && apiKey.Group.CustomModelsListEnabled() {
 		availableModels, _ = service.ResolveGroupCustomModelsList(platform, availableModels, apiKey.Group.ModelsListConfig)
 		writeCustomModelsList(c, platform, availableModels)
@@ -1046,32 +1046,32 @@ func (h *GatewayHandler) Models(c *gin.Context) {
 		return
 	}
 
-	// Fallback to default models
-	if platform == service.PlatformOpenAI {
-		c.JSON(http.StatusOK, gin.H{
-			"object": "list",
-			"data":   openai.CurrentDefaultModels(),
-		})
-		return
+	// 清单为空：只有当组内存在「无 mapping 账号」（接受全部模型）时，平台目录才是真的可服务。
+	// 组内账号都有显式 mapping 却解析不出任何模型，说明确实没有可服务模型——返回空清单。
+	// 无条件把目录当兜底，正是先前多列模型的原因（提交 adeb84db4 引入的做法已废弃）。
+	if allowAll {
+		switch platform {
+		case service.PlatformOpenAI:
+			c.JSON(http.StatusOK, gin.H{"object": "list", "data": openai.CurrentDefaultModels()})
+			return
+		case service.PlatformGemini:
+			c.JSON(http.StatusOK, gin.H{"object": "list", "data": service.GeminiDefaultModels()})
+			return
+		default:
+			c.JSON(http.StatusOK, gin.H{"object": "list", "data": claude.CurrentDefaultModels()})
+			return
+		}
 	}
 
-	if platform == service.PlatformGemini {
-		c.JSON(http.StatusOK, gin.H{
-			"object": "list",
-			"data":   service.GeminiDefaultModels(),
-		})
-		return
+	switch platform {
+	case service.PlatformOpenAI:
+		c.JSON(http.StatusOK, gin.H{"object": "list", "data": []openai.Model{}})
+	case service.PlatformGemini:
+		c.JSON(http.StatusOK, gin.H{"object": "list", "data": []service.GeminiModel{}})
+	default:
+		c.JSON(http.StatusOK, gin.H{"object": "list", "data": []claude.Model{}})
 	}
-
-	c.JSON(http.StatusOK, gin.H{
-		"object": "list",
-		"data":   claude.CurrentDefaultModels(),
-	})
 }
-
-// mergeOpenAICatalogModels unions the embedded OpenAI catalog with account-derived
-// model IDs. Catalog entries lead so newly shipped models stay discoverable without
-// requiring every account's model_mapping to be hand-updated first.
 
 func writeModelsList(c *gin.Context, modelIDs []string) {
 	models := make([]claude.Model, 0, len(modelIDs))

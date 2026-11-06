@@ -642,3 +642,73 @@ func modelIDsForTest(models []gatewayModelItemForTest) []string {
 	}
 	return ids
 }
+
+// catalog 并入已废弃（提交 adeb84db4 的做法）：显式 mapping 的组绝不列目录模型。
+func TestGatewayModels_ExplicitMappingNeverListsCatalog(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	groupID := int64(41)
+	h := newGatewayModelsHandlerForTest(&gatewayModelsAccountRepoStub{
+		byGroup: map[int64][]service.Account{groupID: {{
+			ID: 1, Platform: service.PlatformOpenAI,
+			Credentials: map[string]any{"model_mapping": map[string]any{
+				"glm-5.3-abliterated": "glm-5.3-abliterated",
+			}},
+		}}},
+	})
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest(http.MethodGet, "/v1/models", nil)
+	c.Set(string(middleware2.ContextKeyAPIKey), &service.APIKey{
+		Group: &service.Group{ID: groupID, Platform: service.PlatformOpenAI},
+	})
+	h.Models(c)
+
+	require.Equal(t, http.StatusOK, rec.Code)
+	var got gatewayModelsResponseForTest
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
+	require.Equal(t, []string{"glm-5.3-abliterated"}, modelIDsForTest(got.Data))
+}
+
+// 组内账号都没有 mapping（接受全部模型）时，目录才是真的可服务，允许列出。
+func TestGatewayModels_UnmappedAccountFallsBackToCatalog(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	groupID := int64(42)
+	h := newGatewayModelsHandlerForTest(&gatewayModelsAccountRepoStub{
+		byGroup: map[int64][]service.Account{groupID: {{
+			ID: 1, Platform: service.PlatformOpenAI,
+		}}},
+	})
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest(http.MethodGet, "/v1/models", nil)
+	c.Set(string(middleware2.ContextKeyAPIKey), &service.APIKey{
+		Group: &service.Group{ID: groupID, Platform: service.PlatformOpenAI},
+	})
+	h.Models(c)
+
+	require.Equal(t, http.StatusOK, rec.Code)
+	var got gatewayModelsResponseForTest
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
+	require.Contains(t, modelIDsForTest(got.Data), "gpt-5.5")
+}
+
+// 组内没有任何可调度账号：返回空清单，不拿目录冒充可用。
+func TestGatewayModels_EmptyGroupReturnsNoModels(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	groupID := int64(43)
+	h := newGatewayModelsHandlerForTest(&gatewayModelsAccountRepoStub{
+		byGroup: map[int64][]service.Account{groupID: {}},
+	})
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest(http.MethodGet, "/v1/models", nil)
+	c.Set(string(middleware2.ContextKeyAPIKey), &service.APIKey{
+		Group: &service.Group{ID: groupID, Platform: service.PlatformOpenAI},
+	})
+	h.Models(c)
+
+	require.Equal(t, http.StatusOK, rec.Code)
+	var got gatewayModelsResponseForTest
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
+	require.Empty(t, modelIDsForTest(got.Data))
+}

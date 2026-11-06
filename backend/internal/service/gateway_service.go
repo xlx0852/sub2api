@@ -1194,6 +1194,12 @@ func (s *GatewayService) GetAvailableModelsWithWildcard(ctx context.Context, gro
 	return models, allowAll
 }
 
+// GetAvailableModelsScope 返回清单、allowAll 与 hasAccounts，供需要区分
+// 「没有可服务模型」和「该组接受全部模型」的调用方使用。
+func (s *GatewayService) GetAvailableModelsScope(ctx context.Context, groupID *int64, platform string) ([]string, bool, bool) {
+	return s.getAvailableModels(ctx, groupID, platform)
+}
+
 // getAvailableModels 返回模型清单、是否允许全部模型，以及组内是否存在可调度账号。
 func (s *GatewayService) getAvailableModels(ctx context.Context, groupID *int64, platform string) ([]string, bool, bool) {
 	cacheKey := modelsListCacheKey(groupID, platform)
