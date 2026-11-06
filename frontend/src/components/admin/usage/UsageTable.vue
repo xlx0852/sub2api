@@ -160,19 +160,19 @@
                   @click="emit('timingClick', row)"
                 >
                   <div class="text-[11px] font-medium text-gray-400 dark:text-dark-500">{{ t('usage.latency') }}</div>
-                  <div class="mt-1.5 space-y-1 text-xs">
-                    <div class="flex items-center justify-between gap-2">
-                      <span class="text-gray-400">{{ t('usage.latencyFirstToken') }}</span>
+                  <div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                    <span class="flex items-center gap-1 whitespace-nowrap text-gray-400">
+                      {{ t('usage.latencyFirstToken') }}
                       <span class="font-semibold tabular-nums" :class="getLatencyTextClass(row.first_token_ms, 'first_token')">
                         {{ formatDuration(row.first_token_ms) }}
                       </span>
-                    </div>
-                    <div class="flex items-center justify-between gap-2">
-                      <span class="text-gray-400">{{ t('usage.latencyTotal') }}</span>
+                    </span>
+                    <span class="flex items-center gap-1 whitespace-nowrap text-gray-400">
+                      {{ t('usage.latencyTotal') }}
                       <span class="font-semibold tabular-nums" :class="getLatencyTextClass(row.duration_ms, 'duration')">
                         {{ formatDuration(row.duration_ms) }}
                       </span>
-                    </div>
+                    </span>
                   </div>
                 </button>
 
@@ -471,25 +471,22 @@
             :title="t('usage.timingDetail.open')"
             @click="emit('timingClick', row)"
           >
-            <div class="grid min-w-0 gap-1 text-sm tabular-nums">
-              <div class="flex items-center justify-between gap-3 rounded-md bg-gray-50/80 px-1.5 py-0.5 dark:bg-gray-800/50">
-                <span class="flex items-center gap-1.5 whitespace-nowrap text-xs text-gray-400 dark:text-gray-500">
-                  <span class="h-1.5 w-1.5 rounded-full" :class="getLatencyBarClass(row.first_token_ms, 'first_token')"></span>
-                  {{ t('usage.latencyFirstToken') }}
-                </span>
-                <span class="w-[4.5rem] whitespace-nowrap text-right font-semibold" :class="getLatencyTextClass(row.first_token_ms, 'first_token')">
+            <!-- 首字与总耗时合并成一行，避免两行卡片把行高撑高一倍 -->
+            <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 rounded-md bg-gray-50/80 px-1.5 py-0.5 text-sm tabular-nums dark:bg-gray-800/50">
+              <span class="flex items-center gap-1.5 whitespace-nowrap text-xs text-gray-400 dark:text-gray-500">
+                <span class="h-1.5 w-1.5 rounded-full" :class="getLatencyBarClass(row.first_token_ms, 'first_token')"></span>
+                {{ t('usage.latencyFirstToken') }}
+                <span class="font-semibold" :class="getLatencyTextClass(row.first_token_ms, 'first_token')">
                   {{ formatDuration(row.first_token_ms) }}
                 </span>
-              </div>
-              <div class="flex items-center justify-between gap-3 rounded-md bg-gray-50/80 px-1.5 py-0.5 dark:bg-gray-800/50">
-                <span class="flex items-center gap-1.5 whitespace-nowrap text-xs text-gray-400 dark:text-gray-500">
-                  <span class="h-1.5 w-1.5 rounded-full" :class="getLatencyBarClass(row.duration_ms, 'duration')"></span>
-                  {{ t('usage.latencyTotal') }}
-                </span>
-                <span class="w-[4.5rem] whitespace-nowrap text-right font-semibold" :class="getLatencyTextClass(row.duration_ms, 'duration')">
+              </span>
+              <span class="flex items-center gap-1.5 whitespace-nowrap text-xs text-gray-400 dark:text-gray-500">
+                <span class="h-1.5 w-1.5 rounded-full" :class="getLatencyBarClass(row.duration_ms, 'duration')"></span>
+                {{ t('usage.latencyTotal') }}
+                <span class="font-semibold" :class="getLatencyTextClass(row.duration_ms, 'duration')">
                   {{ formatDuration(row.duration_ms) }}
                 </span>
-              </div>
+              </span>
             </div>
           </button>
         </template>
