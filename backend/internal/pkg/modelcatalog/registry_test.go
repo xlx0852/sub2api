@@ -1,9 +1,62 @@
 package modelcatalog
 
 import (
+	"encoding/json"
+	"os"
 	"reflect"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
+
+// loadFallbackFixture 返回退役前的 fallback_pricing 快照（catalog v18）。
+// 生产已清空该数据（Phase 4.2），数据完整性检查改用 fixture。
+func fallbackFixture(t *testing.T) map[string]PriceEntry { return loadFallbackFixture(t) }
+
+func mustResolveFixture(t *testing.T, key string) PriceEntry {
+	t.Helper()
+	entry, ok := resolveFixtureEntry(loadFallbackFixture(t), key)
+	if !ok {
+		t.Fatalf("%s missing from fixture", key)
+	}
+	return entry
+}
+
+func resolveFixture(t *testing.T, key string) (PriceEntry, bool) {
+	return resolveFixtureEntry(loadFallbackFixture(t), key)
+}
+
+// resolveFixtureEntry 沿 alias_of 链解析（与生产 ResolvePriceEntry 语义一致，max depth 8）。
+func resolveFixtureEntry(entries map[string]PriceEntry, key string) (PriceEntry, bool) {
+	seen := map[string]struct{}{}
+	cur := key
+	for i := 0; i < 8; i++ {
+		if _, ok := seen[cur]; ok {
+			return PriceEntry{}, false
+		}
+		seen[cur] = struct{}{}
+		entry, ok := entries[cur]
+		if !ok {
+			return PriceEntry{}, false
+		}
+		if entry.AliasOf == "" {
+			return entry, true
+		}
+		cur = entry.AliasOf
+	}
+	return PriceEntry{}, false
+}
+
+func loadFallbackFixture(t *testing.T) map[string]PriceEntry {
+	t.Helper()
+	raw, err := os.ReadFile("../../service/testdata/fallback_pricing_fixture.json")
+	require.NoErrorf(t, err, "fixture: %v", err)
+	var f struct {
+		Entries map[string]PriceEntry `json:"entries"`
+	}
+	require.NoErrorf(t, json.Unmarshal(raw, &f), "fixture: %v", err)
+	return f.Entries
+}
 
 func TestEmbeddedCatalogLoads(t *testing.T) {
 	t.Parallel()
@@ -33,7 +86,7 @@ func TestEmbeddedCatalogLoads(t *testing.T) {
 	if GrokDefaultChatModel() != "grok-4.7" {
 		t.Fatalf("GrokDefaultChatModel() = %q, want grok-4.7", GrokDefaultChatModel())
 	}
-	entry, ok := ResolvePriceEntry("grok-4.7")
+	entry, ok := loadFallbackFixture(t)["grok-4.7"]
 	if !ok || entry.InputCostPerToken != 2e-6 || entry.OutputCostPerToken != 6e-6 || entry.CacheReadInputTokenCost != 0.5e-6 {
 		t.Fatalf("expected official grok-4.7 fallback pricing, got %+v ok=%v", entry, ok)
 	}
@@ -43,11 +96,11 @@ func TestEmbeddedCatalogLoads(t *testing.T) {
 	if entry.InputCostPerTokenPriority != 4e-6 || entry.OutputCostPerTokenPriority != 12e-6 || entry.CacheReadInputTokenCostPriority != 1e-6 {
 		t.Fatalf("expected grok-4.7 priority pricing, got %+v", entry)
 	}
-	entry, ok = ResolvePriceEntry("grok-4.5")
+	entry, ok = loadFallbackFixture(t)["grok-4.5"]
 	if !ok || entry.InputCostPerToken <= 0 {
 		t.Fatalf("expected grok-4.5 fallback pricing, got %+v ok=%v", entry, ok)
 	}
-	entry, ok = ResolvePriceEntry("grok-4.6")
+	entry, ok = loadFallbackFixture(t)["grok-4.6"]
 	if !ok || entry.InputCostPerToken != 2e-6 || entry.OutputCostPerToken != 6e-6 || entry.CacheReadInputTokenCost != 0.5e-6 {
 		t.Fatalf("expected official grok-4.6 fallback pricing, got %+v ok=%v", entry, ok)
 	}
@@ -62,29 +115,29 @@ func TestEmbeddedCatalogLoads(t *testing.T) {
 	if !ok || vision != "deepseek-v4-flash-vision-exp" || !deepseek.Models[4].Media["image_input"] {
 		t.Fatalf("expected DeepSeek V4 Flash Vision Exp catalog mapping/media, got %+v", deepseek)
 	}
-	entry, ok = ResolvePriceEntry("deepseek-v4-flash-vision-exp")
+	entry, ok = fallbackFixture(t)["deepseek-v4-flash-vision-exp"]
 	if !ok || entry.InputCostPerToken != 2e-6 || entry.OutputCostPerToken != 8e-6 {
 		t.Fatalf("expected DeepSeek V4 Flash Vision Exp pricing, got %+v ok=%v", entry, ok)
 	}
-	entry, ok = ResolvePriceEntry("deepseek-v4-pro")
+	entry = mustResolveFixture(t, "deepseek-v4-pro")
 	if !ok || entry.Currency != "CNY" || entry.InputCostPerToken != 9e-6 || entry.OutputCostPerToken != 27e-6 || entry.CacheReadInputTokenCost != 0.30e-6 {
 		t.Fatalf("expected official deepseek-v4-pro fallback pricing, got %+v ok=%v", entry, ok)
 	}
 	// alias chain
-	entry, ok = ResolvePriceEntry("gpt-5.5")
+	entry = mustResolveFixture(t, "gpt-5.5")
 	if !ok || entry.InputCostPerToken <= 0 {
 		t.Fatalf("expected gpt-5.5 alias pricing, got %+v ok=%v", entry, ok)
 	}
-	entry, ok = ResolvePriceEntry("gpt-6-astra")
+	entry = mustResolveFixture(t, "gpt-6-astra")
 	if !ok || entry.InputCostPerToken != 1e-5 || entry.OutputCostPerToken != 5e-5 {
 		t.Fatalf("expected gpt-6-astra fallback pricing, got %+v ok=%v", entry, ok)
 	}
-	entry, ok = ResolvePriceEntry("swe-2-high")
+	entry = mustResolveFixture(t, "swe-2-high")
 	if !ok || entry.InputCostPerToken != 3e-6 || entry.OutputCostPerToken != 15e-6 || entry.CacheReadInputTokenCost != 0.30e-6 {
 		t.Fatalf("expected swe-2-high list pricing, got %+v ok=%v", entry, ok)
 	}
 	for _, id := range []string{"swe-2-medium", "swe-2-max"} {
-		entry, ok = ResolvePriceEntry(id)
+		entry = mustResolveFixture(t, id)
 		if !ok || entry.InputCostPerToken != 3e-6 || entry.OutputCostPerToken != 15e-6 {
 			t.Fatalf("expected %s to alias swe-2 list pricing, got %+v ok=%v", id, entry, ok)
 		}
@@ -129,7 +182,7 @@ func TestOpenAICatalogIncludesGPT61Sol(t *testing.T) {
 		t.Fatalf("gpt-6.1-sol must keep use_responses_lite like the rest of the GPT-6 family")
 	}
 
-	sol, ok := ResolvePriceEntry("gpt-6-sol")
+	sol, ok := fallbackFixture(t)["gpt-6-sol"]
 	if !ok || sol.InputCostPerToken != 2e-06 || sol.CacheReadInputTokenCost != 2e-07 {
 		t.Fatalf("gpt-6-sol entry changed unexpectedly: %+v ok=%v", sol, ok)
 	}
