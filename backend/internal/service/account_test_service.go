@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -502,10 +503,19 @@ func (s *AccountTestService) testOpenAIAccountConnection(c *gin.Context, account
 	ctx := c.Request.Context()
 	mode = normalizeAccountTestMode(mode)
 
-	// Default to openai.CurrentDefaultTestModel() for OpenAI testing
+	// 默认探针模型：优先用账号自己 mapping 里的第一个模型。
+	//
+	// 全局默认（catalog 的 gpt-5.5）只对官方 OpenAI 账号有意义。第三方网关账号通常只映射
+	// 自己的模型集（例如 OpenCode Go 只有 glm-5.3/kimi-k3 这些），拿 gpt-5.5 去探测会得到
+	// 404/400，让人误判账号不可用——实测组 34 的三个账号都因此「测试失败」，用真实模型
+	// 测则全部 success。
 	testModelID := modelID
 	if testModelID == "" {
-		testModelID = openai.CurrentDefaultTestModel()
+		if mapped := firstMappedModelID(account); mapped != "" {
+			testModelID = mapped
+		} else {
+			testModelID = openai.CurrentDefaultTestModel()
+		}
 	}
 	if account.IsExternalBridge() {
 		// Scheduled diagnostics use generic OpenAI probe models. A sidecar may
@@ -2162,4 +2172,30 @@ func parseTestSSEOutput(body string) (responseText, errMsg string) {
 	}
 	responseText = strings.Join(texts, "")
 	return
+}
+
+// firstMappedModelID 返回账号 model_mapping 中确定性的第一个模型 ID。
+//
+// 用于「未指定探针模型」时的默认值：第三方网关账号只映射自己的模型集，用全局默认
+// （gpt-5.5）探测会得到 model_not_found，看起来像账号坏了。按名称排序取第一个，保证
+// 同一账号每次探测的模型稳定，排查时可复现。
+func firstMappedModelID(account *Account) string {
+	if account == nil {
+		return ""
+	}
+	mapping := account.GetModelMapping()
+	if len(mapping) == 0 {
+		return ""
+	}
+	keys := make([]string, 0, len(mapping))
+	for model := range mapping {
+		if strings.TrimSpace(model) != "" {
+			keys = append(keys, model)
+		}
+	}
+	if len(keys) == 0 {
+		return ""
+	}
+	sort.Strings(keys)
+	return keys[0]
 }
