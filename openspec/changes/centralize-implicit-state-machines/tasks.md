@@ -25,4 +25,4 @@
 ## 5. 验证
 
 - [x] 5.1 go build ./... + -tags unit 套件零新增回归（对照 HEAD 完整基线 94 失败：19 个非定价既有失败全部复现，定价债 75 个已清；`TestGatewayService_..._GeminiOAuthPreference` 为既有非确定测试——SelectionRNG 平局洗牌，8 次 5F/3P，与批次无关）
-- [ ] 5.2 部署验证（resolution/ops 看板口径/扣费单价零漂移）
+- [x] 5.2 部署验证（resolution/ops 看板口径/扣费单价零漂移）
