@@ -497,8 +497,8 @@ func (s *PricingService) runtimeDataLookup(lookupCandidates []string) (string, *
 	return "", nil
 }
 
-// RuntimeDataMatch 诊断用：仅报告运行期数据层（定价文件装载）是否命中。
-// 不做家族/前缀兜底，用于区分「文件里有这条价」与「静态常量兜上来的」。
+// RuntimeDataMatch 诊断用：仅报告运行期数据层（启动期从内嵌目录装载）是否命中。
+// 不做家族/前缀兜底，用于区分「目录里有这条价」与「注册表兜上来的」。
 func (s *PricingService) RuntimeDataMatch(modelName string) (string, bool) {
 	if s == nil || modelName == "" {
 		return "", false
@@ -508,14 +508,6 @@ func (s *PricingService) RuntimeDataMatch(modelName string) (string, bool) {
 	defer s.mu.RUnlock()
 	key, _ := s.runtimeDataLookup(s.buildModelLookupCandidates(modelLower))
 	return key, key != ""
-}
-
-// StaticLayerMatch 诊断用：静态兜底层已退役（Phase 4），恒返回未命中。
-//
-// 保留函数是为了让诊断端点仍能报告「这一层不存在」，而不是从响应里消失——
-// 运维看到的是「static: 无」，而不是要猜这一层去哪了。
-func (s *PricingService) StaticLayerMatch(modelName string) (string, bool) {
-	return "", false
 }
 
 // extractBaseName 提取基础模型名称（去掉日期版本号与 v1:0 之类的版本标记）。

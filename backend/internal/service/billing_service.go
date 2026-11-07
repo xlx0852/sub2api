@@ -10,8 +10,6 @@ import (
 	appbilling "github.com/Wei-Shaw/sub2api/internal/app/billing"
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/domain"
-	"github.com/Wei-Shaw/sub2api/internal/pkg/modelcatalog"
-	"github.com/Wei-Shaw/sub2api/internal/pkg/xai"
 )
 
 // ModelPricing 模型价格配置（per-token价格，与LiteLLM格式一致）
@@ -71,76 +69,6 @@ func serviceTierCostMultiplier(serviceTier string) float64 {
 	}
 }
 
-// DeepSeek V4 官方以峰值价作为标准价，谷时段价格为峰值价的 50%。
-// 峰值时段固定使用 UTC：[01:00,04:00) 和 [06:00,10:00)。
-const deepSeekOffPeakMultiplier = 0.5
-
-func isDeepSeekV4OfficialModel(model string) bool {
-	normalized := strings.ToLower(strings.TrimSpace(model))
-	// The dotted V4.1 Flash family is matched by prefix because vendor-suffixed
-	// spellings (deepseek-v4.1-flash-1017 and friends) share the same official
-	// CNY rates and the same peak/off-peak windows; only the exact-equality match
-	// used to exist, which left every suffixed spelling unpriced.
-	return strings.Contains(normalized, "deepseek-v4-pro") ||
-		strings.Contains(normalized, "deepseek-v4-flash") ||
-		strings.Contains(normalized, "deepseek-v4.1-flash") ||
-		normalized == "deepseek-flash" || normalized == "deepseek-v4.1-flash" ||
-		normalized == "deepseek-chat" || normalized == "deepseek-reasoner"
-}
-
-func isDeepSeekPeakTime(now time.Time) bool {
-	// Official Chinese pricing defines peak hours on Monday-Friday only.
-	beijing := now.In(time.FixedZone("Asia/Shanghai", 8*60*60))
-	if beijing.Weekday() == time.Saturday || beijing.Weekday() == time.Sunday {
-		return false
-	}
-	hour := now.UTC().Hour()
-	return (hour >= 1 && hour < 4) || (hour >= 6 && hour < 10)
-}
-
-// applyDeepSeekOfficialPeakPricing pins the official V4 peak prices so a stale
-// remote LiteLLM snapshot cannot silently override DeepSeek's current rates.
-// Channel pricing is applied after this method and therefore remains authoritative.
-func applyDeepSeekOfficialPeakPricing(model string, pricing *ModelPricing) *ModelPricing {
-	if pricing == nil || !isDeepSeekV4OfficialModel(model) {
-		return pricing
-	}
-
-	cloned := *pricing
-	cloned.Currency = domain.PricingCurrencyCNY
-	normalized := strings.ToLower(strings.TrimSpace(model))
-	if strings.Contains(normalized, "deepseek-v4-pro") {
-		// Official Chinese pricing: ¥9 / ¥27 / ¥0.30 per MTok
-		// (uncached input / output / cache-hit) at peak.
-		cloned.InputPricePerToken = 9.0e-6
-		cloned.OutputPricePerToken = 27.0e-6
-		cloned.CacheCreationPricePerToken = 9.0e-6
-		cloned.CacheReadPricePerToken = 0.30e-6
-	} else {
-		// V4 Flash compatibility IDs now use V4.1 Flash's CNY peak rates.
-		cloned.InputPricePerToken = 2.0e-6
-		cloned.OutputPricePerToken = 8.0e-6
-		cloned.CacheCreationPricePerToken = 2.0e-6
-		cloned.CacheReadPricePerToken = 0.04e-6
-	}
-	return &cloned
-}
-
-func applyDeepSeekTimeOfDayPricing(model string, pricing *ModelPricing, now time.Time) *ModelPricing {
-	if pricing == nil || !isDeepSeekV4OfficialModel(model) || isDeepSeekPeakTime(now) {
-		return pricing
-	}
-
-	cloned := *pricing
-	cloned.InputPricePerToken *= deepSeekOffPeakMultiplier
-	cloned.OutputPricePerToken *= deepSeekOffPeakMultiplier
-	cloned.CacheCreationPricePerToken *= deepSeekOffPeakMultiplier
-	cloned.CacheReadPricePerToken *= deepSeekOffPeakMultiplier
-	cloned.CacheCreation5mPrice *= deepSeekOffPeakMultiplier
-	cloned.CacheCreation1hPrice *= deepSeekOffPeakMultiplier
-	return &cloned
-}
-
 type UsageTokens = appbilling.UsageTokens
 type CostBreakdown = appbilling.CostBreakdown
 
@@ -152,383 +80,15 @@ var ErrModelPricingUnavailable = errors.New("pricing not found")
 type BillingService struct {
 	cfg            *config.Config
 	pricingService *PricingService
-	fallbackPrices map[string]*ModelPricing // 硬编码回退价格
 	now            func() time.Time
-
-	// 设置读取器（供仍保留的运维开关使用，见 pricing_pipeline_setting.go）。
-	settingsReader billingSettingsReader
 }
 
 // NewBillingService 创建计费服务实例
 func NewBillingService(cfg *config.Config, pricingService *PricingService) *BillingService {
-	s := &BillingService{
+	return &BillingService{
 		cfg:            cfg,
 		pricingService: pricingService,
-		fallbackPrices: make(map[string]*ModelPricing),
 		now:            time.Now,
-	}
-
-	return s
-}
-
-// initFallbackPricing loads fallback prices from modelcatalog JSON.
-// 价格单位：USD per token（与 LiteLLM 格式一致）。
-func (s *BillingService) initFallbackPricing() {
-	for key := range modelcatalog.FallbackPricing() {
-		entry, ok := modelcatalog.ResolvePriceEntry(key)
-		if !ok {
-			continue
-		}
-		s.fallbackPrices[key] = priceEntryToModelPricing(entry)
-	}
-	// Ensure grok flagship key is always addressable via live DefaultChatModel string.
-	if p, ok := s.fallbackPrices[xai.CurrentDefaultChatModel()]; ok {
-		s.fallbackPrices[xai.CurrentDefaultChatModel()] = p
-	} else if p, ok := s.fallbackPrices["grok-4.7"]; ok {
-		s.fallbackPrices[xai.CurrentDefaultChatModel()] = p
-	}
-}
-
-func priceEntryToModelPricing(e modelcatalog.PriceEntry) *ModelPricing {
-	return &ModelPricing{
-		Currency:                           domain.NormalizePricingCurrency(e.Currency),
-		InputPricePerToken:                 e.InputCostPerToken,
-		InputPricePerTokenPriority:         e.InputCostPerTokenPriority,
-		ImageInputPricePerToken:            e.ImageInputCostPerToken,
-		OutputPricePerToken:                e.OutputCostPerToken,
-		OutputPricePerTokenPriority:        e.OutputCostPerTokenPriority,
-		CacheCreationPricePerToken:         e.CacheCreationInputTokenCost,
-		CacheCreationPricePerTokenPriority: e.CacheCreationInputTokenCostPriority,
-		CacheReadPricePerToken:             e.CacheReadInputTokenCost,
-		CacheReadPricePerTokenPriority:     e.CacheReadInputTokenCostPriority,
-		SupportsCacheBreakdown:             e.SupportsCacheBreakdown,
-		LongContextInputThreshold:          e.LongContextInputTokenThreshold,
-		LongContextInputMultiplier:         e.LongContextInputCostMultiplier,
-		LongContextOutputMultiplier:        e.LongContextOutputCostMultiplier,
-	}
-}
-
-func (s *BillingService) fallbackPrice(key string) *ModelPricing {
-	if entry, ok := modelcatalog.ResolvePriceEntry(key); ok {
-		return priceEntryToModelPricing(entry)
-	}
-	return nil
-}
-
-// --- 定价层诊断（openspec: retire-legacy-pricing-layers Phase 2；只读，不参与扣费） ---
-
-// RuntimePricingFileMatch 诊断用：运行期定价文件层是否命中，返回命中键。
-func (s *BillingService) RuntimePricingFileMatch(model string) (string, bool) {
-	if s == nil || s.pricingService == nil {
-		return "", false
-	}
-	return s.pricingService.RuntimeDataMatch(model)
-}
-
-// StaticPricingMatch 诊断用：静态常量/模型家族兜底层是否命中。
-func (s *BillingService) StaticPricingMatch(model string) (string, bool) {
-	if s == nil || s.pricingService == nil {
-		return "", false
-	}
-	return s.pricingService.StaticLayerMatch(model)
-}
-
-// CatalogFallbackMatch 诊断用：内嵌 catalog fallback_pricing 是否命中。
-func (s *BillingService) CatalogFallbackMatch(model string) bool {
-	if s == nil {
-		return false
-	}
-	return s.getFallbackPricing(strings.ToLower(strings.TrimSpace(model))) != nil
-}
-
-// LegacyPricingSource 诊断用：legacy 取价链当前由哪层供价（file/static/catalog/none）。
-// 顺序与 GetModelPricing 一致：运行期数据层 → 静态兜底 → catalog。
-func (s *BillingService) LegacyPricingSource(model string) string {
-	if _, ok := s.RuntimePricingFileMatch(model); ok {
-		return "file"
-	}
-	if _, ok := s.StaticPricingMatch(model); ok {
-		return "static"
-	}
-	if s.CatalogFallbackMatch(model) {
-		return "catalog"
-	}
-	return "none"
-}
-
-// getFallbackPricing 根据模型系列获取回退价格
-func (s *BillingService) getFallbackPricing(model string) *ModelPricing {
-	modelLower := strings.ToLower(model)
-
-	if p := s.fallbackPrice(modelLower); p != nil {
-		return p
-	}
-	if strings.HasPrefix(modelLower, "models/") {
-		if p := s.fallbackPrice(strings.TrimPrefix(modelLower, "models/")); p != nil {
-			return p
-		}
-	}
-
-	// Cognition SWE-2: Medium/High/Max share one list price.
-	if strings.HasPrefix(modelLower, "swe-2") {
-		return s.fallbackPrice("swe-2")
-	}
-
-	// 按模型系列匹配
-	if strings.Contains(modelLower, "opus") {
-		// 必须先判断 opus-5；使用裸 "5" 会误伤 claude-opus-4-5。
-		if strings.Contains(modelLower, "opus-5") || strings.Contains(modelLower, "opus5") {
-			return s.fallbackPrice("claude-opus-5")
-		}
-		if strings.Contains(modelLower, "4.8") || strings.Contains(modelLower, "4-8") {
-			return s.fallbackPrice("claude-opus-4.8")
-		}
-		if strings.Contains(modelLower, "4.7") || strings.Contains(modelLower, "4-7") {
-			return s.fallbackPrice("claude-opus-4.7")
-		}
-		if strings.Contains(modelLower, "4.6") || strings.Contains(modelLower, "4-6") {
-			return s.fallbackPrice("claude-opus-4.6")
-		}
-		if strings.Contains(modelLower, "4.5") || strings.Contains(modelLower, "4-5") {
-			return s.fallbackPrice("claude-opus-4.5")
-		}
-		return s.fallbackPrice("claude-3-opus")
-	}
-	if strings.Contains(modelLower, "sonnet") {
-		if strings.Contains(modelLower, "4") && !strings.Contains(modelLower, "3") {
-			return s.fallbackPrice("claude-sonnet-4")
-		}
-		return s.fallbackPrice("claude-3-5-sonnet")
-	}
-	if strings.Contains(modelLower, "haiku") {
-		if strings.Contains(modelLower, "3-5") || strings.Contains(modelLower, "3.5") {
-			return s.fallbackPrice("claude-3-5-haiku")
-		}
-		return s.fallbackPrice("claude-3-haiku")
-	}
-	// Claude 未知型号统一回退到 Sonnet，避免计费中断。
-	if strings.Contains(modelLower, "claude") {
-		return s.fallbackPrice("claude-sonnet-4")
-	}
-	if strings.Contains(modelLower, "gemini") {
-		if strings.Contains(modelLower, "pro") {
-			return s.fallbackPrice("gemini-3.1-pro")
-		}
-		if strings.Contains(modelLower, "flash") {
-			return s.fallbackPrice("gemini-3.8-flash")
-		}
-	}
-
-	// DeepSeek V4 系列：仅匹配已知 V4 Pro/Flash 与官方兼容别名
-	if modelLower == "deepseek-flash" || modelLower == "deepseek-v4.1-flash" {
-		return s.fallbackPrice("deepseek-flash")
-	}
-	// （deepseek-chat / deepseek-reasoner → V4 Flash），未知 deepseek-* 型号不回退，避免误计价。
-	if strings.Contains(modelLower, "deepseek-v4-flash") {
-		return s.fallbackPrice("deepseek-v4-flash")
-	}
-	if strings.Contains(modelLower, "deepseek-v4-pro") {
-		return s.fallbackPrice("deepseek-v4-pro")
-	}
-	if strings.Contains(modelLower, "deepseek-chat") || strings.Contains(modelLower, "deepseek-reasoner") {
-		return s.fallbackPrice("deepseek-v4-flash")
-	}
-
-	// ---- 国产 LLM 兜底匹配 ----
-	// 匹配策略：长 key 优先（具体模型 → 系列 / 厂商），未知型号不回退以避免误计价。
-	// 与 DeepSeek 一样采用"白名单"语义：未在本表命中的国产模型 alias 一律不返回兜底价。
-
-	// 智谱 GLM（z.ai 公开 SKU：glm-5.1 / glm-5 / glm-5-turbo / glm-4.7 / glm-4.6 / glm-4.5 等）
-	// 匹配顺序：先判别最高 tier，再依次降级。
-	if strings.Contains(modelLower, "glm-5.1") {
-		return s.fallbackPrice("glm-5.1")
-	}
-	if strings.Contains(modelLower, "glm-5-turbo") || strings.Contains(modelLower, "glm-5turbo") {
-		return s.fallbackPrice("glm-5-turbo")
-	}
-	if strings.Contains(modelLower, "glm-5") {
-		return s.fallbackPrice("glm-5")
-	}
-	if strings.Contains(modelLower, "glm-4.7-flashx") {
-		return s.fallbackPrice("glm-4.7-flashx")
-	}
-	if strings.Contains(modelLower, "glm-4.7-flash") {
-		return s.fallbackPrice("glm-4.7-flash")
-	}
-	if strings.Contains(modelLower, "glm-4.7") {
-		return s.fallbackPrice("glm-4.7")
-	}
-	if strings.Contains(modelLower, "glm-4.6") {
-		return s.fallbackPrice("glm-4.6")
-	}
-	if strings.Contains(modelLower, "glm-4.5-flash") {
-		return s.fallbackPrice("glm-4.5-flash")
-	}
-	if strings.Contains(modelLower, "glm-4.5-x") || strings.Contains(modelLower, "glm-4.5x") {
-		return s.fallbackPrice("glm-4.5-x")
-	}
-	if strings.Contains(modelLower, "glm-4.5-airx") || strings.Contains(modelLower, "glm-4.5airx") {
-		return s.fallbackPrice("glm-4.5-airx")
-	}
-	if strings.Contains(modelLower, "glm-4.5-air") || strings.Contains(modelLower, "glm-4.5air") {
-		return s.fallbackPrice("glm-4.5-air")
-	}
-	if strings.Contains(modelLower, "glm-4.5") {
-		return s.fallbackPrice("glm-4.5")
-	}
-	if strings.Contains(modelLower, "glm-4-32b") {
-		return s.fallbackPrice("glm-4-32b-0414-128k")
-	}
-
-	// 月之暗面 Kimi（kimi-k3.1-pro / kimi-k3 / k3 / kimi-k2.6 / kimi-for-coding / kimi-k2.5 / kimi-k2-thinking / kimi-k2）
-	// K2-0905 / K2-0711 官方未保留定价，不进入 fallback。
-	// K3.1 Pro 必须先精确匹配，避免被下方宽泛的 kimi-k3 规则命中。
-	switch modelLower {
-	case "kimi3.1", "kimi-k3.1-pro", "moonshot/kimi-k3.1-pro":
-		return s.fallbackPrice("kimi-k3.1-pro")
-	}
-	// Kimi Coding 上游短名 "k3" / "kimi-k3"：优先专用价，否则回落 coding/k2.6 价。
-	if modelLower == "k3" || strings.Contains(modelLower, "kimi-k3") || strings.Contains(modelLower, "kimi/k3") {
-		if p := s.fallbackPrice("k3"); p != nil {
-			return p
-		}
-		if p := s.fallbackPrice("kimi-k3"); p != nil {
-			return p
-		}
-		if p := s.fallbackPrice("kimi-for-coding"); p != nil {
-			return p
-		}
-		return s.fallbackPrice("kimi-k2.6")
-	}
-	if strings.Contains(modelLower, "kimi-for-coding") {
-		return s.fallbackPrice("kimi-for-coding")
-	}
-	if strings.Contains(modelLower, "kimi-k2.7-code") || strings.Contains(modelLower, "kimi-k2-7-code") {
-		return s.fallbackPrice("kimi-for-coding")
-	}
-	if strings.Contains(modelLower, "kimi-k2.6") || strings.Contains(modelLower, "kimi-k2-6") {
-		return s.fallbackPrice("kimi-k2.6")
-	}
-	if strings.Contains(modelLower, "kimi-k2.5") || strings.Contains(modelLower, "kimi-k2-5") {
-		return s.fallbackPrice("kimi-k2.5")
-	}
-	if strings.Contains(modelLower, "kimi-k2-thinking") || strings.Contains(modelLower, "kimi-k2-thinking-") {
-		return s.fallbackPrice("kimi-k2-thinking")
-	}
-	if strings.Contains(modelLower, "kimi-k2") || strings.Contains(modelLower, "kimi/k2") {
-		return s.fallbackPrice("kimi-k2")
-	}
-
-	// MiniMax M 系列（M3 / M2.7 / M2.5 / M2.1 / M2；含 highspeed 变体）
-	if strings.Contains(modelLower, "minimax-m3") {
-		return s.fallbackPrice("minimax-m3")
-	}
-	if strings.Contains(modelLower, "minimax-m2.7-highspeed") || strings.Contains(modelLower, "minimax-m2-7-highspeed") {
-		return s.fallbackPrice("minimax-m2.7-highspeed")
-	}
-	if strings.Contains(modelLower, "minimax-m2.7") || strings.Contains(modelLower, "minimax-m2-7") {
-		return s.fallbackPrice("minimax-m2.7")
-	}
-	if strings.Contains(modelLower, "minimax-m2.5") || strings.Contains(modelLower, "minimax-m2-5") {
-		return s.fallbackPrice("minimax-m2.5")
-	}
-	if strings.Contains(modelLower, "minimax-m2.1") || strings.Contains(modelLower, "minimax-m2-1") {
-		return s.fallbackPrice("minimax-m2.1")
-	}
-	if strings.Contains(modelLower, "minimax-m2") || strings.Contains(modelLower, "minimax-m-2") {
-		return s.fallbackPrice("minimax-m2")
-	}
-
-	// 火山方舟 豆包 Embedding（多模态向量化）。
-	// most-specific-first：放在未来任何 doubao-embedding / doubao 宽匹配之前。
-	// 覆盖带版本后缀的别名（如 doubao-embedding-vision-251215）。
-	if strings.Contains(modelLower, "doubao-embedding-vision") {
-		return s.fallbackPrice("doubao-embedding-vision")
-	}
-
-	// 通义千问 Qwen（严格限定具体官方 SKU，未知型号不回退以避免误计价）
-	switch modelLower {
-	case "qwen3.7-max", "qwen3.8-flash", "qwen3.8-max":
-		return s.fallbackPrice(modelLower)
-	}
-
-	// 小米 MiMo（严格限定具体官方 SKU）
-	switch modelLower {
-	case "mimo-v2.5", "mimo-v2.5-pro":
-		return s.fallbackPrice(modelLower)
-	}
-
-	// OpenAI（GPT-5 / Codex 族）：仅匹配已知型号，避免未知 OpenAI 型号误计价。
-	if normalized := normalizeKnownOpenAICodexModel(modelLower); normalized != "" {
-		switch normalized {
-		case "gpt-5.6-sol":
-			return s.fallbackPrice("gpt-5.6-sol")
-		case "gpt-5.6-terra":
-			return s.fallbackPrice("gpt-5.6-terra")
-		case "gpt-5.6-luna":
-			return s.fallbackPrice("gpt-5.6-luna")
-		case "gpt-5.5-pro":
-			return s.fallbackPrice("gpt-5.5-pro")
-		case "gpt-5.5":
-			return s.fallbackPrice("gpt-5.5")
-		case "gpt-5.4-mini":
-			return s.fallbackPrice("gpt-5.4-mini")
-		case "gpt-5.4-nano":
-			return s.fallbackPrice("gpt-5.4-nano")
-		case "gpt-5.4":
-			return s.fallbackPrice("gpt-5.4")
-		case "gpt-5.2":
-			return s.fallbackPrice("gpt-5.2")
-		case "gpt-5.3-codex", "gpt-5.3-codex-spark":
-			return s.fallbackPrice("gpt-5.3-codex")
-		}
-	}
-
-	switch modelLower {
-	case "grok", "grok-latest", "grok-4.7", "grok-build-latest":
-		return s.fallbackPrice(xai.CurrentDefaultChatModel())
-	case "grok-4.6":
-		return s.fallbackPrice("grok-4.6")
-	case "grok-4.5", "grok-4.5-latest":
-		return s.fallbackPrice("grok-4.5")
-	case "grok-4.3":
-		return s.fallbackPrice("grok-4.3")
-	case "grok-build", "grok-build-0.1":
-		return s.fallbackPrice("grok-build-0.1")
-	}
-
-	// Cursor sandbox 网关模型：cursor-<base>-<effort>[-fast]。effort/fast 档位
-	// 只影响行为档不改变成本，剥离后按底层模型解析（cursor-grok-4.6-low →
-	// grok-4.6；cursor-claude-opus-5-high → claude-opus-5 → alias 链）。
-	if strings.HasPrefix(modelLower, "cursor-") {
-		if base := normalizeCursorBillingModel(modelLower); base != "" && base != modelLower {
-			if p := s.getFallbackPricing(base); p != nil {
-				return p
-			}
-		}
-	}
-	// Cursor 自研 Composer 无公开价目；锚定 grok-4.7 兜底价，渠道价可覆盖。
-	if modelLower == "composer-2.5" || modelLower == "composer-2.5-fast" {
-		return s.fallbackPrice("grok-4.7")
-	}
-
-	return nil
-}
-
-// normalizeCursorBillingModel strips the "cursor-" prefix and trailing
-// effort/fast tier markers ("-low"/"-medium"/"-high"/"-xhigh"/"-fast") from a
-// Cursor gateway model name, returning the underlying billable base model.
-// "-xhigh" is stripped before "-high" so "xhigh" doesn't leave a dangling "-x".
-func normalizeCursorBillingModel(model string) string {
-	s := strings.TrimPrefix(strings.TrimSpace(model), "cursor-")
-	for {
-		prev := s
-		for _, suffix := range []string{"-fast", "-xhigh", "-low", "-medium", "-high"} {
-			s = strings.TrimSuffix(s, suffix)
-		}
-		if s == prev {
-			return s
-		}
 	}
 }
 
@@ -573,13 +133,12 @@ func (s *BillingService) GetModelPricing(model string) (*ModelPricing, error) {
 				LongContextOutputMultiplier:        litellmPricing.LongContextOutputCostMultiplier,
 				ImageOutputPricePerToken:           litellmPricing.OutputCostPerImageToken,
 			})
-			return applyDeepSeekOfficialPeakPricing(model, pricing), nil
+			return pricing, nil
 		}
 	}
 
-	// 2. 使用硬编码回退价格
-	// catalog fallback_pricing 层已随 Phase 4 退役（openspec: retire-legacy-pricing-layers 4.2）：
-	// model_prices 注册表是唯一价格来源，未命中即 fail-closed。
+	// 2. 运行期数据层未命中即 fail-closed（openspec: retire-legacy-pricing-layers 4.2）：
+	// model_prices 注册表是唯一价格来源；catalog fallback / 硬编码兜底层已全部退役，
 	// 删除前已验证 catalog 的 91 条 fallback 全部被注册表默认行覆盖。
 	return nil, fmt.Errorf("%w for model: %s", ErrModelPricingUnavailable, model)
 }
@@ -594,7 +153,7 @@ func (s *BillingService) GetModelPricingWithChannel(model string, channelPricing
 	if channelPricing == nil {
 		return pricing, nil
 	}
-	// 防止修改 fallbackPrices 中的共享指针
+	// 防止修改运行期数据层里的共享指针
 	cloned := *pricing
 	pricing = &cloned
 	pricing.Currency = domain.NormalizePricingCurrency(string(channelPricing.Currency))
@@ -701,36 +260,19 @@ func (s *BillingService) calculateTokenCost(resolved *ResolvedPricing, input Cos
 
 	pricing = s.applyModelSpecificPricingPolicy(input.Model, pricing)
 
-	// 统一定价管线：legacy 走原路径（默认）；shadow 双算打点；unified 用新结果扣费。
-	//
-	// 注意顺序：legacy 的谷时折扣必须先算完，shadow 才能拿"最终 legacy 价"和新管线比对，
-	// 否则谷时段会出现假差异（未完税的 base 价 vs 打完折的新价）。
-	pipeline := s.resolvePipelineMode(input.Ctx)
-	legacyPricing := pricing
-	// 统一管线接管峰谷后，不能再叠一次 legacy 谷时折扣（渠道价本来就跳过）。
-	if resolved.Source != PricingSourceChannel && !pipelineSkipsLegacyTimeOfDay(pipeline) {
-		legacyPricing = applyDeepSeekTimeOfDayPricing(input.Model, legacyPricing, s.billingNow())
-	}
-
-	if pipeline == PricingPipelineLegacy || input.Resolver == nil {
-		pricing = legacyPricing
-	} else {
-		// 统一管线自己负责峰谷，所以喂给它的 base 是未打折的价格。
-		unified, _, ok := input.Resolver.UnifiedTokenPrice(input.Ctx, resolved, UnifiedPriceRequest{
-			Model:               input.Model,
-			GroupID:             groupIDValue(input.GroupID),
-			ServiceTier:         input.ServiceTier,
-			Now:                 s.billingNow(),
-			GroupPeakMultiplier: input.GroupPeakMultiplier,
-			Base:                pricing,
-		})
-		switch {
-		case pipeline == PricingPipelineUnified && ok && unified != nil:
-			pricing = unified
-		default:
-			// 统一管线数据不足（fx_auto 缺成本基等）时保持 legacy 结果，宁可少算一层。
-			pricing = legacyPricing
-		}
+	// 统一管线是唯一管线（openspec: retire-legacy-pricing-layers 5.1）：在 base 单价之上做
+	// 派生（fx_auto）与修饰因子（vendor_time → request_tier → group_time）。峰谷唯一来源是
+	// price_modifiers / 分组峰时配置，legacy 谷时折扣链已删除，不存在二次叠加。
+	if unified, _, ok := input.Resolver.UnifiedTokenPrice(input.Ctx, resolved, UnifiedPriceRequest{
+		Model:               input.Model,
+		GroupID:             groupIDValue(input.GroupID),
+		ServiceTier:         input.ServiceTier,
+		Now:                 s.billingNow(),
+		GroupPeakMultiplier: input.GroupPeakMultiplier,
+		Base:                pricing,
+	}); ok && unified != nil {
+		// 数据不足（fx_auto 缺成本基等）时保持 base 单价：宁可少算一层，也不静默改价。
+		pricing = unified
 	}
 
 	// 长上下文定价仅在无区间定价时应用（区间定价已包含上下文分层）
@@ -917,10 +459,9 @@ func (s *BillingService) calculateCostInternal(model string, tokens UsageTokens,
 	if err != nil {
 		return nil, err
 	}
-	if channelPricing == nil {
-		pricing = applyDeepSeekTimeOfDayPricing(model, pricing, s.billingNow())
-	}
 
+	// 峰谷（DeepSeek 谷时折扣）唯一来源是 price_modifiers（L3）；本 legacy 直连路径
+	// 不再叠加代码内折扣，未分组的直连计费按标准价走（与注册表默认行一致）。
 	applyLongCtx := true
 	if len(longContextBillingEnabled) > 0 {
 		applyLongCtx = longContextBillingEnabled[0]
@@ -1077,26 +618,6 @@ func (s *BillingService) CalculateCostWithLongContext(model string, tokens Usage
 		TotalCost:         inRangeCost.TotalCost + outRangeCost.TotalCost,
 		ActualCost:        inRangeCost.ActualCost + outRangeCost.ActualCost,
 	}, nil
-}
-
-// ListSupportedModels 列出所有支持的模型（现在总是返回true，因为有模糊匹配）
-func (s *BillingService) ListSupportedModels() []string {
-	models := make([]string, 0)
-	// 返回回退价格支持的模型系列
-	for model := range s.fallbackPrices {
-		models = append(models, model)
-	}
-	return models
-}
-
-// IsModelSupported 检查模型是否支持（现在总是返回true，因为有模糊匹配回退）
-func (s *BillingService) IsModelSupported(model string) bool {
-	// 所有Claude模型都有回退价格支持
-	modelLower := strings.ToLower(model)
-	return strings.Contains(modelLower, "claude") ||
-		strings.Contains(modelLower, "opus") ||
-		strings.Contains(modelLower, "sonnet") ||
-		strings.Contains(modelLower, "haiku")
 }
 
 // GetEstimatedCost 估算费用（用于前端展示）

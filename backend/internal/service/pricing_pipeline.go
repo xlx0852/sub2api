@@ -18,13 +18,18 @@ import (
 //   - Currency 仅是标签，永远不参与扣费计算；
 //   - 修饰因子按 vendor_time → request_tier → group_time 的固定顺序连乘，并记录生效的
 //     modifier id，便于账单事后复盘。
-const (
-	// PricingPipelineLegacy 保留 11 层解析路径。生产已于 2026-11-06 切到 unified；
-	// 保留该常量仅作内部回退与旧配置兼容，不再作为可选开关暴露。
-	PricingPipelineLegacy = "legacy"
-	// PricingPipelineUnified 全量走统一管线（唯一对外模式）。
-	PricingPipelineUnified = "unified"
-)
+
+// PricingPipelineUnified 是唯一管线模式。legacy/shadow 双跑已随统一切换收口删除
+// （openspec: retire-legacy-pricing-layers 5.1），仅作诊断报告的展示值。
+const PricingPipelineUnified = "unified"
+
+// groupIDValue 把可空分组 id 折成 int64（nil → 0）。
+func groupIDValue(id *int64) int64 {
+	if id == nil || *id <= 0 {
+		return 0
+	}
+	return *id
+}
 
 // PricingFxMode 是 L2 价格行的派生方式。
 type PricingFxMode string
@@ -37,20 +42,6 @@ const (
 	// FxModeAuto 由 L1 成本按 汇率 × (1+markup) 派生售价。
 	FxModeAuto PricingFxMode = domain.PricingFxModeAuto
 )
-
-// NormalizePricingPipelineMode 把外部配置值收敛为受支持的模式。
-//
-// 双跑（shadow）已随 2026-11-06 的统一切换收口：存量配置里残留的 "shadow" 视为 unified
-// —— 双跑的全部意义是「按 legacy 扣费 + 记录差异」，而 legacy 已不再是生产路径，
-// 继续按它扣费会让价格回退。未知值仍降级为 legacy（安全默认，避免静默改价）。
-func NormalizePricingPipelineMode(value string) string {
-	switch strings.ToLower(strings.TrimSpace(value)) {
-	case PricingPipelineUnified, "shadow":
-		return PricingPipelineUnified
-	default:
-		return PricingPipelineLegacy
-	}
-}
 
 // NormalizePricingFxMode 收敛派生方式，未知值降级为 manual（不换汇，最保守）。
 func NormalizePricingFxMode(value string) PricingFxMode {
@@ -328,16 +319,6 @@ func parseClockMinutes(value string) (int, bool) {
 		return 0, false
 	}
 	return hour*60 + minute, true
-}
-
-// PricingShadowDiff 描述 legacy 与 unified 两条管线的差异，用于灰度期打点。
-type PricingShadowDiff struct {
-	Model      string
-	GroupID    int64
-	LegacyIn   float64
-	UnifiedIn  float64
-	LegacyOut  float64
-	UnifiedOut float64
 }
 
 // priceTuplesDiffer 判断两条管线结果是否超出四舍五入容差。

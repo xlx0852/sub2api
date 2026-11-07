@@ -121,3 +121,26 @@
 - [ ] 6.1 Update `model-catalog` spec per the MODIFIED delta (Qwen/MiMo resolve through the registry); confirm the `update-openai-gpt61-sol-catalog` / `update-openai-gpt55-fallback-pricing` deltas still apply or are superseded.
 - [ ] 6.2 Update `docs/ARCHITECTURE.md` and `AGENTS.md` deploy notes for the retired layers and the consolidated switch.
 - [ ] 6.3 `gofmt`, `go build ./...`, focused `-tags unit` suites, `vue-tsc` + `vite build` if the admin diagnostic gets UI, and `openspec validate --strict`.
+
+## 7. Untangle follow-up（2026-11-07，退役残骸清理）
+
+- [x] 7.1 删除双跑/来源开关残骸：`pipelineSkipsLegacyTimeOfDay`、`hasVendorTimeModifier`、
+  `resolvePipelineMode`、`NormalizePricingPipelineMode`、`PricingPipelineLegacy`、
+  `normalizeModelPricingSource`、`PricingModelSourceLegacy`、`SettingKeyModelPricingSource`、
+  `billingSettingsReader`/`settingsReader` 注入链（wire 同步收窄）、`pricing_pipeline_setting.go`、
+  `pricing_pipeline_mode.go`（`groupIDValue` 移入 pricing_pipeline.go）、`PricingShadowDiff`。
+- [x] 7.2 诊断层收敛：BillingService 上的 `RuntimePricingFileMatch`/`StaticPricingMatch`/
+  `CatalogFallbackMatch`/`LegacyPricingSource`/`StaticLayerMatch` 删除；coverage 审计的
+  legacy_source 语义改为 registry/none；catalog 层报告直查 `modelcatalog.ResolvePriceEntry`。
+- [x] 7.3 删除 DeepSeek 代码 pin（峰值价 pin + 谷时折扣 + 窗口判定）：注册表默认行
+  （migration 216）与代码 pin 逐值一致，删除不改价；谷时折扣唯一来源 = price_modifiers
+  （vendor_time）。`applyModelSpecificPricingPolicy`（GPT-5.6）按 4.4 决议保留至 unify 4.6。
+- [x] 7.4 退役匹配器（家族/别名/cursor 剥离）整体迁至测试侧
+  `billing_catalog_fallback_test.go`（fixture key 语义文档）；fixture 助手收敛为单一
+  `newTestPricingService`（alias_of 递归）+ `loadFallbackFixture`；生产 `fallbackPrices`
+  只写字段、`ListSupportedModels`/`IsModelSupported`（BillingService 版）等死代码删除。
+- [x] 7.5 测试债清偿：4.2 清目录以来被 panic 截断掩盖的 66 个定价域失败全部修复/改写为
+  registry 语义（含 priority 不再 ×2、Doubao 图文双档改打 computeTokenBreakdown 核心等）；
+  HEAD 基线 86 失败 → 12 失败（全部为非定价域既有失败），零新增回归。
+- [x] 7.6 补齐 6 个无标签测试文件的 `//go:build unit`（引用 unit-only helper，HEAD 起默认
+  标签即编译不过），`go vet ./...` 默认/unit 双模式恢复可用。

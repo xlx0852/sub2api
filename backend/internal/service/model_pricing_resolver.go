@@ -23,7 +23,7 @@ type ResolvedPricing struct {
 	// Currency is source-price metadata only. Billing never performs FX conversion.
 	Currency domain.PricingCurrency
 
-	// Token 模式：基础定价（来自 LiteLLM 或 fallback）
+	// Token 模式：基础定价（运行期数据层；注册表未命中时被置空 → fail-closed）
 	BasePricing *ModelPricing
 
 	// Token 模式：区间定价列表（如有，覆盖 BasePricing 中的对应字段）
@@ -36,7 +36,7 @@ type ResolvedPricing struct {
 	DefaultPerRequestPrice float64
 
 	// 来源标识
-	Source string // "channel", "litellm", "fallback"
+	Source string // "channel", "litellm", "registry"
 
 	// 是否支持缓存细分
 	SupportsCacheBreakdown bool
@@ -46,7 +46,13 @@ type ResolvedPricing struct {
 }
 
 // ModelPricingResolver 统一模型定价解析器。
-// 解析链：Channel → LiteLLM → Fallback。
+//
+// 当前解析序（openspec: retire-legacy-pricing-layers 之后的形态）：
+//  1. 渠道策略行（per_request / image 直接短路；token 行作 L2 覆盖）
+//  2. 运行期数据层（BillingService.GetModelPricing，生产为空目录 → 通常未命中）
+//  3. model_prices 注册表行终审：命中即覆盖；未命中置空 BasePricing → fail-closed
+//
+// 历史 fallback（静态层 / catalog fallback_pricing / 文件层）与双跑开关已全部退役。
 type ModelPricingResolver struct {
 	channelService *ChannelService
 	billingService *BillingService
@@ -66,9 +72,7 @@ type PricingInput struct {
 	GroupID *int64 // nil 表示不检查渠道
 }
 
-// Resolve 解析模型定价。
-// 1. 获取基础定价（LiteLLM → Fallback）
-// 2. 如果指定了 GroupID，查找渠道定价并覆盖
+// Resolve 解析模型定价（渠道策略 → 运行期数据 → 注册表终审，见类型注释）。
 func (r *ModelPricingResolver) Resolve(ctx context.Context, input PricingInput) *ResolvedPricing {
 	var chPricing *ChannelModelPricing
 	if input.GroupID != nil && r.channelService != nil {
@@ -120,27 +124,18 @@ func (r *ModelPricingResolver) Resolve(ctx context.Context, input PricingInput) 
 	return resolved
 }
 
-// applyRegistryPricing 按 MODEL_PRICING_SOURCE 决定是否使用 model_prices。
-//
-//   - legacy：完全不动（默认，行为与今天一致）
-//   - dual：算出注册表价格并与现有结果比对，只记 pricing_source.mismatch 日志
-//   - model_prices：注册表价格直接生效
+// applyRegistryPricing 用 model_prices 注册表价格终审：命中即覆盖，未命中保持 fail-closed
+// 语义（由计费层报 ErrModelPricingUnavailable）。
 func (r *ModelPricingResolver) applyRegistryPricing(ctx context.Context, input PricingInput, resolved *ResolvedPricing) {
 	if r == nil || r.channelService == nil || resolved == nil || input.GroupID == nil {
-		return
-	}
-	source := r.channelService.modelPricingSource(ctx)
-	if source == PricingModelSourceLegacy {
 		return
 	}
 
 	row := r.channelService.GetModelPrice(ctx, input.Model, input.GroupID)
 	if row == nil {
-		if source == PricingModelSourceRegistry {
-			// 注册表里没有价：保持 fail-closed 语义，由计费层报 ErrModelPricingUnavailable。
-			resolved.BasePricing = nil
-			resolved.Source = PricingSourceRegistry
-		}
+		// 注册表里没有价：置空 BasePricing，计费层会报 ErrModelPricingUnavailable。
+		resolved.BasePricing = nil
+		resolved.Source = PricingSourceRegistry
 		return
 	}
 	registryPricing, err := r.channelService.modelPriceRowToPricing(ctx, row)
@@ -217,7 +212,7 @@ func (r *ModelPricingResolver) applyTokenOverrides(chPricing *ChannelModelPricin
 		if resolved.BasePricing == nil {
 			resolved.BasePricing = &ModelPricing{Currency: resolved.Currency}
 		} else {
-			// 防止修改 fallbackPrices 中的共享指针
+			// 防止修改运行期数据层里的共享指针
 			cloned := *resolved.BasePricing
 			resolved.BasePricing = &cloned
 		}
@@ -234,7 +229,7 @@ func (r *ModelPricingResolver) applyTokenOverrides(chPricing *ChannelModelPricin
 	if resolved.BasePricing == nil {
 		resolved.BasePricing = &ModelPricing{Currency: resolved.Currency}
 	} else {
-		// 防止修改 fallbackPrices 中的共享指针
+		// 防止修改运行期数据层里的共享指针
 		cloned := *resolved.BasePricing
 		resolved.BasePricing = &cloned
 	}

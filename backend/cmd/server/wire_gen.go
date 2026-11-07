@@ -101,7 +101,7 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	if err != nil {
 		return nil, err
 	}
-	billingService := service.ProvideBillingService(configConfig, pricingService, settingService)
+	billingService := service.ProvideBillingService(configConfig, pricingService)
 	geminiQuotaService := service.NewGeminiQuotaService(configConfig, v4)
 	v31 := repository.NewTempUnschedCache(redisClient)
 	v32 := repository.NewTimeoutCounterCache(redisClient)
@@ -124,7 +124,7 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	v39 := repository.NewTLSFingerprintProfileCache(redisClient)
 	tlsFingerprintProfileService := service.NewTLSFingerprintProfileService(v38, v39)
 	v40 := repository.NewChannelRepository(db)
-	channelService := service.ProvideChannelService(v40, v5, apiKeyAuthCacheInvalidator, pricingService, settingService)
+	channelService := service.ProvideChannelService(v40, v5, apiKeyAuthCacheInvalidator, pricingService)
 	modelPricingResolver := service.NewModelPricingResolver(channelService, billingService)
 	notificationEmailService := service.NewNotificationEmailService(v4, emailService)
 	balanceNotifyService := service.ProvideBalanceNotifyService(emailService, v4, v18, notificationEmailService)

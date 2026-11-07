@@ -11,8 +11,6 @@ import (
 
 // loadFallbackFixture 返回退役前的 fallback_pricing 快照（catalog v18）。
 // 生产已清空该数据（Phase 4.2），数据完整性检查改用 fixture。
-func fallbackFixture(t *testing.T) map[string]PriceEntry { return loadFallbackFixture(t) }
-
 func mustResolveFixture(t *testing.T, key string) PriceEntry {
 	t.Helper()
 	entry, ok := resolveFixtureEntry(loadFallbackFixture(t), key)
@@ -20,10 +18,6 @@ func mustResolveFixture(t *testing.T, key string) PriceEntry {
 		t.Fatalf("%s missing from fixture", key)
 	}
 	return entry
-}
-
-func resolveFixture(t *testing.T, key string) (PriceEntry, bool) {
-	return resolveFixtureEntry(loadFallbackFixture(t), key)
 }
 
 // resolveFixtureEntry 沿 alias_of 链解析（与生产 ResolvePriceEntry 语义一致，max depth 8）。
@@ -115,7 +109,7 @@ func TestEmbeddedCatalogLoads(t *testing.T) {
 	if !ok || vision != "deepseek-v4-flash-vision-exp" || !deepseek.Models[4].Media["image_input"] {
 		t.Fatalf("expected DeepSeek V4 Flash Vision Exp catalog mapping/media, got %+v", deepseek)
 	}
-	entry, ok = fallbackFixture(t)["deepseek-v4-flash-vision-exp"]
+	entry, ok = loadFallbackFixture(t)["deepseek-v4-flash-vision-exp"]
 	if !ok || entry.InputCostPerToken != 2e-6 || entry.OutputCostPerToken != 8e-6 {
 		t.Fatalf("expected DeepSeek V4 Flash Vision Exp pricing, got %+v ok=%v", entry, ok)
 	}
@@ -182,7 +176,7 @@ func TestOpenAICatalogIncludesGPT61Sol(t *testing.T) {
 		t.Fatalf("gpt-6.1-sol must keep use_responses_lite like the rest of the GPT-6 family")
 	}
 
-	sol, ok := fallbackFixture(t)["gpt-6-sol"]
+	sol, ok := loadFallbackFixture(t)["gpt-6-sol"]
 	if !ok || sol.InputCostPerToken != 2e-06 || sol.CacheReadInputTokenCost != 2e-07 {
 		t.Fatalf("gpt-6-sol entry changed unexpectedly: %+v ok=%v", sol, ok)
 	}

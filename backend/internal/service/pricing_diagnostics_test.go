@@ -9,19 +9,15 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/domain"
 )
 
-func TestRuntimeDataMatchAndRetiredStaticLayer(t *testing.T) {
+func TestRuntimeDataMatch(t *testing.T) {
 	s := NewPricingService(&config.Config{}, nil)
 	s.pricingData["gpt-5.4"] = &LiteLLMModelPricing{InputCostPerToken: 1e-6}
 
 	if key, ok := s.RuntimeDataMatch("gpt-5.4"); !ok || key != "gpt-5.4" {
-		t.Fatalf("expected file-layer hit for gpt-5.4, got key=%q ok=%v", key, ok)
+		t.Fatalf("expected runtime-data hit for gpt-5.4, got key=%q ok=%v", key, ok)
 	}
 	if _, ok := s.RuntimeDataMatch("gpt-9.9-unknown"); ok {
-		t.Fatal("expected file-layer miss for unknown model")
-	}
-	// 静态常量层已随 Phase 4 退役：任何模型都不再命中。
-	if kind, ok := s.StaticLayerMatch("gpt-5.4-unknown-suffix"); ok {
-		t.Fatalf("static layer must be retired, got kind=%q", kind)
+		t.Fatal("expected runtime-data miss for unknown model")
 	}
 }
 func TestDescribeResolutionWithoutWiredServicesDoesNotPanic(t *testing.T) {

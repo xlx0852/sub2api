@@ -131,9 +131,6 @@ type ChannelService struct {
 	modifiersAtTime time.Time
 	costsMu         sync.RWMutex
 	costs           map[int64]*domain.PriceCost
-
-	// 设置读取器（供仍保留的运维开关使用）。价格来源已固定为 model_prices。
-	settingsReader billingSettingsReader
 }
 
 // NewChannelService 创建渠道服务实例。
@@ -581,6 +578,8 @@ func (s *ChannelService) GetChannelModelPricing(ctx context.Context, groupID int
 // HasPolicyPerRequestPricing 报告售价策略里是否存在对该模型的 per-request/image 计价行（含价）。
 // 供 coverage 审计使用：这类模型在 model_prices 模式下经 resolver 的按次/图片短路计费，
 // 不依赖注册表默认 token 行；只扫缓存快照（诊断是低频管理操作，不触发刷新）。
+// 注意与注册表侧（nonTokenRegistryPricing）的差异：渠道策略行没有 video 档
+// （视频价格在分组配置/策略里），所以这里只认 per_request / image。
 func (s *ChannelService) HasPolicyPerRequestPricing(model string) (string, bool) {
 	if s == nil || strings.TrimSpace(model) == "" {
 		return "", false
@@ -596,7 +595,7 @@ func (s *ChannelService) HasPolicyPerRequestPricing(model string) (string, bool)
 		}
 		for i := range ch.ModelPricing {
 			row := &ch.ModelPricing[i]
-			if row.BillingMode != BillingModePerRequest && row.BillingMode != BillingModeImage {
+			if !isMeteredBillingMode(string(row.BillingMode)) || row.BillingMode == BillingModeVideo {
 				continue
 			}
 			matched := false

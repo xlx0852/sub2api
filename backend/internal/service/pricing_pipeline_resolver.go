@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"strings"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/domain"
@@ -73,22 +72,4 @@ func (r *ModelPricingResolver) priceModifiers(ctx context.Context) []domain.Pric
 		return nil
 	}
 	return r.channelService.ListPriceModifiers(ctx)
-}
-
-// pipelineSkipsLegacyTimeOfDay 判断统一管线是否已经接管峰谷，避免 legacy 谷时折扣二次叠加。
-func pipelineSkipsLegacyTimeOfDay(mode string) bool {
-	return NormalizePricingPipelineMode(mode) == PricingPipelineUnified
-}
-
-// hasVendorTimeModifier 报告是否存在针对该模型的 vendor_time 因子（统一管线接管峰谷的信号）。
-func hasVendorTimeModifier(modifiers []domain.PriceModifier, model string) bool {
-	for _, m := range modifiers {
-		if !m.Enabled || m.Scope != domain.ModifierScopeVendorTime {
-			continue
-		}
-		if domain.MatchModelPattern(strings.ToLower(strings.TrimSpace(m.Target)), strings.ToLower(strings.TrimSpace(model))) {
-			return true
-		}
-	}
-	return false
 }

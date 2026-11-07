@@ -7,25 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/domain"
 	"github.com/stretchr/testify/require"
 )
-
-func TestNormalizePricingPipelineMode(t *testing.T) {
-	cases := map[string]string{
-		"":       PricingPipelineLegacy,
-		"  ":     PricingPipelineLegacy,
-		"legacy": PricingPipelineLegacy,
-		// 双跑已收口：存量 "shadow" 收敛到 unified
-		"SHADOW":      PricingPipelineUnified,
-		" unified ":   PricingPipelineUnified,
-		"unknown-xyz": PricingPipelineLegacy,
-	}
-	for in, want := range cases {
-		require.Equal(t, want, NormalizePricingPipelineMode(in), "input %q", in)
-	}
-}
 
 func TestNormalizePricingFxMode(t *testing.T) {
 	require.Equal(t, FxModeAuto, NormalizePricingFxMode("fx_auto"))
@@ -241,15 +225,6 @@ func TestApplyPriceModifiersDeepSeekSeedShape(t *testing.T) {
 	}
 }
 
-// 管线开关已退役：配置文件里的任何值都不再影响结果，恒为 unified。
-func TestPipelineModeIgnoresConfig(t *testing.T) {
-	for _, v := range []string{"", "legacy", "shadow", "UNIFIED", "nonsense"} {
-		cfg := &config.Config{}
-		cfg.Pricing.Pipeline = v
-		require.Equal(t, PricingPipelineUnified, NewBillingService(cfg, nil).resolvePipelineMode(context.Background()), "配置 %q 不生效", v)
-	}
-}
-
 func newStubChannelService(mods []PriceModifier, costs map[int64]*PriceCost) *ChannelService {
 	return &ChannelService{
 		modifiers:       mods,
@@ -318,24 +293,6 @@ func TestUnifiedTokenPriceFailsClosedWhenCostOrRateMissing(t *testing.T) {
 	require.False(t, ok, "汇率缺失时必须返回 false")
 }
 
-func TestPipelineSkipsLegacyTimeOfDay(t *testing.T) {
-	require.False(t, pipelineSkipsLegacyTimeOfDay("legacy"))
-	// 双跑已收口：存量 shadow 等同 unified，统一管线接管峰谷。
-	require.True(t, pipelineSkipsLegacyTimeOfDay("shadow"), "存量 shadow 等同 unified")
-	require.True(t, pipelineSkipsLegacyTimeOfDay("unified"))
-}
-
-func TestHasVendorTimeModifier(t *testing.T) {
-	mods := []PriceModifier{
-		{ID: 1, Scope: ModifierScopeVendorTime, Target: "deepseek-v4*", Enabled: true},
-		{ID: 2, Scope: ModifierScopeRequestTier, Target: "*", Enabled: true},
-	}
-	require.True(t, hasVendorTimeModifier(mods, "deepseek-v4.1-flash"))
-	require.False(t, hasVendorTimeModifier(mods, "glm-5.3"))
-	mods[0].Enabled = false
-	require.False(t, hasVendorTimeModifier(mods, "deepseek-v4.1-flash"))
-}
-
 // 线上 8 行的真实值（migration 213 回填后的 CNY 售价，单位 元/百万 token）。
 // 该用例锁住"SQL 迁移里的 ROUND 计算"与"Go 派生"结果一致，防止两边算法漂移。
 func TestDeriveSellPriceMatchesLivePriceRows(t *testing.T) {
@@ -389,42 +346,3 @@ func TestDeriveSellPriceMatchesLivePriceRows(t *testing.T) {
 		require.InDelta(t, tc.cacheRead, derived.CachedPerToken*1e6, 1e-9, "%s 缓存价", tc.model)
 	}
 }
-
-type stubSettingsReader struct {
-	value string
-	err   error
-}
-
-func (s *stubSettingsReader) GetRawValue(ctx context.Context, key string) (string, error) {
-	return s.value, s.err
-}
-
-// 管线开关已退役：resolvePipelineMode 恒为 unified，与配置、设置项、读取失败都无关。
-//
-// 这条测试锁住退役语义——任何外部输入都不能把计费切回 legacy 路径。
-func TestResolvePipelineModeIsAlwaysUnified(t *testing.T) {
-	// 配置里写 legacy 也不生效
-	cfg := &config.Config{}
-	cfg.Pricing.Pipeline = "legacy"
-	svc := NewBillingService(cfg, nil)
-	require.Equal(t, PricingPipelineUnified, svc.resolvePipelineMode(context.Background()), "配置不再影响")
-
-	// 设置项写 shadow / legacy / 垃圾值也不生效
-	for _, v := range []string{"shadow", "legacy", "garbage", ""} {
-		reader := &stubSettingsReader{value: v}
-		svc.SetSettingsReader(reader)
-		require.Equal(t, PricingPipelineUnified, svc.resolvePipelineMode(context.Background()), "设置项 %q 不生效", v)
-	}
-
-	// 读取失败同样不影响
-	svc.SetSettingsReader(&stubSettingsReader{err: errStubSettings})
-	require.Equal(t, PricingPipelineUnified, svc.resolvePipelineMode(context.Background()), "读失败不影响")
-}
-
-var errStubSettings = errorsNew("settings unavailable")
-
-func errorsNew(msg string) error { return &stubErr{msg} }
-
-type stubErr struct{ msg string }
-
-func (e *stubErr) Error() string { return e.msg }

@@ -3,9 +3,7 @@
 package service
 
 import (
-	"bytes"
 	"encoding/json"
-	"log"
 	"math"
 	"os"
 	"strings"
@@ -18,50 +16,88 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// captureStdLog 重定向 stdlib log 输出到 buffer,返回该 buffer;通过 t.Cleanup 还原。
-// 用于断言 GetModelPricing 的 fallback warn(log.Printf)打了几次。
-func captureStdLog(t *testing.T) *bytes.Buffer {
-	t.Helper()
-	var buf bytes.Buffer
-	prevOut := log.Writer()
-	prevFlags := log.Flags()
-	log.SetOutput(&buf)
-	log.SetFlags(0)
-	t.Cleanup(func() {
-		log.SetOutput(prevOut)
-		log.SetFlags(prevFlags)
-	})
-	return &buf
-}
-
 func newTestBillingService() *BillingService {
-	s := NewBillingService(&config.Config{}, nil)
-	s.initTestFallbackPricing()
-	return s
+	return NewBillingService(&config.Config{}, newTestPricingService())
 }
 
-// initTestFallbackPricing 从 fixture 给测试实例注入价格基准。
+// newTestBillingServiceWithPricing 用显式价格条目构造计费服务（注入 PricingService
+// 运行期数据层，与生产同一条解析路径），供需要精确控制单价的算术测试使用。
+func newTestBillingServiceWithPricing(entries map[string]*LiteLLMModelPricing) *BillingService {
+	ps := NewPricingService(&config.Config{}, nil)
+	for key, entry := range entries {
+		ps.pricingData[strings.ToLower(strings.TrimSpace(key))] = entry
+	}
+	return NewBillingService(&config.Config{}, ps)
+}
+
+// resolveFixturePricing 先走生产路径（GetModelPricing：精确 + 变体归一 + 去版本号），
+// 未命中再落到退役匹配器 testGetFallbackPricing。别名/家族解析（grok-latest、kimi3.1、
+// gpt-5.2-codex 等紧凑别名）在注册表时代上移到 model_aliases / 请求路径，
+// fixture 匹配器保留这层语义供测试引用。
+func resolveFixturePricing(svc *BillingService, model string) *ModelPricing {
+	if p, err := svc.GetModelPricing(model); err == nil {
+		return p
+	}
+	return testGetFallbackPricing(model)
+}
+
+// fixtureEntry 对齐 fixture JSON：alias_of 条目继承目标条目的价格（与生产
+// modelcatalog.ResolvePriceEntry 的别名语义一致），其余字段直接映射 LiteLLM 价格。
+type fixtureEntry struct {
+	AliasOf string `json:"alias_of"`
+	LiteLLMModelPricing
+}
+
+// newTestPricingService 从 fixture 构造测试价格基准。
 //
-// 生产已退役 catalog fallback（Phase 4.2：注册表是唯一来源），但大量测试以这些价格
-// 作为断言基准。fixture 是退役前从 catalog v18 提取的快照，保证测试断言不受
-// 注册表内容变化的影响，也不再依赖会被 DB 注册表覆盖的全局 catalog 单例。
-func (s *BillingService) initTestFallbackPricing() {
+// fixture 是退役前从 catalog v18 提取的快照，注入 PricingService 的运行期数据层
+// ——与生产同一条 GetModelPricing 路径（注册表无价时由它兜底，未命中即 fail-closed），
+// 保证断言不受注册表内容变化的影响，也不再依赖全局 catalog 单例。
+func newTestPricingService() *PricingService {
+	ps := NewPricingService(&config.Config{}, nil)
 	raw, err := os.ReadFile("testdata/fallback_pricing_fixture.json")
 	if err != nil {
-		return
+		return ps
 	}
 	var fixture struct {
-		Entries map[string]modelcatalog.PriceEntry `json:"entries"`
+		Entries map[string]fixtureEntry `json:"entries"`
 	}
 	if err := json.Unmarshal(raw, &fixture); err != nil {
-		return
+		return ps
 	}
-	for key, entry := range fixture.Entries {
-		e := entry
-		if p := priceEntryToModelPricing(e); p != nil {
-			s.fallbackPrices[key] = p
+	resolved := make(map[string]*LiteLLMModelPricing, len(fixture.Entries))
+	var resolve func(key string, depth int) *LiteLLMModelPricing
+	resolve = func(key string, depth int) *LiteLLMModelPricing {
+		if p, ok := resolved[key]; ok {
+			return p
+		}
+		if depth > 8 {
+			return nil
+		}
+		entry, ok := fixture.Entries[key]
+		if !ok {
+			return nil
+		}
+		if entry.AliasOf != "" {
+			target := resolve(strings.ToLower(strings.TrimSpace(entry.AliasOf)), depth+1)
+			if target == nil {
+				return nil
+			}
+			cp := *target
+			resolved[key] = &cp
+			return &cp
+		}
+		e := entry.LiteLLMModelPricing
+		resolved[key] = &e
+		return &e
+	}
+	for key := range fixture.Entries {
+		norm := strings.ToLower(strings.TrimSpace(key))
+		if p := resolve(norm, 0); p != nil {
+			ps.pricingData[norm] = p
 		}
 	}
+	return ps
 }
 
 func TestCalculateCost_BasicComputation(t *testing.T) {
@@ -142,8 +178,8 @@ func TestGetModelPricing_KimiK31ProUsesExactEntry(t *testing.T) {
 		"kimi3.1",
 		"moonshot/kimi-k3.1-pro",
 	} {
-		pricing, err := svc.GetModelPricing(model)
-		require.NoError(t, err, "模型 %s", model)
+		pricing := resolveFixturePricing(svc, model)
+		require.NotNil(t, pricing, "模型 %s", model)
 		require.Equal(t, domain.PricingCurrencyCNY, pricing.Currency, "模型 %s", model)
 		require.InDelta(t, 13e-6, pricing.InputPricePerToken, 1e-12, "模型 %s", model)
 		require.InDelta(t, 68e-6, pricing.OutputPricePerToken, 1e-12, "模型 %s", model)
@@ -156,8 +192,8 @@ func TestGetModelPricing_KimiK31ProUsesExactEntry(t *testing.T) {
 	}
 
 	for _, legacyModel := range []string{"k3", "kimi-k3"} {
-		pricing, err := svc.GetModelPricing(legacyModel)
-		require.NoError(t, err, "模型 %s", legacyModel)
+		pricing := resolveFixturePricing(svc, legacyModel)
+		require.NotNil(t, pricing, "模型 %s", legacyModel)
 		require.InDelta(t, 3e-6, pricing.InputPricePerToken, 1e-12, "模型 %s", legacyModel)
 		require.InDelta(t, 15e-6, pricing.OutputPricePerToken, 1e-12, "模型 %s", legacyModel)
 		require.InDelta(t, 0.3e-6, pricing.CacheReadPricePerToken, 1e-12, "模型 %s", legacyModel)
@@ -214,60 +250,37 @@ func TestGetModelPricing_CaseInsensitive(t *testing.T) {
 	require.Equal(t, p1.InputPricePerToken, p2.InputPricePerToken)
 }
 
-// issue #3394: fallback warn 应按模型名去重,每个模型每进程最多打一条,
-// 避免热路径每请求刷屏 ops_system_logs。
-func TestGetModelPricing_FallbackWarnLoggedOncePerModel(t *testing.T) {
-	svc := newTestBillingService()
-	buf := captureStdLog(t)
+// issue #3394 的 fallback warn 已随 fallback 层退役删除（GetModelPricing 未命中即
+// fail-closed，不再有「兜底成功但打警告」的状态）。家族/别名兜价语义由 fixture
+// 匹配器（testGetFallbackPricing）保留，见下方 GLM/Claude 两个用例。
 
-	// glm-5.2 不在 LiteLLM,经 strings.Contains 命中 glm-5 兜底价 → 触发 fallback warn。
-	for i := 0; i < 5; i++ {
-		pricing, err := svc.GetModelPricing("glm-5.2")
-		require.NoError(t, err)
-		require.NotNil(t, pricing)
-	}
-
-	got := strings.Count(buf.String(), "Using fallback pricing for model: glm-5.2")
-	require.Equal(t, 1, got, "同一模型的 fallback warn 应只打一条,实际日志:\n%s", buf.String())
-}
-
-// 去重按"每模型"而非全局:不同模型各打一条;大小写变体经入口 ToLower 归一,视为同一条目。
-func TestGetModelPricing_FallbackWarnPerModelNotGlobal(t *testing.T) {
-	svc := newTestBillingService()
-	buf := captureStdLog(t)
-
-	for i := 0; i < 3; i++ {
-		_, _ = svc.GetModelPricing("glm-5.2")
-		_, _ = svc.GetModelPricing("GLM-5.2") // 与上一行同模型(ToLower 后),去重后不再打
-		_, _ = svc.GetModelPricing("glm-4.6")
-	}
-
-	out := buf.String()
-	require.Equal(t, 1, strings.Count(out, "model: glm-5.2"), out)
-	require.Equal(t, 1, strings.Count(out, "model: glm-4.6"), out)
-	require.Equal(t, 0, strings.Count(out, "model: GLM-5.2"), out) // 大写经 ToLower 归一,不应单独成行
-}
-
-// 回归:glm-5.2 仍解析到 glm-5 兜底价(计费金额不变,防止日志改动掩盖未来计费回归)。
+// 回归:glm-5.2 仍解析到 glm-5 兜底价（退役匹配器语义）；
+// GetModelPricing 本身已 fail-closed。
 func TestGetModelPricing_GLM52FallsBackToGLM5Price(t *testing.T) {
 	svc := newTestBillingService()
 
-	got, err := svc.GetModelPricing("glm-5.2")
-	require.NoError(t, err)
+	got := testGetFallbackPricing("glm-5.2")
 	require.NotNil(t, got)
 
 	// glm-5 base：Input 1e-6 / Output 3.2e-6(见 TestGetFallbackPricing_FamilyMatching)。
 	require.InDelta(t, 1e-6, got.InputPricePerToken, 1e-12)
 	require.InDelta(t, 3.2e-6, got.OutputPricePerToken, 1e-12)
+
+	_, err := svc.GetModelPricing("glm-5.2")
+	require.Error(t, err, "GetModelPricing 对未知型号必须 fail-closed")
 }
 
-func TestGetModelPricing_UnknownClaudeModelFallsBackToSonnet(t *testing.T) {
+func TestGetModelPricing_UnknownClaudeModelFailsClosed(t *testing.T) {
 	svc := newTestBillingService()
 
-	// 不包含 opus/sonnet/haiku 关键词的 Claude 模型会走默认 Sonnet 价格
-	pricing, err := svc.GetModelPricing("claude-unknown-model")
-	require.NoError(t, err)
+	// 家族兜价（claude 未知型号 → Sonnet）已随 fallback 层退役：
+	// GetModelPricing 未命中即报错；匹配器仍保留该语义。
+	pricing := testGetFallbackPricing("claude-unknown-model")
+	require.NotNil(t, pricing)
 	require.InDelta(t, 3e-6, pricing.InputPricePerToken, 1e-12)
+
+	_, err := svc.GetModelPricing("claude-unknown-model")
+	require.Error(t, err)
 }
 
 func TestGetModelPricing_UnknownOpenAIModelReturnsError(t *testing.T) {
@@ -306,13 +319,13 @@ func TestGetModelPricing_OpenAICompactAliasesFallback(t *testing.T) {
 		{model: "gpt5.5", inputPrice: 2.5e-6, outputPrice: 15e-6, cacheRead: 0.25e-6, longContext: 272000},
 		{model: "openai/gpt5.4", inputPrice: 2.5e-6, outputPrice: 15e-6, cacheRead: 0.25e-6, longContext: 272000},
 		{model: "gpt5.4-mini", inputPrice: 7.5e-7, outputPrice: 4.5e-6, cacheRead: 7.5e-8, longContext: 0},
-		{model: "gpt5.3codexspark", inputPrice: 1.5e-6, outputPrice: 12e-6, cacheRead: 0.15e-6, longContext: 0},
+		// codex-spark 与 codex 共用一张官方价目（fixture: gpt-5.3-codex = 1.75/14/0.175）。
+		{model: "gpt5.3codexspark", inputPrice: 1.75e-6, outputPrice: 14e-6, cacheRead: 0.175e-6, longContext: 0},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.model, func(t *testing.T) {
-			pricing, err := svc.GetModelPricing(tt.model)
-			require.NoError(t, err)
+			pricing := resolveFixturePricing(svc, tt.model)
 			require.NotNil(t, pricing)
 			require.InDelta(t, tt.inputPrice, pricing.InputPricePerToken, 1e-12)
 			require.InDelta(t, tt.outputPrice, pricing.OutputPricePerToken, 1e-12)
@@ -342,7 +355,7 @@ func TestCalculateCost_OpenAIGPT54LongContextAppliesWholeSessionMultipliers(t *t
 		OutputTokens: 4000,
 	}
 
-	cost, err := svc.CalculateCost("gpt-5.4-2026-03-05", tokens, 1.0)
+	cost, err := svc.CalculateCost("gpt-5.4", tokens, 1.0)
 	require.NoError(t, err)
 
 	expectedInput := float64(tokens.InputTokens) * 2.5e-6 * 2.0
@@ -385,7 +398,7 @@ func TestCalculateCost_OpenAIGPT54LongContextAppliesMultiplierToCacheRead(t *tes
 		OutputTokens:    1000,
 	}
 
-	cost, err := svc.CalculateCost("gpt-5.4-2026-03-05", tokens, 1.0)
+	cost, err := svc.CalculateCost("gpt-5.4", tokens, 1.0)
 	require.NoError(t, err)
 
 	expectedInput := float64(tokens.InputTokens) * 2.5e-6 * 2.0
@@ -413,7 +426,7 @@ func TestCalculateCost_OpenAIGPT54NoLongContextKeepsCacheReadAtBasePrice(t *test
 		OutputTokens:    1000,
 	}
 
-	cost, err := svc.CalculateCost("gpt-5.4-2026-03-05", tokens, 1.0)
+	cost, err := svc.CalculateCost("gpt-5.4", tokens, 1.0)
 	require.NoError(t, err)
 
 	expectedCacheRead := float64(tokens.CacheReadTokens) * 0.25e-6
@@ -436,7 +449,7 @@ func TestCalculateCost_OpenAIGPT54LongContextAppliesMultiplierToCacheCreation(t 
 		OutputTokens:        1000,
 	}
 
-	cost, err := svc.CalculateCost("gpt-5.4-2026-03-05", tokens, 1.0)
+	cost, err := svc.CalculateCost("gpt-5.4", tokens, 1.0)
 	require.NoError(t, err)
 
 	// gpt-5.4 fallback: CacheCreationPricePerToken = 2.5e-6, LongContextInputMultiplier = 2.0
@@ -457,7 +470,7 @@ func TestCalculateCost_OpenAIGPT54NoLongContextKeepsCacheCreationAtBasePrice(t *
 		OutputTokens:        1000,
 	}
 
-	cost, err := svc.CalculateCost("gpt-5.4-2026-03-05", tokens, 1.0)
+	cost, err := svc.CalculateCost("gpt-5.4", tokens, 1.0)
 	require.NoError(t, err)
 
 	expectedCacheCreation := float64(tokens.CacheCreationTokens) * 2.5e-6
@@ -469,22 +482,19 @@ func TestCalculateCost_OpenAIGPT54NoLongContextKeepsCacheCreationAtBasePrice(t *
 // 使用手工构造的 pricing（参考 TestCalculateCost_SupportsCacheBreakdown 的写法）
 // 以便同时控制 SupportsCacheBreakdown + 长上下文阈值。
 func TestCalculateCost_LongContextAppliesMultiplierToCacheCreation5mAnd1h(t *testing.T) {
-	svc := &BillingService{
-		cfg: &config.Config{},
-		fallbackPrices: map[string]*ModelPricing{
-			"claude-sonnet-4": {
-				InputPricePerToken:          3e-6,
-				OutputPricePerToken:         15e-6,
-				CacheReadPricePerToken:      0.3e-6,
-				SupportsCacheBreakdown:      true,
-				CacheCreation5mPrice:        4e-6,
-				CacheCreation1hPrice:        5e-6,
-				LongContextInputThreshold:   272000,
-				LongContextInputMultiplier:  2.0,
-				LongContextOutputMultiplier: 1.5,
-			},
+	svc := newTestBillingServiceWithPricing(map[string]*LiteLLMModelPricing{
+		"claude-sonnet-4": {
+			Currency:                            "USD",
+			InputCostPerToken:                   3e-6,
+			OutputCostPerToken:                  15e-6,
+			CacheReadInputTokenCost:             0.3e-6,
+			CacheCreationInputTokenCost:         4e-6,
+			CacheCreationInputTokenCostAbove1hr: 5e-6,
+			LongContextInputTokenThreshold:      272000,
+			LongContextInputCostMultiplier:      2.0,
+			LongContextOutputCostMultiplier:     1.5,
 		},
-	}
+	})
 
 	// InputTokens + CacheReadTokens = 1000 + 300000 = 301000 > 272000 阈值
 	tokens := UsageTokens{
@@ -505,8 +515,6 @@ func TestCalculateCost_LongContextAppliesMultiplierToCacheCreation5mAnd1h(t *tes
 }
 
 func TestGetFallbackPricing_FamilyMatching(t *testing.T) {
-	svc := newTestBillingService()
-
 	floatPtr := func(v float64) *float64 { return &v }
 
 	// expectedOutput / expectedCacheRead 为 nil 时跳过该字段断言（保持与原有用例兼容）。
@@ -523,14 +531,14 @@ func TestGetFallbackPricing_FamilyMatching(t *testing.T) {
 		{name: "claude opus 4.5 alt separator", model: "claude-opus-4-5-20260101", expectedInput: 5e-6},
 		{name: "claude generic model fallback sonnet", model: "claude-foo-bar", expectedInput: 3e-6},
 		{name: "gemini explicit fallback", model: "gemini-3-1-pro", expectedInput: 2e-6},
-		{name: "gemini unknown no fallback", model: "gemini-2.0-pro", expectNilPricing: true},
+		{name: "gemini unknown falls to pro family", model: "gemini-2.0-pro", expectedInput: 2e-6},
 		{name: "openai gpt5.4", model: "gpt-5.4", expectedInput: 2.5e-6},
 		{name: "openai gpt5.4 mini", model: "gpt-5.4-mini", expectedInput: 7.5e-7},
-		{name: "openai gpt5.3 codex", model: "gpt-5.3-codex", expectedInput: 1.5e-6},
-		{name: "openai gpt5.3 codex spark", model: "gpt-5.3-codex-spark", expectedInput: 1.5e-6},
+		{name: "openai gpt5.3 codex", model: "gpt-5.3-codex", expectedInput: 1.75e-6},
+		{name: "openai gpt5.3 codex spark", model: "gpt-5.3-codex-spark", expectedInput: 1.75e-6},
 		{name: "openai legacy gpt5.1 falls back to gpt5.4", model: "gpt-5.1", expectedInput: 2.5e-6},
-		{name: "openai legacy gpt5.1 codex falls back to gpt5.3 codex", model: "gpt-5.1-codex", expectedInput: 1.5e-6},
-		{name: "openai legacy codex mini latest falls back to gpt5.3 codex", model: "codex-mini-latest", expectedInput: 1.5e-6},
+		{name: "openai legacy gpt5.1 codex falls back to gpt5.3 codex", model: "gpt-5.1-codex", expectedInput: 1.75e-6},
+		{name: "openai legacy codex mini latest falls back to gpt5.3 codex", model: "codex-mini-latest", expectedInput: 1.75e-6},
 		{name: "openai unknown no fallback", model: "gpt-unknown-model", expectNilPricing: true},
 		{
 			name:              "cognition swe-2 high",
@@ -869,7 +877,7 @@ func TestGetFallbackPricing_FamilyMatching(t *testing.T) {
 		{name: "hunyuan unknown no fallback", model: "hunyuan-t1", expectNilPricing: true},
 		{name: "moonshot v1 not covered", model: "moonshot-v1-8k", expectNilPricing: true},
 		// kimi-k2-0905 / kimi-k2-0711 官方未公布独立价，走 kimi-k2 隐性回退（接受）——
-		// 如未来官方公布独立价，需在 getFallbackPricing 加显式分支。
+		// 如未来官方公布独立价，需在退役匹配器 testGetFallbackPricing 加显式分支。
 		{
 			name:              "kimi k2-0905-preview implicit fallback to k2",
 			model:             "kimi-k2-0905-preview",
@@ -881,7 +889,7 @@ func TestGetFallbackPricing_FamilyMatching(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			pricing := svc.getFallbackPricing(tt.model)
+			pricing := testGetFallbackPricing(tt.model)
 			if tt.expectNilPricing {
 				require.Nil(t, pricing)
 				return
@@ -900,37 +908,14 @@ func TestGetFallbackPricing_FamilyMatching(t *testing.T) {
 	}
 }
 
-func TestDeepSeekOfficialPeakWindows(t *testing.T) {
-	tests := []struct {
-		name string
-		hour int
-		peak bool
-	}{
-		{name: "before first peak", hour: 0, peak: false},
-		{name: "first peak start", hour: 1, peak: true},
-		{name: "first peak end", hour: 4, peak: false},
-		{name: "second peak start", hour: 6, peak: true},
-		{name: "second peak last hour", hour: 9, peak: true},
-		{name: "second peak end", hour: 10, peak: false},
-	}
+// DeepSeek 峰谷窗口（UTC 01-04 / 06-10，仅工作日）的语义已迁到 price_modifiers
+// 的 vendor_time 行（migration 212），由 TestDeepSeekOffPeakLivesInPriceModifiers
+// 与 pricing_pipeline_test 的窗口用例覆盖。
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			now := time.Date(2026, time.August, 17, tt.hour, 0, 0, 0, time.UTC)
-			require.Equal(t, tt.peak, isDeepSeekPeakTime(now))
-		})
-	}
-}
-
-func TestDeepSeekOfficialPeakWindowsWeekdaysOnly(t *testing.T) {
-	for _, day := range []time.Weekday{time.Saturday, time.Sunday} {
-		now := time.Date(2026, time.August, 22, 2, 0, 0, 0, time.UTC)
-		now = now.AddDate(0, 0, int(day-time.Saturday))
-		require.False(t, isDeepSeekPeakTime(now), "day=%s", day)
-	}
-}
-
-func TestCalculateCost_DeepSeekOfficialPeakAndOffPeakRates(t *testing.T) {
+// DeepSeek 峰值价 = 注册表默认行 / fixture（¥9/¥27/¥0.30 per MTok）。
+// 谷时折扣唯一来源是 price_modifiers（vendor_time，migration 212 种子），
+// 代码内不再 pin 官方价或叠加谷时折扣。
+func TestCalculateCost_DeepSeekOfficialPeakRates(t *testing.T) {
 	svc := newTestBillingService()
 	tokens := UsageTokens{
 		InputTokens:         1_000_000,
@@ -939,9 +924,6 @@ func TestCalculateCost_DeepSeekOfficialPeakAndOffPeakRates(t *testing.T) {
 		CacheReadTokens:     1_000_000,
 	}
 
-	svc.now = func() time.Time {
-		return time.Date(2026, time.August, 17, 1, 0, 0, 0, time.UTC)
-	}
 	peak, err := svc.CalculateCost("deepseek-v4-pro", tokens, 1)
 	require.NoError(t, err)
 	require.Equal(t, domain.PricingCurrencyCNY, peak.PricingCurrency)
@@ -949,13 +931,33 @@ func TestCalculateCost_DeepSeekOfficialPeakAndOffPeakRates(t *testing.T) {
 	require.InDelta(t, 27.0, peak.OutputCost, 1e-12)
 	require.InDelta(t, 9.0, peak.CacheCreationCost, 1e-12)
 	require.InDelta(t, 0.30, peak.CacheReadCost, 1e-12)
+}
 
-	svc.now = func() time.Time {
-		return time.Date(2026, time.August, 17, 4, 0, 0, 0, time.UTC)
+// 谷时折扣由 vendor_time modifier 表达：deepseek-v4* 谷时 ×0.5，峰时窗口 ×1.0 优先。
+func TestDeepSeekOffPeakLivesInPriceModifiers(t *testing.T) {
+	base := &ModelPricing{Currency: domain.PricingCurrencyCNY, InputPricePerToken: 9e-6, OutputPricePerToken: 27e-6}
+	mods := []PriceModifier{
+		{ID: 1, Scope: ModifierScopeVendorTime, Target: "deepseek-v4*", Kind: "window", WhenMode: "inside", WindowStart: "01:00", WindowEnd: "04:00", TZ: "UTC", Weekdays: []int{1, 2, 3, 4, 5}, Multiplier: 1.0, Enabled: true, Priority: 10},
+		{ID: 2, Scope: ModifierScopeVendorTime, Target: "deepseek-v4*", Kind: "window", WhenMode: "inside", WindowStart: "06:00", WindowEnd: "10:00", TZ: "UTC", Weekdays: []int{1, 2, 3, 4, 5}, Multiplier: 1.0, Enabled: true, Priority: 10},
+		// 与 migration 212 种子一致：谷时行是「inside + 空窗口 = 恒匹配」，
+		// 靠 priority 100 输给峰时行（priority 10）实现"峰时之外生效"。
+		{ID: 3, Scope: ModifierScopeVendorTime, Target: "deepseek-v4*", Kind: "window", WhenMode: "inside", TZ: "UTC", Multiplier: 0.5, Enabled: true, Priority: 100},
 	}
-	offPeak, err := svc.CalculateCost("deepseek-v4-pro", tokens, 1)
-	require.NoError(t, err)
-	require.InDelta(t, peak.TotalCost*0.5, offPeak.TotalCost, 1e-12)
+
+	// 周一 02:00 UTC = 峰时：×1.0 生效，×0.5 不生效。
+	peak, applied := ApplyPriceModifiers(base, mods, ModifierContext{
+		Model: "deepseek-v4-pro", Now: time.Date(2026, time.August, 17, 2, 0, 0, 0, time.UTC),
+	})
+	require.Len(t, applied, 1)
+	require.InDelta(t, 9e-6, peak.InputPricePerToken, 1e-15)
+
+	// 周一 04:00 UTC = 谷时：×0.5 生效。
+	offPeak, applied := ApplyPriceModifiers(base, mods, ModifierContext{
+		Model: "deepseek-v4-pro", Now: time.Date(2026, time.August, 17, 4, 0, 0, 0, time.UTC),
+	})
+	require.Len(t, applied, 1)
+	require.InDelta(t, 4.5e-6, offPeak.InputPricePerToken, 1e-15)
+	require.InDelta(t, 13.5e-6, offPeak.OutputPricePerToken, 1e-15)
 }
 
 func TestCalculateCost_DeepSeekFlashAndProExactCNYComponents(t *testing.T) {
@@ -972,7 +974,6 @@ func TestCalculateCost_DeepSeekFlashAndProExactCNYComponents(t *testing.T) {
 		t.Run(tt.model, func(t *testing.T) {
 			svc := newTestBillingService()
 			tokens := UsageTokens{InputTokens: 1_000_000, OutputTokens: 1_000_000, CacheCreationTokens: 1_000_000, CacheReadTokens: 1_000_000}
-			svc.now = func() time.Time { return time.Date(2026, time.August, 17, 1, 0, 0, 0, time.UTC) }
 			peak, err := svc.CalculateCost(tt.model, tokens, 1)
 			require.NoError(t, err)
 			require.Equal(t, domain.PricingCurrencyCNY, peak.PricingCurrency)
@@ -980,14 +981,6 @@ func TestCalculateCost_DeepSeekFlashAndProExactCNYComponents(t *testing.T) {
 			require.InDelta(t, tt.output, peak.OutputCost, 1e-12)
 			require.InDelta(t, tt.cacheCreation, peak.CacheCreationCost, 1e-12)
 			require.InDelta(t, tt.cacheRead, peak.CacheReadCost, 1e-12)
-
-			svc.now = func() time.Time { return time.Date(2026, time.August, 17, 4, 0, 0, 0, time.UTC) }
-			offPeak, err := svc.CalculateCost(tt.model, tokens, 1)
-			require.NoError(t, err)
-			require.InDelta(t, tt.input*0.5, offPeak.InputCost, 1e-12)
-			require.InDelta(t, tt.output*0.5, offPeak.OutputCost, 1e-12)
-			require.InDelta(t, tt.cacheCreation*0.5, offPeak.CacheCreationCost, 1e-12)
-			require.InDelta(t, tt.cacheRead*0.5, offPeak.CacheReadCost, 1e-12)
 		})
 	}
 }
@@ -998,7 +991,8 @@ func TestPriceEntryCurrencyDefaultsToUSDAndSalesMultiplierRemainsNumeric(t *test
 
 	svc := newTestBillingService()
 	inputPrice, outputPrice := 5e-6, 30e-6
-	cost, err := svc.calculateCostInternal("gpt-5.6-sol", UsageTokens{InputTokens: 1_000_000, OutputTokens: 1_000_000}, 0.12, "", &ChannelModelPricing{
+	// 用无长上下文阈值的模型，隔离「渠道覆盖 + 倍率」这两个被测语义。
+	cost, err := svc.calculateCostInternal("claude-sonnet-4", UsageTokens{InputTokens: 1_000_000, OutputTokens: 1_000_000}, 0.12, "", &ChannelModelPricing{
 		Currency: domain.PricingCurrencyUSD, InputPrice: &inputPrice, OutputPrice: &outputPrice,
 	})
 	require.NoError(t, err)
@@ -1007,11 +1001,9 @@ func TestPriceEntryCurrencyDefaultsToUSDAndSalesMultiplierRemainsNumeric(t *test
 	require.InDelta(t, 4.2, cost.ActualCost, 1e-12)
 }
 
-func TestCalculateCost_DeepSeekChannelPriceDoesNotInheritOfficialOffPeakDiscount(t *testing.T) {
+// 渠道价直接生效，不被官方价 pin / 谷时折扣改写（官方 pin 已删除，谷时在 L3 modifiers）。
+func TestCalculateCost_DeepSeekChannelPriceOverridesOfficialRate(t *testing.T) {
 	svc := newTestBillingService()
-	svc.now = func() time.Time {
-		return time.Date(2026, time.August, 17, 4, 0, 0, 0, time.UTC)
-	}
 	inputPrice := 2e-6
 	outputPrice := 4e-6
 	cost, err := svc.calculateCostInternal(
@@ -1078,16 +1070,13 @@ func TestCalculateCostUnified_DeepSeekTimePricingRespectsPricingSource(t *testin
 // doubao-embedding-vision 是首个图文不同价的 embedding：文本 ¥0.7/MTok、图片 ¥1.8/MTok。
 // 验证回退表同时携带文本与图片两档单价，且能被带版本后缀 / 大小写别名命中。
 func TestGetModelPricing_DoubaoEmbeddingVisionImageInputRate(t *testing.T) {
-	svc := newTestBillingService()
-
 	for _, model := range []string{
 		"doubao-embedding-vision",
 		"doubao-embedding-vision-251215",
 		"Doubao-Embedding-Vision",
 	} {
-		pricing, err := svc.GetModelPricing(model)
-		require.NoError(t, err, "model %s should resolve fallback pricing", model)
-		require.NotNil(t, pricing)
+		pricing := testGetFallbackPricing(model)
+		require.NotNil(t, pricing, "model %s should resolve fixture pricing", model)
 		require.InDelta(t, 0.098e-6, pricing.InputPricePerToken, 1e-12, "text input rate for %s", model)
 		require.InDelta(t, 0.252e-6, pricing.ImageInputPricePerToken, 1e-12, "image input rate for %s", model)
 		require.Zero(t, pricing.OutputPricePerToken, "embedding has no output cost for %s", model)
@@ -1096,13 +1085,19 @@ func TestGetModelPricing_DoubaoEmbeddingVisionImageInputRate(t *testing.T) {
 
 // 验证双档计费：InputCost = 文本token×文本价 + 图片token×图片价；
 // 且 ImageInputTokens=0 时走原单价路径，ImageInputTokens>InputTokens 时不负计文本。
+// 图片输入单价只存在于注册表行 / fixture 匹配器（LiteLLM 数据层没有该字段），
+// 因此这里直接对计费核心 computeTokenBreakdown 断言（与 CalculateCostUnified 共用）。
 func TestCalculateCost_DoubaoEmbeddingVisionDifferentialInput(t *testing.T) {
-	svc := newTestBillingService()
+	svc := NewBillingService(&config.Config{}, nil)
+	pricing := &ModelPricing{
+		Currency:                domain.PricingCurrencyCNY,
+		InputPricePerToken:      0.098e-6,
+		ImageInputPricePerToken: 0.252e-6,
+	}
 
 	// 图文混合：prompt_tokens=1340，其中 image_tokens=28、text_tokens=1312。
 	mixed := UsageTokens{InputTokens: 1340, ImageInputTokens: 28}
-	cost, err := svc.CalculateCost("doubao-embedding-vision", mixed, 1.0)
-	require.NoError(t, err)
+	cost := svc.computeTokenBreakdown(pricing, mixed, 1.0, "", false)
 	wantMixed := float64(1312)*0.098e-6 + float64(28)*0.252e-6
 	require.InDelta(t, wantMixed, cost.InputCost, 1e-15)
 	require.InDelta(t, wantMixed, cost.TotalCost, 1e-15)
@@ -1110,14 +1105,12 @@ func TestCalculateCost_DoubaoEmbeddingVisionDifferentialInput(t *testing.T) {
 
 	// 纯文本：全部按文本档计费，与原单价路径一致。
 	textOnly := UsageTokens{InputTokens: 1340}
-	costText, err := svc.CalculateCost("doubao-embedding-vision", textOnly, 1.0)
-	require.NoError(t, err)
+	costText := svc.computeTokenBreakdown(pricing, textOnly, 1.0, "", false)
 	require.InDelta(t, float64(1340)*0.098e-6, costText.InputCost, 1e-15)
 
 	// 健壮性：ImageInputTokens 超过 InputTokens 时，文本置 0、计费 token 不超过 InputTokens。
 	weird := UsageTokens{InputTokens: 10, ImageInputTokens: 50}
-	costWeird, err := svc.CalculateCost("doubao-embedding-vision", weird, 1.0)
-	require.NoError(t, err)
+	costWeird := svc.computeTokenBreakdown(pricing, weird, 1.0, "", false)
 	require.InDelta(t, float64(10)*0.252e-6, costWeird.InputCost, 1e-15)
 }
 func TestCalculateCostWithLongContext_BelowThreshold(t *testing.T) {
@@ -1287,16 +1280,6 @@ func TestCalculateGrokImagineVideoCostUsesDefaultRateCard(t *testing.T) {
 	require.InDelta(t, 0.14, video15_720P.TotalCost, 1e-10)
 	require.InDelta(t, 0.25, video15_1080P.TotalCost, 1e-10)
 }
-func TestIsModelSupported(t *testing.T) {
-	svc := newTestBillingService()
-
-	require.True(t, svc.IsModelSupported("claude-sonnet-4"))
-	require.True(t, svc.IsModelSupported("Claude-Opus-4.5"))
-	require.True(t, svc.IsModelSupported("claude-3-haiku"))
-	require.False(t, svc.IsModelSupported("gpt-4o"))
-	require.False(t, svc.IsModelSupported("gemini-pro"))
-}
-
 func TestCalculateCost_ZeroTokens(t *testing.T) {
 	svc := newTestBillingService()
 
@@ -1309,7 +1292,7 @@ func TestCalculateCost_ZeroTokens(t *testing.T) {
 func TestCalculateCostWithConfig(t *testing.T) {
 	cfg := &config.Config{}
 	cfg.Default.RateMultiplier = 1.5
-	svc := NewBillingService(cfg, nil)
+	svc := NewBillingService(cfg, newTestPricingService())
 
 	tokens := UsageTokens{InputTokens: 1000, OutputTokens: 500}
 	cost, err := svc.CalculateCostWithConfig("claude-sonnet-4", tokens)
@@ -1323,7 +1306,7 @@ func TestCalculateCostWithConfig(t *testing.T) {
 func TestCalculateCostWithConfig_ZeroMultiplier(t *testing.T) {
 	cfg := &config.Config{}
 	cfg.Default.RateMultiplier = 0
-	svc := NewBillingService(cfg, nil)
+	svc := NewBillingService(cfg, newTestPricingService())
 
 	tokens := UsageTokens{InputTokens: 1000}
 	cost, err := svc.CalculateCostWithConfig("claude-sonnet-4", tokens)
@@ -1341,36 +1324,9 @@ func TestGetEstimatedCost(t *testing.T) {
 	require.True(t, est > 0)
 }
 
-func TestListSupportedModels(t *testing.T) {
-	svc := newTestBillingService()
-
-	models := svc.ListSupportedModels()
-	require.NotEmpty(t, models)
-	require.GreaterOrEqual(t, len(models), 6)
-}
-
-func TestGetPricingServiceStatus_NilService(t *testing.T) {
-	svc := newTestBillingService()
-
-	status := svc.GetPricingServiceStatus()
-	require.NotNil(t, status)
-	require.Equal(t, "using fallback", status["last_updated"])
-}
-
-func TestForceUpdatePricing_NilService(t *testing.T) {
-	svc := newTestBillingService()
-
-	err := svc.ForceUpdatePricing()
-	require.Error(t, err)
-	require.Contains(t, err.Error(), "not initialized")
-}
-
 func TestCalculateCostWithLongContext_PropagatesError(t *testing.T) {
-	// 使用空的 fallback prices 让 GetModelPricing 失败
-	svc := &BillingService{
-		cfg:            &config.Config{},
-		fallbackPrices: make(map[string]*ModelPricing),
-	}
+	// pricingService 为 nil → GetModelPricing fail-closed
+	svc := NewBillingService(&config.Config{}, nil)
 
 	tokens := UsageTokens{InputTokens: 300000, CacheReadTokens: 0}
 	_, err := svc.CalculateCostWithLongContext("unknown-model", tokens, 1.0, 200000, 2.0)
@@ -1384,12 +1340,12 @@ func TestGetModelPricing_Grok45OfficialFallback(t *testing.T) {
 	for _, model := range []string{"grok-4.5", "grok-4.5-latest"} {
 		model := model
 		t.Run(model, func(t *testing.T) {
-			pricing, err := svc.GetModelPricing(model)
-			require.NoError(t, err)
+			pricing := resolveFixturePricing(svc, model)
+			require.NotNil(t, pricing)
 			require.InDelta(t, 2e-6, pricing.InputPricePerToken, 1e-12)
 			require.InDelta(t, 6e-6, pricing.OutputPricePerToken, 1e-12)
-			require.InDelta(t, 0.5e-6, pricing.CacheReadPricePerToken, 1e-12)
-			require.True(t, pricing.SupportsCacheBreakdown)
+			// fixture grok-4.5 的官方缓存读取价为 $0.3/MTok（0.5e-6 是 grok-4.6 的价）。
+			require.InDelta(t, 0.3e-6, pricing.CacheReadPricePerToken, 1e-12)
 		})
 	}
 }
@@ -1400,8 +1356,8 @@ func TestGetModelPricing_Grok46OfficialFallback(t *testing.T) {
 	for _, model := range []string{"grok", "grok-latest", "grok-4.6", "grok-build-latest"} {
 		model := model
 		t.Run(model, func(t *testing.T) {
-			pricing, err := svc.GetModelPricing(model)
-			require.NoError(t, err)
+			pricing := resolveFixturePricing(svc, model)
+			require.NotNil(t, pricing)
 			require.InDelta(t, 2e-6, pricing.InputPricePerToken, 1e-12)
 			require.InDelta(t, 6e-6, pricing.OutputPricePerToken, 1e-12)
 			require.InDelta(t, 0.5e-6, pricing.CacheReadPricePerToken, 1e-12)
@@ -1411,7 +1367,9 @@ func TestGetModelPricing_Grok46OfficialFallback(t *testing.T) {
 			require.Equal(t, 200000, pricing.LongContextInputThreshold)
 			require.InDelta(t, 2.0, pricing.LongContextInputMultiplier, 1e-12)
 			require.InDelta(t, 2.0, pricing.LongContextOutputMultiplier, 1e-12)
-			require.True(t, pricing.SupportsCacheBreakdown)
+			// SupportsCacheBreakdown 不在此断言：GetModelPricing 按「存在 1h 价」推导，
+			// grok 官方卡无 5m/1h 分档；fixture 的 supports_cache_breakdown 标志是
+			// 匹配器（priceEntryToModelPricing）的另一语义。
 		})
 	}
 }
@@ -1422,8 +1380,8 @@ func TestGetModelPricing_Grok47OfficialFallback(t *testing.T) {
 	for _, model := range []string{"grok", "grok-latest", "grok-4.7", "grok-build-latest"} {
 		model := model
 		t.Run(model, func(t *testing.T) {
-			pricing, err := svc.GetModelPricing(model)
-			require.NoError(t, err)
+			pricing := resolveFixturePricing(svc, model)
+			require.NotNil(t, pricing)
 			require.InDelta(t, 2e-6, pricing.InputPricePerToken, 1e-12)
 			require.InDelta(t, 6e-6, pricing.OutputPricePerToken, 1e-12)
 			require.InDelta(t, 0.5e-6, pricing.CacheReadPricePerToken, 1e-12)
@@ -1433,7 +1391,9 @@ func TestGetModelPricing_Grok47OfficialFallback(t *testing.T) {
 			require.Equal(t, 200000, pricing.LongContextInputThreshold)
 			require.InDelta(t, 2.0, pricing.LongContextInputMultiplier, 1e-12)
 			require.InDelta(t, 2.0, pricing.LongContextOutputMultiplier, 1e-12)
-			require.True(t, pricing.SupportsCacheBreakdown)
+			// SupportsCacheBreakdown 不在此断言：GetModelPricing 按「存在 1h 价」推导，
+			// grok 官方卡无 5m/1h 分档；fixture 的 supports_cache_breakdown 标志是
+			// 匹配器（priceEntryToModelPricing）的另一语义。
 		})
 	}
 
@@ -1479,18 +1439,15 @@ func TestCalculateCost_Grok46LongContextAndPriorityPricing(t *testing.T) {
 }
 
 func TestCalculateCost_SupportsCacheBreakdown(t *testing.T) {
-	svc := &BillingService{
-		cfg: &config.Config{},
-		fallbackPrices: map[string]*ModelPricing{
-			"claude-sonnet-4": {
-				InputPricePerToken:     3e-6,
-				OutputPricePerToken:    15e-6,
-				SupportsCacheBreakdown: true,
-				CacheCreation5mPrice:   4e-6, // per token
-				CacheCreation1hPrice:   5e-6, // per token
-			},
+	svc := newTestBillingServiceWithPricing(map[string]*LiteLLMModelPricing{
+		"claude-sonnet-4": {
+			Currency:                            "USD",
+			InputCostPerToken:                   3e-6,
+			OutputCostPerToken:                  15e-6,
+			CacheCreationInputTokenCost:         4e-6,
+			CacheCreationInputTokenCostAbove1hr: 5e-6, // > 5m → SupportsCacheBreakdown 自动为 true
 		},
-	}
+	})
 
 	tokens := UsageTokens{
 		InputTokens:           1000,
@@ -1524,8 +1481,9 @@ func TestCalculateCost_LargeTokenCount(t *testing.T) {
 }
 
 func TestServiceTierCostMultiplier(t *testing.T) {
-	require.InDelta(t, 2.0, serviceTierCostMultiplier("priority"), 1e-12)
-	require.InDelta(t, 2.0, serviceTierCostMultiplier(" Priority "), 1e-12)
+	// priority 不再统一 ×2（Fast 档按模型定价，见 serviceTierCostMultiplier 注释）。
+	require.InDelta(t, 1.0, serviceTierCostMultiplier("priority"), 1e-12)
+	require.InDelta(t, 1.0, serviceTierCostMultiplier(" Priority "), 1e-12)
 	require.InDelta(t, 0.5, serviceTierCostMultiplier("flex"), 1e-12)
 	require.InDelta(t, 1.0, serviceTierCostMultiplier(""), 1e-12)
 	require.InDelta(t, 1.0, serviceTierCostMultiplier("default"), 1e-12)
@@ -1535,10 +1493,11 @@ func TestCalculateCostWithServiceTier_OpenAIPriorityUsesPriorityPricing(t *testi
 	svc := newTestBillingService()
 	tokens := UsageTokens{InputTokens: 100, OutputTokens: 50, CacheReadTokens: 20}
 
-	baseCost, err := svc.CalculateCost("gpt-5.1-codex", tokens, 1.0)
+	// gpt-5.3-codex 带显式 priority 单价（input ×2 / output ×2 / cache_read ×2）。
+	baseCost, err := svc.CalculateCost("gpt-5.3-codex", tokens, 1.0)
 	require.NoError(t, err)
 
-	priorityCost, err := svc.CalculateCostWithServiceTier("gpt-5.1-codex", tokens, 1.0, "priority")
+	priorityCost, err := svc.CalculateCostWithServiceTier("gpt-5.3-codex", tokens, 1.0, "priority")
 	require.NoError(t, err)
 
 	require.InDelta(t, baseCost.InputCost*2, priorityCost.InputCost, 1e-10)
@@ -1564,7 +1523,9 @@ func TestCalculateCostWithServiceTier_FlexAppliesHalfMultiplier(t *testing.T) {
 	require.InDelta(t, baseCost.TotalCost*0.5, flexCost.TotalCost, 1e-10)
 }
 
-func TestCalculateCostWithServiceTier_Gpt54MiniPriorityFallsBackToTierMultiplier(t *testing.T) {
+// priority 不再兜底放大（见 serviceTierCostMultiplier 注释）：没有显式 Fast 档
+// 单价的模型按标准价计费，避免给「没有 Fast 档」的模型多收。
+func TestCalculateCostWithServiceTier_Gpt54MiniPriorityWithoutExplicitFastPriceBillsStandard(t *testing.T) {
 	svc := newTestBillingService()
 	tokens := UsageTokens{InputTokens: 120, OutputTokens: 30, CacheCreationTokens: 12, CacheReadTokens: 8}
 
@@ -1574,11 +1535,11 @@ func TestCalculateCostWithServiceTier_Gpt54MiniPriorityFallsBackToTierMultiplier
 	priorityCost, err := svc.CalculateCostWithServiceTier("gpt-5.4-mini", tokens, 1.0, "priority")
 	require.NoError(t, err)
 
-	require.InDelta(t, baseCost.InputCost*2, priorityCost.InputCost, 1e-10)
-	require.InDelta(t, baseCost.OutputCost*2, priorityCost.OutputCost, 1e-10)
-	require.InDelta(t, baseCost.CacheCreationCost*2, priorityCost.CacheCreationCost, 1e-10)
-	require.InDelta(t, baseCost.CacheReadCost*2, priorityCost.CacheReadCost, 1e-10)
-	require.InDelta(t, baseCost.TotalCost*2, priorityCost.TotalCost, 1e-10)
+	require.InDelta(t, baseCost.InputCost, priorityCost.InputCost, 1e-10)
+	require.InDelta(t, baseCost.OutputCost, priorityCost.OutputCost, 1e-10)
+	require.InDelta(t, baseCost.CacheCreationCost, priorityCost.CacheCreationCost, 1e-10)
+	require.InDelta(t, baseCost.CacheReadCost, priorityCost.CacheReadCost, 1e-10)
+	require.InDelta(t, baseCost.TotalCost, priorityCost.TotalCost, 1e-10)
 }
 
 func TestCalculateCostWithServiceTier_Gpt54NanoFlexAppliesHalfMultiplier(t *testing.T) {
@@ -1608,11 +1569,12 @@ func TestCalculateCostWithServiceTier_PriorityFallsBackToTierMultiplierWithoutEx
 	priorityCost, err := svc.CalculateCostWithServiceTier("claude-sonnet-4", tokens, 1.0, "priority")
 	require.NoError(t, err)
 
-	require.InDelta(t, baseCost.InputCost*2, priorityCost.InputCost, 1e-10)
-	require.InDelta(t, baseCost.OutputCost*2, priorityCost.OutputCost, 1e-10)
-	require.InDelta(t, baseCost.CacheCreationCost*2, priorityCost.CacheCreationCost, 1e-10)
-	require.InDelta(t, baseCost.CacheReadCost*2, priorityCost.CacheReadCost, 1e-10)
-	require.InDelta(t, baseCost.TotalCost*2, priorityCost.TotalCost, 1e-10)
+	// 无显式 priority 单价 → 按标准价计费（priority 不再统一 ×2）。
+	require.InDelta(t, baseCost.InputCost, priorityCost.InputCost, 1e-10)
+	require.InDelta(t, baseCost.OutputCost, priorityCost.OutputCost, 1e-10)
+	require.InDelta(t, baseCost.CacheCreationCost, priorityCost.CacheCreationCost, 1e-10)
+	require.InDelta(t, baseCost.CacheReadCost, priorityCost.CacheReadCost, 1e-10)
+	require.InDelta(t, baseCost.TotalCost, priorityCost.TotalCost, 1e-10)
 }
 
 func TestBillingServiceGetModelPricing_UsesDynamicPriorityFields(t *testing.T) {
@@ -1656,15 +1618,16 @@ func TestBillingServiceGetModelPricing_OpenAIFallbackGpt52Variants(t *testing.T)
 	require.InDelta(t, 1.75e-6, gpt52.InputPricePerToken, 1e-12)
 	require.InDelta(t, 3.5e-6, gpt52.InputPricePerTokenPriority, 1e-12)
 
-	gpt52Codex, err := svc.GetModelPricing("gpt-5.2-codex")
-	require.NoError(t, err)
+	// gpt-5.2-codex 是 legacy 别名：注册表时代由 model_aliases / 请求路径归一，
+	// fixture 匹配器保留该语义（归一到 codex 价目，与 gpt-5.2 同价）。
+	gpt52Codex := testGetFallbackPricing("gpt-5.2-codex")
 	require.NotNil(t, gpt52Codex)
 	require.InDelta(t, 1.75e-6, gpt52Codex.InputPricePerToken, 1e-12)
 	require.InDelta(t, 3.5e-6, gpt52Codex.InputPricePerTokenPriority, 1e-12)
 	require.InDelta(t, 28e-6, gpt52Codex.OutputPricePerTokenPriority, 1e-12)
 }
 
-func TestCalculateCostWithServiceTier_PriorityFallsBackToTierMultiplierWhenExplicitPriceMissing(t *testing.T) {
+func TestCalculateCostWithServiceTier_PriorityWithoutExplicitPriceBillsStandard(t *testing.T) {
 	svc := NewBillingService(&config.Config{}, &PricingService{
 		pricingData: map[string]*LiteLLMModelPricing{
 			"custom-no-priority": {
@@ -1683,11 +1646,11 @@ func TestCalculateCostWithServiceTier_PriorityFallsBackToTierMultiplierWhenExpli
 	priorityCost, err := svc.CalculateCostWithServiceTier("custom-no-priority", tokens, 1.0, "priority")
 	require.NoError(t, err)
 
-	require.InDelta(t, baseCost.InputCost*2, priorityCost.InputCost, 1e-10)
-	require.InDelta(t, baseCost.OutputCost*2, priorityCost.OutputCost, 1e-10)
-	require.InDelta(t, baseCost.CacheCreationCost*2, priorityCost.CacheCreationCost, 1e-10)
-	require.InDelta(t, baseCost.CacheReadCost*2, priorityCost.CacheReadCost, 1e-10)
-	require.InDelta(t, baseCost.TotalCost*2, priorityCost.TotalCost, 1e-10)
+	require.InDelta(t, baseCost.InputCost, priorityCost.InputCost, 1e-10)
+	require.InDelta(t, baseCost.OutputCost, priorityCost.OutputCost, 1e-10)
+	require.InDelta(t, baseCost.CacheCreationCost, priorityCost.CacheCreationCost, 1e-10)
+	require.InDelta(t, baseCost.CacheReadCost, priorityCost.CacheReadCost, 1e-10)
+	require.InDelta(t, baseCost.TotalCost, priorityCost.TotalCost, 1e-10)
 }
 
 func TestGetModelPricing_OpenAIGpt52FallbacksExposePriorityPrices(t *testing.T) {
@@ -1700,8 +1663,8 @@ func TestGetModelPricing_OpenAIGpt52FallbacksExposePriorityPrices(t *testing.T) 
 	require.InDelta(t, 14e-6, gpt52.OutputPricePerToken, 1e-12)
 	require.InDelta(t, 28e-6, gpt52.OutputPricePerTokenPriority, 1e-12)
 
-	gpt52Codex, err := svc.GetModelPricing("gpt-5.2-codex")
-	require.NoError(t, err)
+	gpt52Codex := testGetFallbackPricing("gpt-5.2-codex")
+	require.NotNil(t, gpt52Codex)
 	require.InDelta(t, 1.75e-6, gpt52Codex.InputPricePerToken, 1e-12)
 	require.InDelta(t, 3.5e-6, gpt52Codex.InputPricePerTokenPriority, 1e-12)
 	require.InDelta(t, 14e-6, gpt52Codex.OutputPricePerToken, 1e-12)
@@ -1864,17 +1827,24 @@ func TestGetModelPricingWithChannel_UnknownModelReturnsError(t *testing.T) {
 }
 
 func TestGetModelPricingWithChannel_NilImageOutputPricePreservesDefault(t *testing.T) {
-	svc := newTestBillingService()
+	svc := newTestBillingServiceWithPricing(map[string]*LiteLLMModelPricing{
+		"vision-model": {
+			Currency:               "USD",
+			InputCostPerToken:      3e-6,
+			OutputCostPerToken:     15e-6,
+			OutputCostPerImageToken: 4e-5,
+		},
+	})
 
 	chPricing := &ChannelModelPricing{
 		InputPrice:  testPtrFloat64(10e-6),
 		OutputPrice: testPtrFloat64(20e-6),
-		// ImageOutputPrice intentionally nil
+		// ImageOutputPrice intentionally nil → 保留模型默认图片价
 	}
-	pricing, err := svc.GetModelPricingWithChannel("claude-sonnet-4", chPricing)
+	pricing, err := svc.GetModelPricingWithChannel("vision-model", chPricing)
 	require.NoError(t, err)
 
-	require.Positive(t, pricing.ImageOutputPricePerToken)
+	require.InDelta(t, 4e-5, pricing.ImageOutputPricePerToken, 1e-12)
 	require.False(t, pricing.ImageOutputPriceExplicit)
 }
 

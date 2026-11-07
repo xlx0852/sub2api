@@ -1,3 +1,5 @@
+//go:build unit
+
 package service
 
 import (
@@ -7,12 +9,9 @@ import (
 )
 
 func TestBillingService_GeminiPricing(t *testing.T) {
-	svc := &BillingService{
-		fallbackPrices: make(map[string]*ModelPricing),
-	}
-	svc.initFallbackPricing()
+	svc := newTestBillingService()
 
-	// Flash models: 3e-7 in, 2.5e-6 out
+	// Flash models: 3e-7 in, 2.5e-6 out（fixture 基准，经 PricingService 运行期数据层解析）
 	for _, m := range []string{"gemini-3.8-flash", "gemini-3.8-flash-high", "gemini-3.7-flash", "gemini-3.6-flash", "models/gemini-3.8-flash"} {
 		p, err := svc.GetModelPricing(m)
 		require.NoError(t, err, "model %s should have pricing", m)
@@ -28,12 +27,16 @@ func TestBillingService_GeminiPricing(t *testing.T) {
 		require.InDelta(t, 1.2e-5, p.OutputPricePerToken, 1e-12, "model %s output price", m)
 	}
 
-	// Fuzzy fallbacks
-	pFlash, err := svc.GetModelPricing("gemini-future-flash")
-	require.NoError(t, err)
+	// 家族模糊匹配只存在于退役匹配器 testGetFallbackPricing（fixture 语义）；
+	// GetModelPricing 本身已 fail-closed，未知 gemini 型号不再兜价。
+	pFlash := testGetFallbackPricing("gemini-future-flash")
+	require.NotNil(t, pFlash)
 	require.InDelta(t, 3e-7, pFlash.InputPricePerToken, 1e-12)
 
-	pPro, err := svc.GetModelPricing("gemini-future-pro")
-	require.NoError(t, err)
+	pPro := testGetFallbackPricing("gemini-future-pro")
+	require.NotNil(t, pPro)
 	require.InDelta(t, 2e-6, pPro.InputPricePerToken, 1e-12)
+
+	_, err := svc.GetModelPricing("gemini-future-flash")
+	require.Error(t, err, "GetModelPricing 对未知型号必须 fail-closed")
 }

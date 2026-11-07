@@ -68,7 +68,8 @@ type PriceEntry struct {
 	CacheCreationInputTokenCost float64 `json:"cache_creation_input_token_cost,omitempty"`
 	// CacheCreationInputTokenCostPriority 是 Fast mode（service_tier=priority/fast）下的
 	// 缓存写入单价。官方 Fast 档对 cache writes 与 input 同倍率，缺此字段时
-	// priceEntryToModelPricing 无法表达快速档 cache-write 价，会按标准价少收。
+	// 条目转换（如测试侧 priceEntryToModelPricing）无法表达快速档 cache-write 价，
+	// 会按标准价少收。
 	CacheCreationInputTokenCostPriority float64 `json:"cache_creation_input_token_cost_priority,omitempty"`
 	CacheReadInputTokenCost             float64 `json:"cache_read_input_token_cost,omitempty"`
 	CacheReadInputTokenCostPriority     float64 `json:"cache_read_input_token_cost_priority,omitempty"`

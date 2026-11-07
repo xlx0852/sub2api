@@ -6,28 +6,13 @@ import (
 	"context"
 	"testing"
 
+	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/domain"
 	"github.com/stretchr/testify/require"
 )
 
 func newTestBillingServiceForResolver() *BillingService {
-	s := NewBillingService(&config.Config{}, nil)
-	s.initTestFallbackPricing()
-	return s
-}
-
-func newTestBillingServiceForResolverUnused() *BillingService {
-	bs := &BillingService{
-		fallbackPrices: make(map[string]*ModelPricing),
-	}
-	bs.fallbackPrices["claude-sonnet-4"] = &ModelPricing{
-		InputPricePerToken:         3e-6,
-		OutputPricePerToken:        15e-6,
-		CacheCreationPricePerToken: 3.75e-6,
-		CacheReadPricePerToken:     0.3e-6,
-		SupportsCacheBreakdown:     false,
-	}
-	return bs
+	return NewBillingService(&config.Config{}, newTestPricingService())
 }
 
 func TestResolve_NoGroupID(t *testing.T) {

@@ -8,28 +8,8 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/domain"
 )
 
-// 定价来源开关（注册表价格 vs 现有链路）。
-const (
-	PricingModelSourceLegacy   = "legacy"
-	PricingModelSourceRegistry = "model_prices"
-
-	// SettingKeyModelPricingSource 控制价格来源：legacy（旧链路，仅内部回退）/
-	// model_prices（只用 model_prices 表，生产唯一对外值）。
-	SettingKeyModelPricingSource = "model_pricing_source"
-)
-
-// normalizeModelPricingSource 收敛价格来源。
-//
-// 双算（dual）已随 2026-11-06 的注册表切换收口：存量 "dual" 视为 model_prices ——
-// 双算的全部意义是「按旧链路扣费 + 比对打点」，而旧链路已不是生产路径。
-func normalizeModelPricingSource(value string) string {
-	switch strings.ToLower(strings.TrimSpace(value)) {
-	case PricingModelSourceRegistry, "registry", "dual":
-		return PricingModelSourceRegistry
-	default:
-		return PricingModelSourceLegacy
-	}
-}
+// 定价来源标识：统一管线消费的唯一来源（注册表）。
+const PricingModelSourceRegistry = "model_prices"
 
 // modelPricingSource 恒为 model_prices。
 //
@@ -39,14 +19,6 @@ func normalizeModelPricingSource(value string) string {
 func (s *ChannelService) modelPricingSource(ctx context.Context) string {
 	_ = ctx
 	return PricingModelSourceRegistry
-}
-
-// SetSettingsReader 让渠道服务也能读运维开关（与 BillingService 共用同一个读取器）。
-func (s *ChannelService) SetSettingsReader(reader billingSettingsReader) {
-	if s == nil {
-		return
-	}
-	s.settingsReader = reader
 }
 
 // GetModelPrice 返回模型在某分组下的注册表价格（精确分组行 → 默认行 → nil）。
@@ -115,11 +87,6 @@ func (s *ChannelService) modelPriceRowToPricing(ctx context.Context, row *domain
 	}
 
 	return pricing, nil
-}
-
-// NormalizeModelPricingSourceForAPI 供 handler 使用（导出受支持的三态字符串）。
-func NormalizeModelPricingSourceForAPI(value string) string {
-	return normalizeModelPricingSource(value)
 }
 
 // 模型注册表来源三态（与 repository 的读取常量保持一致）。

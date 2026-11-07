@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/domain"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/modelcatalog"
 )
 
 // 定价解析诊断（openspec: retire-legacy-pricing-layers Phase 2）。
@@ -124,7 +125,7 @@ func (r *ModelPricingResolver) DescribeResolution(ctx context.Context, model str
 			report.FailClosed = resolved.Mode == BillingModeToken &&
 				resolved.BasePricing == nil && len(resolved.RequestTiers) == 0
 		}
-		report.PipelineMode = r.billingService.resolvePipelineMode(ctx)
+		report.PipelineMode = PricingPipelineUnified
 	}
 	if r.channelService != nil {
 		report.ModelPricingSource = r.channelService.modelPricingSource(ctx)
@@ -194,7 +195,10 @@ func (r *ModelPricingResolver) policyLayerReport(ctx context.Context, model stri
 
 func fileLayerReport(billing *BillingService, model string) PricingLayerReport {
 	report := PricingLayerReport{Layer: PricingLayerFile}
-	key, ok := billing.RuntimePricingFileMatch(model)
+	if billing == nil || billing.pricingService == nil {
+		return report
+	}
+	key, ok := billing.pricingService.RuntimeDataMatch(model)
 	if ok {
 		report.Present = true
 		report.Detail = key
@@ -202,19 +206,15 @@ func fileLayerReport(billing *BillingService, model string) PricingLayerReport {
 	return report
 }
 
-func staticLayerReport(billing *BillingService, model string) PricingLayerReport {
-	report := PricingLayerReport{Layer: PricingLayerStatic}
-	kind, ok := billing.StaticPricingMatch(model)
-	if ok {
-		report.Present = true
-		report.Detail = kind
-	}
-	return report
+// staticLayerReport 静态兜底层已随 Phase 4.1 退役，恒不命中；保留条目让前端布局稳定。
+func staticLayerReport(*BillingService, string) PricingLayerReport {
+	return PricingLayerReport{Layer: PricingLayerStatic, Detail: "retired"}
 }
 
-func catalogLayerReport(billing *BillingService, model string) PricingLayerReport {
+func catalogLayerReport(_ *BillingService, model string) PricingLayerReport {
 	report := PricingLayerReport{Layer: PricingLayerCatalog}
-	if billing.CatalogFallbackMatch(model) {
+	// 内嵌目录 fallback_pricing 已清空（Phase 4.2），此处直查全局目录如实报告。
+	if _, ok := modelcatalog.ResolvePriceEntry(strings.ToLower(strings.TrimSpace(model))); ok {
 		report.Present = true
 	}
 	return report
@@ -247,7 +247,14 @@ func (r *ModelPricingResolver) DescribeCoverageAudit(ctx context.Context) (*Pric
 		},
 		rowToPricing:  r.channelService.modelPriceRowToPricing,
 		legacyPricing: r.billingService.GetModelPricing,
-		legacySource:  r.billingService.LegacyPricingSource,
+		// legacySource 语义随退役收口更新：GetModelPricing 现在就是注册表查询，
+		// 有价即 "registry"，fail-closed 即 "none"。
+		legacySource: func(model string) string {
+			if _, err := r.billingService.GetModelPricing(model); err == nil {
+				return PricingSourceRegistry
+			}
+			return "none"
+		},
 		policyPricing: r.channelService.HasPolicyPerRequestPricing,
 	}
 	return describeCoverageAudit(ctx, deps)
@@ -369,6 +376,18 @@ func priceSummary(p *ModelPricing) *PricingPriceSummary {
 // 这类模型不需要 token 单价：per-request 用 per_request_price，图片用 image_output_price
 // 或 image_tiers，视频走分组/策略的 video 档。coverage 审计只看 token 价会把它们误判为
 // 「无价」——Grok 的 imagine 系列就是典型。
+// isMeteredBillingMode 报告计费模式是否为非 token 计量（per_request / image / video）。
+// 渠道策略行（HasPolicyPerRequestPricing）与注册表行（nonTokenRegistryPricing）共用，
+// 避免两处各自维护「什么算计量模式」的清单。
+func isMeteredBillingMode(mode string) bool {
+	switch strings.ToLower(strings.TrimSpace(mode)) {
+	case string(BillingModePerRequest), string(BillingModeImage), string(BillingModeVideo):
+		return true
+	default:
+		return false
+	}
+}
+
 func nonTokenRegistryPricing(row *domain.ModelPriceRow) (string, bool) {
 	if row == nil {
 		return "", false

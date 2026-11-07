@@ -631,30 +631,19 @@ func ProvideOpsService(
 	return svc
 }
 
-// ProvideSettingService wires SettingService with group reader and proxy repo.
-// ProvideBillingService 构造计费服务，并把设置读取器接上，
-// 让定价管线开关（pricing_pipeline）能后台热切、无需重建容器。
-func ProvideBillingService(cfg *config.Config, pricingService *PricingService, settingService *SettingService) *BillingService {
-	svc := NewBillingService(cfg, pricingService)
-	if settingService != nil {
-		svc.SetSettingsReader(settingService)
-	}
-	return svc
+// ProvideBillingService 构造计费服务。
+func ProvideBillingService(cfg *config.Config, pricingService *PricingService) *BillingService {
+	return NewBillingService(cfg, pricingService)
 }
 
-// ProvideChannelService 构造渠道服务，并把设置读取器接上（定价来源开关用）。
+// ProvideChannelService 构造渠道服务。
 func ProvideChannelService(
 	repo ChannelRepository,
 	groupRepo GroupRepository,
 	authCacheInvalidator APIKeyAuthCacheInvalidator,
 	pricingService *PricingService,
-	settingService *SettingService,
 ) *ChannelService {
-	svc := NewChannelService(repo, groupRepo, authCacheInvalidator, pricingService)
-	if settingService != nil {
-		svc.SetSettingsReader(settingService)
-	}
-	return svc
+	return NewChannelService(repo, groupRepo, authCacheInvalidator, pricingService)
 }
 
 func ProvideSettingService(settingRepo SettingRepository, groupRepo GroupRepository, proxyRepo ProxyRepository, cfg *config.Config) *SettingService {
