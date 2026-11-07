@@ -88,9 +88,9 @@ func apiKeyAuthWithBalance(apiKeyService *service.APIKeyService, cfg *config.Con
 
 		// ── 3. 基础鉴权（始终执行） ─────────────────────────────────
 
-		// disabled / 未知状态 → 无条件拦截（expired 和 quota_exhausted 留给计费阶段）
+		// disabled / 未知状态 → 无条件拦截（quota_exhausted 留给计费阶段；
+		// 存储态 expired 不存在，真实过期由 IsExpired 运行时派生）
 		if !apiKey.IsActive() &&
-			apiKey.Status != service.StatusAPIKeyExpired &&
 			apiKey.Status != service.StatusAPIKeyQuotaExhausted {
 			AbortWithError(c, 401, "API_KEY_DISABLED", "API key is disabled")
 			return
@@ -142,9 +142,6 @@ func apiKeyAuthWithBalance(apiKeyService *service.APIKeyService, cfg *config.Con
 			switch apiKey.Status {
 			case service.StatusAPIKeyQuotaExhausted:
 				AbortWithError(c, 429, "API_KEY_QUOTA_EXHAUSTED", "API key 额度已用完")
-				return
-			case service.StatusAPIKeyExpired:
-				AbortWithError(c, 403, "API_KEY_EXPIRED", "API key 已过期")
 				return
 			}
 

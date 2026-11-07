@@ -7,12 +7,16 @@ import (
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 )
 
-// API Key status constants
+// API Key status constants。
+// 没有 expired：真实过期由 ExpiresAt 时间派生（IsExpired），存储态 expired 是
+// 从未写入的死值（openspec: centralize-implicit-state-machines 批2）。
 const (
 	StatusAPIKeyActive         = "active"
 	StatusAPIKeyDisabled       = "disabled"
 	StatusAPIKeyQuotaExhausted = "quota_exhausted"
-	StatusAPIKeyExpired        = "expired"
+	// StatusAPIKeyInactive 是用户 Keys 页开关直写的「手动停用」值（与 disabled
+	// 语义等价、来源不同）；鉴权层对两者一视同仁（仅 StatusActive 放行）。
+	StatusAPIKeyInactive = "inactive"
 )
 
 // Rate limit window durations

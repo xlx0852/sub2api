@@ -510,6 +510,14 @@ func (s *APIKeyService) Update(ctx context.Context, id int64, userID int64, req 
 	}
 
 	if req.Status != nil {
+		// 白名单：active / inactive（用户开关）/ disabled / quota_exhausted。
+		// 未知字符串一律拒绝，防止状态字段成为自由文本（openspec: 批3）。
+		switch *req.Status {
+		case StatusAPIKeyActive, StatusAPIKeyInactive, StatusAPIKeyDisabled, StatusAPIKeyQuotaExhausted:
+		default:
+			return nil, infraerrors.BadRequest("API_KEY_STATUS_INVALID",
+				"status must be one of: active, inactive, disabled, quota_exhausted")
+		}
 		apiKey.Status = *req.Status
 		// 如果状态改变，清除Redis缓存
 		if s.cache != nil {
@@ -534,16 +542,8 @@ func (s *APIKeyService) Update(ctx context.Context, id int64, userID int64, req 
 	}
 	if req.ClearExpiration {
 		apiKey.ExpiresAt = nil
-		// If clearing expiry and status was expired, reactivate
-		if apiKey.Status == StatusAPIKeyExpired {
-			apiKey.Status = StatusActive
-		}
 	} else if req.ExpiresAt != nil {
 		apiKey.ExpiresAt = req.ExpiresAt
-		// If extending expiry and status was expired, reactivate
-		if apiKey.Status == StatusAPIKeyExpired && time.Now().Before(*req.ExpiresAt) {
-			apiKey.Status = StatusActive
-		}
 	}
 
 	// 更新 IP 限制（空数组会清空设置）

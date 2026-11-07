@@ -2416,6 +2416,11 @@ func (a *Account) isFixedDailyPeriodExpired(periodStart time.Time) bool {
 	if periodStart.IsZero() {
 		return true
 	}
+	// 以落库的 quota_daily_reset_at 为唯一判定基准（与 SQL dailyExpiredExpr 同源，
+	// openspec: centralize-implicit-state-machines 批4）；旧数据缺键时回退现算。
+	if resetAt := a.getExtraTime("quota_daily_reset_at"); !resetAt.IsZero() {
+		return !time.Now().Before(resetAt)
+	}
 	tz, err := time.LoadLocation(a.GetQuotaResetTimezone())
 	if err != nil {
 		tz = time.UTC
@@ -2428,6 +2433,10 @@ func (a *Account) isFixedDailyPeriodExpired(periodStart time.Time) bool {
 func (a *Account) isFixedWeeklyPeriodExpired(periodStart time.Time) bool {
 	if periodStart.IsZero() {
 		return true
+	}
+	// 同 isFixedDailyPeriodExpired：落库 reset_at 优先，缺键回退现算。
+	if resetAt := a.getExtraTime("quota_weekly_reset_at"); !resetAt.IsZero() {
+		return !time.Now().Before(resetAt)
 	}
 	tz, err := time.LoadLocation(a.GetQuotaResetTimezone())
 	if err != nil {

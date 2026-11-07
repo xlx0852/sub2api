@@ -26,7 +26,6 @@ const MaxValidityDays = 36500
 
 var (
 	ErrSubscriptionExpired        = infraerrors.Forbidden("SUBSCRIPTION_EXPIRED", "subscription has expired")
-	ErrSubscriptionSuspended      = infraerrors.Forbidden("SUBSCRIPTION_SUSPENDED", "subscription is suspended")
 	ErrSubscriptionAssignConflict = infraerrors.Conflict("SUBSCRIPTION_ASSIGN_CONFLICT", "subscription exists but request conflicts with existing assignment semantics")
 	ErrSubscriptionNotRevoked     = infraerrors.Conflict("SUBSCRIPTION_NOT_REVOKED", "subscription is not revoked")
 	ErrGroupNotSubscriptionType   = infraerrors.BadRequest("GROUP_NOT_SUBSCRIPTION_TYPE", "group is not a subscription type")
@@ -917,9 +916,6 @@ func (s *SubscriptionService) ValidateAndCheckLimits(sub *UserSubscription, grou
 	if sub.Status == SubscriptionStatusExpired {
 		return false, ErrSubscriptionExpired
 	}
-	if sub.Status == SubscriptionStatusSuspended {
-		return false, ErrSubscriptionSuspended
-	}
 	if sub.IsExpired() {
 		return false, ErrSubscriptionExpired
 	}
@@ -1155,9 +1151,6 @@ func (s *SubscriptionService) GetUserSubscriptionsWithProgress(ctx context.Conte
 func (s *SubscriptionService) ValidateSubscription(ctx context.Context, sub *UserSubscription) error {
 	if sub.Status == SubscriptionStatusExpired {
 		return ErrSubscriptionExpired
-	}
-	if sub.Status == SubscriptionStatusSuspended {
-		return ErrSubscriptionSuspended
 	}
 	if sub.IsExpired() {
 		// 更新状态

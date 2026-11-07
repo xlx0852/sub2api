@@ -50,6 +50,9 @@ func (s *OpsService) GetAccountAvailabilityStats(ctx context.Context, platformFi
 			continue
 		}
 
+		// isAvailable 必须与 Account.IsSchedulable（internal/domain/account_entity.go）同口径——
+		// 那里是唯一事实源（含 API Key 型账号的配额维度）。徽章分类（限流/过载/错误/临时冷却）
+		// 仍在此处内联推导，仅供 UI 展示，不参与可用性判定。
 		isTempUnsched := false
 		if acc.TempUnschedulableUntil != nil && now.Before(*acc.TempUnschedulableUntil) {
 			isTempUnsched = true
@@ -65,7 +68,7 @@ func (s *OpsService) GetAccountAvailabilityStats(ctx context.Context, platformFi
 			isOverloaded = false
 		}
 
-		isAvailable := acc.Status == StatusActive && acc.Schedulable && !isRateLimited && !isOverloaded && !isTempUnsched
+		isAvailable := acc.IsSchedulable()
 
 		if acc.Platform != "" {
 			if _, ok := platform[acc.Platform]; !ok {

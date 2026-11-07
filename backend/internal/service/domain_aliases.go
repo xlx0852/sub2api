@@ -292,8 +292,8 @@ type Setting = domain.Setting
 
 const StatusAPIKeyActive = domain.StatusAPIKeyActive
 const StatusAPIKeyDisabled = domain.StatusAPIKeyDisabled
-const StatusAPIKeyExpired = domain.StatusAPIKeyExpired
 const StatusAPIKeyQuotaExhausted = domain.StatusAPIKeyQuotaExhausted
+const StatusAPIKeyInactive = domain.StatusAPIKeyInactive
 
 type SubscriptionCacheData = domain.SubscriptionCacheData
 type SubscriptionCycleUsageRange = domain.SubscriptionCycleUsageRange

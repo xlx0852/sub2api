@@ -1962,14 +1962,18 @@ func (r *accountRepository) BulkUpdate(ctx context.Context, ids []int64, updates
 		setClauses = append(setClauses, "status = $"+itoa(idx))
 		args = append(args, *updates.Status)
 		idx++
-		if *updates.Status == domain.StatusError || *updates.Status == domain.StatusDisabled {
-			// 进入异常/禁用状态时强制关闭调度
+		if *updates.Status == domain.StatusError || *updates.Status == domain.StatusDisabled ||
+			*updates.Status == domain.StatusInactive {
+			// 进入异常/停用状态时强制关闭调度（inactive 是校验层允许的手动停用值，
+			// 与 disabled 语义等价——见 domain.StatusInactive 注释）
 			setClauses = append(setClauses, "schedulable = FALSE")
 		}
 	}
 	if updates.Schedulable != nil {
 		if *updates.Schedulable {
-			// 打开调度时：仅 active 且无未撤销成本封号结算的账号可打开
+			// 打开调度时：仅 active 且无未撤销成本封号结算的账号可打开。
+			// 本谓词是 Account.IsSchedulable（internal/domain/account_entity.go，唯一事实源）
+			// 的持久化侧镜像，两处必须同口径（等价性由 account_schedulable_predicate_test.go 锁定）。
 			setClauses = append(setClauses, `schedulable = CASE
 				WHEN status = 'active'
 				 AND NOT EXISTS (

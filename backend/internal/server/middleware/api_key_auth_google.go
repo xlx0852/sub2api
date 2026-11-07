@@ -49,10 +49,9 @@ func APIKeyAuthWithSubscriptionGoogle(apiKeyService *service.APIKeyService, cfg 
 		// user/group/platform。
 		SetOpsFallbackAPIKey(c, apiKey)
 
-		// disabled / 未知状态 → 无条件拦截（expired 和 quota_exhausted 留给计费阶段，
+		// disabled / 未知状态 → 无条件拦截（quota_exhausted 留给计费阶段，
 		// 与主中间件 api_key_auth.go 保持一致）。
 		if !apiKey.IsActive() &&
-			apiKey.Status != service.StatusAPIKeyExpired &&
 			apiKey.Status != service.StatusAPIKeyQuotaExhausted {
 			abortWithGoogleError(c, 401, "API key is disabled")
 			return
@@ -99,9 +98,6 @@ func APIKeyAuthWithSubscriptionGoogle(apiKeyService *service.APIKeyService, cfg 
 		switch apiKey.Status {
 		case service.StatusAPIKeyQuotaExhausted:
 			abortWithGoogleError(c, 429, "API key 额度已用完")
-			return
-		case service.StatusAPIKeyExpired:
-			abortWithGoogleError(c, 403, "API key 已过期")
 			return
 		}
 
