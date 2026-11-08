@@ -25,7 +25,9 @@ const (
 	// DefaultTypesafeBaseURL 是 TypeSafe 官方 API 根地址。
 	DefaultTypesafeBaseURL = "https://api.typesafe.ai"
 
-	// TypeSafe 的 System One 端点。
+	// TypeSafe 的默认 System One 端点。第三方兼容网关常换路径
+	// （例如 api.b.ai 用 /v1/decisions），因此两者都可由账号 credentials 覆盖：
+	//   systemone_path / models_path
 	typesafeSystemOnePath = "/v1/systemone"
 	typesafeModelsPath    = "/v1/models"
 
@@ -70,6 +72,30 @@ type TypesafeForwardInput struct {
 	Images      bool
 }
 
+// TypesafeSystemOnePath 返回账号配置的 System One 路径。
+// 第三方兼容网关可能用不同路径（如 /v1/decisions），默认走官方 /v1/systemone。
+func TypesafeSystemOnePath(account *Account) string {
+	return typesafePath(account, "systemone_path", typesafeSystemOnePath)
+}
+
+// TypesafeModelsPath 返回账号配置的模型清单路径。
+func TypesafeModelsPath(account *Account) string {
+	return typesafePath(account, "models_path", typesafeModelsPath)
+}
+
+// typesafePath 读取账号 credentials 里覆盖的路径，保证以 / 开头。
+func typesafePath(account *Account, credentialKey, fallback string) string {
+	if account != nil {
+		if p := strings.TrimSpace(account.GetCredential(credentialKey)); p != "" {
+			if !strings.HasPrefix(p, "/") {
+				p = "/" + p
+			}
+			return p
+		}
+	}
+	return fallback
+}
+
 // TypesafeBaseURL 返回账号配置的 TypeSafe 根地址（默认官方地址）。
 func TypesafeBaseURL(account *Account) string {
 	if account != nil {
@@ -97,7 +123,8 @@ func (s *TypesafeGatewayService) ForwardSystemOne(ctx context.Context, input Typ
 		return nil, fmt.Errorf("typesafe account %d has no api_key credential", input.Account.ID)
 	}
 
-	url := TypesafeBaseURL(input.Account) + typesafeSystemOnePath
+	systemOnePath := TypesafeSystemOnePath(input.Account)
+	url := TypesafeBaseURL(input.Account) + systemOnePath
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(input.Body))
 	if err != nil {
 		return nil, fmt.Errorf("build typesafe request: %w", err)
@@ -122,7 +149,7 @@ func (s *TypesafeGatewayService) ForwardSystemOne(ctx context.Context, input Typ
 	result := &TypesafeForwardResult{
 		Body:             body,
 		StatusCode:       resp.StatusCode,
-		UpstreamEndpoint: typesafeSystemOnePath,
+		UpstreamEndpoint: systemOnePath,
 		Duration:         time.Since(started),
 	}
 	if readErr != nil {
@@ -165,7 +192,7 @@ func (s *TypesafeGatewayService) ListModels(ctx context.Context, account *Accoun
 		return nil, 0, fmt.Errorf("typesafe account %d has no api_key credential", account.ID)
 	}
 
-	url := TypesafeBaseURL(account) + typesafeModelsPath
+	url := TypesafeBaseURL(account) + TypesafeModelsPath(account)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, 0, fmt.Errorf("build typesafe models request: %w", err)

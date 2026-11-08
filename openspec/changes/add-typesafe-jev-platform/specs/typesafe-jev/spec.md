@@ -27,3 +27,18 @@ Jev 计费 SHALL 只对 `usage.input_tokens` 计价（$42/Btok = 4.2e-8 USD/toke
 
 - **WHEN** 请求的 model 在 `model_prices` 中无定价行
 - **THEN** 请求以 fail-closed 处理，不按 0 元计费
+
+### Requirement: Upstream location SHALL be account-configurable
+
+TypeSafe 平台账号 SHALL 可通过 credentials 覆盖上游根地址与端点路径（`base_url` / `systemone_path` / `models_path`），
+默认值分别为 `https://api.typesafe.ai` / `/v1/systemone` / `/v1/models`，以支持协议兼容但路径不同的第三方网关。
+
+#### Scenario: Third-party gateway with a different path
+
+- **WHEN** 账号 credentials 配置 `base_url=https://api.b.ai` 且 `systemone_path=/v1/decisions`
+- **THEN** 网关把 System One 请求转发到 `https://api.b.ai/v1/decisions`，请求体与 Bearer 鉴权保持不变
+
+#### Scenario: Defaults preserved for official API
+
+- **WHEN** 账号未配置任何路径覆盖
+- **THEN** 请求发往 `https://api.typesafe.ai/v1/systemone`

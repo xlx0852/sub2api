@@ -29,3 +29,12 @@
 - [x] 5.1 go build ./... + -tags unit 零新增回归
 - [ ] 5.2 真实上游连通性测试（**阻塞：需 TypeSafe API key**）
 - [ ] 5.3 部署验证：/v1/systemone 端到端 + 扣费单价核对（待 5.2 提供凭据）
+
+## 6. 第三方兼容网关（2026-11-08 追加）
+
+- [x] 6.1 `base_url` 可配（默认 https://api.typesafe.ai）
+- [x] 6.2 `systemone_path` 可配（默认 /v1/systemone；第三方如 api.b.ai 用 /v1/decisions）
+- [x] 6.3 `models_path` 可配（默认 /v1/models）
+- [x] 6.4 路径自动补前导斜杠，避免拼出 hostv1/xxx
+- [x] 6.5 单测锁定：路径/鉴权/请求体原样透传/Danger-Zone 头/上游错误透传/缺 key 报错
+- [x] 6.6 实测 api.b.ai：/v1/decisions 返回标准 System One 结构，usage 字段名一致，Bearer 鉴权一致
