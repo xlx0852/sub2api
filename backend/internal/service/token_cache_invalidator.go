@@ -4,7 +4,6 @@ import (
 	"context"
 	"log/slog"
 	"strconv"
-	"strings"
 )
 
 type TokenCacheInvalidator interface {
@@ -39,12 +38,6 @@ func (c *CompositeTokenCacheInvalidator) InvalidateToken(ctx context.Context, ac
 		// 刷新时需要同时删除两种可能的 key，确保不会遗留旧缓存
 		keysToDelete = append(keysToDelete, GeminiTokenCacheKey(account))
 		keysToDelete = append(keysToDelete, "gemini:"+accountIDKey)
-	case PlatformAntigravity:
-		if projectID := strings.TrimSpace(account.GetCredential("project_id")); projectID != "" {
-			keysToDelete = append(keysToDelete, "ag:"+projectID)
-		}
-		keysToDelete = append(keysToDelete, AntigravityTokenCacheKey(account))
-		keysToDelete = append(keysToDelete, "ag:"+accountIDKey)
 	case PlatformOpenAI:
 		keysToDelete = append(keysToDelete, OpenAITokenCacheKey(account))
 	case PlatformGrok:

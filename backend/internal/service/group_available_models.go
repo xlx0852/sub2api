@@ -4,7 +4,6 @@ import (
 	"context"
 	"strings"
 
-	"github.com/Wei-Shaw/sub2api/internal/pkg/antigravity"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/claude"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/openai"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/xai"
@@ -74,19 +73,9 @@ func DefaultModelIDsForPlatform(platform string) []string {
 			ids = append(ids, model.ID)
 		}
 		return ids
-	case PlatformAntigravity:
-		models := antigravity.DefaultModels()
-		ids := make([]string, 0, len(models))
-		for _, model := range models {
-			ids = append(ids, model.ID)
-		}
-		return ids
 	case PlatformAnthropic:
-		ids := make([]string, 0, len(claude.CurrentDefaultModels())+len(antigravity.DefaultModels()))
+		ids := make([]string, 0, len(claude.CurrentDefaultModels()))
 		for _, model := range claude.CurrentDefaultModels() {
-			ids = append(ids, model.ID)
-		}
-		for _, model := range antigravity.DefaultModels() {
 			ids = append(ids, model.ID)
 		}
 		return MergeModelIDs(ids, nil)

@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Wei-Shaw/sub2api/internal/pkg/antigravity"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/openai"
 )
 
@@ -163,7 +162,7 @@ func (s *SettingService) GetCyberSessionBlockRuntime(ctx context.Context) (bool,
 // GetAntigravityUserAgentVersion 返回 Antigravity 上游请求使用的版本号。
 // 后台设置优先；为空、缺失或非法时回退到 ANTIGRAVITY_USER_AGENT_VERSION / 内置默认值。
 func (s *SettingService) GetAntigravityUserAgentVersion(ctx context.Context) string {
-	fallback := antigravity.GetDefaultUserAgentVersion()
+	fallback := antigravityDefaultUserAgentVersionValue()
 	if s == nil || s.settingRepo == nil {
 		return fallback
 	}
@@ -193,7 +192,7 @@ func (s *SettingService) GetAntigravityUserAgentVersion(ctx context.Context) str
 			})
 			return fallback, nil
 		}
-		version := antigravity.NormalizeUserAgentVersion(value)
+		version := normalizeAntigravityUserAgentVersion(value)
 		if version == "" {
 			version = fallback
 		}

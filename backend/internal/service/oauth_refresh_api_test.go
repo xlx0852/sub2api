@@ -598,7 +598,7 @@ func TestGeminiProviderRefreshPolicy(t *testing.T) {
 }
 
 func TestAntigravityProviderRefreshPolicy(t *testing.T) {
-	p := AntigravityProviderRefreshPolicy()
+	p := GenericProviderRefreshPolicy()
 	require.Equal(t, ProviderRefreshErrorReturn, p.OnRefreshError)
 	require.Equal(t, ProviderLockHeldUseExistingToken, p.OnLockHeld)
 	require.Equal(t, time.Duration(0), p.FailureTTL)

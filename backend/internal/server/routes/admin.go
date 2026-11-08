@@ -46,8 +46,7 @@ func RegisterAdminRoutes(
 		registerOpenAIOAuthRoutes(admin, h)
 
 		// Antigravity OAuth
-		registerAntigravityOAuthRoutes(admin, h)
-
+	
 		// Grok OAuth
 		registerGrokOAuthRoutes(admin, h)
 
@@ -429,14 +428,6 @@ func registerOpenAIOAuthRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 	}
 }
 
-func registerAntigravityOAuthRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
-	antigravity := admin.Group("/antigravity")
-	{
-		antigravity.POST("/oauth/auth-url", h.Admin.AntigravityOAuth.GenerateAuthURL)
-		antigravity.POST("/oauth/exchange-code", h.Admin.AntigravityOAuth.ExchangeCode)
-		antigravity.POST("/oauth/refresh-token", h.Admin.AntigravityOAuth.RefreshToken)
-	}
-}
 
 func registerGrokOAuthRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 	grok := admin.Group("/grok")

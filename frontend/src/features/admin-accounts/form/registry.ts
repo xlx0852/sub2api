@@ -117,7 +117,8 @@ export const ACCOUNT_PLATFORM_REGISTRY: readonly PlatformDefinition[] = [
     label: 'Antigravity',
     icon: 'cloud',
     activeClass: 'bg-white text-purple-600  dark:bg-dark-600 dark:text-purple-400',
-    showInCreatePicker: true,
+    // 平台已下线（openspec: remove-antigravity-platform）
+    showInCreatePicker: false,
     categories: ['oauth', 'upstream'],
     types: ['oauth', 'upstream'],
     fields: {

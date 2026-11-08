@@ -4,7 +4,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/Wei-Shaw/sub2api/internal/pkg/antigravity"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/claude"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/openai"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/xai"
@@ -129,16 +128,6 @@ func platformDefaultDiagnosticModels(account *Account) []string {
 		return []string{
 			GeminiDefaultTestModel(),
 		}
-	case account.Platform == PlatformAntigravity:
-		models := antigravity.DefaultModels()
-		out := make([]string, 0, min(3, len(models)))
-		for _, m := range models {
-			out = append(out, m.ID)
-			if len(out) >= 3 {
-				break
-			}
-		}
-		return out
 	default:
 		return nil
 	}

@@ -80,53 +80,6 @@ func TestGeminiTokenCacheKey(t *testing.T) {
 	}
 }
 
-func TestAntigravityTokenCacheKey(t *testing.T) {
-	tests := []struct {
-		name     string
-		account  *Account
-		expected string
-	}{
-		{
-			name: "basic_account",
-			account: &Account{
-				ID: 200,
-			},
-			expected: "ag:account:200",
-		},
-		{
-			name: "with_project_id_still_uses_account_id",
-			account: &Account{
-				ID: 201,
-				Credentials: map[string]any{
-					"project_id": "ag-project-456",
-				},
-			},
-			expected: "ag:account:201",
-		},
-		{
-			name: "consumer_project_id_isolated_per_account",
-			account: &Account{
-				ID: 115,
-				Credentials: map[string]any{
-					"project_id": "aicode-consumers",
-				},
-			},
-			expected: "ag:account:115",
-		},
-		{
-			name:     "nil_account",
-			account:  nil,
-			expected: "ag:account:0",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			result := AntigravityTokenCacheKey(tt.account)
-			require.Equal(t, tt.expected, result)
-		})
-	}
-}
 
 func TestOpenAITokenCacheKey(t *testing.T) {
 	tests := []struct {

@@ -151,24 +151,6 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 		APIKeyID:  apiKey.ID,
 	}
 	sessionHash := h.gatewayService.GenerateSessionHash(parsedReq)
-	if apiKey.Group != nil && apiKey.Group.Platform == service.PlatformAntigravity {
-		previous := gjson.GetBytes(body, "previous_response_id").String()
-		if previous != "" {
-			if h.antigravityGatewayService == nil {
-				h.responsesErrorResponse(c, 503, "server_error", "Antigravity service unavailable")
-				return
-			}
-			accountID, ok := h.antigravityGatewayService.ResponsesContinuationAccount(previous, apiKey.ID, derefGroupID(apiKey.GroupID))
-			if !ok {
-				h.responsesErrorResponse(c, 400, "previous_response_not_found", "previous_response_id not found or expired; resend full input")
-				return
-			}
-			if err := h.gatewayService.BindStickySession(requestCtx, apiKey.GroupID, sessionHash, accountID); err != nil {
-				h.responsesErrorResponse(c, 503, "server_error", "Unable to restore continuation affinity")
-				return
-			}
-		}
-	}
 
 	// 3. Account selection + failover loop
 	fs := NewFailoverState(h.maxAccountSwitches, false)
@@ -270,15 +252,7 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 			UpstreamEndpoint:   GetUpstreamEndpoint(c, account.Platform),
 		})
 		var result *service.ForwardResult
-		if account.Platform == service.PlatformAntigravity {
-			if h.antigravityGatewayService == nil {
-				err = errors.New("Antigravity service unavailable")
-			} else {
-				result, err = h.antigravityGatewayService.ForwardResponses(attemptCtx, c, account, forwardBody, apiKey.ID, derefGroupID(apiKey.GroupID), sessionHash)
-			}
-		} else {
-			result, err = h.gatewayService.ForwardAsResponses(attemptCtx, c, account, forwardBody, parsedReq)
-		}
+		result, err = h.gatewayService.ForwardAsResponses(attemptCtx, c, account, forwardBody, parsedReq)
 
 		if accountReleaseFunc != nil {
 			accountReleaseFunc()

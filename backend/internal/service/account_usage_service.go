@@ -55,12 +55,6 @@ type windowStatsCache struct {
 	timestamp time.Time
 }
 
-// antigravityUsageCache 缓存 Antigravity 额度数据
-type antigravityUsageCache struct {
-	usageInfo *UsageInfo
-	timestamp time.Time
-}
-
 // kimiUsageCache stores successful and degraded Kimi quota responses. Degraded
 // responses are cached briefly to avoid retry storms while still recovering
 // without a manual action.
@@ -80,7 +74,6 @@ type kimiWindowStatsCache struct {
 const (
 	apiCacheTTL             = 3 * time.Minute
 	apiErrorCacheTTL        = 1 * time.Minute        // 负缓存 TTL：429 等错误缓存 1 分钟
-	antigravityErrorTTL     = 1 * time.Minute        // Antigravity 错误缓存 TTL（可恢复错误）
 	apiQueryMaxJitter       = 800 * time.Millisecond // 用量查询最大随机延迟
 	windowStatsCacheTTL     = 1 * time.Minute
 	openAIProbeCacheTTL     = 10 * time.Minute
@@ -94,9 +87,7 @@ const (
 type UsageCache struct {
 	apiCache          sync.Map           // accountID -> *apiUsageCache
 	windowStatsCache  sync.Map           // accountID -> *windowStatsCache
-	antigravityCache  sync.Map           // accountID -> *antigravityUsageCache
 	apiFlight         singleflight.Group // 防止同一账号的并发请求击穿缓存（Anthropic）
-	antigravityFlight singleflight.Group // 防止同一 Antigravity 账号的并发请求击穿缓存
 	openAIProbeCache  sync.Map           // accountID -> time.Time
 	grokProbeFlight   singleflight.Group // 防止同一 Grok 账号的并发 billing probe
 	kimiQuotaCache    sync.Map           // accountID -> *kimiUsageCache
@@ -313,7 +304,6 @@ type AccountUsageService struct {
 	usageLogRepo            UsageLogRepository
 	usageFetcher            ClaudeUsageFetcher
 	geminiQuotaService      *GeminiQuotaService
-	antigravityQuotaFetcher *AntigravityQuotaFetcher
 	grokQuotaFetcher        *GrokQuotaFetcher
 	openAIQuotaService      *OpenAIQuotaService
 	grokQuotaService        *GrokQuotaService
@@ -341,7 +331,6 @@ func NewAccountUsageService(
 	usageLogRepo UsageLogRepository,
 	usageFetcher ClaudeUsageFetcher,
 	geminiQuotaService *GeminiQuotaService,
-	antigravityQuotaFetcher *AntigravityQuotaFetcher,
 	grokQuotaFetcher *GrokQuotaFetcher,
 	openAIQuotaService *OpenAIQuotaService,
 	cache *UsageCache,
@@ -353,7 +342,6 @@ func NewAccountUsageService(
 		usageLogRepo:            usageLogRepo,
 		usageFetcher:            usageFetcher,
 		geminiQuotaService:      geminiQuotaService,
-		antigravityQuotaFetcher: antigravityQuotaFetcher,
 		grokQuotaFetcher:        grokQuotaFetcher,
 		openAIQuotaService:      openAIQuotaService,
 		cache:                   cache,
@@ -416,15 +404,6 @@ func (s *AccountUsageService) GetUsage(ctx context.Context, accountID int64, for
 
 	if account.Platform == PlatformGemini {
 		usage, err := s.getGeminiUsage(ctx, account)
-		if err == nil {
-			s.tryClearRecoverableAccountError(ctx, account)
-		}
-		return usage, err
-	}
-
-	// Antigravity 平台：使用 AntigravityQuotaFetcher 获取额度
-	if account.Platform == PlatformAntigravity {
-		usage, err := s.getAntigravityUsage(ctx, account, forceProbe)
 		if err == nil {
 			s.tryClearRecoverableAccountError(ctx, account)
 		}
@@ -1024,86 +1003,6 @@ func (s *AccountUsageService) getGeminiUsage(ctx context.Context, account *Accou
 	return usage, nil
 }
 
-// getAntigravityUsage 获取 Antigravity 账户额度
-func (s *AccountUsageService) getAntigravityUsage(ctx context.Context, account *Account, force bool) (*UsageInfo, error) {
-	if s.antigravityQuotaFetcher == nil || !s.antigravityQuotaFetcher.CanFetch(account) {
-		now := time.Now()
-		return &UsageInfo{UpdatedAt: &now}, nil
-	}
-
-	// 1. 检查缓存
-	if !force {
-		cached, ok := s.cache.antigravityCache.Load(account.ID)
-		if ok {
-			if cache, ok := cached.(*antigravityUsageCache); ok {
-				ttl := antigravityCacheTTL(cache.usageInfo)
-				if time.Since(cache.timestamp) < ttl {
-					usage := cache.usageInfo
-					if usage.FiveHour != nil && usage.FiveHour.ResetsAt != nil {
-						usage.FiveHour.RemainingSeconds = int(time.Until(*usage.FiveHour.ResetsAt).Seconds())
-					}
-					s.attachAntigravityBucketEstimates(ctx, account.ID, usage)
-					return usage, nil
-				}
-			}
-		}
-	}
-
-	// 2. singleflight 防止并发击穿
-	flightKey := fmt.Sprintf("ag-usage:%d", account.ID)
-	result, flightErr, _ := s.cache.antigravityFlight.Do(flightKey, func() (any, error) {
-		// 再次检查缓存（等待期间可能已被填充）
-		if !force {
-			cached, ok := s.cache.antigravityCache.Load(account.ID)
-			if ok {
-				if cache, ok := cached.(*antigravityUsageCache); ok {
-					ttl := antigravityCacheTTL(cache.usageInfo)
-					if time.Since(cache.timestamp) < ttl {
-						usage := cache.usageInfo
-						// 重新计算 RemainingSeconds，避免返回过时的剩余秒数
-						recalcAntigravityRemainingSeconds(usage)
-						return usage, nil
-					}
-				}
-			}
-		}
-
-		// 使用独立 context，避免调用方 cancel 导致所有共享 flight 的请求失败
-		fetchCtx, fetchCancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer fetchCancel()
-
-		proxyURL := s.antigravityQuotaFetcher.GetProxyURL(fetchCtx, account)
-		fetchResult, err := s.antigravityQuotaFetcher.FetchQuota(fetchCtx, account, proxyURL)
-		if err != nil {
-			degraded := buildAntigravityDegradedUsage(err)
-			enrichUsageWithAccountError(degraded, account)
-			s.cache.antigravityCache.Store(account.ID, &antigravityUsageCache{
-				usageInfo: degraded,
-				timestamp: time.Now(),
-			})
-			return degraded, nil
-		}
-
-		s.persistAntigravityProfitWindows(fetchCtx, account, fetchResult.UsageInfo)
-		enrichUsageWithAccountError(fetchResult.UsageInfo, account)
-		s.cache.antigravityCache.Store(account.ID, &antigravityUsageCache{
-			usageInfo: fetchResult.UsageInfo,
-			timestamp: time.Now(),
-		})
-		return fetchResult.UsageInfo, nil
-	})
-
-	if flightErr != nil {
-		return nil, flightErr
-	}
-	usage, ok := result.(*UsageInfo)
-	if !ok || usage == nil {
-		now := time.Now()
-		return &UsageInfo{UpdatedAt: &now}, nil
-	}
-	s.attachAntigravityBucketEstimates(ctx, account.ID, usage)
-	return usage, nil
-}
 
 func (s *AccountUsageService) attachAntigravityBucketEstimates(ctx context.Context, accountID int64, usage *UsageInfo) {
 	if s == nil || s.usageLogRepo == nil || usage == nil || accountID <= 0 {
@@ -1147,19 +1046,6 @@ func (s *AccountUsageService) attachAntigravityBucketEstimates(ctx context.Conte
 	}
 }
 
-func antigravityQuotaWindowDuration(window, label string) (time.Duration, string) {
-	value := strings.ToLower(strings.TrimSpace(window + " " + label))
-	switch {
-	case strings.Contains(value, "5h"), strings.Contains(value, "5 hour"), strings.Contains(value, "five hour"):
-		return 5 * time.Hour, "5h"
-	case strings.Contains(value, "7d"), strings.Contains(value, "week"):
-		return 7 * 24 * time.Hour, "7d"
-	case strings.Contains(value, "1d"), strings.Contains(value, "daily"), strings.Contains(value, "day"):
-		return 24 * time.Hour, "1d"
-	default:
-		return 0, ""
-	}
-}
 
 func (s *AccountUsageService) getGrokUsage(ctx context.Context, account *Account, force ...bool) (*UsageInfo, error) {
 	if s.grokQuotaFetcher == nil {
@@ -1473,65 +1359,8 @@ func cloneKimiUsageInfo(info *UsageInfo, now time.Time) *UsageInfo {
 	return &cloned
 }
 
-// recalcAntigravityRemainingSeconds 重新计算 Antigravity UsageInfo 中各窗口的 RemainingSeconds
-// 用于从缓存取出时更新倒计时，避免返回过时的剩余秒数
-func recalcAntigravityRemainingSeconds(info *UsageInfo) {
-	if info == nil {
-		return
-	}
-	if info.FiveHour != nil && info.FiveHour.ResetsAt != nil {
-		remaining := int(time.Until(*info.FiveHour.ResetsAt).Seconds())
-		if remaining < 0 {
-			remaining = 0
-		}
-		info.FiveHour.RemainingSeconds = remaining
-	}
-}
 
-// antigravityCacheTTL 根据 UsageInfo 内容决定缓存 TTL
-// 403 forbidden 状态稳定，缓存与成功相同（3 分钟）；
-// 其他错误（401/网络）可能快速恢复，缓存 1 分钟。
-func antigravityCacheTTL(info *UsageInfo) time.Duration {
-	if info == nil {
-		return antigravityErrorTTL
-	}
-	if info.IsForbidden {
-		return apiCacheTTL // 封号/验证状态不会很快变
-	}
-	if info.ErrorCode != "" || info.Error != "" {
-		return antigravityErrorTTL
-	}
-	return apiCacheTTL
-}
 
-// buildAntigravityDegradedUsage 从 FetchQuota 错误构建降级 UsageInfo
-func buildAntigravityDegradedUsage(err error) *UsageInfo {
-	now := time.Now()
-	errMsg := fmt.Sprintf("usage API error: %v", err)
-	slog.Warn("antigravity usage fetch failed, returning degraded response", "error", err)
-
-	info := &UsageInfo{
-		UpdatedAt: &now,
-		Error:     errMsg,
-	}
-
-	// 从错误信息推断 error_code 和状态标记
-	// 错误格式来自 antigravity/client.go: "fetchAvailableModels 失败 (HTTP %d): ..."
-	errStr := err.Error()
-	switch {
-	case strings.Contains(errStr, "HTTP 401") ||
-		strings.Contains(errStr, "UNAUTHENTICATED") ||
-		strings.Contains(errStr, "invalid_grant"):
-		info.ErrorCode = errorCodeUnauthenticated
-		info.NeedsReauth = true
-	case strings.Contains(errStr, "HTTP 429"):
-		info.ErrorCode = errorCodeRateLimited
-	default:
-		info.ErrorCode = errorCodeNetworkError
-	}
-
-	return info
-}
 
 // enrichUsageWithAccountError 结合账号错误状态修正 UsageInfo
 // 场景 1（成功路径）：FetchAvailableModels 正常返回，但账号已因 403 被标记为 error，

@@ -3,7 +3,6 @@ package service
 import (
 	"testing"
 
-	"github.com/Wei-Shaw/sub2api/internal/pkg/antigravity"
 )
 
 func TestShortHash(t *testing.T) {
@@ -35,7 +34,7 @@ func TestShortHash(t *testing.T) {
 func TestBuildGeminiDigestChain(t *testing.T) {
 	tests := []struct {
 		name     string
-		req      *antigravity.GeminiRequest
+		req      *GeminiNativeRequest
 		wantLen  int  // 预期的分段数量
 		hasEmpty bool // 是否应该是空字符串
 	}{
@@ -46,54 +45,54 @@ func TestBuildGeminiDigestChain(t *testing.T) {
 		},
 		{
 			name: "empty contents",
-			req: &antigravity.GeminiRequest{
-				Contents: []antigravity.GeminiContent{},
+			req: &GeminiNativeRequest{
+				Contents: []GeminiNativeContent{},
 			},
 			hasEmpty: true,
 		},
 		{
 			name: "single user message",
-			req: &antigravity.GeminiRequest{
-				Contents: []antigravity.GeminiContent{
-					{Role: "user", Parts: []antigravity.GeminiPart{{Text: "hello"}}},
+			req: &GeminiNativeRequest{
+				Contents: []GeminiNativeContent{
+					{Role: "user", Parts: []GeminiNativePart{{Text: "hello"}}},
 				},
 			},
 			wantLen: 1, // u:<hash>
 		},
 		{
 			name: "user and model messages",
-			req: &antigravity.GeminiRequest{
-				Contents: []antigravity.GeminiContent{
-					{Role: "user", Parts: []antigravity.GeminiPart{{Text: "hello"}}},
-					{Role: "model", Parts: []antigravity.GeminiPart{{Text: "hi there"}}},
+			req: &GeminiNativeRequest{
+				Contents: []GeminiNativeContent{
+					{Role: "user", Parts: []GeminiNativePart{{Text: "hello"}}},
+					{Role: "model", Parts: []GeminiNativePart{{Text: "hi there"}}},
 				},
 			},
 			wantLen: 2, // u:<hash>-m:<hash>
 		},
 		{
 			name: "with system instruction",
-			req: &antigravity.GeminiRequest{
-				SystemInstruction: &antigravity.GeminiContent{
+			req: &GeminiNativeRequest{
+				SystemInstruction: &GeminiNativeContent{
 					Role:  "user",
-					Parts: []antigravity.GeminiPart{{Text: "You are a helpful assistant"}},
+					Parts: []GeminiNativePart{{Text: "You are a helpful assistant"}},
 				},
-				Contents: []antigravity.GeminiContent{
-					{Role: "user", Parts: []antigravity.GeminiPart{{Text: "hello"}}},
+				Contents: []GeminiNativeContent{
+					{Role: "user", Parts: []GeminiNativePart{{Text: "hello"}}},
 				},
 			},
 			wantLen: 2, // s:<hash>-u:<hash>
 		},
 		{
 			name: "conversation with system",
-			req: &antigravity.GeminiRequest{
-				SystemInstruction: &antigravity.GeminiContent{
+			req: &GeminiNativeRequest{
+				SystemInstruction: &GeminiNativeContent{
 					Role:  "user",
-					Parts: []antigravity.GeminiPart{{Text: "System prompt"}},
+					Parts: []GeminiNativePart{{Text: "System prompt"}},
 				},
-				Contents: []antigravity.GeminiContent{
-					{Role: "user", Parts: []antigravity.GeminiPart{{Text: "hello"}}},
-					{Role: "model", Parts: []antigravity.GeminiPart{{Text: "hi"}}},
-					{Role: "user", Parts: []antigravity.GeminiPart{{Text: "how are you?"}}},
+				Contents: []GeminiNativeContent{
+					{Role: "user", Parts: []GeminiNativePart{{Text: "hello"}}},
+					{Role: "model", Parts: []GeminiNativePart{{Text: "hi"}}},
+					{Role: "user", Parts: []GeminiNativePart{{Text: "how are you?"}}},
 				},
 			},
 			wantLen: 4, // s:<hash>-u:<hash>-m:<hash>-u:<hash>
@@ -266,21 +265,21 @@ func splitChain(chain string) []string {
 }
 
 func TestDigestChainDifferentSysInstruction(t *testing.T) {
-	req1 := &antigravity.GeminiRequest{
-		SystemInstruction: &antigravity.GeminiContent{
-			Parts: []antigravity.GeminiPart{{Text: "SYS_ORIGINAL"}},
+	req1 := &GeminiNativeRequest{
+		SystemInstruction: &GeminiNativeContent{
+			Parts: []GeminiNativePart{{Text: "SYS_ORIGINAL"}},
 		},
-		Contents: []antigravity.GeminiContent{
-			{Role: "user", Parts: []antigravity.GeminiPart{{Text: "hello"}}},
+		Contents: []GeminiNativeContent{
+			{Role: "user", Parts: []GeminiNativePart{{Text: "hello"}}},
 		},
 	}
 
-	req2 := &antigravity.GeminiRequest{
-		SystemInstruction: &antigravity.GeminiContent{
-			Parts: []antigravity.GeminiPart{{Text: "SYS_MODIFIED"}},
+	req2 := &GeminiNativeRequest{
+		SystemInstruction: &GeminiNativeContent{
+			Parts: []GeminiNativePart{{Text: "SYS_MODIFIED"}},
 		},
-		Contents: []antigravity.GeminiContent{
-			{Role: "user", Parts: []antigravity.GeminiPart{{Text: "hello"}}},
+		Contents: []GeminiNativeContent{
+			{Role: "user", Parts: []GeminiNativePart{{Text: "hello"}}},
 		},
 	}
 
@@ -296,19 +295,19 @@ func TestDigestChainDifferentSysInstruction(t *testing.T) {
 }
 
 func TestDigestChainTamperedMiddleContent(t *testing.T) {
-	req1 := &antigravity.GeminiRequest{
-		Contents: []antigravity.GeminiContent{
-			{Role: "user", Parts: []antigravity.GeminiPart{{Text: "hello"}}},
-			{Role: "model", Parts: []antigravity.GeminiPart{{Text: "ORIGINAL_REPLY"}}},
-			{Role: "user", Parts: []antigravity.GeminiPart{{Text: "next"}}},
+	req1 := &GeminiNativeRequest{
+		Contents: []GeminiNativeContent{
+			{Role: "user", Parts: []GeminiNativePart{{Text: "hello"}}},
+			{Role: "model", Parts: []GeminiNativePart{{Text: "ORIGINAL_REPLY"}}},
+			{Role: "user", Parts: []GeminiNativePart{{Text: "next"}}},
 		},
 	}
 
-	req2 := &antigravity.GeminiRequest{
-		Contents: []antigravity.GeminiContent{
-			{Role: "user", Parts: []antigravity.GeminiPart{{Text: "hello"}}},
-			{Role: "model", Parts: []antigravity.GeminiPart{{Text: "TAMPERED_REPLY"}}},
-			{Role: "user", Parts: []antigravity.GeminiPart{{Text: "next"}}},
+	req2 := &GeminiNativeRequest{
+		Contents: []GeminiNativeContent{
+			{Role: "user", Parts: []GeminiNativePart{{Text: "hello"}}},
+			{Role: "model", Parts: []GeminiNativePart{{Text: "TAMPERED_REPLY"}}},
+			{Role: "user", Parts: []GeminiNativePart{{Text: "next"}}},
 		},
 	}
 

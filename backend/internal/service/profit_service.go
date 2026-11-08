@@ -2002,8 +2002,7 @@ func fillProfitQuotaWindowsWithAnchor(summary *AccountProfitSummary, acc *Accoun
 	summary.QuotaWindows = nil
 	summary.FiveHourUtilization = nil
 	summary.SevenDayUtilization = nil
-	if acc.Platform == PlatformAntigravity {
-		windows = append(windows, profitWindowsFromAntigravity(acc, now)...)
+	if false {
 		for _, window := range windows {
 			if window.Kind == "7d" {
 				summary.SevenDayUtilization = window.UsedPercent

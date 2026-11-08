@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
-	"github.com/Wei-Shaw/sub2api/internal/pkg/antigravity"
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 	"github.com/stretchr/testify/require"
 )
@@ -422,13 +421,13 @@ func TestSettingService_GetAntigravityUserAgentVersion_Precedence(t *testing.T) 
 			SettingKeyAntigravityUserAgentVersion: "",
 		}}, &config.Config{})
 
-		require.Equal(t, antigravity.GetDefaultUserAgentVersion(), svc.GetAntigravityUserAgentVersion(context.Background()))
+		require.Equal(t, antigravityDefaultUserAgentVersionValue(), svc.GetAntigravityUserAgentVersion(context.Background()))
 	})
 
 	t.Run("缺失回退配置默认值", func(t *testing.T) {
 		svc := NewSettingService(&settingAntigravityUARepoStub{values: map[string]string{}}, &config.Config{})
 
-		require.Equal(t, antigravity.GetDefaultUserAgentVersion(), svc.GetAntigravityUserAgentVersion(context.Background()))
+		require.Equal(t, antigravityDefaultUserAgentVersionValue(), svc.GetAntigravityUserAgentVersion(context.Background()))
 	})
 }
 

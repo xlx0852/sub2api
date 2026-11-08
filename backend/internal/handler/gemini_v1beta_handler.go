@@ -15,7 +15,6 @@ import (
 
 	"github.com/Wei-Shaw/sub2api/internal/app/scheduling"
 	"github.com/Wei-Shaw/sub2api/internal/domain"
-	"github.com/Wei-Shaw/sub2api/internal/pkg/antigravity"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/googleapi"
 	pkghttputil "github.com/Wei-Shaw/sub2api/internal/pkg/httputil"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/ip"
@@ -41,11 +40,6 @@ func (h *GatewayHandler) GeminiV1BetaListModels(c *gin.Context) {
 		googleError(c, http.StatusUnauthorized, "Invalid API key")
 		return
 	}
-	forcePlatform, hasForcePlatform := middleware.GetForcePlatformFromContext(c)
-	if hasForcePlatform && forcePlatform == service.PlatformAntigravity {
-		c.JSON(http.StatusOK, antigravity.FallbackGeminiModelsList())
-		return
-	}
 	// gemini 平台：透传上游模型清单（openspec: restore-gemini-native-supply）。
 	account, selErr := h.selectGeminiAccountForModels(c, apiKey)
 	if selErr != nil {
@@ -66,19 +60,6 @@ func (h *GatewayHandler) GeminiV1BetaGetModel(c *gin.Context) {
 	apiKey, ok := middleware.GetAPIKeyFromContext(c)
 	if !ok || apiKey == nil {
 		googleError(c, http.StatusUnauthorized, "Invalid API key")
-		return
-	}
-	forcePlatform, hasForcePlatform := middleware.GetForcePlatformFromContext(c)
-	if hasForcePlatform && forcePlatform == service.PlatformAntigravity {
-		modelName := strings.TrimSpace(c.Param("model"))
-		if modelName == "" {
-			googleError(c, http.StatusBadRequest, "Missing model in URL")
-			return
-		}
-		if safeModel, err := service.SanitizeGeminiModelPathSegment(modelName); err == nil {
-			modelName = safeModel
-		}
-		c.JSON(http.StatusOK, antigravity.FallbackGeminiModel(modelName))
 		return
 	}
 	// gemini 平台：透传上游模型清单（客户端自行筛选）。
@@ -117,8 +98,8 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 	// Gemini 原生供给已恢复（openspec: restore-gemini-native-supply）：
 	// gemini 平台走标准 Gemini 协议转发，antigravity 平台仍走其转换层。
 	forcePlatform, hasForcePlatform := middleware.GetForcePlatformFromContext(c)
-	if hasForcePlatform && forcePlatform != service.PlatformAntigravity && forcePlatform != service.PlatformGemini {
-		googleError(c, http.StatusGone, "Gemini native protocol is only available for the gemini and antigravity platforms")
+	if hasForcePlatform && forcePlatform != service.PlatformGemini {
+		googleError(c, http.StatusGone, "Gemini native protocol is only available for the gemini platform")
 		return
 	}
 
@@ -238,7 +219,7 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 
 	if useDigestFallback {
 		// 解析 Gemini 请求体
-		var geminiReq antigravity.GeminiRequest
+		var geminiReq service.GeminiNativeRequest
 		if err := json.Unmarshal(body, &geminiReq); err == nil && len(geminiReq.Contents) > 0 {
 			// 生成摘要链
 			geminiDigestChain = service.BuildGeminiDigestChain(&geminiReq)
@@ -426,20 +407,7 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 		if fs.SwitchCount > 0 {
 			requestCtx = service.WithAccountSwitchCount(requestCtx, fs.SwitchCount, h.metadataBridgeEnabled())
 		}
-		sessionGroupID := derefGroupID(apiKey.GroupID)
-		if account.Platform == service.PlatformAntigravity {
-			result, err = h.antigravityGatewayService.ForwardGemini(
-				requestCtx,
-				c,
-				account,
-				modelName,
-				action,
-				stream,
-				body,
-				hasBoundSession,
-				service.WithForwardGeminiSession(sessionGroupID, sessionKey),
-			)
-		} else if account.Platform == service.PlatformGemini {
+		if account.Platform == service.PlatformGemini {
 			// 标准 Gemini 原生协议：不做请求改写，透传 + usage 提取。
 			gemResult, gemErr := h.geminiGatewayService.Forward(
 				requestCtx, c, service.GeminiForwardInput{
@@ -471,7 +439,7 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 				},
 			}
 		} else {
-			googleError(c, http.StatusGone, "Gemini native protocol is only available for the gemini and antigravity platforms")
+			googleError(c, http.StatusGone, "Gemini native protocol is only available for the gemini platform")
 			if accountReleaseFunc != nil {
 				accountReleaseFunc()
 			}
