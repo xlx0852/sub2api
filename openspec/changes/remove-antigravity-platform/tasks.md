@@ -30,4 +30,8 @@
 - [x] 5.1 go build ./... 通过
 - [x] 5.2 -tags unit 套件零新增回归
 - [x] 5.3 vue-tsc + vite build 通过
-- [ ] 5.4 部署验证：/antigravity/* 404，gemini /v1beta 仍正常，计费零漂移
+- [x] 5.4 部署验证（0.1.449，2026-11-08）：
+  - /antigravity/v1/messages、/antigravity/models、/antigravity/v1beta/models 全部 404
+  - 迁移 222 执行：antigravity 分组删除、9 个模型退役、0 残留账号
+  - gemini /v1beta generateContent 仍正常（200，返回标准 Gemini 响应）
+  - 启动日志无 ERROR/panic
