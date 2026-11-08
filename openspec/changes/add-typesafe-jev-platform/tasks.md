@@ -27,8 +27,15 @@
 ## 5. 验证
 
 - [x] 5.1 go build ./... + -tags unit 零新增回归
-- [ ] 5.2 真实上游连通性测试（**阻塞：需 TypeSafe API key**）
-- [ ] 5.3 部署验证：/v1/systemone 端到端 + 扣费单价核对（待 5.2 提供凭据）
+- [x] 5.2 真实上游连通性测试：api.b.ai 实测通过（choice/noul/score 全部返回正确结构化答案，usage 383/70）
+- [x] 5.3 部署验证（0.1.442，2026-11-08）：
+  - 迁移 221 自动执行；models/model_prices/model_aliases 全部就位
+  - 建分组 50「TypeSafe Jev」(typesafe) + 账号 150「b.ai-Jev」(apikey, base_url=api.b.ai, systemone_path=/v1/decisions)
+  - 端到端 `POST /v1/systemone` → HTTP 200，返回 jev-1.14.0 的 choice/noul/score 答案
+  - `GET /v1/models` typesafe 分支 → 69 个模型，含 jev-1.13.0 / jev-latest
+  - 扣费核对：input_tokens=383 → input_cost=0.0000160860（383×4.2e-8 精确）
+  - total_cost=0.00001700 是 `QuantizeUsageBillingAmount` 的 RoundCeil(1e-6) 全站策略（其他模型同样），非回归
+  - 用户余额 10 → 9.99998300，扣减与 total_cost 一致
 
 ## 6. 第三方兼容网关（2026-11-08 追加）
 
