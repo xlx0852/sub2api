@@ -521,13 +521,11 @@ const SettingKeyAllowUserViewErrorRequests = "allow_user_view_error_requests"
 // 探测 runner 的开关与周期（JSON：enabled / interval_minutes）。
 const SettingKeyUpstreamBillingProbeSettings = "upstream_billing_probe_settings"
 
-// rejectDeprecatedGeminiPlatform blocks new Gemini platform provisioning.
-// Google has discontinued Gemini CLI maintenance; the standalone gemini supplier
-// is retired. Antigravity remains a separate platform.
+// rejectDeprecatedGeminiPlatform 曾阻止新建 gemini 平台账号/分组（0.1.272 下线）。
+// Gemini 原生供给已恢复（openspec: restore-gemini-native-supply），此门禁不再拦截；
+// 保留函数签名以便未来需要再次下线时集中恢复。
 func rejectDeprecatedGeminiPlatform(platform string) error {
-	if strings.EqualFold(strings.TrimSpace(platform), PlatformGemini) {
-		return fmt.Errorf("gemini platform has been retired (Gemini CLI discontinued); use antigravity or other providers")
-	}
+	_ = platform
 	return nil
 }
 
