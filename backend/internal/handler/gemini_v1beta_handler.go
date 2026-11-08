@@ -41,13 +41,23 @@ func (h *GatewayHandler) GeminiV1BetaListModels(c *gin.Context) {
 		googleError(c, http.StatusUnauthorized, "Invalid API key")
 		return
 	}
-	// Gemini standalone supplier is retired; only Antigravity force-platform remains.
 	forcePlatform, hasForcePlatform := middleware.GetForcePlatformFromContext(c)
-	if !hasForcePlatform || forcePlatform != service.PlatformAntigravity {
-		googleError(c, http.StatusGone, "Gemini platform has been retired; use /antigravity routes")
+	if hasForcePlatform && forcePlatform == service.PlatformAntigravity {
+		c.JSON(http.StatusOK, antigravity.FallbackGeminiModelsList())
 		return
 	}
-	c.JSON(http.StatusOK, antigravity.FallbackGeminiModelsList())
+	// gemini 平台：透传上游模型清单（openspec: restore-gemini-native-supply）。
+	account, selErr := h.selectGeminiAccountForModels(c, apiKey)
+	if selErr != nil {
+		googleError(c, http.StatusServiceUnavailable, selErr.Error())
+		return
+	}
+	body, status, err := h.geminiGatewayService.ListModels(c.Request.Context(), account)
+	if err != nil {
+		googleError(c, http.StatusBadGateway, err.Error())
+		return
+	}
+	c.Data(status, "application/json", body)
 }
 
 // GeminiV1BetaGetModel proxies:
@@ -59,19 +69,30 @@ func (h *GatewayHandler) GeminiV1BetaGetModel(c *gin.Context) {
 		return
 	}
 	forcePlatform, hasForcePlatform := middleware.GetForcePlatformFromContext(c)
-	if !hasForcePlatform || forcePlatform != service.PlatformAntigravity {
-		googleError(c, http.StatusGone, "Gemini platform has been retired; use /antigravity routes")
+	if hasForcePlatform && forcePlatform == service.PlatformAntigravity {
+		modelName := strings.TrimSpace(c.Param("model"))
+		if modelName == "" {
+			googleError(c, http.StatusBadRequest, "Missing model in URL")
+			return
+		}
+		if safeModel, err := service.SanitizeGeminiModelPathSegment(modelName); err == nil {
+			modelName = safeModel
+		}
+		c.JSON(http.StatusOK, antigravity.FallbackGeminiModel(modelName))
 		return
 	}
-	modelName := strings.TrimSpace(c.Param("model"))
-	if modelName == "" {
-		googleError(c, http.StatusBadRequest, "Missing model in URL")
+	// gemini 平台：透传上游模型清单（客户端自行筛选）。
+	account, selErr := h.selectGeminiAccountForModels(c, apiKey)
+	if selErr != nil {
+		googleError(c, http.StatusServiceUnavailable, selErr.Error())
 		return
 	}
-	if safeModel, err := service.SanitizeGeminiModelPathSegment(modelName); err == nil {
-		modelName = safeModel
+	body, status, err := h.geminiGatewayService.ListModels(c.Request.Context(), account)
+	if err != nil {
+		googleError(c, http.StatusBadGateway, err.Error())
+		return
 	}
-	c.JSON(http.StatusOK, antigravity.FallbackGeminiModel(modelName))
+	c.Data(status, "application/json", body)
 }
 
 func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
@@ -777,3 +798,23 @@ func derefGroupID(groupID *int64) int64 {
 	}
 	return *groupID
 }
+
+// selectGeminiAccountForModels 为模型清单请求选一个可用 gemini 账号。
+func (h *GatewayHandler) selectGeminiAccountForModels(c *gin.Context, apiKey *service.APIKey) (*service.Account, error) {
+	var groupID *int64
+	if apiKey != nil && apiKey.Group != nil {
+		groupID = &apiKey.Group.ID
+	}
+	account, err := h.gatewayService.SelectAccountForModelWithExclusions(
+		c.Request.Context(), groupID, "", "", nil,
+	)
+	if err != nil {
+		return nil, err
+	}
+	if account == nil {
+		return nil, errNoGeminiAccount
+	}
+	return account, nil
+}
+
+var errNoGeminiAccount = errors.New("no available gemini account")
