@@ -103,7 +103,10 @@ const platformLabel = computed(() => {
   if (props.platform === 'antigravity') return 'Antigravity'
   if (props.platform === 'grok') return 'Grok'
   if (props.platform === 'kimi') return 'Kimi'
-  return 'Gemini'
+  if (props.platform === 'typesafe') return 'TypeSafe'
+  if (props.platform === 'gemini') return 'Gemini'
+  // 未知平台回退显示原始值，而不是伪装成 Gemini。
+  return props.platform || 'Unknown'
 })
 
 const typeLabel = computed(() => {
@@ -157,7 +160,13 @@ const platformClass = computed(() => {
   if (props.platform === 'grok') {
     return 'bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300'
   }
-  return 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400'
+  if (props.platform === 'typesafe') {
+    return 'bg-teal-100 text-teal-700 dark:bg-teal-900/30 dark:text-teal-400'
+  }
+  if (props.platform === 'gemini') {
+    return 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400'
+  }
+  return 'bg-gray-100 text-gray-700 dark:bg-dark-700 dark:text-dark-300'
 })
 
 const typeClass = computed(() => {
@@ -172,6 +181,9 @@ const typeClass = computed(() => {
   }
   if (props.platform === 'grok') {
     return 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300'
+  }
+  if (props.platform === 'typesafe') {
+    return 'bg-teal-100 text-teal-600 dark:bg-teal-900/30 dark:text-teal-400'
   }
   return 'bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400'
 })

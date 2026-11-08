@@ -19,7 +19,8 @@ describe('account form registry', () => {
       'antigravity',
       'grok',
       'kimi',
-      'gemini'
+      'gemini',
+      'typesafe'
     ])
   })
 
@@ -29,7 +30,9 @@ describe('account form registry', () => {
       'openai',
       'antigravity',
       'grok',
-      'kimi'
+      'kimi',
+      'gemini',
+      'typesafe'
     ])
   })
 
@@ -49,7 +52,7 @@ describe('account form registry', () => {
     expect(isFieldVisible('antigravityProjectId', { platform: 'openai' })).toBe(false)
   })
 
-  it('drives every platform subtype block from registry without exposing Gemini in the create picker', () => {
+  it('drives every platform subtype block from registry with Gemini and TypeSafe exposed in the create picker', () => {
     expect(platformCategoryPicker('anthropic')?.options.map((item) => item.id)).toEqual([
       'apikey'
     ])
@@ -59,16 +62,16 @@ describe('account form registry', () => {
     expect(platformCategoryPicker('grok')?.hintKey).toBe('admin.accounts.grok.accountTypeHint')
     expect(platformCategoryPicker('kimi')?.model).toBe('none')
     expect(platformCategoryPicker('antigravity')?.model).toBe('antigravityAccountType')
+    // Gemini OAuth/Code Assist 已退役，只剩 API Key 原生协议供给。
     expect(platformCategoryPicker('gemini')?.options.map((item) => item.id)).toEqual([
-      'oauth-based',
       'apikey'
     ])
-    expect(platformCategoryPicker('gemini')?.helpKey).toBe('admin.accounts.gemini.helpButton')
     expect(platformCategoryPicker('anthropic')?.options.some((item) => item.id === 'service_account')).toBe(false)
     expect(platformCategoryPicker('gemini')?.options.some((item) => item.id === 'service_account')).toBe(false)
     expect(platformCategoryPicker('anthropic')?.layoutClass).toBe('grid-cols-1')
-    expect(platformCategoryPicker('gemini')?.layoutClass).toBe('grid-cols-2')
-    expect(createPickerPlatforms().some((item) => item.id === 'gemini')).toBe(false)
+    expect(platformCategoryPicker('gemini')?.layoutClass).toBe('grid-cols-1')
+    expect(createPickerPlatforms().some((item) => item.id === 'gemini')).toBe(true)
+    expect(createPickerPlatforms().some((item) => item.id === 'typesafe')).toBe(true)
   })
 
   it('requires every selected platform to share a field', () => {

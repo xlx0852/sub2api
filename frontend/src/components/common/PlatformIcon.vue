@@ -29,6 +29,10 @@
   <svg v-else-if="platform === 'kimi'" :class="sizeClass" viewBox="0 0 24 24" fill="currentColor">
     <path d="M20.1 15.1A8.5 8.5 0 0 1 8.9 3.9 9 9 0 1 0 20.1 15.1Z" />
   </svg>
+  <!-- TypeSafe / Jev mark (decision node: square with a check) -->
+  <svg v-else-if="platform === 'typesafe'" :class="sizeClass" viewBox="0 0 24 24" fill="currentColor">
+    <path d="M4 4h16v16H4V4zm3.2 8.1l2.3 2.3 5.3-5.3-1.4-1.4-3.9 3.9-0.9-0.9-1.4 1.4z" />
+  </svg>
   <!-- Fallback: generic platform icon -->
   <svg v-else :class="sizeClass" fill="currentColor" viewBox="0 0 24 24">
     <path

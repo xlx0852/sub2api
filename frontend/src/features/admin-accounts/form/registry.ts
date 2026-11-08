@@ -210,9 +210,9 @@ export const ACCOUNT_PLATFORM_REGISTRY: readonly PlatformDefinition[] = [
     label: 'Gemini',
     icon: 'sparkles',
     activeClass: 'bg-white text-blue-600 dark:bg-dark-600 dark:text-blue-400',
-    showInCreatePicker: false,
-    categories: ['oauth-based', 'apikey'],
-    types: ['oauth', 'setup-token', 'apikey'],
+    showInCreatePicker: true,
+    categories: ['apikey'],
+    types: ['apikey'],
     fields: {
       headerOverride: false,
       modelRestriction: true,
@@ -234,6 +234,37 @@ export const ACCOUNT_PLATFORM_REGISTRY: readonly PlatformDefinition[] = [
       placeholder: 'AIza...',
       baseUrlHintKey: 'admin.accounts.gemini.baseUrlHint',
       apiKeyHintKey: 'admin.accounts.gemini.apiKeyHint'
+    }
+  },
+  {
+    id: 'typesafe',
+    label: 'TypeSafe',
+    icon: 'sparkles',
+    activeClass: 'bg-white text-teal-600 dark:bg-dark-600 dark:text-teal-400',
+    showInCreatePicker: true,
+    categories: ['apikey'],
+    types: ['apikey'],
+    fields: {
+      headerOverride: false,
+      modelRestriction: true,
+      antigravityProjectId: false,
+      upstreamCredentials: false,
+      vertexServiceAccount: false,
+      mixedScheduling: false,
+      oauthModelRestriction: false,
+      interceptWarmup: false,
+      openAIAdvanced: false,
+      anthropicAdvanced: false,
+      antigravityAdvanced: false,
+      grokAdvanced: false,
+      kimiAdvanced: false,
+      geminiAdvanced: false
+    },
+    apiKey: {
+      baseUrl: 'https://api.typesafe.ai',
+      placeholder: 'sk-...',
+      baseUrlHintKey: 'admin.accounts.baseUrlHint',
+      apiKeyHintKey: 'admin.accounts.apiKeyHint'
     }
   }
 ] as const
@@ -413,24 +444,28 @@ export const ACCOUNT_CATEGORY_PICKERS: Record<string, CategoryPickerConfig> = {
     ]
   },
   gemini: {
-    model: 'accountCategory',
-    layoutClass: 'grid-cols-2',
-    helpKey: 'admin.accounts.gemini.helpButton',
+    // OAuth / Code Assist 已退役（openspec: restore-gemini-native-supply 仅恢复 API Key 原生供给），
+    // 只剩单一类别，因此不再显示类别选择器。
+    model: 'none',
+    layoutClass: 'grid-cols-1',
     options: [
-      {
-        id: 'oauth-based',
-        titleKey: 'admin.accounts.gemini.accountType.oauthTitle',
-        subtitleKey: 'admin.accounts.gemini.accountType.oauthDesc',
-        icon: 'key',
-        selectedBorder: 'border-blue-500 bg-blue-50 dark:bg-blue-900/20',
-        selectedBg: 'bg-blue-500 text-white',
-        selectedIconBg: 'bg-blue-500 text-white',
-        hoverBorder: 'border-gray-200 hover:border-blue-300 dark:border-dark-600 dark:hover:border-blue-700'
-      },
       {
         id: 'apikey',
         titleKey: 'admin.accounts.gemini.accountType.apiKeyTitle',
         subtitleKey: 'admin.accounts.gemini.accountType.apiKeyDesc',
+        icon: 'key',
+        ...purple
+      }
+    ]
+  },
+  typesafe: {
+    model: 'none',
+    layoutClass: 'grid-cols-1',
+    options: [
+      {
+        id: 'apikey',
+        titleKey: 'admin.accounts.apiKey',
+        subtitleKey: 'admin.accounts.baseUrlHint',
         icon: 'key',
         ...purple
       }
