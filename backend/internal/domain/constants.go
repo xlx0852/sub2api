@@ -31,6 +31,10 @@ const (
 	PlatformAntigravity = "antigravity"
 	PlatformGrok        = "grok"
 	PlatformKimi        = "kimi"
+	// PlatformTypesafe 承载 TypeSafe AI 的 Jev System One 模型：协议为
+	// POST /v1/systemone（state + 类型化 questions → 结构化答案），
+	// 与 chat/messages/responses 语义完全不同，走专用 handler。
+	PlatformTypesafe = "typesafe"
 )
 
 // Privacy mode markers stored on account extra.

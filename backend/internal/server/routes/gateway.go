@@ -142,7 +142,24 @@ func RegisterGatewayRoutes(
 				h.OpenAIGateway.CodexModels(c)
 				return
 			}
+			if getGroupPlatform(c) == service.PlatformTypesafe {
+				h.TypesafeGateway.Models(c)
+				return
+			}
 			h.Gateway.Models(c)
+		})
+		// TypeSafe Jev（System One 协议）：state + 类型化 questions → 结构化答案。
+		// 与 chat/messages/responses 语义完全不同，走专用 handler 与上游端点。
+		gateway.POST("/systemone", func(c *gin.Context) {
+			if getGroupPlatform(c) != service.PlatformTypesafe {
+				service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalFeatureGate)
+				c.JSON(http.StatusNotFound, gin.H{"error": gin.H{
+					"type":    "not_found_error",
+					"message": "System One API is not supported for this platform",
+				}})
+				return
+			}
+			h.TypesafeGateway.SystemOne(c)
 		})
 		gateway.GET("/usage", h.Gateway.Usage)
 		// OpenAI Responses API: auto-route based on group platform

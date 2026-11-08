@@ -56,6 +56,7 @@ const (
 	PlatformAntigravity = domain.PlatformAntigravity
 	PlatformGrok        = domain.PlatformGrok
 	PlatformKimi        = domain.PlatformKimi
+	PlatformTypesafe    = domain.PlatformTypesafe
 
 	PrivacyModeTrainingOff   = domain.PrivacyModeTrainingOff
 	PrivacyModeFailed        = domain.PrivacyModeFailed

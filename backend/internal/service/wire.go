@@ -743,6 +743,7 @@ var ProviderSet = wire.NewSet(
 	NewMirasimRelayRegistry,
 	NewAccountTTFTTracker,
 	ProvideGatewayService,
+	NewTypesafeGatewayService,
 	NewOpenAIGatewayService,
 	NewUsageSettlementPostCommit,
 	NewUsageSettlementRecovery,
