@@ -2757,8 +2757,11 @@ watch(
       form.concurrency = 1
       form.load_factor = null
     }
-    // Claude OAuth 已退役：anthropic 仅剩 API Key；其余平台保留 OAuth 授权为默认入口
-    accountCategory.value = newPlatform === 'anthropic' ? 'apikey' : 'oauth-based'
+    // 默认类别按平台实际支持的能力决定：只有同时支持 OAuth 与 API Key 的平台才默认 OAuth。
+    // gemini / typesafe 仅支持 API Key（OAuth 已退役），必须默认 apikey，否则 API Key 输入框不渲染。
+    const picker = platformCategoryPicker(newPlatform)
+    const hasOAuthCategory = picker?.options.some((o) => o.id === 'oauth-based') ?? false
+    accountCategory.value = hasOAuthCategory ? 'oauth-based' : 'apikey'
     // Reset Anthropic/Antigravity-specific settings when switching to other platforms
     if (newPlatform !== 'anthropic' && newPlatform !== 'antigravity') {
       interceptWarmupRequests.value = false
