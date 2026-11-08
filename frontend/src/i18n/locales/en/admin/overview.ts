@@ -994,8 +994,10 @@ export default {
         antigravity: 'Antigravity',
         grok: 'Grok',
         kimi: 'Kimi',
+        typesafe: 'TypeSafe',
         cursor: 'Cursor',
         devin: 'Devin',
+        xai: 'xAI',
       },
       deleteConfirm:
         "Are you sure you want to delete '{name}'? All associated API keys will no longer belong to any group.",
