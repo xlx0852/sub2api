@@ -93,10 +93,11 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 		zap.Any("group_id", apiKey.GroupID),
 	)
 
-	// Gemini standalone supplier retired: only /antigravity force-platform is accepted.
+	// Gemini 原生供给已恢复（openspec: restore-gemini-native-supply）：
+	// gemini 平台走标准 Gemini 协议转发，antigravity 平台仍走其转换层。
 	forcePlatform, hasForcePlatform := middleware.GetForcePlatformFromContext(c)
-	if !hasForcePlatform || forcePlatform != service.PlatformAntigravity {
-		googleError(c, http.StatusGone, "Gemini platform has been retired; use /antigravity routes")
+	if hasForcePlatform && forcePlatform != service.PlatformAntigravity && forcePlatform != service.PlatformGemini {
+		googleError(c, http.StatusGone, "Gemini native protocol is only available for the gemini and antigravity platforms")
 		return
 	}
 
@@ -417,8 +418,39 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 				hasBoundSession,
 				service.WithForwardGeminiSession(sessionGroupID, sessionKey),
 			)
+		} else if account.Platform == service.PlatformGemini {
+			// 标准 Gemini 原生协议：不做请求改写，透传 + usage 提取。
+			gemResult, gemErr := h.geminiGatewayService.Forward(
+				requestCtx, c, service.GeminiForwardInput{
+					Account: account,
+					Model:   modelName,
+					Action:  action,
+					Body:    body,
+					Stream:  stream,
+				},
+			)
+			if gemErr != nil {
+				reqLog.Error("gemini.forward_failed", zap.Int64("account_id", account.ID), zap.Error(gemErr))
+				if accountReleaseFunc != nil {
+					accountReleaseFunc()
+				}
+				if !c.Writer.Written() {
+					googleError(c, http.StatusBadGateway, gemErr.Error())
+				}
+				return
+			}
+			// 组装 ForwardResult 供后续计费路径复用。
+			result = &service.ForwardResult{
+				Model:    gemResult.Model,
+				Duration: gemResult.Duration,
+				Usage: service.ClaudeUsage{
+					InputTokens:          gemResult.InputTokens,
+					OutputTokens:         gemResult.OutputTokens,
+					CacheReadInputTokens: gemResult.CacheRead,
+				},
+			}
 		} else {
-			googleError(c, http.StatusGone, "Gemini native platform has been retired; use /antigravity routes")
+			googleError(c, http.StatusGone, "Gemini native protocol is only available for the gemini and antigravity platforms")
 			if accountReleaseFunc != nil {
 				accountReleaseFunc()
 			}

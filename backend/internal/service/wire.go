@@ -744,6 +744,7 @@ var ProviderSet = wire.NewSet(
 	NewAccountTTFTTracker,
 	ProvideGatewayService,
 	NewTypesafeGatewayService,
+	NewGeminiGatewayService,
 	NewOpenAIGatewayService,
 	NewUsageSettlementPostCommit,
 	NewUsageSettlementRecovery,

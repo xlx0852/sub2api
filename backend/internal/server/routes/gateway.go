@@ -210,8 +210,20 @@ func RegisterGatewayRoutes(
 		gateway.GET("/videos/:request_id", videoStatusHandler)
 	}
 
-	// Gemini 原生 /v1beta 供给端点已下线（gemini 平台不再提供账号/分组）。
-	// Gemini 协议仍由 antigravity 转换层承载：/antigravity/v1beta/* 见下。
+	// Gemini 原生 /v1beta 供给端点（openspec: restore-gemini-native-supply）。
+	// gemini 平台走标准 Gemini 协议；antigravity 平台仍由 /antigravity/v1beta 承载。
+	geminiV1Beta := r.Group("/v1beta")
+	geminiV1Beta.Use(bodyLimit)
+	geminiV1Beta.Use(clientRequestID)
+	geminiV1Beta.Use(opsErrorLogger)
+	geminiV1Beta.Use(endpointNorm)
+	geminiV1Beta.Use(middleware.APIKeyAuthWithSubscriptionGoogle(apiKeyService, cfg))
+	geminiV1Beta.Use(requireGroupGoogle)
+	{
+		geminiV1Beta.GET("/models", h.Gateway.GeminiV1BetaListModels)
+		geminiV1Beta.GET("/models/:model", h.Gateway.GeminiV1BetaGetModel)
+		geminiV1Beta.POST("/models/*modelAction", h.Gateway.GeminiV1BetaModels)
+	}
 
 	// OpenAI Responses API（不带v1前缀的别名）— auto-route based on group platform
 	responsesHandler := func(c *gin.Context) {

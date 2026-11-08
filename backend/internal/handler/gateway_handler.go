@@ -41,6 +41,7 @@ type GatewayHandler struct {
 	gatewayService            *service.GatewayService
 	accountSelector           scheduling.AccountSelector
 	antigravityGatewayService *service.AntigravityGatewayService
+	geminiGatewayService      *service.GeminiGatewayService
 	userService               *service.UserService
 	billingCacheService       *service.BillingCacheService
 	usageService              *service.UsageService
@@ -59,6 +60,7 @@ type GatewayHandler struct {
 func NewGatewayHandler(
 	gatewayService *service.GatewayService,
 	antigravityGatewayService *service.AntigravityGatewayService,
+	geminiGatewayService *service.GeminiGatewayService,
 	userService *service.UserService,
 	concurrencyService *service.ConcurrencyService,
 	billingCacheService *service.BillingCacheService,
@@ -87,6 +89,7 @@ func NewGatewayHandler(
 		gatewayService:            gatewayService,
 		accountSelector:           service.NewGatewayAccountSelector(gatewayService),
 		antigravityGatewayService: antigravityGatewayService,
+		geminiGatewayService:      geminiGatewayService,
 		userService:               userService,
 		billingCacheService:       billingCacheService,
 		usageService:              usageService,
