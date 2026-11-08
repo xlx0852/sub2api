@@ -251,7 +251,7 @@ export const ACCOUNT_PLATFORM_REGISTRY: readonly PlatformDefinition[] = [
       upstreamCredentials: false,
       vertexServiceAccount: false,
       mixedScheduling: false,
-      oauthModelRestriction: false,
+      oauthModelRestriction: true,
       interceptWarmup: false,
       openAIAdvanced: false,
       anthropicAdvanced: false,

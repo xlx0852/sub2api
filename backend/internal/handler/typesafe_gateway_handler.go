@@ -112,6 +112,22 @@ func (h *TypesafeGatewayHandler) SystemOne(c *gin.Context) {
 		return
 	}
 
+	// 账号级模型映射：把客户端 model 改写成上游模型名（与其它平台同一套 mapping 语义）。
+	upstreamModel := model
+	if mapped, matched := account.ResolveMappedModel(model); matched && mapped != "" {
+		upstreamModel = mapped
+		if rewritten, rwErr := rewriteTypesafeModel(body, mapped); rwErr == nil {
+			body = rewritten
+		} else {
+			logger.L().Warn("typesafe.model_rewrite_failed",
+				zap.Int64("account_id", account.ID),
+				zap.String("model", model),
+				zap.String("mapped", mapped),
+				zap.Error(rwErr),
+			)
+		}
+	}
+
 	result, fwdErr := h.typesafeService.ForwardSystemOne(c.Request.Context(), service.TypesafeForwardInput{
 		Account:     account,
 		Body:        body,
@@ -146,9 +162,9 @@ func (h *TypesafeGatewayHandler) SystemOne(c *gin.Context) {
 		return // 无 usage 可计费（上游未返回），不写 0 元账单
 	}
 
-	billingModel := model
+	billingModel := upstreamModel
 	if result.Model != "" {
-		billingModel = result.Model // 别名解析后的真实模型，用于注册表定价
+		billingModel = result.Model // 上游返回的真实模型优先（别名解析后）
 	}
 	usageResult := &service.ForwardResult{
 		Model: billingModel,
@@ -234,4 +250,19 @@ func (h *TypesafeGatewayHandler) submitUsage(
 // headerTruthy 判断「危险区」开关头是否显式开启。
 func headerTruthy(c *gin.Context, name string) bool {
 	return strings.EqualFold(strings.TrimSpace(c.GetHeader(name)), "true")
+}
+
+// rewriteTypesafeModel 把请求体里的 model 字段替换为映射后的上游模型名。
+// 只改 model 一个字段，其余结构（state/questions/assets）保持原样。
+func rewriteTypesafeModel(body []byte, model string) ([]byte, error) {
+	var payload map[string]json.RawMessage
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return nil, err
+	}
+	encoded, err := json.Marshal(model)
+	if err != nil {
+		return nil, err
+	}
+	payload["model"] = encoded
+	return json.Marshal(payload)
 }
