@@ -129,26 +129,6 @@
       />
 
 
-      <div v-if="isFieldVisible('geminiAdvanced', { platform: form.platform })">
-        <!-- Gemini 平台仅支持 API Key 接入（OAuth / Code Assist 已退役）。 -->
-        <div
-          class="mt-3 rounded-lg border border-purple-200 bg-purple-50 px-3 py-2 text-xs text-purple-800 dark:border-purple-800/40 dark:bg-purple-900/20 dark:text-purple-200"
-        >
-          <p>{{ t('admin.accounts.gemini.accountType.apiKeyNote') }}</p>
-          <div class="mt-2 flex flex-wrap gap-2">
-            <a
-              :href="geminiHelpLinks.apiKey"
-              class="font-medium text-blue-600 hover:underline dark:text-blue-400"
-              target="_blank"
-              rel="noreferrer"
-            >
-              {{ t('admin.accounts.gemini.accountType.apiKeyLink') }}
-            </a>
-          </div>
-        </div>
-      </div>
-
-
       <div v-if="isFieldVisible('antigravityProjectId', { platform: form.platform }) && antigravityAccountType === 'oauth'">
         <label class="input-label">{{ t('admin.accounts.antigravityProjectIdLabel') }}</label>
         <input
