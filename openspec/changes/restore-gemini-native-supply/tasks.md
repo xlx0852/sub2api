@@ -19,5 +19,15 @@
 ## 4. 验证
 
 - [x] 4.1 go build + -tags unit 零新增回归
-- [ ] 4.2 真实上游（o10.top）端到端
-- [ ] 4.3 部署验证 + 扣费核对
+- [x] 4.2 真实上游（o10.top）端到端：generateContent 200 / streamGenerateContent SSE 正常 / GET /v1beta/models 透传 4 个模型
+- [x] 4.3 部署验证 + 扣费核对（0.1.445，2026-11-08）：
+  - 分组 51「Gemini o10」(gemini) + 账号 151「o10-Gemini」(apikey, base_url=o10.top)
+  - 非流式：295 in / 9 out → input_cost 0.00059（295×2e-6）、output_cost 0.000108（9×12e-6），精确
+  - 流式：SSE 帧原样透传，usage 旁路提取正常
+  - 三处门禁全部放开：handler force-platform、转发分支、service 层 provisioning gate
+  - OAuth/Code Assist 路径保持退役（仅 API Key 型可用）
+
+## 5. 追加：模型清单端点（0.1.445）
+
+- [x] 5.1 `GET /v1beta/models` gemini 平台改为透传上游（antigravity 保持静态列表）
+- [x] 5.2 `GET /v1beta/models/{model}` 同上
