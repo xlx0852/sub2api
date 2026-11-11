@@ -191,7 +191,9 @@ func ChatCompletionsToGeminiRequest(body []byte) ([]byte, error) {
 			}
 			var params any
 			if len(tool.Function.Parameters) > 0 {
-				_ = json.Unmarshal(tool.Function.Parameters, &params)
+				if err := json.Unmarshal(tool.Function.Parameters, &params); err == nil {
+					params = SanitizeGeminiToolSchema(params)
+				}
 			}
 			decls = append(decls, GeminiFunctionDeclaration{
 				Name:        name,
@@ -316,4 +318,45 @@ func parseChatStopSequences(raw json.RawMessage) []string {
 func firstString(v any) string {
 	s, _ := v.(string)
 	return s
+}
+
+// SanitizeGeminiToolSchema 把 JSON Schema 形态的工具参数规整成 Gemini 可接受的形态。
+//
+// Gemini 的 schema 校验要求 type 是单个字符串，而 JSON Schema 允许
+// `"type": ["null","string",…]`（任意类型联合）。实测上游（第三方 Gemini 兼容
+// 网关）对 type 数组直接 400「Invalid request parameter」；官方端点的行为未
+// 验证到差异，但统一规整对两边都安全：
+//   - type 为数组 → 删除该键（无 type 的属性 = 任意值，模型可正常调用）
+//   - items 为空对象 → 删除（空 schema items 同样是"任意值"语义）
+//
+// 其余键原样保留：实测 $schema / additionalProperties / minProperties /
+// 根级 description 等未知键会被上游忽略而不是拒绝。
+func SanitizeGeminiToolSchema(node any) any {
+	switch v := node.(type) {
+	case map[string]any:
+		out := make(map[string]any, len(v))
+		for key, val := range v {
+			if key == "type" {
+				if s, ok := val.(string); ok {
+					out[key] = s
+				}
+				continue // 数组形态（任意类型联合）直接丢弃
+			}
+			if key == "items" {
+				if m, ok := val.(map[string]any); ok && len(m) == 0 {
+					continue // 空 items 丢弃
+				}
+			}
+			out[key] = SanitizeGeminiToolSchema(val)
+		}
+		return out
+	case []any:
+		res := make([]any, len(v))
+		for i, e := range v {
+			res[i] = SanitizeGeminiToolSchema(e)
+		}
+		return res
+	default:
+		return node
+	}
 }

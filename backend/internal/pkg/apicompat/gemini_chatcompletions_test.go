@@ -305,3 +305,52 @@ func TestMapGeminiFinishReason(t *testing.T) {
 		}
 	}
 }
+
+// 工具 schema 里的 type 数组（任意类型联合）会被上游 400 拒绝，必须规整。
+// 来源：REA MCP 工具声明 "type":["null","boolean",…,"string"]，实测 o10 直接拒绝。
+func TestChatCompletionsToGeminiRequest_SanitizesToolSchemaTypeArrays(t *testing.T) {
+	in := []byte(`{
+		"messages":[{"role":"user","content":"hi"}],
+		"tools":[{"type":"function","function":{
+			"name":"analyze","description":"d",
+			"parameters":{
+				"$schema":"https://json-schema.org/draft/2020-12/schema",
+				"type":"object",
+				"properties":{
+					"source_paths":{"type":"array","items":{"items":{},"type":["null","boolean","object","array","number","string"]}},
+					"count":{"type":["null","integer"]},
+					"plain":{"type":"string"}
+				}
+			}
+		}}]
+	}`)
+	out, err := ChatCompletionsToGeminiRequest(in)
+	if err != nil {
+		t.Fatalf("convert: %v", err)
+	}
+	var got GeminiRequest
+	if err := json.Unmarshal(out, &got); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	decl := got.Tools[0].FunctionDeclarations[0]
+	props := decl.Parameters.(map[string]any)["properties"].(map[string]any)
+
+	sp := props["source_paths"].(map[string]any)
+	if sp["type"] != "array" {
+		t.Fatalf("source_paths.type = %v, want \"array\"（外层 type 是合法字符串，必须保留）", sp["type"])
+	}
+	inner, has := sp["items"].(map[string]any)
+	if !has || len(inner) != 0 {
+		t.Fatalf("source_paths.items = %v, want 空对象（内层 type 数组与空 items 被删除后仅剩空壳）", sp["items"])
+	}
+	if cnt, ok := props["count"].(map[string]any); !ok || len(cnt) != 0 {
+		t.Fatalf("count = %v, want 空对象（type 数组被删除后只剩无类型属性）", props["count"])
+	}
+	plain := props["plain"].(map[string]any)
+	if plain["type"] != "string" {
+		t.Fatalf("plain.type = %v, want string", plain["type"])
+	}
+	if got.Tools[0].FunctionDeclarations[0].Parameters.(map[string]any)["$schema"] == nil {
+		t.Fatal("$schema 等未知键应原样保留（上游忽略而非拒绝）")
+	}
+}

@@ -411,7 +411,8 @@ func (s *GeminiGatewayService) forwardStreamAsChatCompletions(
 }
 
 // writeGeminiUpstreamErrorAsOpenAI 把 Google 错误体转成 OpenAI 错误形状。
-func writeGeminiUpstreamErrorAsOpenAI(c *gin.Context, status int, body []byte) {	var googleErr struct {
+func writeGeminiUpstreamErrorAsOpenAI(c *gin.Context, status int, body []byte) {
+	var googleErr struct {
 		Error struct {
 			Code    int    `json:"code"`
 			Message string `json:"message"`
