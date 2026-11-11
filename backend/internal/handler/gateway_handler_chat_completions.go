@@ -259,11 +259,35 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 			UpstreamEndpoint:   GetUpstreamEndpoint(c, account.Platform),
 		})
 		if account.Platform == service.PlatformGemini {
-			h.chatCompletionsErrorResponse(c, http.StatusGone, "platform_retired", "Gemini platform has been retired; use /antigravity routes")
+			// gemini 供给只提供原生 /v1beta 协议；这里做 OpenAI ⇄ Gemini 双向转换，
+			// 让只会说 chat/completions 的客户端（ZCode 等）也能用上 gemini 分组。
+			gemResult, gemErr := h.geminiGatewayService.ForwardAsChatCompletions(
+				attemptCtx, c, account, reqModel, forwardBody, reqStream,
+			)
 			if accountReleaseFunc != nil {
 				accountReleaseFunc()
 			}
-			return
+			if gemErr != nil {
+				h.gatewayService.ReportGatewayAccountScheduleResult(account.ID, false, nil)
+				reqLog.Error("gateway.cc.gemini_forward_failed",
+					zap.Int64("account_id", account.ID), zap.Error(gemErr))
+				if !c.Writer.Written() {
+					h.chatCompletionsErrorResponse(c, http.StatusBadGateway, "upstream_error", gemErr.Error())
+				}
+				return
+			}
+			result = &service.ForwardResult{
+				Model:         gemResult.Model,
+				ResponseModel: gemResult.Model,
+				Usage: service.ClaudeUsage{
+					InputTokens:          gemResult.InputTokens,
+					OutputTokens:         gemResult.OutputTokens,
+					CacheReadInputTokens: gemResult.CacheRead,
+				},
+				Stream:   reqStream,
+				Duration: gemResult.Duration,
+			}
+			break
 		}
 		result, err = h.gatewayService.ForwardAsChatCompletions(attemptCtx, c, account, forwardBody, parsedReq, newChatCompletionsStreamSink(c))
 

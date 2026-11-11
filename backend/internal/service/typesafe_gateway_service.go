@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
@@ -39,6 +41,11 @@ const (
 // TypesafeGatewayService 承载 Jev System One 请求的上游转发。
 type TypesafeGatewayService struct {
 	httpUpstream ports.HTTPUpstream
+
+	// 上游模型清单缓存（按账号 ID）。/v1/models 是发现接口，允许短暂陈旧；
+	// 缓存避免每个客户端请求都打一次上游。
+	modelsMu    sync.Mutex
+	modelsCache map[int64]typesafeModelsCacheEntry
 }
 
 // NewTypesafeGatewayService 创建 TypeSafe 上游服务。
@@ -65,8 +72,8 @@ type TypesafeForwardResult struct {
 
 // TypesafeForwardInput 是一次 System One 转发的输入。
 type TypesafeForwardInput struct {
-	Account  *Account
-	Body     []byte
+	Account *Account
+	Body    []byte
 	// LongContext / Images 来自客户端请求头，原样透传给上游。
 	LongContext bool
 	Images      bool
@@ -210,4 +217,153 @@ func (s *TypesafeGatewayService) ListModels(ctx context.Context, account *Accoun
 		return nil, resp.StatusCode, fmt.Errorf("read typesafe models response: %w", err)
 	}
 	return body, resp.StatusCode, nil
+}
+
+// typesafeDecisionsEndpointType 是上游 /v1/models 里标记"可走 System One /
+// decisions 协议"的 endpoint 类型。
+//
+// 第三方兼容网关（如 api.b.ai）的 /v1/models 返回的是**整站**目录：实测 69 个
+// 模型里 67 个是 openai/anthropic/openai-response 通道，只有 jev 条目带
+// `"supported_endpoint_types":["decisions"]`；把非 jev 模型打到 decisions 端点会
+// 直接 400「model has no TypeSafe decisions channel」。因此同步时必须按这个标注
+// 过滤，而不是原样透传整站目录。
+const typesafeDecisionsEndpointType = "decisions"
+
+// typesafeModelsCacheTTL 是上游模型清单的缓存时长。
+//
+// 该清单只在客户端发现模型与后台"同步上游模型"时用到，5 分钟足够新鲜，
+// 又能避免每个 /v1/models 请求都打一次上游。
+const typesafeModelsCacheTTL = 5 * time.Minute
+
+type typesafeModelsCacheEntry struct {
+	modelIDs  []string
+	expiresAt time.Time
+}
+
+// ListServableModels 返回上游真实声明可走 decisions 协议的模型清单（已同步上游）。
+//
+// 与 ListModels 的区别：ListModels 原样返回上游响应体，适合透传；本方法解析并按
+// supported_endpoint_types 过滤，只留下能经 System One 调用、且我们配了定价行的
+// 那部分，供 GET /v1/models 与后台同步使用。
+func (s *TypesafeGatewayService) ListServableModels(ctx context.Context, account *Account) ([]string, error) {
+	if s == nil || s.httpUpstream == nil {
+		return nil, fmt.Errorf("typesafe gateway service unavailable")
+	}
+	if account == nil {
+		return nil, fmt.Errorf("typesafe account is required")
+	}
+	cacheKey := account.ID
+	if ids, ok := s.getCachedModels(cacheKey); ok {
+		return ids, nil
+	}
+
+	body, status, err := s.ListModels(ctx, account)
+	if err != nil {
+		return nil, err
+	}
+	if status < http.StatusOK || status >= http.StatusMultipleChoices {
+		return nil, fmt.Errorf("upstream model list returned HTTP %d", status)
+	}
+
+	ids, err := extractTypesafeServableModelIDs(body)
+	if err != nil {
+		return nil, err
+	}
+	s.setCachedModels(cacheKey, ids)
+	return ids, nil
+}
+
+// InvalidateModelsCache 清空模型清单缓存（账号凭据/上游变更后调用）。
+func (s *TypesafeGatewayService) InvalidateModelsCache() {
+	if s == nil {
+		return
+	}
+	s.modelsMu.Lock()
+	s.modelsCache = nil
+	s.modelsMu.Unlock()
+}
+
+func (s *TypesafeGatewayService) getCachedModels(key int64) ([]string, bool) {
+	s.modelsMu.Lock()
+	defer s.modelsMu.Unlock()
+	if s.modelsCache == nil {
+		return nil, false
+	}
+	entry, ok := s.modelsCache[key]
+	if !ok || time.Now().After(entry.expiresAt) {
+		return nil, false
+	}
+	return append([]string(nil), entry.modelIDs...), true
+}
+
+func (s *TypesafeGatewayService) setCachedModels(key int64, ids []string) {
+	s.modelsMu.Lock()
+	defer s.modelsMu.Unlock()
+	if s.modelsCache == nil {
+		s.modelsCache = make(map[int64]typesafeModelsCacheEntry)
+	}
+	s.modelsCache[key] = typesafeModelsCacheEntry{
+		modelIDs:  append([]string(nil), ids...),
+		expiresAt: time.Now().Add(typesafeModelsCacheTTL),
+	}
+}
+
+// extractTypesafeServableModelIDs 解析上游 /v1/models 并按 endorsed endpoint 过滤。
+//
+// 上游可能不发布 supported_endpoint_types（官方 API 的形态未验证到该字段）：
+// 一旦整份响应都没有任何条目带标注，就视为"无法区分"并保留全部——宁可多列，
+// 也不要因为上游没标注而返回空清单让客户端以为无模型可用。
+func extractTypesafeServableModelIDs(body []byte) ([]string, error) {
+	var response struct {
+		Data []struct {
+			ID                    string   `json:"id"`
+			Name                  string   `json:"name"`
+			SupportedEndpointType []string `json:"supported_endpoint_types"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(body, &response); err != nil {
+		return nil, fmt.Errorf("parse typesafe model list: %w", err)
+	}
+	if len(response.Data) == 0 {
+		return nil, fmt.Errorf("upstream returned no models")
+	}
+
+	annotated := false
+	for _, entry := range response.Data {
+		if len(entry.SupportedEndpointType) > 0 {
+			annotated = true
+			break
+		}
+	}
+
+	seen := make(map[string]struct{}, len(response.Data))
+	ids := make([]string, 0, len(response.Data))
+	for _, entry := range response.Data {
+		id := strings.TrimSpace(entry.ID)
+		if id == "" {
+			id = strings.TrimSpace(entry.Name)
+		}
+		if id == "" {
+			continue
+		}
+		if annotated && !containsString(entry.SupportedEndpointType, typesafeDecisionsEndpointType) {
+			continue
+		}
+		if _, exists := seen[id]; exists {
+			continue
+		}
+		seen[id] = struct{}{}
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	return ids, nil
+}
+
+func containsString(values []string, target string) bool {
+	for _, value := range values {
+		if strings.EqualFold(strings.TrimSpace(value), target) {
+			return true
+		}
+	}
+	return false
 }

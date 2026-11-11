@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -32,48 +33,94 @@ import (
 // 匹配格式: /Users/xxx/.gemini/tmp/[64位十六进制哈希]
 var geminiCLITmpDirRegex = regexp.MustCompile(`/\.gemini/tmp/([A-Fa-f0-9]{64})`)
 
-// GeminiV1BetaListModels proxies:
-// GET /v1beta/models
+// geminiModelDescriptor 是 Gemini 原生 /v1beta/models 响应里的单个模型条目。
+type geminiModelDescriptor struct {
+	Name                       string   `json:"name"`
+	DisplayName                string   `json:"displayName"`
+	SupportedGenerationMethods []string `json:"supportedGenerationMethods"`
+}
+
+func newGeminiModelDescriptor(id string) geminiModelDescriptor {
+	return geminiModelDescriptor{
+		Name:                       "models/" + id,
+		DisplayName:                id,
+		SupportedGenerationMethods: []string{"generateContent", "streamGenerateContent"},
+	}
+}
+
+// resolveGeminiServableModels 返回本分组真实可路由的模型清单。
+//
+// 不能透传上游 /v1beta/models：上游（如第三方网关）会返回全量目录，其中大部分
+// 模型并不在本分组账号的 model_mapping 里。请求这些模型会在账号选择阶段直接
+// 404「not supported by any configured account」，客户端却以为它们可用。
+//
+// 复用 /v1/models 的同一条解析链路（组内可调度账号的 mapping 并集），
+// 保证两个端点不会漂移。
+func (h *GatewayHandler) resolveGeminiServableModels(c *gin.Context, apiKey *service.APIKey) ([]string, error) {
+	var groupID *int64
+	if apiKey != nil && apiKey.Group != nil {
+		groupID = &apiKey.Group.ID
+	}
+	models, allowAll, hasAccounts := h.gatewayService.ResolveGroupAvailableModelsScope(
+		c.Request.Context(), groupID, service.PlatformGemini,
+	)
+	if !hasAccounts {
+		return nil, fmt.Errorf("no available gemini account in this group")
+	}
+	if len(models) > 0 {
+		return models, nil
+	}
+	// 清单为空且组内存在「无 mapping 账号」时，该账号接受全部模型，
+	// 只有这时上游目录才是真实可服务的（与原 /v1/models 语义一致）。
+	if allowAll {
+		for _, m := range service.GeminiDefaultModels() {
+			models = append(models, m.ID)
+		}
+		return models, nil
+	}
+	return nil, nil
+}
+
+// GeminiV1BetaListModels 处理 GET /v1beta/models。
 func (h *GatewayHandler) GeminiV1BetaListModels(c *gin.Context) {
 	apiKey, ok := middleware.GetAPIKeyFromContext(c)
 	if !ok || apiKey == nil {
 		googleError(c, http.StatusUnauthorized, "Invalid API key")
 		return
 	}
-	// gemini 平台：透传上游模型清单（openspec: restore-gemini-native-supply）。
-	account, selErr := h.selectGeminiAccountForModels(c, apiKey)
-	if selErr != nil {
-		googleError(c, http.StatusServiceUnavailable, selErr.Error())
-		return
-	}
-	body, status, err := h.geminiGatewayService.ListModels(c.Request.Context(), account)
+	modelIDs, err := h.resolveGeminiServableModels(c, apiKey)
 	if err != nil {
-		googleError(c, http.StatusBadGateway, err.Error())
+		googleError(c, http.StatusServiceUnavailable, err.Error())
 		return
 	}
-	c.Data(status, "application/json", body)
+	models := make([]geminiModelDescriptor, 0, len(modelIDs))
+	for _, id := range modelIDs {
+		models = append(models, newGeminiModelDescriptor(id))
+	}
+	c.JSON(http.StatusOK, gin.H{"models": models})
 }
 
-// GeminiV1BetaGetModel proxies:
-// GET /v1beta/models/{model}
+// GeminiV1BetaGetModel 处理 GET /v1beta/models/{model}。
 func (h *GatewayHandler) GeminiV1BetaGetModel(c *gin.Context) {
 	apiKey, ok := middleware.GetAPIKeyFromContext(c)
 	if !ok || apiKey == nil {
 		googleError(c, http.StatusUnauthorized, "Invalid API key")
 		return
 	}
-	// gemini 平台：透传上游模型清单（客户端自行筛选）。
-	account, selErr := h.selectGeminiAccountForModels(c, apiKey)
-	if selErr != nil {
-		googleError(c, http.StatusServiceUnavailable, selErr.Error())
-		return
-	}
-	body, status, err := h.geminiGatewayService.ListModels(c.Request.Context(), account)
+	wanted := strings.TrimPrefix(strings.TrimSpace(c.Param("model")), "models/")
+	modelIDs, err := h.resolveGeminiServableModels(c, apiKey)
 	if err != nil {
-		googleError(c, http.StatusBadGateway, err.Error())
+		googleError(c, http.StatusServiceUnavailable, err.Error())
 		return
 	}
-	c.Data(status, "application/json", body)
+	for _, id := range modelIDs {
+		if id == wanted {
+			c.JSON(http.StatusOK, newGeminiModelDescriptor(id))
+			return
+		}
+	}
+	googleError(c, http.StatusNotFound,
+		fmt.Sprintf("Model %q is not supported by any configured account in this group", wanted))
 }
 
 func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {

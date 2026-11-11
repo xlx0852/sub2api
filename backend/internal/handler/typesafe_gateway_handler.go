@@ -179,7 +179,12 @@ func (h *TypesafeGatewayHandler) SystemOne(c *gin.Context) {
 	h.submitUsage(c, apiKey, account, usageResult, result.UpstreamEndpoint)
 }
 
-// Models 处理 GET /v1/models 的 typesafe 分支：透传上游模型清单。
+// Models 处理 GET /v1/models 的 typesafe 分支。
+//
+// 清单来自上游 /v1/models 的实时同步结果，但**按上游标注过滤**：第三方兼容网关
+// （如 api.b.ai）的该端点返回整站目录，只有带
+// `supported_endpoint_types:["decisions"]` 的条目才真的能经 System One 调用。
+// 原样透传会让接入方拿到一堆调不通的 minimax/kimi 模型。
 func (h *TypesafeGatewayHandler) Models(c *gin.Context) {
 	apiKey, ok := middleware2.GetAPIKeyFromContext(c)
 	if !ok || apiKey == nil {
@@ -188,6 +193,7 @@ func (h *TypesafeGatewayHandler) Models(c *gin.Context) {
 		}})
 		return
 	}
+
 	var groupID *int64
 	if apiKey.Group != nil {
 		groupID = &apiKey.Group.ID
@@ -199,14 +205,25 @@ func (h *TypesafeGatewayHandler) Models(c *gin.Context) {
 		}})
 		return
 	}
-	body, status, err := h.typesafeService.ListModels(c.Request.Context(), account)
+
+	ids, err := h.typesafeService.ListServableModels(c.Request.Context(), account)
 	if err != nil {
 		c.JSON(http.StatusBadGateway, gin.H{"error": gin.H{
 			"type": "upstream_error", "message": err.Error(),
 		}})
 		return
 	}
-	c.Data(status, "application/json", body)
+
+	data := make([]gin.H, 0, len(ids))
+	for _, id := range ids {
+		data = append(data, gin.H{
+			"id":       id,
+			"object":   "model",
+			"created":  1704067200,
+			"owned_by": "typesafe",
+		})
+	}
+	c.JSON(http.StatusOK, gin.H{"object": "list", "data": data})
 }
 
 // submitUsage 异步提交计费（复用现有 worker 池与 RecordUsage 路径）。

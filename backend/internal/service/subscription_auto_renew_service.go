@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 )
 
@@ -114,6 +115,15 @@ func (s *ProfitService) AutoRenewDueSubscriptionCycles(ctx context.Context, now 
 		}
 		account, err := s.accountRepo.GetByID(ctx, cfg.AccountID)
 		if err != nil {
+			// 账号被硬删后成本配置会残留（account_cost_configs 与 accounts 之间没有级联）。
+			// 这种配置只影响它自己，不能中断整轮续费——否则排在后面的账号永远轮不到
+			// （线上曾因 3 条孤儿配置每 15 分钟报错并跳过了全部续费）。
+			if infraerrors.IsNotFound(err) {
+				logger.LegacyPrintf("service.subscription_auto_renew",
+					"[SubscriptionAutoRenew] skip orphan cost config id=%d account=%d: account no longer exists",
+					cfg.ID, cfg.AccountID)
+				continue
+			}
 			return created, err
 		}
 		if account == nil || !isSubscriptionAccountType(account.Type) {

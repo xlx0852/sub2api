@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Wei-Shaw/sub2api/internal/pkg/apicompat"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 	"github.com/Wei-Shaw/sub2api/internal/ports"
 
@@ -215,6 +216,198 @@ func (s *GeminiGatewayService) extractStreamUsage(chunk []byte, result *GeminiFo
 	if parsed.ModelVersion != "" {
 		result.Model = parsed.ModelVersion
 	}
+}
+
+// ForwardAsChatCompletions 以 OpenAI chat/completions 协议承载一次 Gemini 请求。
+//
+// 入站是 OpenAI 请求体，出站是 OpenAI 响应体；中间负责双向转换。供只会说
+// chat/completions 的客户端（ZCode 等）使用 gemini 供给。
+//
+// 与 Forward 的区别：Forward 是原生协议直透（请求体与响应体都不改），
+// 本方法需要改写两侧，因此单独实现，不污染原生路径。
+func (s *GeminiGatewayService) ForwardAsChatCompletions(
+	ctx context.Context,
+	c *gin.Context,
+	account *Account,
+	model string,
+	body []byte,
+	stream bool,
+) (*GeminiForwardResult, error) {
+	if s == nil || s.httpUpstream == nil {
+		return nil, fmt.Errorf("gemini gateway service unavailable")
+	}
+	if account == nil {
+		return nil, fmt.Errorf("gemini account is required")
+	}
+
+	apiKey := strings.TrimSpace(account.GetCredential("api_key"))
+	if apiKey == "" {
+		return nil, fmt.Errorf("gemini account %d has no api_key credential", account.ID)
+	}
+
+	converted, err := apicompat.ChatCompletionsToGeminiRequest(body)
+	if err != nil {
+		return nil, err
+	}
+
+	action := "generateContent"
+	if stream {
+		action = "streamGenerateContent"
+	}
+	url := fmt.Sprintf("%s/v1beta/models/%s:%s", GeminiBaseURL(account), model, action)
+	if stream {
+		// alt=sse 让上游返回 SSE；否则 streamGenerateContent 返回 JSON 数组，
+		// 逐帧解析会复杂得多。
+		url += "?alt=sse"
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(converted))
+	if err != nil {
+		return nil, fmt.Errorf("build gemini request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("x-goog-api-key", apiKey)
+
+	started := time.Now()
+	resp, err := s.httpUpstream.Do(req, account.GetCredential("proxy_url"), account.ID, account.Concurrency)
+	if err != nil {
+		return nil, fmt.Errorf("gemini upstream request failed: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	result := &GeminiForwardResult{StatusCode: resp.StatusCode, Duration: time.Since(started)}
+
+	if resp.StatusCode != http.StatusOK {
+		upstreamBody, _ := io.ReadAll(resp.Body)
+		// 上游错误体是 Google 格式，翻译成 OpenAI 错误形状以保持客户端协议一致。
+		writeGeminiUpstreamErrorAsOpenAI(c, resp.StatusCode, upstreamBody)
+		return result, nil
+	}
+
+	if stream {
+		return s.forwardStreamAsChatCompletions(c, resp, result, model)
+	}
+	return s.forwardBufferedAsChatCompletions(c, resp, result, model)
+}
+
+// forwardBufferedAsChatCompletions 非流式：读全量 Gemini 响应，转成 chat.completion。
+func (s *GeminiGatewayService) forwardBufferedAsChatCompletions(
+	c *gin.Context,
+	resp *http.Response,
+	result *GeminiForwardResult,
+	model string,
+) (*GeminiForwardResult, error) {
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return result, fmt.Errorf("read gemini response: %w", err)
+	}
+
+	var parsed apicompat.GeminiResponse
+	if err := json.Unmarshal(body, &parsed); err == nil {
+		result.Model = parsed.ModelVersion
+		result.InputTokens = parsed.UsageMetadata.PromptTokenCount
+		result.OutputTokens = parsed.UsageMetadata.CandidatesTokenCount
+		result.CacheRead = parsed.UsageMetadata.CachedContentTokenCount
+	} else {
+		logger.L().Warn("gemini.cc_usage_parse_failed", zap.Error(err))
+	}
+
+	converted, err := apicompat.GeminiToChatCompletionsResponse(body, model)
+	if err != nil {
+		return result, err
+	}
+	c.Data(http.StatusOK, "application/json", converted)
+	return result, nil
+}
+
+// forwardStreamAsChatCompletions 流式：逐行读 Gemini SSE，转成 OpenAI chunk 帧。
+func (s *GeminiGatewayService) forwardStreamAsChatCompletions(
+	c *gin.Context,
+	resp *http.Response,
+	result *GeminiForwardResult,
+	model string,
+) (*GeminiForwardResult, error) {
+	c.Header("Content-Type", "text/event-stream")
+	c.Header("Cache-Control", "no-cache")
+	c.Header("X-Accel-Buffering", "no")
+	c.Status(http.StatusOK)
+
+	flusher, _ := c.Writer.(http.Flusher)
+	writeChunk := func(payload []byte) bool {
+		if _, err := c.Writer.Write([]byte("data: ")); err != nil {
+			return false
+		}
+		if _, err := c.Writer.Write(payload); err != nil {
+			return false
+		}
+		if _, err := c.Writer.Write([]byte("\n\n")); err != nil {
+			return false
+		}
+		if flusher != nil {
+			flusher.Flush()
+		}
+		return true
+	}
+
+	reader := bufio.NewReaderSize(resp.Body, 32*1024)
+	firstChunk := true
+	for {
+		line, readErr := reader.ReadBytes('\n')
+		if len(line) > 0 {
+			trimmed := bytes.TrimSpace(line)
+			if bytes.HasPrefix(trimmed, []byte("data:")) {
+				payload := bytes.TrimSpace(bytes.TrimPrefix(trimmed, []byte("data:")))
+				if len(payload) > 0 && !bytes.Equal(payload, []byte("[DONE]")) {
+					// 先用原始 chunk 累计 usage（计费口径与原生路径一致）。
+					s.extractStreamUsage(payload, result)
+
+					chunk, convErr := apicompat.GeminiToChatCompletionChunk(payload, model, firstChunk)
+					if convErr == nil {
+						firstChunk = false
+						if !writeChunk(chunk) {
+							return result, nil // 客户端断开
+						}
+					}
+				}
+			}
+		}
+		if readErr != nil {
+			if readErr == io.EOF {
+				break
+			}
+			return result, fmt.Errorf("read gemini stream: %w", readErr)
+		}
+	}
+
+	// OpenAI 流以 [DONE] 收尾。
+	_, _ = c.Writer.Write([]byte("data: [DONE]\n\n"))
+	if flusher != nil {
+		flusher.Flush()
+	}
+	return result, nil
+}
+
+// writeGeminiUpstreamErrorAsOpenAI 把 Google 错误体转成 OpenAI 错误形状。
+func writeGeminiUpstreamErrorAsOpenAI(c *gin.Context, status int, body []byte) {
+	var googleErr struct {
+		Error struct {
+			Code    int    `json:"code"`
+			Message string `json:"message"`
+			Status  string `json:"status"`
+		} `json:"error"`
+	}
+	message := strings.TrimSpace(string(body))
+	errType := "upstream_error"
+	if err := json.Unmarshal(body, &googleErr); err == nil && googleErr.Error.Message != "" {
+		message = googleErr.Error.Message
+		if googleErr.Error.Status != "" {
+			errType = strings.ToLower(googleErr.Error.Status)
+		}
+	}
+	c.JSON(status, gin.H{"error": gin.H{
+		"message": message,
+		"type":    errType,
+	}})
 }
 
 // ListModels 透传 GET /v1beta/models（供客户端发现可用模型）。

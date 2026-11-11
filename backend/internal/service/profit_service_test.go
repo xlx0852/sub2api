@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Wei-Shaw/sub2api/internal/domain"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/pagination"
 )
 
@@ -576,6 +577,8 @@ type profitAccountRepoStub struct {
 	AccountRepository
 	accounts []Account
 	byID     map[int64]*Account
+	// byIDErr 让指定账号的 GetByID 返回错误，用于验证"单条坏配置不中断整轮"。
+	byIDErr map[int64]error
 }
 
 func (m *profitAccountRepoStub) ListWithFilters(_ context.Context, _ pagination.PaginationParams, _, _, status, _ string, _ int64, _ string) ([]Account, *pagination.PaginationResult, error) {
@@ -615,6 +618,9 @@ func (m *profitAccountRepoStub) ListWithFilters(_ context.Context, _ pagination.
 }
 
 func (m *profitAccountRepoStub) GetByID(_ context.Context, id int64) (*Account, error) {
+	if err := m.byIDErr[id]; err != nil {
+		return nil, err
+	}
 	if account := m.byID[id]; account != nil {
 		return account, nil
 	}
@@ -1101,5 +1107,37 @@ func TestProfitService_AutoRenewDueSubscriptionCycles(t *testing.T) {
 	}
 	if n != 0 || len(repo.cycles[7]) != 2 {
 		t.Fatalf("idempotent failed n=%d cycles=%d", n, len(repo.cycles[7]))
+	}
+}
+
+// 孤儿成本配置（账号已被硬删）只能跳过自己，不能中断整轮续费。
+func TestProfitService_AutoRenewSkipsOrphanCostConfig(t *testing.T) {
+	start := time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC)
+	repo := &profitRepoStub{
+		configs: []*AccountCostConfig{
+			{ID: 1, AccountID: 97, CostType: AccountCostTypeSubscription, AutoRenew: true},
+			{ID: 2, AccountID: 7, CostType: AccountCostTypeSubscription, AutoRenew: true, PeriodFee: 65, PeriodDays: 90},
+		},
+		cycles: map[int64][]*AccountSubscriptionCycle{
+			7: {{ID: 10, AccountID: 7, StartsAt: start, PeriodFee: 65, PeriodDays: 90, Currency: "USD"}},
+		},
+	}
+	svc := &ProfitService{
+		profitRepo: repo,
+		accountRepo: &profitAccountRepoStub{
+			byID:    map[int64]*Account{7: {ID: 7, Type: AccountTypeOAuth}},
+			byIDErr: map[int64]error{97: domain.ErrAccountNotFound},
+		},
+	}
+
+	n, err := svc.AutoRenewDueSubscriptionCycles(context.Background(), start.AddDate(0, 0, 90).Add(time.Hour))
+	if err != nil {
+		t.Fatalf("orphan config must not abort the run: %v", err)
+	}
+	if n != 1 {
+		t.Fatalf("created=%d want 1 (healthy account still renewed)", n)
+	}
+	if len(repo.cycles[7]) != 2 {
+		t.Fatalf("cycles=%d want 2", len(repo.cycles[7]))
 	}
 }

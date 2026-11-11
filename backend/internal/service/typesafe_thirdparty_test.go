@@ -196,3 +196,64 @@ func TestListModels_UsesConfiguredPath(t *testing.T) {
 	require.Len(t, parsed.Data, 2)
 	require.Equal(t, "jev-1.13.0", parsed.Data[0].ID)
 }
+
+// 上游 /v1/models 返回整站目录时，只保留带 decisions 标注的条目。
+// 非 jev 模型打到 decisions 端点会被上游 400 拒绝（实测 api.b.ai）。
+func TestListServableModels_FiltersByDecisionsEndpointType(t *testing.T) {
+	up := &stubHTTPUpstream{respond: typesafeJSONResponse(200, `{"data":[
+		{"id":"minimax-m3.1-flash","object":"model","supported_endpoint_types":["openai","anthropic","openai-response"]},
+		{"id":"jev-1.13.0","object":"model","supported_endpoint_types":["decisions"]},
+		{"id":"kimi-k3","object":"model","supported_endpoint_types":["openai"]},
+		{"id":"jev-latest","object":"model","supported_endpoint_types":["decisions"]}
+	]}`)}
+	svc := NewTypesafeGatewayService(up)
+
+	ids, err := svc.ListServableModels(context.Background(), newTypesafeTestAccount(map[string]any{"api_key": "k"}))
+	require.NoError(t, err)
+	require.Equal(t, []string{"jev-1.13.0", "jev-latest"}, ids,
+		"只应保留 supported_endpoint_types 含 decisions 的模型")
+}
+
+// 上游未发布 supported_endpoint_types 时无法区分，保留全部（宁多列不空列）。
+func TestListServableModels_NoAnnotationKeepsAll(t *testing.T) {
+	up := &stubHTTPUpstream{respond: typesafeJSONResponse(200,
+		`{"data":[{"id":"jev-1.13.0"},{"id":"jev-latest"},{"id":"model-x"}]}`)}
+	svc := NewTypesafeGatewayService(up)
+
+	ids, err := svc.ListServableModels(context.Background(), newTypesafeTestAccount(map[string]any{"api_key": "k"}))
+	require.NoError(t, err)
+	require.Equal(t, []string{"jev-1.13.0", "jev-latest", "model-x"}, ids)
+}
+
+// 缓存命中后不再打上游；InvalidateModelsCache 后重新拉取。
+func TestListServableModels_CachesAndInvalidates(t *testing.T) {
+	calls := 0
+	up := &stubHTTPUpstream{respond: func() (*http.Response, error) {
+		calls++
+		return typesafeJSONResponse(200,
+			`{"data":[{"id":"jev-latest","supported_endpoint_types":["decisions"]}]}`)()
+	}}
+	svc := NewTypesafeGatewayService(up)
+	acc := newTypesafeTestAccount(map[string]any{"api_key": "k"})
+
+	_, err := svc.ListServableModels(context.Background(), acc)
+	require.NoError(t, err)
+	_, err = svc.ListServableModels(context.Background(), acc)
+	require.NoError(t, err)
+	require.Equal(t, 1, calls, "第二次应命中缓存")
+
+	svc.InvalidateModelsCache()
+	_, err = svc.ListServableModels(context.Background(), acc)
+	require.NoError(t, err)
+	require.Equal(t, 2, calls, "失效后应重新请求上游")
+}
+
+// 上游非 2xx 时返回错误，不得静默返回空清单。
+func TestListServableModels_UpstreamError(t *testing.T) {
+	up := &stubHTTPUpstream{respond: typesafeJSONResponse(500, `{"error":"boom"}`)}
+	svc := NewTypesafeGatewayService(up)
+
+	_, err := svc.ListServableModels(context.Background(), newTypesafeTestAccount(map[string]any{"api_key": "k"}))
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "HTTP 500")
+}
