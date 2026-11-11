@@ -232,7 +232,7 @@ func TestGeminiToChatCompletionsResponse_ToolCall(t *testing.T) {
 func TestGeminiToChatCompletionChunk_RoleOnFirstOnly(t *testing.T) {
 	body := []byte(`{"candidates":[{"content":{"role":"model","parts":[{"text":"hi"}]}}]}`)
 
-	first, err := GeminiToChatCompletionChunk(body, "m", true)
+	first, err := GeminiToChatCompletionChunk(body, "m", true, nil, nil)
 	if err != nil {
 		t.Fatalf("convert: %v", err)
 	}
@@ -249,7 +249,7 @@ func TestGeminiToChatCompletionChunk_RoleOnFirstOnly(t *testing.T) {
 		t.Fatalf("content = %+v", fc.Choices[0].Delta)
 	}
 
-	later, err := GeminiToChatCompletionChunk(body, "m", false)
+	later, err := GeminiToChatCompletionChunk(body, "m", false, nil, nil)
 	if err != nil {
 		t.Fatalf("convert: %v", err)
 	}
@@ -269,7 +269,7 @@ func TestGeminiToChatCompletionChunk_FinishReasonAndUsage(t *testing.T) {
 		"candidates":[{"content":{"role":"model","parts":[]},"finishReason":"MAX_TOKENS"}],
 		"usageMetadata":{"promptTokenCount":9,"candidatesTokenCount":4,"totalTokenCount":13}
 	}`)
-	out, err := GeminiToChatCompletionChunk(body, "m", false)
+	out, err := GeminiToChatCompletionChunk(body, "m", false, nil, nil)
 	if err != nil {
 		t.Fatalf("convert: %v", err)
 	}
@@ -352,5 +352,112 @@ func TestChatCompletionsToGeminiRequest_SanitizesToolSchemaTypeArrays(t *testing
 	}
 	if got.Tools[0].FunctionDeclarations[0].Parameters.(map[string]any)["$schema"] == nil {
 		t.Fatal("$schema 等未知键应原样保留（上游忽略而非拒绝）")
+	}
+}
+
+// 并行工具调用分属不同 SSE chunk 时，index 必须跨 chunk 累加：
+// ai-sdk 等客户端按 delta.index 累积，每个 chunk 都从 0 计数会让调用互相覆盖。
+func TestGeminiToChatCompletionChunk_ToolCallIndexPersistsAcrossChunks(t *testing.T) {
+	chunkA := []byte(`{"candidates":[{"content":{"parts":[{"functionCall":{"name":"Read","args":{"file_path":"a.go"}}}]}}]}`)
+	chunkB := []byte(`{"candidates":[{"content":{"parts":[{"functionCall":{"name":"Bash","args":{"command":"ls"}}}]}}]}`)
+	chunkC := []byte(`{"candidates":[{"content":{"parts":[]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":5,"candidatesTokenCount":2}}`)
+
+	idx := 0
+	seen := false
+	a, err := GeminiToChatCompletionChunk(chunkA, "m", true, &idx, &seen)
+	if err != nil {
+		t.Fatalf("chunkA: %v", err)
+	}
+	b, err := GeminiToChatCompletionChunk(chunkB, "m", false, &idx, &seen)
+	if err != nil {
+		t.Fatalf("chunkB: %v", err)
+	}
+	c, err := GeminiToChatCompletionChunk(chunkC, "m", false, &idx, &seen)
+	if err != nil {
+		t.Fatalf("chunkC: %v", err)
+	}
+
+	type wire struct {
+		Choices []struct {
+			Delta struct {
+				ToolCalls []struct {
+					Index     int    `json:"index"`
+					ID        string `json:"id"`
+					Function  struct {
+						Name      string `json:"name"`
+						Arguments string `json:"arguments"`
+					} `json:"function"`
+				} `json:"tool_calls"`
+			} `json:"delta"`
+			FinishReason string `json:"finish_reason"`
+		} `json:"choices"`
+	}
+	var wa, wb, wc wire
+	_ = json.Unmarshal(a, &wa)
+	_ = json.Unmarshal(b, &wb)
+	_ = json.Unmarshal(c, &wc)
+
+	if len(wa.Choices[0].Delta.ToolCalls) != 1 || wa.Choices[0].Delta.ToolCalls[0].Index != 0 {
+		t.Fatalf("chunkA tool call = %+v", wa.Choices[0].Delta.ToolCalls)
+	}
+	if wa.Choices[0].Delta.ToolCalls[0].Function.Arguments != `{"file_path":"a.go"}` {
+		t.Fatalf("chunkA args = %q", wa.Choices[0].Delta.ToolCalls[0].Function.Arguments)
+	}
+	if len(wb.Choices[0].Delta.ToolCalls) != 1 || wb.Choices[0].Delta.ToolCalls[0].Index != 1 {
+		t.Fatalf("chunkB tool call index must be 1 (跨 chunk 累加), got %+v", wb.Choices[0].Delta.ToolCalls)
+	}
+	if wb.Choices[0].Delta.ToolCalls[0].ID == wa.Choices[0].Delta.ToolCalls[0].ID {
+		t.Fatal("两个工具调用的 id 不能相同")
+	}
+	if wc.Choices[0].FinishReason != "tool_calls" {
+		t.Fatalf("finish_reason = %q, want tool_calls（本轮以工具调用收尾）", wc.Choices[0].FinishReason)
+	}
+}
+
+// 无参工具调用必须输出空对象 arguments，而不是 "null"。
+func TestGeminiToChatCompletionChunk_NullArgsBecomeEmptyObject(t *testing.T) {
+	body := []byte(`{"candidates":[{"content":{"parts":[{"functionCall":{"name":"TodoRead"}}]},"finishReason":"STOP"}]}`)
+	idx := 0
+	seen := false
+	out, err := GeminiToChatCompletionChunk(body, "m", false, &idx, &seen)
+	if err != nil {
+		t.Fatalf("convert: %v", err)
+	}
+	if !seen {
+		t.Fatal("toolCallSeen must be set")
+	}
+	var got struct {
+		Choices []struct {
+			Delta struct {
+				ToolCalls []struct {
+					Function struct {
+						Arguments string `json:"arguments"`
+					} `json:"function"`
+				} `json:"tool_calls"`
+			} `json:"delta"`
+		} `json:"choices"`
+	}
+	_ = json.Unmarshal(out, &got)
+	args := got.Choices[0].Delta.ToolCalls[0].Function.Arguments
+	if args != "{}" {
+		t.Fatalf("arguments = %q, want {}", args)
+	}
+}
+
+// 非流式路径：以工具调用收尾时 finish_reason 是 tool_calls。
+func TestGeminiToChatCompletionsResponse_ToolCallFinishReason(t *testing.T) {
+	body := []byte(`{"candidates":[{"content":{"parts":[{"functionCall":{"name":"f","args":{}}}]},"finishReason":"STOP"}]}`)
+	out, err := GeminiToChatCompletionsResponse(body, "m")
+	if err != nil {
+		t.Fatalf("convert: %v", err)
+	}
+	var got struct {
+		Choices []struct {
+			FinishReason string `json:"finish_reason"`
+		} `json:"choices"`
+	}
+	_ = json.Unmarshal(out, &got)
+	if got.Choices[0].FinishReason != "tool_calls" {
+		t.Fatalf("finish_reason = %q, want tool_calls", got.Choices[0].FinishReason)
 	}
 }

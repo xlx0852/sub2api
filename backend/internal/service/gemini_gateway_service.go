@@ -387,6 +387,9 @@ func (s *GeminiGatewayService) forwardStreamAsChatCompletions(
 
 	reader := bufio.NewReaderSize(resp.Body, 32*1024)
 	firstChunk := true
+	// 工具调用 index 跨 chunk 持续累加；见 apicompat.GeminiToChatCompletionChunk。
+	callIndex := 0
+	toolCallSeen := false
 	for {
 		line, readErr := reader.ReadBytes('\n')
 		if len(line) > 0 {
@@ -397,7 +400,7 @@ func (s *GeminiGatewayService) forwardStreamAsChatCompletions(
 					// 先用原始 chunk 累计 usage（计费口径与原生路径一致）。
 					s.extractStreamUsage(payload, result)
 
-					chunk, convErr := apicompat.GeminiToChatCompletionChunk(payload, model, firstChunk)
+					chunk, convErr := apicompat.GeminiToChatCompletionChunk(payload, model, firstChunk, &callIndex, &toolCallSeen)
 					if convErr == nil {
 						firstChunk = false
 						if !writeChunk(chunk) {
