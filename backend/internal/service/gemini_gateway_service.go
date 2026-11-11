@@ -9,10 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/apicompat"
@@ -47,9 +44,6 @@ func GeminiBaseURL(account *Account) string {
 	}
 	return "https://generativelanguage.googleapis.com"
 }
-
-// geminiCCDebugDumps 限制临时诊断转储数量（每进程前 3 个）。
-var geminiCCDebugDumps atomic.Int64
 
 // GeminiForwardInput 是一次 Gemini 原生转发的输入。
 type GeminiForwardInput struct {
@@ -262,15 +256,6 @@ func (s *GeminiGatewayService) ForwardAsChatCompletions(
 	if err != nil {
 		return nil, err
 	}
-	// 临时诊断：每次进程启动后前 3 个 CC→Gemini 请求无论成败都转储，
-	// 用于核对工具结果回放的实际形态（模型视角）。定位完毕后移除。
-	if n := geminiCCDebugDumps.Add(1); n <= 3 {
-		logger.L().Warn("gemini.cc_debug_dump",
-			zap.Int64("account_id", account.ID),
-			zap.Bool("stream", stream),
-			zap.String("dump_path", dumpGeminiDebugBody(converted)),
-		)
-	}
 
 	action := "generateContent"
 	if stream {
@@ -303,7 +288,6 @@ func (s *GeminiGatewayService) ForwardAsChatCompletions(
 		upstreamBody, _ := io.ReadAll(resp.Body)
 		// 上游拒绝时记录转换后请求体的摘要与开头，用于定位协议转换问题
 		// （例如上游对某个字段比官方更严格）。请求体不含凭据，只有消息内容。
-		dumpPath := dumpGeminiDebugBody(converted)
 		logger.L().Warn("gemini.cc_upstream_rejected",
 			zap.Int64("account_id", account.ID),
 			zap.Int("status", resp.StatusCode),
@@ -311,7 +295,6 @@ func (s *GeminiGatewayService) ForwardAsChatCompletions(
 			zap.String("upstream_model", upstreamModel),
 			zap.String("converted_sha256", fmt.Sprintf("%x", sha256.Sum256(converted))),
 			zap.Int("converted_bytes", len(converted)),
-			zap.String("dump_path", dumpPath),
 			zap.String("converted_excerpt", truncateGeminiDebugBody(converted, 4096)),
 			zap.String("upstream_error", truncateGeminiDebugBody(upstreamBody, 512)),
 		)
@@ -488,22 +471,4 @@ func truncateGeminiDebugBody(body []byte, limit int) string {
 		return string(body)
 	}
 	return string(body[:limit]) + fmt.Sprintf("…(+%d bytes)", len(body)-limit)
-}
-
-// dumpGeminiDebugBody 把被上游拒绝的转换后请求体完整落盘（按内容寻址），返回文件路径。
-// 只在诊断上游 4xx 时调用；目录固定 /tmp，重启即清，写入失败不影响主流程。
-func dumpGeminiDebugBody(body []byte) string {
-	dir := "/tmp/sub2api-gemini-debug"
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return ""
-	}
-	sum := sha256.Sum256(body)
-	path := filepath.Join(dir, fmt.Sprintf("%x.json", sum))
-	if _, err := os.Stat(path); err == nil {
-		return path
-	}
-	if err := os.WriteFile(path, body, 0o600); err != nil {
-		return ""
-	}
-	return path
 }
