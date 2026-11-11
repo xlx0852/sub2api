@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/apicompat"
@@ -46,6 +47,9 @@ func GeminiBaseURL(account *Account) string {
 	}
 	return "https://generativelanguage.googleapis.com"
 }
+
+// geminiCCDebugDumps 限制临时诊断转储数量（每进程前 3 个）。
+var geminiCCDebugDumps atomic.Int64
 
 // GeminiForwardInput 是一次 Gemini 原生转发的输入。
 type GeminiForwardInput struct {
@@ -257,6 +261,15 @@ func (s *GeminiGatewayService) ForwardAsChatCompletions(
 	converted, err := apicompat.ChatCompletionsToGeminiRequest(body)
 	if err != nil {
 		return nil, err
+	}
+	// 临时诊断：每次进程启动后前 3 个 CC→Gemini 请求无论成败都转储，
+	// 用于核对工具结果回放的实际形态（模型视角）。定位完毕后移除。
+	if n := geminiCCDebugDumps.Add(1); n <= 3 {
+		logger.L().Warn("gemini.cc_debug_dump",
+			zap.Int64("account_id", account.ID),
+			zap.Bool("stream", stream),
+			zap.String("dump_path", dumpGeminiDebugBody(converted)),
+		)
 	}
 
 	action := "generateContent"
