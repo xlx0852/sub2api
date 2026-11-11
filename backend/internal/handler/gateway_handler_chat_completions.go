@@ -261,6 +261,7 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 		if account.Platform == service.PlatformGemini {
 			// gemini 供给只提供原生 /v1beta 协议；这里做 OpenAI ⇄ Gemini 双向转换，
 			// 让只会说 chat/completions 的客户端（ZCode 等）也能用上 gemini 分组。
+			// 注意：不能 break —— 计费落库在同一轮循环的尾部，break 会跳过它。
 			gemResult, gemErr := h.geminiGatewayService.ForwardAsChatCompletions(
 				attemptCtx, c, account, reqModel, forwardBody, reqStream,
 			)
@@ -287,12 +288,13 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 				Stream:   reqStream,
 				Duration: gemResult.Duration,
 			}
-			break
-		}
-		result, err = h.gatewayService.ForwardAsChatCompletions(attemptCtx, c, account, forwardBody, parsedReq, newChatCompletionsStreamSink(c))
+			err = nil
+		} else {
+			result, err = h.gatewayService.ForwardAsChatCompletions(attemptCtx, c, account, forwardBody, parsedReq, newChatCompletionsStreamSink(c))
 
-		if accountReleaseFunc != nil {
-			accountReleaseFunc()
+			if accountReleaseFunc != nil {
+				accountReleaseFunc()
+			}
 		}
 
 		if err != nil {
