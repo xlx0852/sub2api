@@ -262,8 +262,13 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 			// gemini 供给只提供原生 /v1beta 协议；这里做 OpenAI ⇄ Gemini 双向转换，
 			// 让只会说 chat/completions 的客户端（ZCode 等）也能用上 gemini 分组。
 			// 注意：不能 break —— 计费落库在同一轮循环的尾部，break 会跳过它。
+			// URL 上的模型用渠道映射后的名字（converter 只读 messages，不看 body 里的 model）。
+			gemModel := reqModel
+			if channelMapping.Mapped && channelMapping.MappedModel != "" {
+				gemModel = channelMapping.MappedModel
+			}
 			gemResult, gemErr := h.geminiGatewayService.ForwardAsChatCompletions(
-				attemptCtx, c, account, reqModel, forwardBody, reqStream,
+				attemptCtx, c, account, gemModel, forwardBody, reqStream,
 			)
 			if accountReleaseFunc != nil {
 				accountReleaseFunc()

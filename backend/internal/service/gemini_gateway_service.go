@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -245,6 +246,12 @@ func (s *GeminiGatewayService) ForwardAsChatCompletions(
 		return nil, fmt.Errorf("gemini account %d has no api_key credential", account.ID)
 	}
 
+	// 账号级模型映射：入站模型名 → 上游模型名（与原生 /v1beta 路径同一套语义）。
+	upstreamModel := model
+	if mapped, matched := account.ResolveMappedModel(model); matched && mapped != "" {
+		upstreamModel = mapped
+	}
+
 	converted, err := apicompat.ChatCompletionsToGeminiRequest(body)
 	if err != nil {
 		return nil, err
@@ -254,7 +261,7 @@ func (s *GeminiGatewayService) ForwardAsChatCompletions(
 	if stream {
 		action = "streamGenerateContent"
 	}
-	url := fmt.Sprintf("%s/v1beta/models/%s:%s", GeminiBaseURL(account), model, action)
+	url := fmt.Sprintf("%s/v1beta/models/%s:%s", GeminiBaseURL(account), upstreamModel, action)
 	if stream {
 		// alt=sse 让上游返回 SSE；否则 streamGenerateContent 返回 JSON 数组，
 		// 逐帧解析会复杂得多。
@@ -279,6 +286,18 @@ func (s *GeminiGatewayService) ForwardAsChatCompletions(
 
 	if resp.StatusCode != http.StatusOK {
 		upstreamBody, _ := io.ReadAll(resp.Body)
+		// 上游拒绝时记录转换后请求体的摘要与开头，用于定位协议转换问题
+		// （例如上游对某个字段比官方更严格）。请求体不含凭据，只有消息内容。
+		logger.L().Warn("gemini.cc_upstream_rejected",
+			zap.Int64("account_id", account.ID),
+			zap.Int("status", resp.StatusCode),
+			zap.String("url", url),
+			zap.String("upstream_model", upstreamModel),
+			zap.String("converted_sha256", fmt.Sprintf("%x", sha256.Sum256(converted))),
+			zap.Int("converted_bytes", len(converted)),
+			zap.String("converted_excerpt", truncateGeminiDebugBody(converted, 1536)),
+			zap.String("upstream_error", truncateGeminiDebugBody(upstreamBody, 512)),
+		)
 		// 上游错误体是 Google 格式，翻译成 OpenAI 错误形状以保持客户端协议一致。
 		writeGeminiUpstreamErrorAsOpenAI(c, resp.StatusCode, upstreamBody)
 		return result, nil
@@ -388,8 +407,7 @@ func (s *GeminiGatewayService) forwardStreamAsChatCompletions(
 }
 
 // writeGeminiUpstreamErrorAsOpenAI 把 Google 错误体转成 OpenAI 错误形状。
-func writeGeminiUpstreamErrorAsOpenAI(c *gin.Context, status int, body []byte) {
-	var googleErr struct {
+func writeGeminiUpstreamErrorAsOpenAI(c *gin.Context, status int, body []byte) {	var googleErr struct {
 		Error struct {
 			Code    int    `json:"code"`
 			Message string `json:"message"`
@@ -441,4 +459,12 @@ func (s *GeminiGatewayService) ListModels(ctx context.Context, account *Account)
 		return nil, resp.StatusCode, fmt.Errorf("read gemini models response: %w", err)
 	}
 	return body, resp.StatusCode, nil
+}
+
+// truncateGeminiDebugBody 截断调试日志用的请求体/错误体，保证单行可读。
+func truncateGeminiDebugBody(body []byte, limit int) string {
+	if len(body) <= limit {
+		return string(body)
+	}
+	return string(body[:limit]) + fmt.Sprintf("…(+%d bytes)", len(body)-limit)
 }

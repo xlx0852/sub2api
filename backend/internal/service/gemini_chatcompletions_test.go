@@ -132,3 +132,23 @@ func TestGeminiForwardAsChatCompletions_MissingAPIKey(t *testing.T) {
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "no api_key")
 }
+
+// 账号级模型映射必须作用到上游 URL（converter 只读 messages，不看 body 的 model）。
+func TestGeminiForwardAsChatCompletions_AccountMappingRewritesURL(t *testing.T) {
+	up := &stubHTTPUpstream{respond: typesafeJSONResponse(200, `{
+		"candidates":[{"content":{"role":"model","parts":[{"text":"ok"}]},"finishReason":"STOP"}],
+		"usageMetadata":{"promptTokenCount":5,"candidatesTokenCount":1},
+		"modelVersion":"gemini-4-argon-high"
+	}`)}
+	svc := NewGeminiGatewayService(up)
+	c, _ := newTestGinContext()
+
+	acc := newGeminiCCTestAccount(map[string]any{
+		"api_key":       "k",
+		"model_mapping": map[string]any{"gemini-4-argon": "gemini-4-argon-high"},
+	})
+	_, err := svc.ForwardAsChatCompletions(context.Background(), c, acc,
+		"gemini-4-argon", []byte(`{"messages":[{"role":"user","content":"hi"}]}`), false)
+	require.NoError(t, err)
+	require.Equal(t, "https://generativelanguage.googleapis.com/v1beta/models/gemini-4-argon-high:generateContent", up.gotURL)
+}

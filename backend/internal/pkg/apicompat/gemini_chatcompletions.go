@@ -109,10 +109,9 @@ func ChatCompletionsToGeminiRequest(body []byte) ([]byte, error) {
 		case "system", "developer":
 			systemParts = append(systemParts, extractChatMessageParts(msg)...)
 		case "user":
-			out.Contents = append(out.Contents, GeminiContent{
-				Role:  "user",
-				Parts: extractChatMessageParts(msg),
-			})
+			if parts := extractChatMessageParts(msg); len(parts) > 0 {
+				out.Contents = append(out.Contents, GeminiContent{Role: "user", Parts: parts})
+			}
 		case "assistant":
 			parts := extractChatMessageParts(msg)
 			for _, tc := range msg.ToolCalls {
@@ -153,10 +152,9 @@ func ChatCompletionsToGeminiRequest(body []byte) ([]byte, error) {
 			})
 		default:
 			// 未知 role 按 user 处理，避免整条请求被拒。
-			out.Contents = append(out.Contents, GeminiContent{
-				Role:  "user",
-				Parts: extractChatMessageParts(msg),
-			})
+			if parts := extractChatMessageParts(msg); len(parts) > 0 {
+				out.Contents = append(out.Contents, GeminiContent{Role: "user", Parts: parts})
+			}
 		}
 	}
 
