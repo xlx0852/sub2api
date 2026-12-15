@@ -69,14 +69,6 @@ func newHydratedSelectionResult(ctx context.Context, snapshot *SchedulerSnapshot
 	return AccountSelectionFromScheduling(scheduling.NewResult(hydrated, acquired, release, waitPlanToScheduling(waitPlan)), nil)
 }
 
-func newHydratedModelLimitedResult(ctx context.Context, snapshot *SchedulerSnapshotService, account *Account, kind string) (*AccountSelectionResult, error) {
-	hydrated, err := hydrateSelectedAccount(ctx, snapshot, account, kind)
-	if err != nil {
-		return nil, err
-	}
-	return AccountSelectionFromScheduling(scheduling.NewModelLimitedResult(hydrated), nil)
-}
-
 func newHydratedAcquiredResult(ctx context.Context, snapshot *SchedulerSnapshotService, account *Account, kind string, release func()) (*AccountSelectionResult, error) {
 	return newHydratedSelectionResult(ctx, snapshot, account, kind, true, release, nil)
 }

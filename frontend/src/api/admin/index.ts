@@ -19,7 +19,6 @@ import kimiAPI from './kimi'
 import userAttributesAPI from './userAttributes'
 import opsAPI from './ops'
 import errorPassthroughAPI from './errorPassthrough'
-import dataManagementAPI from './dataManagement'
 import apiKeysAPI from './apiKeys'
 import scheduledTestsAPI from './scheduledTests'
 import backupAPI from './backup'
@@ -27,7 +26,6 @@ import tlsFingerprintProfileAPI from './tlsFingerprintProfile'
 import channelsAPI from './channels'
 import adminPaymentAPI from './payment'
 import affiliatesAPI from './affiliates'
-import riskControlAPI from './riskControl'
 import adminComplianceAPI from './compliance'
 import deviceOAuthAPI from './deviceOAuth'
 import modelRegistryAPI from './modelRegistry'
@@ -55,7 +53,6 @@ export const adminAPI = {
   userAttributes: userAttributesAPI,
   ops: opsAPI,
   errorPassthrough: errorPassthroughAPI,
-  dataManagement: dataManagementAPI,
   apiKeys: apiKeysAPI,
   scheduledTests: scheduledTestsAPI,
   backup: backupAPI,
@@ -63,7 +60,6 @@ export const adminAPI = {
   channels: channelsAPI,
   payment: adminPaymentAPI,
   affiliates: affiliatesAPI,
-  riskControl: riskControlAPI,
   compliance: adminComplianceAPI,
   deviceOAuth: deviceOAuthAPI
 }
@@ -84,7 +80,6 @@ export {
   userAttributesAPI,
   opsAPI,
   errorPassthroughAPI,
-  dataManagementAPI,
   apiKeysAPI,
   scheduledTestsAPI,
   backupAPI,
@@ -92,7 +87,6 @@ export {
   channelsAPI,
   adminPaymentAPI,
   affiliatesAPI,
-  riskControlAPI,
   adminComplianceAPI,
   deviceOAuthAPI
 }
@@ -102,9 +96,7 @@ export default adminAPI
 // Re-export types used by components
 export type { BalanceHistoryItem } from './users'
 export type { ErrorPassthroughRule, CreateRuleRequest, UpdateRuleRequest } from './errorPassthrough'
-export type { BackupAgentHealth, DataManagementConfig } from './dataManagement'
 export type { TLSFingerprintProfile, CreateProfileRequest, UpdateProfileRequest } from './tlsFingerprintProfile'
-export type { ContentModerationConfig, ContentModerationLog, ModerationMode } from './riskControl'
 export type {
   DeviceAuthorization,
   DeviceAuthorizationStatus,

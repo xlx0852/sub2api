@@ -73,8 +73,6 @@ var ProviderSet = wire.NewSet(
 	NewErrorPassthroughRepository,
 	NewTLSFingerprintProfileRepository,
 	NewChannelRepository,
-	NewContentModerationRepository,
-	NewRetrospectiveRiskRepository,
 	NewAccountQuotaWindowRepository,
 	NewAffiliateRepository,
 	NewUserPlatformQuotaRepository,     // T14: user × platform quota
@@ -107,8 +105,6 @@ var ProviderSet = wire.NewSet(
 	NewKimiOAuthClient,
 	NewErrorPassthroughCache,
 	NewTLSFingerprintProfileCache,
-	NewContentModerationHashCache,
-	NewContentModerationEvidenceStore,
 
 	// Encryptors
 	NewAESEncryptor,

@@ -116,7 +116,7 @@ func TestOpenAIGatewayHandlerAlphaSearch_ContextCanceledDoesNotFailOverOrPenaliz
 		nil,
 		nil,
 		nil,
-	nil,
+		nil,
 	)
 	billingService := newBillingEligibleCache(t, cfg)
 	concurrencyService := service.NewConcurrencyService(nil)
@@ -125,7 +125,6 @@ func TestOpenAIGatewayHandlerAlphaSearch_ContextCanceledDoesNotFailOverOrPenaliz
 		concurrencyService,
 		billingService,
 		service.NewAPIKeyService(nil, nil, nil, nil, nil, nil, cfg),
-		nil,
 		nil,
 		nil,
 		nil,

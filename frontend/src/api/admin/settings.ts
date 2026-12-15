@@ -604,11 +604,6 @@ export interface SystemSettings {
 
   // Payment configuration
   payment_enabled: boolean;
-  risk_control_enabled: boolean;
-
-  // Cyber session block
-  cyber_session_block_enabled: boolean;
-  cyber_session_block_ttl_seconds: number;
 
   payment_min_amount: number;
   payment_max_amount: number;
@@ -868,11 +863,6 @@ export interface UpdateSettingsRequest {
   openai_codex_version_auto_sync_enabled?: boolean;
   // Payment configuration
   payment_enabled?: boolean;
-  risk_control_enabled?: boolean;
-
-  // Cyber session block
-  cyber_session_block_enabled?: boolean;
-  cyber_session_block_ttl_seconds?: number;
 
   payment_min_amount?: number;
   payment_max_amount?: number;

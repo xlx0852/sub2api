@@ -209,7 +209,6 @@ export interface PublicSettings {
   home_content: string
   hide_ccs_import_button: boolean
   payment_enabled: boolean
-  risk_control_enabled: boolean
   table_default_page_size: number
   table_page_size_options: number[]
   custom_menu_items: CustomMenuItem[]
@@ -1352,7 +1351,6 @@ export interface FirstOutputStages {
 
   /** Sub2API 内部 */
   api_key_auth_ms?: number | null
-  security_audit_ms?: number | null
   user_queue_ms?: number | null
   account_select_ms?: number | null
   account_queue_ms?: number | null

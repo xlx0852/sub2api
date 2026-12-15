@@ -198,7 +198,6 @@ export default {
     channelPricing: '售价配置',
     sellPricePolicies: '售价策略',
     endpointMonitor: '端点监控',
-    riskControl: '风控中心',
   },
 
   // Auth

@@ -104,7 +104,6 @@ func TestCollectorEmitsWaterfallSegments(t *testing.T) {
 	c.BodyRead(2*time.Millisecond, 10, false)
 	c.BodyRead(time.Millisecond, 20, true)
 	c.SetAPIKeyAuthMs(5 * time.Millisecond)
-	c.SetSecurityAuditMs(3 * time.Millisecond)
 	c.SetAccountSelectMs(4 * time.Millisecond)
 	c.Attempt()
 	attempt := c.AttemptCount()
@@ -122,7 +121,7 @@ func TestCollectorEmitsWaterfallSegments(t *testing.T) {
 	for _, segment := range out.Segments {
 		keys[segment.Key] = segment
 	}
-	for _, want := range []string{"body_wait", "body_receive", "api_key_auth", "security_audit", "account_select", "upstream_connect"} {
+	for _, want := range []string{"body_wait", "body_receive", "api_key_auth", "account_select", "upstream_connect"} {
 		if _, ok := keys[want]; !ok {
 			t.Fatalf("missing segment %q in %+v", want, out.Segments)
 		}

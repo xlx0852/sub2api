@@ -647,30 +647,6 @@ func TestExtractGrokMediaModelSupportsJSONAndMultipart(t *testing.T) {
 	require.Equal(t, "grok-imagine-edit", ExtractGrokMediaModel(writer.FormDataContentType(), buf.Bytes()))
 }
 
-func TestParseGrokMediaRequestBuildsMultipartModerationBody(t *testing.T) {
-	var buf bytes.Buffer
-	writer := multipart.NewWriter(&buf)
-	require.NoError(t, writer.WriteField("prompt", "edit this private image"))
-	require.NoError(t, writer.WriteField("model", "grok-imagine-edit"))
-	partHeader := textproto.MIMEHeader{}
-	partHeader.Set("Content-Disposition", `form-data; name="image"; filename="input.png"`)
-	partHeader.Set("Content-Type", "image/png")
-	part, err := writer.CreatePart(partHeader)
-	require.NoError(t, err)
-	_, err = part.Write([]byte{0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a})
-	require.NoError(t, err)
-	require.NoError(t, writer.Close())
-
-	info := ParseGrokMediaRequest(writer.FormDataContentType(), buf.Bytes())
-	require.Equal(t, "grok-imagine-edit", info.Model)
-	require.Equal(t, "edit this private image", info.Prompt)
-
-	moderationBody := info.ModerationBody()
-	require.NotEmpty(t, moderationBody)
-	require.Equal(t, "edit this private image", gjson.GetBytes(moderationBody, "prompt").String())
-	require.True(t, strings.HasPrefix(gjson.GetBytes(moderationBody, "images.0.image_url").String(), "data:image/"))
-}
-
 func TestNormalizeGrokMediaModelForEndpoint(t *testing.T) {
 	tests := []struct {
 		name          string

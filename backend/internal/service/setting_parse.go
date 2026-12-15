@@ -180,13 +180,6 @@ func (s *SettingService) InitializeDefaultSettings(ctx context.Context) error {
 		// Affiliate (邀请返利) feature (default disabled; opt-in)
 		SettingKeyAffiliateEnabled: "false",
 
-		// 风控中心功能（默认关闭，显式启用）
-		SettingKeyRiskControlEnabled: "false",
-
-		// cyber 会话屏蔽（默认关闭，TTL 默认 3600s）
-		SettingKeyCyberSessionBlockEnabled:    "false",
-		SettingKeyCyberSessionBlockTTLSeconds: "3600",
-
 		// Claude Code version check (default: empty = disabled)
 		SettingKeyMinClaudeCodeVersion: "",
 		SettingKeyMaxClaudeCodeVersion: "",
@@ -696,17 +689,6 @@ func (s *SettingService) parseSettings(settings map[string]string) *SystemSettin
 
 	// Affiliate (邀请返利) feature (default: disabled; strict true)
 	result.AffiliateEnabled = settings[SettingKeyAffiliateEnabled] == "true"
-
-	// 风控中心功能（默认关闭，严格 true 才启用）
-	result.RiskControlEnabled = settings[SettingKeyRiskControlEnabled] == "true"
-
-	// cyber 会话屏蔽（默认关闭，TTL 默认 3600s）
-	result.CyberSessionBlockEnabled = settings[SettingKeyCyberSessionBlockEnabled] == "true"
-	if v, err := strconv.Atoi(strings.TrimSpace(settings[SettingKeyCyberSessionBlockTTLSeconds])); err == nil && v > 0 {
-		result.CyberSessionBlockTTLSeconds = v
-	} else {
-		result.CyberSessionBlockTTLSeconds = 3600
-	}
 
 	// Claude Code version check
 	result.MinClaudeCodeVersion = settings[SettingKeyMinClaudeCodeVersion]

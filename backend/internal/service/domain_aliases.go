@@ -52,11 +52,6 @@ const BillingModeVideo = domain.BillingModeVideo
 type ChannelModelPricing = domain.ChannelModelPricing
 type ClaudeUsageResponse = domain.ClaudeUsageResponse
 type ClaudeUsageWindow = domain.ClaudeUsageWindow
-type ContentModerationCleanupResult = domain.ContentModerationCleanupResult
-type ContentModerationElevatedUserCacheEntry = domain.ContentModerationElevatedUserCacheEntry
-type ContentModerationLog = domain.ContentModerationLog
-type ContentModerationLogFilter = domain.ContentModerationLogFilter
-type ContentModerationLogSummary = domain.ContentModerationLogSummary
 type DeletedKeyAuditResult = domain.DeletedKeyAuditResult
 
 const DingTalkConnectSyntheticEmailDomain = domain.DingTalkConnectSyntheticEmailDomain

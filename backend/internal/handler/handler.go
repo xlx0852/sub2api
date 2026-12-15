@@ -10,7 +10,6 @@ type AdminHandlers struct {
 	User                  *admin.UserHandler
 	Group                 *admin.GroupHandler
 	Account               *admin.AccountHandler
-	DataManagement        *admin.DataManagementHandler
 	Backup                *admin.BackupHandler
 	OpenAIOAuth           *admin.OpenAIOAuthHandler
 	GeminiOAuth           *admin.GeminiOAuthHandler
@@ -29,7 +28,6 @@ type AdminHandlers struct {
 	APIKey                *admin.AdminAPIKeyHandler
 	ScheduledTest         *admin.ScheduledTestHandler
 	Channel               *admin.ChannelHandler
-	ContentModeration     *admin.ContentModerationHandler
 	Payment               *admin.PaymentHandler
 	Affiliate             *admin.AffiliateHandler
 	Compliance            *admin.ComplianceHandler

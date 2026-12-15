@@ -92,7 +92,6 @@ const SEGMENT_COLORS: Record<string, string> = {
   body_wait: '#94a3b8',
   body_receive: '#0ea5e9',
   api_key_auth: '#6366f1',
-  security_audit: '#f59e0b',
   account_select: '#10b981',
   user_queue: '#a855f7',
   account_queue: '#ec4899',

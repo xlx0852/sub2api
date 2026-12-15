@@ -62,9 +62,6 @@ func RegisterAdminRoutes(
 		// 系统设置
 		registerSettingsRoutes(admin, h)
 
-		// 数据管理
-		registerDataManagementRoutes(admin, h)
-
 		// 数据库备份恢复
 		registerBackupRoutes(admin, h)
 
@@ -98,9 +95,6 @@ func RegisterAdminRoutes(
 
 		// 渠道监控
 
-		// 风控中心
-		registerContentModerationRoutes(admin, h)
-
 		// 邀请返利（专属用户管理）
 		registerAffiliateRoutes(admin, h)
 	}
@@ -111,29 +105,6 @@ func registerAdminComplianceRoutes(admin *gin.RouterGroup, h *handler.Handlers) 
 	{
 		compliance.GET("", h.Admin.Compliance.GetStatus)
 		compliance.POST("/accept", h.Admin.Compliance.Accept)
-	}
-}
-
-func registerContentModerationRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
-	risk := admin.Group("/risk-control")
-	{
-		risk.GET("/config", h.Admin.ContentModeration.GetConfig)
-		risk.PUT("/config", h.Admin.ContentModeration.UpdateConfig)
-		risk.POST("/api-keys/test", h.Admin.ContentModeration.TestAPIKeys)
-		risk.GET("/status", h.Admin.ContentModeration.GetStatus)
-		risk.GET("/logs", h.Admin.ContentModeration.ListLogs)
-		risk.POST("/users/:user_id/unban", h.Admin.ContentModeration.UnbanUser)
-		risk.DELETE("/hashes", h.Admin.ContentModeration.DeleteFlaggedHash)
-		risk.DELETE("/hashes/all", h.Admin.ContentModeration.ClearFlaggedHashes)
-		risk.GET("/retrospective/status", h.Admin.ContentModeration.GetRetrospectiveStatus)
-		risk.POST("/retrospective/runs", h.Admin.ContentModeration.TriggerRetrospectiveReview)
-		risk.GET("/retrospective/runs", h.Admin.ContentModeration.ListRetrospectiveReviewRuns)
-		risk.GET("/retrospective/profiles", h.Admin.ContentModeration.ListRiskProfiles)
-		risk.GET("/retrospective/events", h.Admin.ContentModeration.ListRiskEvents)
-		risk.GET("/retrospective/evidence", h.Admin.ContentModeration.ListRetrospectiveEvidenceCases)
-		risk.POST("/retrospective/evidence/:evidence_id/authorize", h.Admin.ContentModeration.AuthorizeRetrospectiveEvidence)
-		risk.GET("/retrospective/evidence/:evidence_id/raw", h.Admin.ContentModeration.GetRawRetrospectiveEvidence)
-		risk.PUT("/retrospective/profiles/:user_id", h.Admin.ContentModeration.ReviewRiskProfile)
 	}
 }
 
@@ -508,29 +479,6 @@ func registerSettingsRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 		adminSettings.GET("/price-costs", h.Admin.Channel.ListPriceCosts)
 		adminSettings.POST("/price-costs", h.Admin.Channel.UpsertPriceCost)
 		adminSettings.DELETE("/price-costs/:id", h.Admin.Channel.DeletePriceCost)
-	}
-}
-
-func registerDataManagementRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
-	dataManagement := admin.Group("/data-management")
-	{
-		dataManagement.GET("/agent/health", h.Admin.DataManagement.GetAgentHealth)
-		dataManagement.GET("/config", h.Admin.DataManagement.GetConfig)
-		dataManagement.PUT("/config", h.Admin.DataManagement.UpdateConfig)
-		dataManagement.GET("/sources/:source_type/profiles", h.Admin.DataManagement.ListSourceProfiles)
-		dataManagement.POST("/sources/:source_type/profiles", h.Admin.DataManagement.CreateSourceProfile)
-		dataManagement.PUT("/sources/:source_type/profiles/:profile_id", h.Admin.DataManagement.UpdateSourceProfile)
-		dataManagement.DELETE("/sources/:source_type/profiles/:profile_id", h.Admin.DataManagement.DeleteSourceProfile)
-		dataManagement.POST("/sources/:source_type/profiles/:profile_id/activate", h.Admin.DataManagement.SetActiveSourceProfile)
-		dataManagement.POST("/s3/test", h.Admin.DataManagement.TestS3)
-		dataManagement.GET("/s3/profiles", h.Admin.DataManagement.ListS3Profiles)
-		dataManagement.POST("/s3/profiles", h.Admin.DataManagement.CreateS3Profile)
-		dataManagement.PUT("/s3/profiles/:profile_id", h.Admin.DataManagement.UpdateS3Profile)
-		dataManagement.DELETE("/s3/profiles/:profile_id", h.Admin.DataManagement.DeleteS3Profile)
-		dataManagement.POST("/s3/profiles/:profile_id/activate", h.Admin.DataManagement.SetActiveS3Profile)
-		dataManagement.POST("/backups", h.Admin.DataManagement.CreateBackupJob)
-		dataManagement.GET("/backups", h.Admin.DataManagement.ListBackupJobs)
-		dataManagement.GET("/backups/:job_id", h.Admin.DataManagement.GetBackupJob)
 	}
 }
 

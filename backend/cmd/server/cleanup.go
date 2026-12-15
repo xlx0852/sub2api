@@ -42,7 +42,6 @@ func provideCleanup(
 	quotaFlusher *service.UserPlatformQuotaUsageFlusher,
 	upstreamBillingProbe *service.UpstreamBillingProbeService,
 	quotaWindowSweep *service.QuotaWindowSweepService,
-	retrospectiveRisk *service.RetrospectiveRiskService,
 	openAICodexVersionSync *service.OpenAICodexVersionSyncService,
 ) func() {
 	return func() {
@@ -213,12 +212,6 @@ func provideCleanup(
 			{"UpstreamBillingProbeService", func() error {
 				if upstreamBillingProbe != nil {
 					upstreamBillingProbe.Stop()
-				}
-				return nil
-			}},
-			{"RetrospectiveRiskService", func() error {
-				if retrospectiveRisk != nil {
-					retrospectiveRisk.Stop()
 				}
 				return nil
 			}},

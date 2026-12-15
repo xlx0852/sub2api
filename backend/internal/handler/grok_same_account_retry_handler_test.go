@@ -209,7 +209,7 @@ func TestOpenAIGatewayHandlerChatCompletions_GrokRetryPinsAccountThenFailsOver(t
 		concurrencyService,
 		billingService,
 		service.NewAPIKeyService(nil, nil, nil, nil, nil, nil, cfg),
-		nil, nil, nil, nil, cfg,
+		nil, nil, nil, cfg,
 	)
 
 	apiKey := &service.APIKey{

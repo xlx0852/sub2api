@@ -46,19 +46,6 @@ func asStringAnyMap(v any) map[string]any {
 	return nil
 }
 
-func firstNonNil(values ...any) any {
-	for _, v := range values {
-		if v == nil {
-			continue
-		}
-		if s, ok := v.(string); ok && strings.TrimSpace(s) == "" {
-			continue
-		}
-		return v
-	}
-	return nil
-}
-
 func anyToFloat64(v any) *float64 {
 	if v == nil {
 		return nil
@@ -208,33 +195,6 @@ func extraInt(extra map[string]any, key string) *int {
 	case float32:
 		i := int(n)
 		return &i
-	}
-	return nil
-}
-
-func anyToInt64(v any) *int64 {
-	if v == nil {
-		return nil
-	}
-	switch n := v.(type) {
-	case int:
-		i := int64(n)
-		return &i
-	case int32:
-		i := int64(n)
-		return &i
-	case int64:
-		return &n
-	case float64:
-		i := int64(n)
-		return &i
-	case float32:
-		i := int64(n)
-		return &i
-	case json.Number:
-		if i, err := n.Int64(); err == nil {
-			return &i
-		}
 	}
 	return nil
 }

@@ -40,9 +40,6 @@ func MergeFirstOutputStages(base, detail *domain.FirstOutputStages) *domain.Firs
 	if base.APIKeyAuthMs == nil {
 		base.APIKeyAuthMs = detail.APIKeyAuthMs
 	}
-	if base.SecurityAuditMs == nil {
-		base.SecurityAuditMs = detail.SecurityAuditMs
-	}
 	if base.UserQueueMs == nil {
 		base.UserQueueMs = detail.UserQueueMs
 	}

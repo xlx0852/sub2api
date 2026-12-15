@@ -122,6 +122,22 @@ func TestMigrationsRunner_IsIdempotent_AndSchemaIsUpToDate(t *testing.T) {
 	requireColumn(t, tx, "scheduler_outbox", "dedup_key", "text", 0, true)
 	requireIndex(t, tx, "scheduler_outbox", "idx_scheduler_outbox_pending_dedup_key")
 
+	// risk control module retired: moderation and retrospective risk tables dropped
+	for _, table := range []string{
+		"content_moderation_logs",
+		"content_moderation_evidence",
+		"content_moderation_evidence_access_grants",
+		"content_moderation_operator_audits",
+		"content_moderation_review_runs",
+		"content_moderation_review_items",
+		"content_moderation_user_risk_profiles",
+		"content_moderation_risk_events",
+	} {
+		var regclass sql.NullString
+		require.NoError(t, tx.QueryRowContext(context.Background(), "SELECT to_regclass('public."+table+"')").Scan(&regclass))
+		require.False(t, regclass.Valid, "expected %s to be dropped", table)
+	}
+
 	// profit analysis module retired: cost configs and subscription ledgers dropped
 	for _, table := range []string{
 		"account_cost_configs",

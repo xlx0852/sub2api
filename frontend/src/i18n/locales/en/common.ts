@@ -198,7 +198,6 @@ export default {
     channelPricing: 'Sell Pricing',
     sellPricePolicies: 'Sell-Price Policies',
     endpointMonitor: 'Endpoint Monitor',
-    riskControl: 'Risk Control',
   },
 
   // Auth
