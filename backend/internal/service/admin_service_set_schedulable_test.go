@@ -92,22 +92,3 @@ func TestAdminService_SetAccountSchedulable_AllowsDisableErrorAccount(t *testing
 	require.Equal(t, 1, repo.setSchedulableN)
 	require.False(t, repo.lastSchedulable)
 }
-
-func TestAdminService_SetAccountSchedulable_RejectsSubscriptionBannedAccount(t *testing.T) {
-	repo := &accountRepoStubForSetSchedulable{
-		account: &Account{
-			ID:                 12,
-			Status:             StatusActive,
-			Schedulable:        false,
-			SubscriptionBanned: true,
-		},
-	}
-	svc := &adminServiceImpl{accountRepo: repo}
-
-	updated, err := svc.SetAccountSchedulable(context.Background(), 12, true)
-	require.Error(t, err)
-	require.Nil(t, updated)
-	require.Equal(t, 0, repo.setSchedulableN)
-	require.Equal(t, http.StatusBadRequest, infraerrors.Code(err))
-	require.Equal(t, "ACCOUNT_NOT_SCHEDULABLE", infraerrors.Reason(err))
-}

@@ -1,7 +1,7 @@
 export default {
     accounts: {
       title: '号池管理',
-      description: '管理上游账号供给池：凭证、模型映射、调度与账号成本倍率',
+      description: '管理上游账号供给池：凭证、模型映射与调度',
       createAccount: '添加号池账号',
       autoRefresh: '自动刷新',
       enableAutoRefresh: '启用自动刷新',
@@ -91,17 +91,15 @@ export default {
       trash: {
         title: '回收站',
         exit: '返回账号列表',
-        all: '已删除/封禁',
+        all: '已删除账号',
         deletedOnly: '仅已删除',
-        bannedOnly: '仅已封禁',
         empty: '回收站为空',
-        emptyDescription: '已删除和被封禁的账号会显示在这里。',
+        emptyDescription: '已删除的账号会显示在这里。',
         restore: '恢复',
         restoreSuccess: '账号已恢复',
         restoreFailed: '恢复账号失败',
         restoreConfirm: "确定要恢复账号 '{name}' 吗？",
         badgeDeleted: '已删除',
-        badgeBanned: '已封禁',
         hint: '回收站中的账号不会出现在正常列表，也不会参与调度。'
       },
       allGroups: '全部分组',
@@ -119,16 +117,12 @@ export default {
         models: '模型映射',
         routing: '路由策略',
         advanced: '高级设置',
-        cost: '成本配置',
         basicHint: '基础信息与调度。卖价在售价策略；按模型选号在分组路由；上游改名在「模型」Tab。',
         modelsHint: '【供给·出站】本号上游模型映射/白名单。不是售价，也不是分组选号。',
         routingHint: '请求头/路由相关出站覆盖（账号级）。',
-        advancedHint: '高级账号选项。',
-        costHint: '账号计费倍率等账号侧成本。用户卖价不在这里。',
-        costFooterHint: '订阅周期/封号在本页直接保存；账号倍率请点更新账号'
+        advancedHint: '高级账号选项。'
       },
-      cannotEnableSchedulableBanned: '已在成本配置中结算封号的账号不能开启调度，请先撤销封号或从回收站恢复',
-      bulkSchedulableSkippedBanned: '已跳过 {count} 个不可开启调度的账号',
+      cannotEnableSchedulableInactive: '仅 active 状态的账号可以开启调度，请先将账号恢复为 active',
       groupCountTotal: '共 {count} 个分组',
       columns: {
         name: '名称',
@@ -385,12 +379,6 @@ export default {
         officialQuotaHint: '来自上游账号的额度窗口，与本地扣费统计分开展示。',
         localConsumption: '本地消耗',
         localConsumptionHint: 'Gateway 记录的请求、Token、账号成本与用户扣费。',
-        financialSummary: '经营汇总',
-        profitMargin: '利润率',
-        profitRequests: '请求数',
-        currentCycleRange: '当前周期 {start} 至 {end}',
-        noActiveCycle: '暂无进行中的已确认订阅周期',
-        missingCycleHint: '近 30 天收入仍可查看；采购成本和利润需先录入当前订阅周期。',
         performance24h: '近 24 小时性能',
         performanceHint: '按请求类型区分生成耗时、首 Token 和连接质量。',
         diagnostics: '数据诊断',
@@ -977,18 +965,6 @@ export default {
 	  billingRateMultiplierHint: '手动纳入汇率、上游折扣、手续费和风险缓冲；0 表示成本记为 0',
       expiresAt: '过期时间',
       expiresAtHint: '留空表示不过期',
-      expiresAtFollowsCostCycle: '订阅账号过期时间跟随成本周期（starts_at + period_days；封号则为结算时间）',
-      expiresAtFollowsCostCycleShort: '跟随成本周期',
-	  rateMultiplierCostHint: '综合成本倍率 = 实际采购成本数值 ÷ 模型基础价格数值；由管理员手动维护，平台不自动换汇',
-	  costPreview: {
-		title: '成本与毛利样例',
-		hint: '仅用于即时试算，不保存基础价格和销售倍率，数值均不带货币单位。',
-		basePrice: '样例基础价格',
-		salesMultiplier: '销售倍率',
-		userCharge: '用户扣费',
-		accountCost: '账号成本',
-		grossMargin: '毛利'
-	  },
       upstreamBilling: {
         autoProbe: '自动探测上游声明倍率',
 		autoProbeHint: '启用后按全局周期刷新上游声明的计费信息，仅供参考，不会修改综合成本倍率。'

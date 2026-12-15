@@ -856,8 +856,6 @@ export interface Account {
 
   // Rate limit & scheduling fields
   schedulable: boolean
-  // 成本配置中手动「结算封号」且未撤销
-  subscription_banned?: boolean
   diagnostics_enabled?: boolean
   diagnostics_plan_count?: number
   diagnostics_enabled_count?: number

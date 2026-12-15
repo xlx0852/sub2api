@@ -15,8 +15,6 @@ DELETE /api/v1/admin/models/:id/price
 DELETE /api/v1/admin/openai/oauth/device/session
 DELETE /api/v1/admin/ops/alert-rules/:id
 DELETE /api/v1/admin/payment/providers/:id
-DELETE /api/v1/admin/profit/configs/:account_id
-DELETE /api/v1/admin/profit/cycles/:id
 DELETE /api/v1/admin/proxies/:id
 DELETE /api/v1/admin/redeem-codes/:id
 DELETE /api/v1/admin/risk-control/hashes
@@ -140,11 +138,6 @@ GET /api/v1/admin/payment/orders/:id
 GET /api/v1/admin/payment/providers
 GET /api/v1/admin/pricing/coverage-audit
 GET /api/v1/admin/pricing/resolution
-GET /api/v1/admin/profit/configs
-GET /api/v1/admin/profit/configs/:account_id/cycles
-GET /api/v1/admin/profit/overview
-GET /api/v1/admin/profit/summary
-GET /api/v1/admin/profit/trend
 GET /api/v1/admin/proxies
 GET /api/v1/admin/proxies/:id
 GET /api/v1/admin/proxies/:id/accounts
@@ -362,13 +355,6 @@ POST /api/v1/admin/payment/orders/:id/refund
 POST /api/v1/admin/payment/orders/:id/refund/query
 POST /api/v1/admin/payment/orders/:id/retry
 POST /api/v1/admin/payment/providers
-POST /api/v1/admin/profit/configs/:account_id/cycles
-POST /api/v1/admin/profit/configs/batch
-POST /api/v1/admin/profit/cycles/:id/termination
-POST /api/v1/admin/profit/cycles/:id/termination-preview
-POST /api/v1/admin/profit/refunds/:id/void
-POST /api/v1/admin/profit/terminations/:id/refunds
-POST /api/v1/admin/profit/terminations/:id/reverse
 POST /api/v1/admin/proxies
 POST /api/v1/admin/proxies/:id/quality-check
 POST /api/v1/admin/proxies/:id/test
@@ -517,8 +503,6 @@ PUT /api/v1/admin/ops/settings/metric-thresholds
 PUT /api/v1/admin/ops/upstream-errors/:id/resolve
 PUT /api/v1/admin/payment/config
 PUT /api/v1/admin/payment/providers/:id
-PUT /api/v1/admin/profit/configs/:account_id
-PUT /api/v1/admin/profit/configs/:account_id/auto-renew
 PUT /api/v1/admin/proxies/:id
 PUT /api/v1/admin/risk-control/config
 PUT /api/v1/admin/risk-control/retrospective/profiles/:user_id

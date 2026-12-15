@@ -219,10 +219,6 @@ func (r *accountRepository) GetByIDs(ctx context.Context, ids []int64) ([]*domai
 	if err != nil {
 		return nil, err
 	}
-	bannedSet, err := r.loadSubscriptionBannedAccountIDs(ctx, entAccounts)
-	if err != nil {
-		return nil, err
-	}
 
 	outByID := make(map[int64]*domain.Account, len(entAccounts))
 	for _, entAcc := range entAccounts {
@@ -230,8 +226,6 @@ func (r *accountRepository) GetByIDs(ctx context.Context, ids []int64) ([]*domai
 		if out == nil {
 			continue
 		}
-		out.SubscriptionBanned = bannedSet[entAcc.ID]
-
 		// Prefer the preloaded proxy edge when available.
 		if entAcc.Edges.Proxy != nil {
 			out.Proxy = proxyEntityToService(entAcc.Edges.Proxy)
@@ -505,21 +499,6 @@ func (r *accountRepository) ReassignAccountReferences(ctx context.Context, fromI
 		return errors.New("account repository SQL executor not configured")
 	}
 
-	// 1:1 成本配置：目标已有则丢弃来源，否则迁移。
-	if _, err := r.sql.ExecContext(ctx, `
-		DELETE FROM account_cost_configs src
-		WHERE src.account_id = $1
-		  AND EXISTS (SELECT 1 FROM account_cost_configs dst WHERE dst.account_id = $2)
-	`, fromID, toID); err != nil {
-		return fmt.Errorf("reassign cost configs delete: %w", err)
-	}
-	if _, err := r.sql.ExecContext(ctx, `
-		UPDATE account_cost_configs SET account_id = $2, updated_at = NOW()
-		WHERE account_id = $1
-	`, fromID, toID); err != nil {
-		return fmt.Errorf("reassign cost configs move: %w", err)
-	}
-
 	// 分组：目标已在同组则删来源关联，否则改绑。
 	if _, err := r.sql.ExecContext(ctx, `
 		DELETE FROM account_groups src
@@ -542,8 +521,6 @@ func (r *accountRepository) ReassignAccountReferences(ctx context.Context, fromI
 		sql  string
 	}{
 		{"usage_logs", `UPDATE usage_logs SET account_id = $2 WHERE account_id = $1`},
-		{"account_subscription_cycles", `UPDATE account_subscription_cycles SET account_id = $2, updated_at = NOW() WHERE account_id = $1`},
-		{"account_subscription_terminations", `UPDATE account_subscription_terminations SET account_id = $2, updated_at = NOW() WHERE account_id = $1`},
 		{"ops_error_logs", `UPDATE ops_error_logs SET account_id = $2 WHERE account_id = $1`},
 		{"ops_system_logs", `UPDATE ops_system_logs SET account_id = $2 WHERE account_id = $1`},
 		{"scheduled_test_plans", `UPDATE scheduled_test_plans SET account_id = $2, updated_at = NOW() WHERE account_id = $1`},
@@ -598,29 +575,6 @@ func (r *accountRepository) HardDelete(ctx context.Context, id int64) error {
 
 func (r *accountRepository) List(ctx context.Context, params pagination.PaginationParams) ([]domain.Account, *pagination.PaginationResult, error) {
 	return r.ListWithFilters(ctx, params, "", "", "", "", 0, "")
-}
-
-func accountBannedPredicate() dbpredicate.Account {
-	// 成本配置「结算封号」：存在未撤销的 account_subscription_terminations。
-	// 影子账号跟随母账号封号状态。
-	return dbpredicate.Account(func(s *entsql.Selector) {
-		t := entsql.Table("account_subscription_terminations")
-		s.Where(entsql.Exists(
-			entsql.Select().
-				From(t).
-				Where(entsql.And(
-					entsql.IsNull(t.C("reversed_at")),
-					entsql.Or(
-						entsql.ColumnsEQ(t.C("account_id"), s.C(dbaccount.FieldID)),
-						entsql.ColumnsEQ(t.C("account_id"), s.C(dbaccount.FieldParentAccountID)),
-					),
-				)),
-		))
-	})
-}
-
-func accountNotBannedPredicate() dbpredicate.Account {
-	return dbaccount.Not(accountBannedPredicate())
 }
 
 func accountListNeedsSoftDeleteSkip(status string) bool {
@@ -699,31 +653,16 @@ func (r *accountRepository) accountListFilteredQuery(platform, accountType, stat
 					))
 				}),
 			)
-		case domain.AccountListStatusTrash:
-			// 回收站：软删除 + 成本配置手动结算封号
-			q = q.Where(dbaccount.Or(
-				dbaccount.DeletedAtNotNil(),
-				accountBannedPredicate(),
-			))
-		case domain.AccountListStatusDeleted:
+		case domain.AccountListStatusTrash, domain.AccountListStatusDeleted:
 			q = q.Where(dbaccount.DeletedAtNotNil())
-		case domain.AccountListStatusBanned, "forbidden":
-			q = q.Where(accountBannedPredicate())
 		case domain.StatusError:
-			// 普通 error 仍可在服役列表筛选；手动封号走 banned/trash
-			q = q.Where(
-				dbaccount.StatusEQ(domain.StatusError),
-				accountNotBannedPredicate(),
-			)
+			q = q.Where(dbaccount.StatusEQ(domain.StatusError))
 		default:
 			if status == "inactive" {
 				status = domain.StatusDisabled
 			}
-			q = q.Where(dbaccount.StatusEQ(status), accountNotBannedPredicate())
+			q = q.Where(dbaccount.StatusEQ(status))
 		}
-	} else {
-		// 默认列表排除封禁类账号（软删除由 SoftDeleteMixin 排除）
-		q = q.Where(accountNotBannedPredicate())
 	}
 	if search != "" {
 		q = q.Where(dbaccount.NameContainsFold(search))
@@ -1136,20 +1075,6 @@ func (r *accountRepository) Restore(ctx context.Context, id int64) error {
 	}
 	if err := retiredSupplyWriteError(platform, accountType); err != nil {
 		return err
-	}
-
-	// 若存在成本配置手动封号，先撤销未冲销的 termination，再恢复服役。
-	if r.sql != nil {
-		if _, err := r.sql.ExecContext(ctx, `
-			UPDATE account_subscription_terminations
-			SET reversed_at = NOW(),
-			    reversal_reason = COALESCE(NULLIF(reversal_reason, ''), 'restored_from_account_trash'),
-			    updated_at = NOW()
-			WHERE reversed_at IS NULL
-			  AND account_id = $1
-		`, id); err != nil {
-			return err
-		}
 	}
 
 	_, err = r.client.Account.Update().
@@ -1970,16 +1895,11 @@ func (r *accountRepository) BulkUpdate(ctx context.Context, ids []int64, updates
 	}
 	if updates.Schedulable != nil {
 		if *updates.Schedulable {
-			// 打开调度时：仅 active 且无未撤销成本封号结算的账号可打开。
+			// 打开调度时：仅 active 账号可打开。
 			// 本谓词是 Account.IsSchedulable（internal/domain/account_entity.go，唯一事实源）
 			// 的持久化侧镜像，两处必须同口径（等价性由 account_schedulable_predicate_test.go 锁定）。
 			setClauses = append(setClauses, `schedulable = CASE
 				WHEN status = 'active'
-				 AND NOT EXISTS (
-					SELECT 1 FROM account_subscription_terminations t
-					WHERE t.reversed_at IS NULL
-					  AND (t.account_id = accounts.id OR t.account_id = accounts.parent_account_id)
-				)
 				THEN TRUE ELSE FALSE END`)
 		} else {
 			setClauses = append(setClauses, "schedulable = $"+itoa(idx))
@@ -2135,10 +2055,6 @@ func (r *accountRepository) accountsToService(ctx context.Context, accounts []*d
 	if err != nil {
 		return nil, err
 	}
-	bannedSet, err := r.loadSubscriptionBannedAccountIDs(ctx, accounts)
-	if err != nil {
-		return nil, err
-	}
 
 	outAccounts := make([]domain.Account, 0, len(accounts))
 	for _, acc := range accounts {
@@ -2146,7 +2062,6 @@ func (r *accountRepository) accountsToService(ctx context.Context, accounts []*d
 		if out == nil {
 			continue
 		}
-		out.SubscriptionBanned = bannedSet[acc.ID]
 		if acc.ProxyID != nil {
 			if proxy, ok := proxyMap[*acc.ProxyID]; ok {
 				out.Proxy = proxy
@@ -2182,61 +2097,6 @@ func tempUnschedulablePredicate() dbpredicate.Account {
 			entsql.LTE(col, entsql.Expr("NOW()")),
 		))
 	})
-}
-
-func (r *accountRepository) loadSubscriptionBannedAccountIDs(ctx context.Context, accounts []*dbent.Account) (map[int64]bool, error) {
-	out := make(map[int64]bool)
-	if r == nil || r.sql == nil || len(accounts) == 0 {
-		return out, nil
-	}
-	ids := make([]int64, 0, len(accounts)*2)
-	for _, acc := range accounts {
-		if acc == nil {
-			continue
-		}
-		ids = append(ids, acc.ID)
-		if acc.ParentAccountID != nil && *acc.ParentAccountID > 0 {
-			ids = append(ids, *acc.ParentAccountID)
-		}
-	}
-	ids = uniquePositiveInt64s(ids)
-	if len(ids) == 0 {
-		return out, nil
-	}
-	rows, err := r.sql.QueryContext(ctx, `
-		SELECT DISTINCT account_id
-		FROM account_subscription_terminations
-		WHERE reversed_at IS NULL
-		  AND account_id = ANY($1)
-	`, pq.Array(ids))
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = rows.Close() }()
-	terminatedRoots := make(map[int64]bool)
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		terminatedRoots[id] = true
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	for _, acc := range accounts {
-		if acc == nil {
-			continue
-		}
-		if terminatedRoots[acc.ID] {
-			out[acc.ID] = true
-			continue
-		}
-		if acc.ParentAccountID != nil && terminatedRoots[*acc.ParentAccountID] {
-			out[acc.ID] = true
-		}
-	}
-	return out, nil
 }
 
 func (r *accountRepository) loadProxies(ctx context.Context, proxyIDs []int64) (map[int64]*domain.Proxy, error) {

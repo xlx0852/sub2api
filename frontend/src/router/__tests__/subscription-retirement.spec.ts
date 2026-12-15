@@ -53,7 +53,7 @@ describe('user subscription mode retirement', () => {
     expect(paths.has('/subscriptions')).toBe(false)
     expect(paths.has('/admin/subscriptions')).toBe(false)
     expect(paths.has('/admin/orders/plans')).toBe(false)
-    expect(paths.has('/admin/profit')).toBe(true)
+    expect(paths.has('/admin/profit')).toBe(false)
     expect(paths.has('/admin/accounts')).toBe(true)
   })
 })

@@ -199,7 +199,6 @@ export default {
     sellPricePolicies: '售价策略',
     endpointMonitor: '端点监控',
     riskControl: '风控中心',
-    profit: '利润分析',
   },
 
   // Auth

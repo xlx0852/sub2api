@@ -248,7 +248,6 @@ func AccountFromServiceShallow(a *service.Account) *Account {
 		GroupIDs:                   a.GroupIDs,
 		ParentAccountID:            a.ParentAccountID,
 		QuotaDimension:             a.QuotaDimension,
-		SubscriptionBanned:         a.SubscriptionBanned,
 	}
 
 	// 提取 OAuth/SetupToken 专有调度配置（仅 Anthropic 账号有效）

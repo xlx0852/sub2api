@@ -5,23 +5,6 @@
     width="wide"
     @close="handleClose"
   >
-    <div v-if="showPostCreateCost" class="space-y-4" data-testid="create-account-cost-step">
-      <div class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:border-emerald-900/50 dark:bg-emerald-950/20 dark:text-emerald-300">
-        {{ t('admin.accounts.accountCreated') }} · {{ t('admin.profit.configure') }}
-      </div>
-      <AccountCostConfigPanel
-        :active="showPostCreateCost"
-        :account-id="postCreateCostAccount?.id ?? null"
-        :account-name="postCreateCostAccount?.name"
-        :account-type="postCreateCostAccount?.type"
-        :account-platform="postCreateCostAccount?.platform"
-        :show-account-header="true"
-        :show-inline-save="true"
-        :compact="true"
-        @saved="emit('created', postCreateCostAccount || undefined)"
-      />
-    </div>
-    <template v-else>
     <!-- Step Indicator for OAuth accounts -->
     <div v-if="isOAuthFlow" class="mb-6 flex items-center justify-center">
       <div class="flex items-center space-x-4">
@@ -1104,15 +1087,6 @@
           <p class="input-hint">{{ t('admin.accounts.billingRateMultiplierHint') }}</p>
         </div>
       </div>
-      <div
-        v-if="form.type === 'oauth' || form.type === 'setup-token'"
-        class="border-t border-gray-200 pt-4 dark:border-dark-600"
-        data-testid="create-account-expiry-section"
-      >
-        <label class="input-label">{{ t('admin.accounts.expiresAt') }}</label>
-        <input v-model="expiresAtInput" type="datetime-local" class="input" disabled readonly />
-        <p class="input-hint">{{ t('admin.accounts.expiresAtFollowsCostCycle') }}</p>
-      </div>
 
       <!-- OpenAI 自动透传开关（OAuth/API Key） -->
       <div
@@ -1689,15 +1663,9 @@
 
     </div>
 
-    </template>
 
     <template #footer>
-      <div v-if="showPostCreateCost" class="flex justify-end gap-3">
-        <button type="button" class="btn btn-primary" data-testid="create-account-cost-done" @click="handleClose">
-          {{ t('common.done') }}
-        </button>
-      </div>
-      <div v-else-if="step === 1" class="flex justify-end gap-3">
+      <div v-if="step === 1" class="flex justify-end gap-3">
         <button @click="handleClose" type="button" class="btn btn-secondary">
           {{ t('common.cancel') }}
         </button>
@@ -2048,7 +2016,6 @@ import type {
   OAuthInputMethod
 } from '@/types'
 import BaseDialog from '@/ui/BaseDialog.vue'
-import AccountCostConfigPanel from '@/components/admin/account/AccountCostConfigPanel.vue'
 import ConfirmDialog from '@/ui/ConfirmDialog.vue'
 import Select from '@/ui/Select.vue'
 import PlatformIcon from '@/components/common/PlatformIcon.vue'
@@ -2087,7 +2054,6 @@ import {
   platformAPIKeyConfig,
   platformCategoryPicker
 } from '@/features/admin-accounts/form/registry'
-import { formatDateTimeLocalInput, parseDateTimeLocalInput } from '@/utils/format'
 import { createStableObjectKeyResolver } from '@/utils/stableObjectKey'
 import {
   OPENAI_WS_MODE_CTX_POOL,
@@ -2216,8 +2182,6 @@ interface TempUnschedRuleForm {
 // State
 const step = ref(1)
 const submitting = ref(false)
-const postCreateCostAccount = ref<Account | null>(null)
-const showPostCreateCost = computed(() => !!postCreateCostAccount.value)
 const accountCategory = ref<'oauth-based' | 'apikey'>('apikey') // UI selection for account category
 const apiKeyBaseUrl = ref('https://api.anthropic.com')
 const apiKeyValue = ref('')
@@ -2604,8 +2568,7 @@ const form = reactive({
   load_factor: null as number | null,
   priority: 1,
   rate_multiplier: 1,
-  group_ids: [] as number[],
-  expires_at: null as number | null
+  group_ids: [] as number[]
 })
 
 // Helper to check if current type needs OAuth flow
@@ -2620,24 +2583,6 @@ const isOAuthFlow = computed(() => {
 const isManualInputMethod = computed(() => {
   if (form.platform === 'kimi') return false
   return oauthFlowRef.value?.inputMethod === 'manual'
-})
-
-const expiresAtInput = computed({
-  get: () => formatDateTimeLocal(form.expires_at),
-  set: (value: string) => {
-    form.expires_at = parseDateTimeLocal(value)
-  }
-})
-
-const accountExpiryPayload = computed(() => {
-  const isSub = form.type === 'oauth' || form.type === 'setup-token'
-  // API Key 等非订阅账号不携带调度过期；订阅号仍提交表单值（后端 OAuth 会忽略 expires_at）
-  if (!isSub) {
-    return { expires_at: null as number | null }
-  }
-  return {
-    expires_at: form.expires_at
-  }
 })
 
 const canExchangeCode = computed(() => {
@@ -3070,17 +3015,8 @@ const ensureAntigravityMixedChannelConfirmed = async (onConfirm: () => Promise<v
 }
 
 
-const finishCreateSuccess = (account?: Account | null, options?: { skipCost?: boolean }) => {
+const finishCreateSuccess = (account?: Account | null) => {
   emit('created', account || undefined)
-  const shouldOfferCost =
-    !options?.skipCost &&
-    !!account &&
-    (account.type === 'oauth' || account.type === 'setup-token')
-  if (shouldOfferCost) {
-    postCreateCostAccount.value = account
-    step.value = 1
-    return
-  }
   handleClose()
 }
 
@@ -3128,7 +3064,6 @@ const resetForm = () => {
   form.priority = 1
   form.rate_multiplier = 1
   form.group_ids = []
-  form.expires_at = null
   accountCategory.value = 'apikey'
   apiKeyBaseUrl.value = 'https://api.anthropic.com'
   apiKeyValue.value = ''
@@ -3196,7 +3131,6 @@ const resetForm = () => {
 }
 
 const handleClose = () => {
-  postCreateCostAccount.value = null
   if (openaiDeviceOAuth.session.value) void openaiDeviceOAuth.cancel()
   if (grokDeviceOAuth.session.value) void grokDeviceOAuth.cancel()
   if (kimiOAuth.session.value) void kimiOAuth.cancel()
@@ -3446,7 +3380,6 @@ const handleSubmit = async () => {
     ...form,
     group_ids: form.group_ids,
     extra,
-    ...accountExpiryPayload.value
   })
 }
 
@@ -3510,7 +3443,7 @@ const handleCreateOpenAIDeviceAccount = async () => {
       group_ids: form.group_ids
     })
     appStore.showSuccess(t('admin.accounts.accountCreated'))
-    finishCreateSuccess(null, { skipCost: true })
+    finishCreateSuccess(null)
   } catch (error: any) {
     const message =
       error?.response?.data?.message ||
@@ -3545,7 +3478,7 @@ const handleCreateGrokDeviceAccount = async () => {
       group_ids: form.group_ids
     })
     appStore.showSuccess(t('admin.accounts.accountCreated'))
-    finishCreateSuccess(null, { skipCost: true })
+    finishCreateSuccess(null)
   } catch (error: any) {
     const message =
       error?.response?.data?.message ||
@@ -3577,7 +3510,7 @@ const handleCreateKimiAccount = async () => {
       ...(modelMapping ? { model_mapping: modelMapping } : {})
     })
     appStore.showSuccess(t('admin.accounts.accountCreated'))
-    finishCreateSuccess(null, { skipCost: true })
+    finishCreateSuccess(null)
   } catch (error: any) {
     const message = apiErrorMessage(error, t('admin.accounts.failedToCreate'))
     kimiOAuth.error.value = message
@@ -3600,9 +3533,6 @@ const handleValidateRefreshToken = (rt: string) => {
 const handleValidateSessionToken = (_sessionToken: string) => {
   // Session token validation removed
 }
-
-const formatDateTimeLocal = formatDateTimeLocalInput
-const parseDateTimeLocal = parseDateTimeLocalInput
 
 // Create account and handle success/failure
 const createAccountAndFinish = async (
@@ -3702,7 +3632,6 @@ const createAccountAndFinish = async (
     priority: form.priority,
     rate_multiplier: form.rate_multiplier,
     group_ids: form.group_ids,
-    ...accountExpiryPayload.value
   })
 }
 
@@ -3764,7 +3693,6 @@ const handleGrokValidateRT = async (refreshTokenInput: string) => {
           priority: form.priority,
           rate_multiplier: form.rate_multiplier,
           group_ids: form.group_ids,
-          ...accountExpiryPayload.value
         })
         lastCreatedAccount = created
         successCount++
@@ -3784,7 +3712,7 @@ const handleGrokValidateRT = async (refreshTokenInput: string) => {
       if (refreshTokens.length === 1 && lastCreatedAccount) {
         finishCreateSuccess(lastCreatedAccount)
       } else {
-        finishCreateSuccess(null, { skipCost: true })
+        finishCreateSuccess(null)
       }
     } else if (successCount > 0) {
       appStore.showWarning(t('admin.accounts.oauth.batchPartialSuccess', { success: successCount, failed: failedCount }))
@@ -3861,12 +3789,11 @@ const handleOpenAIExchange = async (authCode: string) => {
         priority: form.priority,
         rate_multiplier: form.rate_multiplier,
         group_ids: form.group_ids,
-        ...accountExpiryPayload.value
       })
       appStore.showSuccess(t('admin.accounts.accountCreated'))
     }
 
-    finishCreateSuccess(null, { skipCost: true })
+    finishCreateSuccess(null)
   } catch (error: any) {
     oauthClient.error.value = apiErrorMessage(error, t('admin.accounts.oauth.authFailed'))
     appStore.showError(oauthClient.error.value)
@@ -3936,7 +3863,6 @@ const handleOpenAIImportCodexSession = async (content: string) => {
       priority: form.priority,
       rate_multiplier: form.rate_multiplier,
       group_ids: form.group_ids,
-      ...accountExpiryPayload.value,
       credential_extras: Object.keys(credentialExtras).length > 0 ? credentialExtras : undefined,
       extra,
       update_existing: true
@@ -3952,7 +3878,7 @@ const handleOpenAIImportCodexSession = async (content: string) => {
 
     if (successCount > 0 && result.failed === 0) {
       appStore.showSuccess(t('admin.accounts.oauth.openai.codexSessionImportSuccess', params))
-      finishCreateSuccess(null, { skipCost: true })
+      finishCreateSuccess(null)
       return
     }
 
@@ -4009,13 +3935,12 @@ const handleOpenAIImportCodexPAT = async (accessToken: string) => {
       priority: form.priority,
       rate_multiplier: form.rate_multiplier,
       group_ids: form.group_ids,
-      ...accountExpiryPayload.value,
       credential_extras: Object.keys(credentialExtras).length > 0 ? credentialExtras : undefined,
       extra
     })
 
     appStore.showSuccess(t('admin.accounts.messages.accountCreated'))
-    finishCreateSuccess(null, { skipCost: true })
+    finishCreateSuccess(null)
   } catch (error: any) {
     oauthClient.error.value =
       apiErrorMessage(error, t('admin.accounts.oauth.openai.codexPatImportFailed'))
@@ -4102,7 +4027,6 @@ const handleOpenAIBatchRT = async (refreshTokenInput: string, clientId?: string)
             priority: form.priority,
             rate_multiplier: form.rate_multiplier,
             group_ids: form.group_ids,
-            ...accountExpiryPayload.value
           })
         }
 
@@ -4121,7 +4045,7 @@ const handleOpenAIBatchRT = async (refreshTokenInput: string, clientId?: string)
           ? t('admin.accounts.oauth.batchSuccess', { count: successCount })
           : t('admin.accounts.accountCreated')
       )
-      finishCreateSuccess(null, { skipCost: true })
+      finishCreateSuccess(null)
     } else if (successCount > 0 && failedCount > 0) {
       appStore.showWarning(
         t('admin.accounts.oauth.batchPartialSuccess', { success: successCount, failed: failedCount })
@@ -4199,7 +4123,6 @@ const handleAntigravityValidateRT = async (refreshTokenInput: string) => {
           priority: form.priority,
           rate_multiplier: form.rate_multiplier,
           group_ids: form.group_ids,
-          ...accountExpiryPayload.value
         })
         await adminAPI.accounts.create(createPayload)
         successCount++
@@ -4217,7 +4140,7 @@ const handleAntigravityValidateRT = async (refreshTokenInput: string) => {
           ? t('admin.accounts.oauth.batchSuccess', { count: successCount })
           : t('admin.accounts.accountCreated')
       )
-      finishCreateSuccess(null, { skipCost: true })
+      finishCreateSuccess(null)
     } else if (successCount > 0 && failedCount > 0) {
       appStore.showWarning(
         t('admin.accounts.oauth.batchPartialSuccess', { success: successCount, failed: failedCount })

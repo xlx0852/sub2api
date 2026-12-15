@@ -143,12 +143,6 @@ const GroupSelectorStub = defineComponent({
   `
 })
 
-const AccountCostConfigPanelStub = defineComponent({
-  name: 'AccountCostConfigPanel',
-  emits: ['saved'],
-  template: '<button type="button" data-testid="inner-cost-save" @click="$emit(\'saved\', { account_expires_at: \'2026-10-01T00:00:00Z\' })">save cost</button>'
-})
-
 function buildAccount() {
   return {
     id: 1,
@@ -278,25 +272,13 @@ function mountModal(account = buildAccount()) {
         Icon: true,
         ProxySelector: true,
         GroupSelector: GroupSelectorStub,
-        ModelWhitelistSelector: ModelWhitelistSelectorStub,
-        AccountCostConfigPanel: AccountCostConfigPanelStub
+        ModelWhitelistSelector: ModelWhitelistSelectorStub
       }
     }
   })
 }
 
 describe('EditAccountModal', () => {
-  it('keeps the cost tab open and does not emit account updated after the inner save', async () => {
-    const wrapper = mountModal(buildGrokOAuthAccount())
-
-    await wrapper.get('[data-testid="edit-account-tab-cost"]').trigger('click')
-    await wrapper.get('[data-testid="inner-cost-save"]').trigger('click')
-
-    expect(wrapper.get('[data-testid="edit-account-cost-section"]').isVisible()).toBe(true)
-    expect(wrapper.emitted('updated')).toBeUndefined()
-    expect(wrapper.emitted('close')).toBeUndefined()
-  })
-
   it('keeps comprehensive cost multiplier operator-controlled and removes legacy auto-sync', async () => {
     const account = buildAccount()
     account.rate_multiplier = 7.1
@@ -310,16 +292,10 @@ describe('EditAccountModal', () => {
     updateAccountMock.mockResolvedValue(account)
 
     const wrapper = mountModal(account)
-    await wrapper.get('[data-testid="edit-account-tab-cost"]').trigger('click')
+    expect(wrapper.find('[data-testid="edit-account-tab-cost"]').exists()).toBe(false)
     const input = wrapper.get<HTMLInputElement>('[data-testid="edit-account-rate-multiplier"]')
     expect(input.attributes('disabled')).toBeUndefined()
     expect(input.element.value).toBe('7.1')
-    const preview = wrapper.get('[data-testid="account-cost-preview"]')
-    expect(preview.text()).toContain('1.0000')
-    expect(preview.text()).toContain('7.1000')
-    expect(preview.text()).toContain('-6.1000')
-    expect(preview.text()).not.toContain('$')
-    expect(preview.text()).not.toContain('¥')
 
     await input.setValue('7.25')
     await wrapper.get('form#edit-account-form').trigger('submit.prevent')
@@ -328,6 +304,20 @@ describe('EditAccountModal', () => {
     expect(updateAccountMock).toHaveBeenCalledTimes(1)
     expect(updateAccountMock.mock.calls[0]?.[1]?.rate_multiplier).toBe(7.25)
     expect(updateAccountMock.mock.calls[0]?.[1]?.extra).not.toHaveProperty('upstream_billing_rate_sync_enabled')
+  })
+
+  it('shows upstream billing auto-probe toggle in advanced tab for API key accounts', async () => {
+    const account = buildAccount()
+    account.extra = { upstream_billing_probe_enabled: true }
+    updateAccountMock.mockReset()
+    checkMixedChannelRiskMock.mockReset()
+    checkMixedChannelRiskMock.mockResolvedValue({ has_risk: false })
+    updateAccountMock.mockResolvedValue(account)
+
+    const wrapper = mountModal(account)
+    await wrapper.get('[data-testid="edit-account-tab-advanced"]').trigger('click')
+    expect(wrapper.find('[data-testid="edit-account-upstream-billing"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="upstream-billing-auto-probe"]').exists()).toBe(true)
   })
 
   it('reopening the same account rehydrates the OpenAI whitelist from props', async () => {

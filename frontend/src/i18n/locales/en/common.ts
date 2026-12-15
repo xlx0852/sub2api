@@ -199,7 +199,6 @@ export default {
     sellPricePolicies: 'Sell-Price Policies',
     endpointMonitor: 'Endpoint Monitor',
     riskControl: 'Risk Control',
-    profit: 'Profit',
   },
 
   // Auth

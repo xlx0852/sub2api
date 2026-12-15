@@ -31,7 +31,6 @@ type KimiDeviceSessionStore = ports.KimiDeviceSessionStore
 type LeaderLockCache = ports.LeaderLockCache
 type OpenAI403CounterCache = ports.OpenAI403CounterCache
 type OpsRepository = ports.OpsRepository
-type ProfitRepository = ports.ProfitRepository
 type ProviderOAuthSessionStore = ports.ProviderOAuthSessionStore
 type ProxyExitInfoProber = ports.ProxyExitInfoProber
 type ProxyLatencyCache = ports.ProxyLatencyCache

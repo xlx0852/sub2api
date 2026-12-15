@@ -131,8 +131,6 @@ func TestBulkUpdateSQLKeepsSchedulablePredicate(t *testing.T) {
 
 	require.Contains(t, src, `WHEN status = 'active'`,
 		"BulkUpdate 打开调度时必须只允许 active 账号（与 IsSchedulable 对齐）")
-	require.Contains(t, src, "account_subscription_terminations",
-		"BulkUpdate 打开调度时必须排除未撤销封号（与 IsSchedulable 对齐）")
 	require.Contains(t, src, "schedulable = FALSE",
 		"BulkUpdate 进入 error/disabled 时必须强制关闭调度")
 }

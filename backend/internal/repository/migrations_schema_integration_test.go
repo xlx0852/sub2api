@@ -122,13 +122,17 @@ func TestMigrationsRunner_IsIdempotent_AndSchemaIsUpToDate(t *testing.T) {
 	requireColumn(t, tx, "scheduler_outbox", "dedup_key", "text", 0, true)
 	requireIndex(t, tx, "scheduler_outbox", "idx_scheduler_outbox_pending_dedup_key")
 
-	// subscription ban settlement and received-refund ledgers
-	requireColumn(t, tx, "account_subscription_terminations", "effective_at", "timestamp with time zone", 0, false)
-	requireColumn(t, tx, "account_subscription_terminations", "reversed_at", "timestamp with time zone", 0, true)
-	requireIndex(t, tx, "account_subscription_terminations", "account_subscription_terminations_active_cycle_idx")
-	requireColumn(t, tx, "account_subscription_refunds", "amount", "numeric", 0, false)
-	requireColumn(t, tx, "account_subscription_refunds", "voided_at", "timestamp with time zone", 0, true)
-	requireIndex(t, tx, "account_subscription_refunds", "account_subscription_refunds_termination_received_idx")
+	// profit analysis module retired: cost configs and subscription ledgers dropped
+	for _, table := range []string{
+		"account_cost_configs",
+		"account_subscription_cycles",
+		"account_subscription_terminations",
+		"account_subscription_refunds",
+	} {
+		var regclass sql.NullString
+		require.NoError(t, tx.QueryRowContext(context.Background(), "SELECT to_regclass('public."+table+"')").Scan(&regclass))
+		require.False(t, regclass.Valid, "expected %s to be dropped", table)
+	}
 
 	// ops_system_logs: API key id index for operational log triage
 	requireColumn(t, tx, "ops_system_logs", "api_key_id", "bigint", 0, true)

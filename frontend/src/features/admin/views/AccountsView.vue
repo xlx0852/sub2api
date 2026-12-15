@@ -255,7 +255,7 @@
                           :class="row.schedulable ? 'bg-primary-500 hover:bg-primary-600' : 'bg-gray-200 hover:bg-gray-300 dark:bg-dark-600'"
                           :disabled="isSchedulableToggleDisabled(row)"
                           :aria-label="t('admin.accounts.columns.schedulable')"
-                          :title="!canEnableSchedulable(row) && !row.schedulable ? t('admin.accounts.cannotEnableSchedulableBanned') : undefined"
+                          :title="!canEnableSchedulable(row) && !row.schedulable ? t('admin.accounts.cannotEnableSchedulableInactive') : undefined"
                           @click.stop="handleToggleSchedulable(row)"
                         >
                           <span class="pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow transition" :class="row.schedulable ? 'translate-x-4' : 'translate-x-0'" />
@@ -294,10 +294,6 @@
                       v-if="isTrashDeleted(row)"
                       class="badge badge-gray text-xs"
                     >{{ t('admin.accounts.trash.badgeDeleted') }}</span>
-                    <span
-                      v-else-if="isTrashBanned(row)"
-                      class="badge badge-danger text-xs"
-                    >{{ t('admin.accounts.trash.badgeBanned') }}</span>
                     <AccountStatusIndicator
                       v-else
                       :account="row"
@@ -489,10 +485,6 @@
                 v-if="isTrashDeleted(row)"
                 class="badge badge-gray text-xs"
               >{{ t('admin.accounts.trash.badgeDeleted') }}</span>
-              <span
-                v-else-if="isTrashBanned(row)"
-                class="badge badge-danger text-xs"
-              >{{ t('admin.accounts.trash.badgeBanned') }}</span>
               <AccountStatusIndicator
                 v-else
                 :account="row"
@@ -506,7 +498,7 @@
               :disabled="isSchedulableToggleDisabled(row)"
               class="relative inline-flex h-5 w-9 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:focus:ring-offset-dark-800"
               :class="[row.schedulable ? 'bg-primary-500 hover:bg-primary-600' : 'bg-gray-200 hover:bg-gray-300 dark:bg-dark-600 dark:hover:bg-dark-500']"
-              :title="!canEnableSchedulable(row) && !row.schedulable ? t('admin.accounts.cannotEnableSchedulableBanned') : (row.schedulable ? t('admin.accounts.schedulableEnabled') : t('admin.accounts.schedulableDisabled'))"
+              :title="!canEnableSchedulable(row) && !row.schedulable ? t('admin.accounts.cannotEnableSchedulableInactive') : (row.schedulable ? t('admin.accounts.schedulableEnabled') : t('admin.accounts.schedulableDisabled'))"
             >
               <span class="pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out" :class="[row.schedulable ? 'translate-x-4' : 'translate-x-0']" />
             </button>
@@ -1592,40 +1584,34 @@ const accountMatchesCurrentFilters = (account: Account) => {
     const isRateLimited = Number.isFinite(rateLimitResetAt) && rateLimitResetAt > now
     const tempUnschedUntil = account.temp_unschedulable_until ? new Date(account.temp_unschedulable_until).getTime() : Number.NaN
     const isTempUnschedulable = Number.isFinite(tempUnschedUntil) && tempUnschedUntil > now
-    // 成本配置手动结算封号
-    const isBanned = Boolean(account.subscription_banned)
     const isDeleted = Boolean(account.deleted_at)
 
-    if (filters.status === 'trash') {
-      if (!isDeleted && !isBanned) return false
-    } else if (filters.status === 'deleted') {
+    if (filters.status === 'trash' || filters.status === 'deleted') {
       if (!isDeleted) return false
-    } else if (filters.status === 'banned') {
-      if (!isBanned || isDeleted) return false
     } else if (filters.status === 'active') {
-      if (isDeleted || isBanned) return false
+      if (isDeleted) return false
       if (account.status !== 'active' || isRateLimited || isTempUnschedulable || !account.schedulable) return false
     } else if (filters.status === 'rate_limited') {
-      if (isDeleted || isBanned) return false
+      if (isDeleted) return false
       if (account.status !== 'active' || !isRateLimited || isTempUnschedulable) return false
     } else if (filters.status === 'temp_unschedulable') {
-      if (isDeleted || isBanned) return false
+      if (isDeleted) return false
       if (account.status !== 'active' || !isTempUnschedulable) return false
     } else if (filters.status === 'unschedulable') {
-      if (isDeleted || isBanned) return false
+      if (isDeleted) return false
       if (account.status !== 'active' || account.schedulable || isRateLimited || isTempUnschedulable) return false
     } else if (filters.status === 'error') {
-      if (isDeleted || isBanned) return false
+      if (isDeleted) return false
       if (account.status !== 'error') return false
     } else if (filters.status === 'inactive') {
-      if (isDeleted || isBanned) return false
+      if (isDeleted) return false
       if (account.status !== 'inactive') return false
     } else if (account.status !== filters.status) {
       return false
     }
   } else {
-    // 默认服役列表：排除软删除与成本配置手动封号
-    if (account.deleted_at || account.subscription_banned) return false
+    // 默认服役列表：排除软删除
+    if (account.deleted_at) return false
   }
   if (filters.group) {
     const groupIds = account.group_ids ?? account.groups?.map((group) => group.id) ?? []
@@ -1862,17 +1848,13 @@ const confirmCreateSparkShadow = async () => {
 }
 const isTrashMode = computed(() => {
   const status = String((params as any).status || '')
-  return status === 'trash' || status === 'deleted' || status === 'banned'
+  return status === 'trash' || status === 'deleted'
 })
 
 const isTrashDeleted = (account: Account) => Boolean(account.deleted_at)
-const isTrashBanned = (account: Account) => {
-  if (account.deleted_at) return false
-  return Boolean(account.subscription_banned)
-}
 
 const canEnableSchedulable = (account: Account) => {
-  if (!account || account.deleted_at || account.subscription_banned) return false
+  if (!account || account.deleted_at) return false
   return account.status === 'active'
 }
 
@@ -1918,7 +1900,7 @@ const confirmDelete = async () => { if(!deletingAcc.value) return; try { await a
 const handleToggleSchedulable = async (a: Account) => {
   const nextSchedulable = !a.schedulable
   if (nextSchedulable && !canEnableSchedulable(a)) {
-    appStore.showError(t('admin.accounts.cannotEnableSchedulableBanned'))
+    appStore.showError(t('admin.accounts.cannotEnableSchedulableInactive'))
     return
   }
   togglingSchedulable.value = a.id

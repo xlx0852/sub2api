@@ -1039,24 +1039,19 @@
           </div>
         </div>
 
-        <div
-          v-if="supportsAccountExpiry"
-          class="grid grid-cols-1 gap-4 rounded-lg border border-gray-200 p-3 dark:border-dark-600"
-          data-testid="edit-account-expiry-section"
-        >
-          <div>
-            <label class="input-label">{{ t('admin.accounts.expiresAt') }}</label>
-            <input
-              v-model="expiresAtInput"
-              type="datetime-local"
-              class="input"
-              disabled
-              readonly
-              data-testid="edit-account-expires-at"
-            />
-            <p class="input-hint">{{ t('admin.accounts.expiresAtFollowsCostCycle') }}</p>
-          </div>
+        <div class="max-w-xs">
+          <label class="input-label">{{ t('admin.accounts.billingRateMultiplier') }}</label>
+          <input
+            v-model.number="form.rate_multiplier"
+            type="number"
+            min="0"
+            step="0.001"
+            class="input"
+            data-testid="edit-account-rate-multiplier"
+          />
+          <p class="input-hint">{{ t('admin.accounts.billingRateMultiplierHint') }}</p>
         </div>
+
       </div><!-- /edit-tab-basic-scheduling -->
 
       <!-- OpenAI 自动透传开关（OAuth/API Key） -->
@@ -1679,102 +1674,32 @@
         </div>
       </div>
 
-      <div v-show="activeEditTab === 'cost'" class="space-y-4" data-testid="edit-account-cost-section">
-        <div>
-          <h3 class="text-sm font-semibold text-gray-900 dark:text-white">{{ t('admin.profit.configure') }}</h3>
-          <p class="mt-0.5 text-xs text-gray-500 dark:text-dark-400">
-            {{ (account.type === 'oauth' || account.type === 'setup-token') ? t('admin.profit.costTypeAutoSubscription') : t('admin.profit.costTypeAutoMetered') }}
-          </p>
-        </div>
-        <div class="max-w-xs">
-          <label class="input-label">{{ t('admin.accounts.billingRateMultiplier') }}</label>
-          <input
-            v-model.number="form.rate_multiplier"
-            type="number"
-           
-            step="0.001"
-            class="input disabled:cursor-not-allowed disabled:opacity-60"
-            data-testid="edit-account-rate-multiplier"
+      <!-- 上游网关计费倍率探测（仅 API Key 账号） -->
+      <div
+        v-show="activeEditTab === 'advanced'"
+        v-if="account?.type === 'apikey'"
+        class="space-y-3 rounded-lg border border-gray-200 p-3 pt-4 dark:border-dark-600"
+        data-testid="edit-account-upstream-billing"
+      >
+        <div class="flex items-center justify-between gap-4">
+          <div>
+            <label class="input-label mb-0">{{ t('admin.accounts.upstreamBilling.autoProbe') }}</label>
+            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+              {{ t('admin.accounts.upstreamBilling.autoProbeHint') }}
+            </p>
+          </div>
+          <Toggle
+            :model-value="upstreamBillingAutoProbeEnabled"
+            data-testid="upstream-billing-auto-probe"
+            :aria-label="t('admin.accounts.upstreamBilling.autoProbe')"
+            @update:model-value="handleUpstreamBillingAutoProbeChange"
           />
-		  <p class="input-hint">{{ t('admin.accounts.rateMultiplierCostHint') }}</p>
-        </div>
-
-        <div class="rounded-lg border border-gray-200 p-3 dark:border-dark-600" data-testid="account-cost-preview">
-          <p class="text-sm font-medium text-gray-900 dark:text-white">
-            {{ t('admin.accounts.costPreview.title') }}
-          </p>
-          <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-            {{ t('admin.accounts.costPreview.hint') }}
-          </p>
-          <div class="mt-3 grid gap-3 sm:grid-cols-2">
-            <label class="text-xs text-gray-600 dark:text-gray-300">
-              {{ t('admin.accounts.costPreview.basePrice') }}
-              <input v-model.number="costPreview.basePrice" type="number" min="0" step="0.01" class="input mt-1" />
-            </label>
-            <label class="text-xs text-gray-600 dark:text-gray-300">
-              {{ t('admin.accounts.costPreview.salesMultiplier') }}
-              <input v-model.number="costPreview.salesMultiplier" type="number" min="0" step="0.01" class="input mt-1" />
-            </label>
-          </div>
-          <div class="mt-3 grid grid-cols-3 gap-2 text-xs">
-            <div class="rounded bg-gray-50 p-2 dark:bg-dark-700">
-              <span class="block text-gray-500">{{ t('admin.accounts.costPreview.userCharge') }}</span>
-              <strong class="mt-1 block tabular-nums">{{ formatPreviewNumber(costPreviewUserCharge) }}</strong>
-            </div>
-            <div class="rounded bg-gray-50 p-2 dark:bg-dark-700">
-              <span class="block text-gray-500">{{ t('admin.accounts.costPreview.accountCost') }}</span>
-              <strong class="mt-1 block tabular-nums">{{ formatPreviewNumber(costPreviewAccountCost) }}</strong>
-            </div>
-            <div class="rounded bg-gray-50 p-2 dark:bg-dark-700">
-              <span class="block text-gray-500">{{ t('admin.accounts.costPreview.grossMargin') }}</span>
-              <strong class="mt-1 block tabular-nums" :class="costPreviewGrossMargin < 0 ? 'text-red-600' : 'text-emerald-600'">
-                {{ formatPreviewNumber(costPreviewGrossMargin) }}
-              </strong>
-            </div>
-          </div>
-        </div>
-
-        <!-- 上游网关计费倍率探测（仅 API Key 账号） -->
-        <div v-if="account?.type === 'apikey'" class="space-y-3 rounded-lg border border-gray-200 p-3 dark:border-dark-600" data-testid="edit-account-upstream-billing">
-          <div class="flex items-center justify-between gap-4">
-            <div>
-              <label class="input-label mb-0">{{ t('admin.accounts.upstreamBilling.autoProbe') }}</label>
-              <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                {{ t('admin.accounts.upstreamBilling.autoProbeHint') }}
-              </p>
-            </div>
-            <Toggle
-              :model-value="upstreamBillingAutoProbeEnabled"
-              data-testid="upstream-billing-auto-probe"
-              :aria-label="t('admin.accounts.upstreamBilling.autoProbe')"
-              @update:model-value="handleUpstreamBillingAutoProbeChange"
-            />
-          </div>
-        </div>
-        <AccountCostConfigPanel
-          v-if="account.type === 'oauth' || account.type === 'setup-token'"
-          :active="show && !!account && activeEditTab === 'cost'"
-          :account-id="account.id"
-          :account-name="account.name"
-          :account-type="account.type"
-          :account-platform="account.platform"
-          :show-account-header="false"
-          :show-inline-save="true"
-          @saved="handleCostConfigSaved"
-        />
-        <div v-else class="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 dark:border-dark-600 dark:bg-dark-700" data-testid="edit-account-cost-metered">
-          <div class="font-medium text-gray-800 dark:text-dark-100">{{ t('admin.profit.metered') }}</div>
-          <p class="mt-0.5 text-xs text-gray-500 dark:text-dark-400">{{ t('admin.profit.costTypeAutoMetered') }}</p>
         </div>
       </div>
-
     </form>
 
     <template #footer>
-      <div v-if="account" class="flex w-full items-center justify-between gap-3">
-        <p class="text-xs text-gray-500 dark:text-dark-400">
-          <span v-if="activeEditTab === 'cost'">{{ t('admin.accounts.editTabs.costFooterHint') }}</span>
-        </p>
+      <div v-if="account" class="flex w-full items-center justify-end gap-3">
         <div class="flex justify-end gap-3">
         <button @click="handleClose" type="button" class="btn btn-secondary">
           {{ t('common.cancel') }}
@@ -1856,7 +1781,6 @@ import type {
 } from '@/types'
 import BaseDialog from '@/ui/BaseDialog.vue'
 import Toggle from '@/ui/Toggle.vue'
-import AccountCostConfigPanel from '@/components/admin/account/AccountCostConfigPanel.vue'
 import ConfirmDialog from '@/ui/ConfirmDialog.vue'
 import Select from '@/ui/Select.vue'
 import Icon from '@/components/icons/Icon.vue'
@@ -1895,7 +1819,7 @@ import {
   type MirasimRelayInput
 } from '@/features/admin-accounts/form/credentialsBuilder'
 import { platformAPIKeyConfig } from '@/features/admin-accounts/form/registry'
-import { formatDateTime, formatDateTimeLocalInput, parseDateTimeLocalInput } from '@/utils/format'
+import { formatDateTime } from '@/utils/format'
 import { createStableObjectKeyResolver } from '@/utils/stableObjectKey'
 import {
   OPENAI_WS_MODE_CTX_POOL,
@@ -1932,7 +1856,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 
-type EditAccountTab = 'basic' | 'models' | 'routing' | 'advanced' | 'cost'
+type EditAccountTab = 'basic' | 'models' | 'routing' | 'advanced'
 const activeEditTab = ref<EditAccountTab>('basic')
 // 池化/自定义错误码/请求头覆写仅 API key 有配置面；OAuth 打开「路由策略」会是空白页。
 const supportsRoutingTab = computed(() => {
@@ -1947,10 +1871,7 @@ const editTabs = computed(() => {
   if (supportsRoutingTab.value) {
     tabs.push({ id: 'routing', label: t('admin.accounts.editTabs.routing') })
   }
-  tabs.push(
-    { id: 'advanced', label: t('admin.accounts.editTabs.advanced') },
-    { id: 'cost', label: t('admin.accounts.editTabs.cost') },
-  )
+  tabs.push({ id: 'advanced', label: t('admin.accounts.editTabs.advanced') })
   return tabs
 })
 const activeEditTabHint = computed(() => t(`admin.accounts.editTabs.${activeEditTab.value}Hint` as const))
@@ -1969,11 +1890,6 @@ const appStore = useAppStore()
 // Spark 影子账号(parent_account_id 非空):代理恒继承母账号,不可独立编辑(外审 B/P1),
 // 故隐藏代理选择器。
 const isSparkShadow = computed(() => props.account?.parent_account_id != null)
-const isSubscriptionAccount = computed(
-  () => props.account?.type === 'oauth' || props.account?.type === 'setup-token'
-)
-// API Key 按量模式无账号调度过期概念；仅订阅号（成本周期）展示过期。
-const supportsAccountExpiry = computed(() => isSubscriptionAccount.value)
 // OAuth/setup-token 通用模型限制（Antigravity 使用独立映射 UI）
 const supportsOAuthModelRestriction = computed(() => {
   const platform = props.account?.platform
@@ -2514,16 +2430,8 @@ const form = reactive({
   priority: 1,
   rate_multiplier: 1,
   status: 'active' as 'active' | 'inactive' | 'error',
-  group_ids: [] as number[],
-  expires_at: null as number | null
+  group_ids: [] as number[]
 })
-
-const costPreview = reactive({ basePrice: 1, salesMultiplier: 1 })
-const normalizedPreviewNumber = (value: number) => Number.isFinite(value) && value > 0 ? value : 0
-const costPreviewUserCharge = computed(() => normalizedPreviewNumber(costPreview.basePrice) * normalizedPreviewNumber(costPreview.salesMultiplier))
-const costPreviewAccountCost = computed(() => normalizedPreviewNumber(costPreview.basePrice) * normalizedPreviewNumber(form.rate_multiplier))
-const costPreviewGrossMargin = computed(() => costPreviewUserCharge.value - costPreviewAccountCost.value)
-const formatPreviewNumber = (value: number) => Number.isFinite(value) ? value.toFixed(4) : '0.0000'
 
 // 上游网关计费信息仅自动探测供参考，不回写综合成本倍率。
 const upstreamBillingAutoProbeEnabled = ref(false)
@@ -2541,13 +2449,6 @@ const statusOptions = computed(() => {
     options.push({ value: 'error', label: t('admin.accounts.status.error') })
   }
   return options
-})
-
-const expiresAtInput = computed({
-  get: () => formatDateTimeLocal(form.expires_at),
-  set: (value: string) => {
-    form.expires_at = parseDateTimeLocal(value)
-  }
 })
 
 // Watchers
@@ -2625,7 +2526,6 @@ const syncFormFromAccount = (newAccount: Account | null) => {
     ? newAccount.status
     : 'active'
   form.group_ids = newAccount.group_ids || []
-  form.expires_at = newAccount.expires_at ?? null
 
   // 回填上游计费倍率探测开关（extra）
   const probeExtra = newAccount.extra as Record<string, unknown> | undefined
@@ -3207,9 +3107,6 @@ const ensureAntigravityMixedChannelConfirmed = async (onConfirm: () => Promise<v
   }
 }
 
-const formatDateTimeLocal = formatDateTimeLocalInput
-const parseDateTimeLocal = parseDateTimeLocalInput
-
 // Methods
 const handleClose = () => {
   antigravityMixedChannelConfirmed.value = false
@@ -3258,25 +3155,6 @@ const submitUpdateAccount = async (accountID: number, updatePayload: Record<stri
   }
 }
 
-const handleCostConfigSaved = async (payload?: { account_expires_at?: string | null }) => {
-  if (!props.account) return
-  if (payload && Object.prototype.hasOwnProperty.call(payload, 'account_expires_at')) {
-    const raw = payload.account_expires_at
-    if (!raw) {
-      form.expires_at = null
-    } else {
-      const ms = Date.parse(raw)
-      if (Number.isFinite(ms)) {
-        form.expires_at = Math.floor(ms / 1000)
-      }
-    }
-  }
-  // Cost configuration is saved by its own child panel. Do not emit the
-  // account-level `updated` event here: the parent list would replace the
-  // account prop while this drawer is open, resetting the active tab and
-  // making the outer account form race with the inner save.
-}
-
 const handleSubmit = async () => {
 
   if (!props.account) return
@@ -3306,13 +3184,6 @@ const handleSubmit = async () => {
     // 后端期望 proxy_id: 0 表示清除代理，而不是 null
     if (updatePayload.proxy_id === null) {
       updatePayload.proxy_id = 0
-    }
-    if (isSubscriptionAccount.value) {
-      // 订阅号过期时间由成本周期驱动，账号更新不覆盖
-      delete updatePayload.expires_at
-    } else {
-      // API Key 等非订阅账号无调度过期概念
-      updatePayload.expires_at = 0
     }
     // load_factor: 空值/NaN/0/负数 时发送 0（后端约定 <= 0 = 清除）
     const lf = form.load_factor

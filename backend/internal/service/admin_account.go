@@ -1030,9 +1030,9 @@ func (s *adminServiceImpl) SetAccountSchedulable(ctx context.Context, id int64, 
 		if err := rejectRetiredSupplyAccount(account); err != nil {
 			return nil, err
 		}
-		if account == nil || account.Status != StatusActive || account.SubscriptionBanned {
+		if account == nil || account.Status != StatusActive {
 			return nil, infraerrors.New(http.StatusBadRequest, "ACCOUNT_NOT_SCHEDULABLE",
-				"subscription-banned or inactive accounts cannot enable scheduling; reverse ban settlement first")
+				"inactive accounts cannot enable scheduling; restore/clear error first")
 		}
 	}
 	if err := s.accountRepo.SetSchedulable(ctx, id, schedulable); err != nil {
@@ -1410,5 +1410,3 @@ func (s *adminServiceImpl) ForceOpenAIPrivacy(ctx context.Context, account *Acco
 	account.Extra["privacy_mode"] = mode
 	return mode
 }
-
-

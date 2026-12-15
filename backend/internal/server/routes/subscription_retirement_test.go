@@ -35,12 +35,11 @@ func TestUserSubscriptionRoutesAreNotRegistered(t *testing.T) {
 		http.MethodGet + " /api/v1/admin/users/:id/subscriptions",
 		http.MethodGet + " /api/v1/payment/plans",
 		http.MethodGet + " /api/v1/admin/payment/plans",
+		http.MethodGet + " /api/v1/admin/profit/overview",
+		http.MethodGet + " /api/v1/admin/profit/configs/:account_id/cycles",
 	}
 	for _, route := range removed {
 		_, ok := registered[route]
 		require.False(t, ok, "%s must stay retired", route)
 	}
-
-	_, profitCyclesOK := registered[http.MethodGet+" /api/v1/admin/profit/configs/:account_id/cycles"]
-	require.True(t, profitCyclesOK, "account procurement subscription cycles must remain available")
 }

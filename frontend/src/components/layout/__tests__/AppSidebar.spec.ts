@@ -59,7 +59,7 @@ describe('AppSidebar retired user subscription mode', () => {
     expect(componentSource).not.toContain("'/subscriptions'")
     expect(componentSource).not.toContain("'/admin/subscriptions'")
     expect(componentSource).not.toContain("'/admin/orders/plans'")
-    expect(componentSource).toContain("'/admin/profit'")
+    expect(componentSource).not.toContain("'/admin/profit'")
     expect(componentSource).toContain("'/admin/accounts'")
   })
 

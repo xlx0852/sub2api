@@ -1,7 +1,7 @@
 export default {
     accounts: {
       title: 'Account Pool',
-      description: 'Manage upstream account supply pool: credentials, model mapping, scheduling, and account cost multipliers',
+      description: 'Manage upstream account supply pool: credentials, model mapping, and scheduling',
       createAccount: 'Add Pool Account',
       autoRefresh: 'Auto Refresh',
       enableAutoRefresh: 'Enable auto refresh',
@@ -88,17 +88,15 @@ export default {
       trash: {
         title: 'Trash',
         exit: 'Back to Accounts',
-        all: 'Deleted / Banned',
+        all: 'Deleted accounts',
         deletedOnly: 'Deleted only',
-        bannedOnly: 'Banned only',
         empty: 'Trash is empty',
-        emptyDescription: 'Deleted and banned accounts appear here.',
+        emptyDescription: 'Deleted accounts appear here.',
         restore: 'Restore',
         restoreSuccess: 'Account restored',
         restoreFailed: 'Failed to restore account',
         restoreConfirm: "Restore account '{name}'?",
         badgeDeleted: 'Deleted',
-        badgeBanned: 'Banned',
         hint: 'Accounts in trash are hidden from the normal list and are not scheduled.'
       },
       allGroups: 'All Groups',
@@ -118,16 +116,12 @@ export default {
         models: 'Models',
         routing: 'Routing',
         advanced: 'Advanced',
-        cost: 'Cost',
         basicHint: 'Identity and scheduling. Sell prices are on Sell-Price Policies; pick-by-model is Group routing; upstream rename is the Models tab.',
         modelsHint: '[Supply / outbound] Per-account upstream mapping/whitelist. Not sell price, not group account-picking.',
         routingHint: 'Outbound header/routing overrides (account-level).',
-        advancedHint: 'Advanced account options.',
-        costHint: 'Account billing multiplier / account-side cost. User sell price is not configured here.',
-        costFooterHint: 'Cycles and ban settlement save here; use Update for billing multiplier'
+        advancedHint: 'Advanced account options.'
       },
-      cannotEnableSchedulableBanned: 'Accounts marked banned in cost config cannot enable scheduling; reverse the ban settlement or restore from trash first',
-      bulkSchedulableSkippedBanned: 'Skipped {count} accounts that cannot enable scheduling',
+      cannotEnableSchedulableInactive: 'Only active accounts can enable scheduling; restore the account to active first',
       groupCountTotal: '{count} groups total',
       platforms: {
         anthropic: 'Anthropic',
@@ -725,18 +719,6 @@ export default {
 	  billingRateMultiplierHint: 'Manually include FX treatment, upstream discount, fees, and risk buffer; 0 records zero cost',
       expiresAt: 'Expires At',
       expiresAtHint: 'Leave empty for no expiration',
-      expiresAtFollowsCostCycle: 'For subscription accounts, expiry follows the cost cycle (starts_at + period_days; ban settlement time if terminated)',
-      expiresAtFollowsCostCycleShort: 'Follows cost cycle',
-	  rateMultiplierCostHint: 'Comprehensive cost multiplier = actual procurement cost number ÷ model base-price number. It is maintained manually; the platform does not convert FX.',
-	  costPreview: {
-		title: 'Cost and margin example',
-		hint: 'Live calculator only. Base price and sales multiplier are not saved; all results are unitless numbers.',
-		basePrice: 'Example base price',
-		salesMultiplier: 'Sales multiplier',
-		userCharge: 'User charge',
-		accountCost: 'Account cost',
-		grossMargin: 'Gross margin'
-	  },
       upstreamBilling: {
         autoProbe: 'Auto-probe upstream declared rate',
         autoProbeHint:
@@ -1339,12 +1321,6 @@ export default {
         officialQuotaHint: 'Upstream account quota windows, shown separately from local billing statistics.',
         localConsumption: 'Local consumption',
         localConsumptionHint: 'Requests, tokens, account cost, and user charges recorded by Gateway.',
-        financialSummary: 'Financial summary',
-        profitMargin: 'Margin',
-        profitRequests: 'Requests',
-        currentCycleRange: 'Current cycle {start} to {end}',
-        noActiveCycle: 'No confirmed active subscription cycle',
-        missingCycleHint: 'Last 30 days revenue remains available. Add the active subscription cycle to calculate purchase cost and profit.',
         performance24h: 'Last 24 hours performance',
         performanceHint: 'Generation latency, first token, and connection quality by request type.',
         diagnostics: 'Diagnostics',

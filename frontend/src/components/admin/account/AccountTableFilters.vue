@@ -27,13 +27,12 @@ const updatePrivacyMode = (value: string | number | boolean | null) => { emit('u
 const updateGroup = (value: string | number | boolean | null) => { emit('update:filters', { ...props.filters, group: value }) }
 const pOpts = computed(() => [{ value: '', label: t('admin.accounts.allPlatforms') }, { value: 'anthropic', label: 'Anthropic' }, { value: 'openai', label: 'OpenAI' }, { value: 'antigravity', label: 'Antigravity' }, { value: 'grok', label: 'Grok' }, { value: 'kimi', label: 'Kimi' }])
 const tOpts = computed(() => [{ value: '', label: t('admin.accounts.allTypes') }, { value: 'oauth', label: t('admin.accounts.oauthType') }, { value: 'setup-token', label: t('admin.accounts.setupToken') }, { value: 'apikey', label: t('admin.accounts.apiKey') }])
-const isTrashMode = computed(() => props.filters?.status === 'trash' || props.filters?.status === 'deleted' || props.filters?.status === 'banned')
+const isTrashMode = computed(() => props.filters?.status === 'trash' || props.filters?.status === 'deleted')
 const sOpts = computed(() => {
   if (isTrashMode.value) {
     return [
       { value: 'trash', label: t('admin.accounts.trash.all') },
-      { value: 'deleted', label: t('admin.accounts.trash.deletedOnly') },
-      { value: 'banned', label: t('admin.accounts.trash.bannedOnly') }
+      { value: 'deleted', label: t('admin.accounts.trash.deletedOnly') }
     ]
   }
   return [

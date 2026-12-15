@@ -30,7 +30,6 @@ const AccountPrivacyModeUnsetFilter = "__unset__"
 const (
 	AccountListStatusTrash   = "trash"
 	AccountListStatusDeleted = "deleted"
-	AccountListStatusBanned  = "banned"
 )
 
 // AccountBulkUpdate describes the fields that can be updated in a bulk operation.

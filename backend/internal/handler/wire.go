@@ -36,7 +36,6 @@ func ProvideAdminHandlers(
 	paymentHandler *admin.PaymentHandler,
 	affiliateHandler *admin.AffiliateHandler,
 	complianceHandler *admin.ComplianceHandler,
-	profitHandler *admin.ProfitHandler,
 	upstreamBillingProbe *service.UpstreamBillingProbeService,
 	idempotency *service.IdempotencyCoordinator,
 ) *AdminHandlers {
@@ -74,7 +73,6 @@ func ProvideAdminHandlers(
 		Payment:               paymentHandler,
 		Affiliate:             affiliateHandler,
 		Compliance:            complianceHandler,
-		Profit:                profitHandler,
 	}
 }
 
@@ -115,7 +113,6 @@ func ProvideHandlers(
 	paymentWebhookHandler *PaymentWebhookHandler,
 	availableChannelHandler *AvailableChannelHandler,
 	_ *service.IdempotencyCleanupService,
-	_ *service.SubscriptionAutoRenewService,
 ) *Handlers {
 	return &Handlers{
 		Auth:             authHandler,
@@ -183,7 +180,6 @@ var ProviderSet = wire.NewSet(
 	admin.NewPaymentHandler,
 	admin.NewAffiliateHandler,
 	admin.NewComplianceHandler,
-	admin.NewProfitHandler,
 
 	// AdminHandlers and Handlers constructors
 	ProvideAdminHandlers,

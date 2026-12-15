@@ -43,7 +43,7 @@ func RegisterAdminRoutes(
 		registerOpenAIOAuthRoutes(admin, h)
 
 		// Antigravity OAuth
-	
+
 		// Grok OAuth
 		registerGrokOAuthRoutes(admin, h)
 
@@ -103,31 +103,7 @@ func RegisterAdminRoutes(
 
 		// 邀请返利（专属用户管理）
 		registerAffiliateRoutes(admin, h)
-
-		// 利润分析
-		registerProfitRoutes(admin, h)
 	}
-}
-
-// registerProfitRoutes 注册利润分析路由
-func registerProfitRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
-	profit := admin.Group("/profit")
-	profit.GET("/overview", h.Admin.Profit.GetOverview)
-	profit.GET("/summary", h.Admin.Profit.GetSummary)
-	profit.GET("/trend", h.Admin.Profit.GetTrend)
-	profit.GET("/configs", h.Admin.Profit.ListCostConfigs)
-	profit.GET("/configs/:account_id/cycles", h.Admin.Profit.ListSubscriptionCycles)
-	profit.POST("/configs/:account_id/cycles", h.Admin.Profit.CreateSubscriptionCycle)
-	profit.DELETE("/cycles/:id", h.Admin.Profit.DeleteSubscriptionCycle)
-	profit.POST("/cycles/:id/termination", h.Admin.Profit.CreateSubscriptionTermination)
-	profit.POST("/cycles/:id/termination-preview", h.Admin.Profit.PreviewSubscriptionTermination)
-	profit.POST("/terminations/:id/refunds", h.Admin.Profit.CreateSubscriptionRefund)
-	profit.POST("/terminations/:id/reverse", h.Admin.Profit.ReverseSubscriptionTermination)
-	profit.POST("/refunds/:id/void", h.Admin.Profit.VoidSubscriptionRefund)
-	profit.POST("/configs/batch", h.Admin.Profit.BatchUpsertSubscriptionConfigs)
-	profit.PUT("/configs/:account_id", h.Admin.Profit.UpsertCostConfig)
-	profit.PUT("/configs/:account_id/auto-renew", h.Admin.Profit.SetSubscriptionAutoRenew)
-	profit.DELETE("/configs/:account_id", h.Admin.Profit.DeleteCostConfig)
 }
 
 func registerAdminComplianceRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
@@ -410,7 +386,6 @@ func registerOpenAIOAuthRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 		openai.POST("/accounts/:id/reset-quota", h.Admin.OpenAIOAuth.ResetQuota)
 	}
 }
-
 
 func registerGrokOAuthRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 	grok := admin.Group("/grok")

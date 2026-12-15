@@ -29,7 +29,6 @@ import adminPaymentAPI from './payment'
 import affiliatesAPI from './affiliates'
 import riskControlAPI from './riskControl'
 import adminComplianceAPI from './compliance'
-import profitAPI from './profit'
 import deviceOAuthAPI from './deviceOAuth'
 import modelRegistryAPI from './modelRegistry'
 import pricingDiagnosticsAPI from './pricingDiagnostics'
@@ -66,7 +65,6 @@ export const adminAPI = {
   affiliates: affiliatesAPI,
   riskControl: riskControlAPI,
   compliance: adminComplianceAPI,
-  profit: profitAPI,
   deviceOAuth: deviceOAuthAPI
 }
 
@@ -96,7 +94,6 @@ export {
   affiliatesAPI,
   riskControlAPI,
   adminComplianceAPI,
-  profitAPI,
   deviceOAuthAPI
 }
 
