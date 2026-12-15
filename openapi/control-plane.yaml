@@ -17,54 +17,6 @@ tags:
   - name: payment
     description: Checkout, orders, public resume, and provider webhooks
 paths:
-  /api/v1/announcements:
-    get:
-      operationId: getAnnouncements
-      tags: [user]
-      summary: GET /api/v1/announcements
-      security:
-        - bearerAuth: []
-      responses:
-        '200':
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/APIEnvelope'
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorEnvelope'
-  /api/v1/announcements/{id}/read:
-    post:
-      operationId: postAnnouncementsIdRead
-      tags: [user]
-      summary: POST /api/v1/announcements/:id/read
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: '#/components/parameters/idPath'
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/LooseObject'
-      responses:
-        '200':
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/APIEnvelope'
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorEnvelope'
   /api/v1/auth/forgot-password:
     post:
       operationId: postAuthForgotPassword

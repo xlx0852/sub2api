@@ -1,7 +1,6 @@
 DELETE /api/v1/admin/accounts/:id
 DELETE /api/v1/admin/accounts/:id/temp-unschedulable
 DELETE /api/v1/admin/affiliates/users/:user_id
-DELETE /api/v1/admin/announcements/:id
 DELETE /api/v1/admin/backups/:id
 DELETE /api/v1/admin/channels/:id
 DELETE /api/v1/admin/data-management/s3/profiles/:profile_id
@@ -50,9 +49,6 @@ GET /api/v1/admin/affiliates/transfers
 GET /api/v1/admin/affiliates/users
 GET /api/v1/admin/affiliates/users/:user_id/overview
 GET /api/v1/admin/affiliates/users/lookup
-GET /api/v1/admin/announcements
-GET /api/v1/admin/announcements/:id
-GET /api/v1/admin/announcements/:id/read-status
 GET /api/v1/admin/backups
 GET /api/v1/admin/backups/:id
 GET /api/v1/admin/backups/:id/download-url
@@ -204,7 +200,6 @@ GET /api/v1/admin/users/:id/balance-history
 GET /api/v1/admin/users/:id/platform-quotas
 GET /api/v1/admin/users/:id/rpm-status
 GET /api/v1/admin/users/:id/usage
-GET /api/v1/announcements
 GET /api/v1/auth/me
 GET /api/v1/auth/oauth/dingtalk/bind/start
 GET /api/v1/auth/oauth/dingtalk/callback
@@ -314,7 +309,6 @@ POST /api/v1/admin/accounts/sync/crs/preview
 POST /api/v1/admin/accounts/today-stats/batch
 POST /api/v1/admin/accounts/upstream-billing-probe/batch
 POST /api/v1/admin/affiliates/users/batch-rate
-POST /api/v1/admin/announcements
 POST /api/v1/admin/backups
 POST /api/v1/admin/backups/:id/restore
 POST /api/v1/admin/backups/s3-config/test
@@ -414,7 +408,6 @@ POST /api/v1/admin/users/:id/balance
 POST /api/v1/admin/users/:id/platform-quotas/reset
 POST /api/v1/admin/users/:id/replace-group
 POST /api/v1/admin/users/batch-concurrency
-POST /api/v1/announcements/:id/read
 POST /api/v1/auth/forgot-password
 POST /api/v1/auth/login
 POST /api/v1/auth/login/2fa
@@ -496,7 +489,6 @@ PUT /api/v1/admin/accounts/:id
 PUT /api/v1/admin/accounts/:id/upstream-billing-probe
 PUT /api/v1/admin/accounts/upstream-billing-probe/settings
 PUT /api/v1/admin/affiliates/users/:user_id
-PUT /api/v1/admin/announcements/:id
 PUT /api/v1/admin/api-keys/:id
 PUT /api/v1/admin/backups/s3-config
 PUT /api/v1/admin/backups/schedule

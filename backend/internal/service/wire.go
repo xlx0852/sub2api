@@ -715,7 +715,6 @@ var ProviderSet = wire.NewSet(
 	ProvidePricingService,
 	ProvideBillingService,
 	ProvideBillingCacheService,
-	NewAnnouncementService,
 	NewAdminService,
 	NewMirasimRelayRegistry,
 	NewAccountTTFTTracker,

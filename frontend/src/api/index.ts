@@ -18,7 +18,6 @@ export { paymentAPI } from './payment'
 export { userGroupsAPI } from './groups'
 export { userChannelsAPI } from './channels'
 export { totpAPI } from './totp'
-export { default as announcementsAPI } from './announcements'
 
 // Admin APIs
 export { adminAPI } from './admin'

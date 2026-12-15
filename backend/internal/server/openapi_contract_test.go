@@ -21,7 +21,6 @@ var controlPlaneRoutePrefixes = []string{
 	"/api/v1/groups",
 	"/api/v1/channels",
 	"/api/v1/usage",
-	"/api/v1/announcements",
 	"/api/v1/redeem",
 	"/api/v1/payment",
 	"/api/v1/settings",

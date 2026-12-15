@@ -11,8 +11,6 @@ import (
 type APIKeyCache = ports.APIKeyCache
 type AccountQuotaWindowRepository = ports.AccountQuotaWindowRepository
 type AffiliateRepository = ports.AffiliateRepository
-type AnnouncementReadRepository = ports.AnnouncementReadRepository
-type AnnouncementRepository = ports.AnnouncementRepository
 type BillingCache = ports.BillingCache
 type ContentModerationHashCache = ports.ContentModerationHashCache
 type ContentModerationRepository = ports.ContentModerationRepository

@@ -3,50 +3,6 @@
  * Regenerate with: npm run generate:api
  */
 export interface paths {
-  '/api/v1/announcements': {
-    get: {
-      parameters: {
-        query?: Record<string, unknown>
-        header?: never
-        path?: Record<string, string | number>
-        cookie?: never
-      }
-      requestBody?: {
-        content: {
-          'application/json': Record<string, unknown>
-        }
-      }
-      responses: {
-        200: {
-          content: {
-            'application/json': Record<string, unknown>
-          }
-        }
-      }
-    }
-  }
-  '/api/v1/announcements/{id}/read': {
-    post: {
-      parameters: {
-        query?: Record<string, unknown>
-        header?: never
-        path?: Record<string, string | number>
-        cookie?: never
-      }
-      requestBody?: {
-        content: {
-          'application/json': Record<string, unknown>
-        }
-      }
-      responses: {
-        200: {
-          content: {
-            'application/json': Record<string, unknown>
-          }
-        }
-      }
-    }
-  }
   '/api/v1/auth/forgot-password': {
     post: {
       parameters: {

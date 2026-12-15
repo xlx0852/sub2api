@@ -44,7 +44,6 @@ type AffiliateRecordFilter = domain.AffiliateRecordFilter
 type AffiliateSummary = domain.AffiliateSummary
 type AffiliateTransferRecord = domain.AffiliateTransferRecord
 type AffiliateUserOverview = domain.AffiliateUserOverview
-type AnnouncementListFilters = domain.AnnouncementListFilters
 type BackupObjectStore = domain.BackupObjectStore
 type BackupObjectStoreFactory = domain.BackupObjectStoreFactory
 type BackupS3Config = domain.BackupS3Config
