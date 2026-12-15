@@ -239,6 +239,9 @@ func (s *OpenAIGatewayService) buildInputTokensUpstreamRequest(
 		}
 	}
 
+	// OpenCode 官方主机的会话头与 UA（api-key 账号同样适用；其它主机 no-op）。
+	applyOpenCodeUpstreamHeaders(req.Header, account, targetURL, openCodeSessionSeedForRequest(req.Header, body))
+
 	// 账号级请求头覆写（仅 openai api_key 账号启用时生效；OAuth 路径 no-op）
 	account.ApplyHeaderOverrides(req.Header)
 

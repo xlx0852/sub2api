@@ -388,12 +388,19 @@ func (s *OpenAIGatewayService) buildUpstreamRequest(ctx context.Context, c *gin.
 	// 终态收口：originator 必须与最终 User-Agent 首段配套且为官方身份，否则上游 404（issue #3901）。
 	if account.Type == AccountTypeOAuth {
 		s.codexIdentity.enforceHeadersWithUA(req.Header, s.codexIdentityCandidateUA(c, account))
-		// OpenCode 官方主机：UA 强制收敛为 opencode 客户端形态（CF 按 UA 拦，
-		// 403 会被计成凭据类故障），并带上官方要求的会话头。
-		// seed 取客户端会话标识，保证同一会话每轮同值（否则上游 prompt cache 持续 miss）。
-		applyOpenCodeUpstreamHeaders(req.Header, account, targetURL, openCodeSessionSeedForRequest(req.Header, body))
 		s.applyOpenAICodexTurnStateReuseForModel(req.Header, account, strings.TrimSpace(gjson.GetBytes(body, "model").String()))
 	}
+
+	// OpenCode 官方主机：UA 强制收敛为 opencode 客户端形态（CF 按 UA 拦，
+	// 403 会被计成凭据类故障），并带上官方要求的会话头。seed 取客户端会话标识，
+	// 保证同一会话每轮同值（否则上游 prompt cache 持续 miss）。
+	//
+	// 必须放在 OAuth 收口之外：opencode.ai 同时也是 **api-key 账号**的上游
+	// （openai + apikey + base_url=https://opencode.ai/zen/go），此前只在 OAuth
+	// 分支里调用，导致 apikey 账号每个推理请求都被上游 400 MissingSessionID。
+	// 是否真的写头由 openCodeRequiresSessionHeader 按「账号是 OpenCode Go 或
+	// 目标主机是官方 opencode.ai」判定，其它主机是 no-op。
+	applyOpenCodeUpstreamHeaders(req.Header, account, targetURL, openCodeSessionSeedForRequest(req.Header, body))
 
 	// Ensure required headers exist
 	if req.Header.Get("content-type") == "" {

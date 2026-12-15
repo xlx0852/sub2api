@@ -594,9 +594,13 @@ func (s *OpenAIGatewayService) buildUpstreamRequestOpenAIPassthrough(
 	// codex_cli_rs 造成的 originator 错配 404），详见 issue #3901。
 	if account.Type == AccountTypeOAuth {
 		s.codexIdentity.enforceHeadersWithUA(req.Header, s.codexIdentityCandidateUA(c, account))
-		applyOpenCodeUpstreamHeaders(req.Header, account, targetURL, openCodeSessionSeedForRequest(req.Header, body))
 		s.applyOpenAICodexTurnStateReuseForModel(req.Header, account, strings.TrimSpace(gjson.GetBytes(body, "model").String()))
 	}
+
+	// OpenCode 官方主机同样可能由 api-key 账号承载（base_url=https://opencode.ai/zen/go），
+	// 因此不能只在 OAuth 分支里写会话头与 UA；是否生效由 openCodeRequiresSessionHeader
+	// 按目标主机判定，其它主机 no-op。
+	applyOpenCodeUpstreamHeaders(req.Header, account, targetURL, openCodeSessionSeedForRequest(req.Header, body))
 
 	if req.Header.Get("content-type") == "" {
 		req.Header.Set("content-type", "application/json")
