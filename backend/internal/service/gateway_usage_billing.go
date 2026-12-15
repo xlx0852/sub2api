@@ -12,6 +12,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/pkg/ctxkey"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/timezone"
+	"go.uber.org/zap"
 )
 
 func (s *GatewayService) getUserGroupRateMultiplier(ctx context.Context, userID, groupID int64, groupDefaultMultiplier float64) float64 {
@@ -793,6 +794,27 @@ func (s *GatewayService) recordUsageCore(ctx context.Context, input *recordUsage
 		APIKeyService: input.APIKeyService,
 		Component:     "service.gateway",
 		OnCostError: func(err error) {
+			// 只有"缺定价"会走到 0 元结算（CostErrors=log_zero_all 也会吞掉其它
+			// 计算错误，但那种情况带 ErrModelPricingUnavailable 之外的原因，区分开
+			// 便于定位）。缺价这条例必须带足模型与账号信息：此前只打印裸错误，
+			// 2026-12 的 gemini-4-neon 漏扣（267 次 / ~$129）因此两天无人发现。
+			if isUsagePricingUnavailableError(err) {
+				gatewayPricingMissingZeroCostTotal.Add(1)
+				logger.L().With(
+					zap.String("component", "service.gateway"),
+					zap.String("model", billingModel),
+					zap.String("requested_model", requestedModel),
+					zap.String("upstream_model", result.UpstreamModel),
+					zap.String("quota_platform", quotaPlatform),
+					zap.Int64("user_id", user.ID),
+					zap.Int64("api_key_id", apiKey.ID),
+					zap.Int64("account_id", account.ID),
+				).Error("gateway_usage.pricing_missing_record_zero_cost",
+					zap.Error(err),
+					zap.String("action", "add a model_prices default row for this model"),
+				)
+				return
+			}
 			logger.LegacyPrintf("service.gateway", "Calculate cost failed: %v", err)
 		},
 	})

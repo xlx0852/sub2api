@@ -96,6 +96,11 @@ var (
 	// userPlatformQuotaSentinelSetCacheErrorTotal 统计 checkUserPlatformQuotaEligibility
 	// 在 DB 无行时回填 sentinel cache entry 写 Redis 失败的次数（phase A）。
 	userPlatformQuotaSentinelSetCacheErrorTotal atomic.Int64
+
+	// gatewayPricingMissingZeroCostTotal 统计 Gateway 路径上「缺定价 → 按 0 元结算」的次数。
+	// 缺价按 0 元结算本身是设计行为；但此前缺价日志不带模型名，导致 gemini-4-neon
+	// 漏扣连续两天无人发现。这里单独计数，供 ops 面板按斜率告警；真正修复是补 model_prices 行。
+	gatewayPricingMissingZeroCostTotal atomic.Int64
 )
 
 func GatewayUserGroupRateCacheStats() (cacheHit, cacheMiss, load, singleflightShared, fallback int64) {
@@ -104,6 +109,13 @@ func GatewayUserGroupRateCacheStats() (cacheHit, cacheMiss, load, singleflightSh
 		userGroupRateCacheLoadTotal.Load(),
 		userGroupRateCacheSFSharedTotal.Load(),
 		userGroupRateCacheFallbackTotal.Load()
+}
+
+// GatewayPricingMissingZeroCostStats 返回 Gateway 路径上「缺定价 → 0 元结算」的累计次数。
+// 该计数只增不减，ops 按斜率告警：只要出现非零增长，就说明某个正在被调用的模型
+// 缺少 model_prices 定价行，应当立刻补价而不是接受 0 元结算。
+func GatewayPricingMissingZeroCostStats() int64 {
+	return gatewayPricingMissingZeroCostTotal.Load()
 }
 
 func GatewayModelsListCacheStats() (cacheHit, cacheMiss, store int64) {
