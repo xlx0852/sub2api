@@ -80,6 +80,10 @@ type AccountTestService struct {
 	// openAIGatewayService 提供 Codex manifest 取回（刷新感知 token、身份头、代理）。
 	// 仅在 ProvideAccountTestService 中注入；nil 时 OpenAI OAuth 同步报 configuration。
 	openAIGatewayService *OpenAIGatewayService
+	// typesafeGatewayService 提供 TypeSafe 账号维度的 /v1/models 读取（含 decisions
+	// 标注过滤）。仅在 ProvideAccountTestService 中注入；nil 时 TypeSafe 同步报
+	// configuration。
+	typesafeGatewayService *TypesafeGatewayService
 }
 
 // NewAccountTestService creates a new AccountTestService

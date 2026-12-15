@@ -121,6 +121,17 @@ describe('useModelWhitelist', () => {
     expect(models).not.toContain('deepseek-reasoner')
   })
 
+  // typesafe 之前没有分支，getModelsByPlatform 落到 default 返回 Claude 模型，
+  // Jev 账号的模型下拉因此完全不对。
+  it('typesafe 模型列表返回 Jev 模型而不是 Claude 模型', () => {
+    const models = getModelsByPlatform('typesafe')
+
+    expect(models).toContain('jev-1.13.0')
+    expect(models).toContain('jev-1.14.0')
+    expect(models).toContain('jev-latest')
+    expect(models.some(model => model.startsWith('claude-'))).toBe(false)
+  })
+
 	it('强制刷新会重新请求模型目录并替换旧 Grok 快照', async () => {
 		getModelCatalogMock
 			.mockResolvedValueOnce({ platforms: { grok: { models: [{ id: 'grok-4.6' }] } } })

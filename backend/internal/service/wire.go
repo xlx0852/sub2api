@@ -198,6 +198,7 @@ func ProvideAccountTestService(
 	tlsFPProfileService *TLSFingerprintProfileService,
 	openAIGatewayService *OpenAIGatewayService,
 	mirasimMetadataService *MirasimMetadataService,
+	typesafeGatewayService *TypesafeGatewayService,
 ) *AccountTestService {
 	service := NewAccountTestService(
 		accountRepo,
@@ -213,6 +214,7 @@ func ProvideAccountTestService(
 	service.codexIdentity = openAIGatewayService.codexIdentity
 	service.openAIGatewayService = openAIGatewayService
 	service.SetMirasimMetadataService(mirasimMetadataService)
+	service.typesafeGatewayService = typesafeGatewayService
 	return service
 }
 

@@ -246,15 +246,45 @@ type typesafeModelsCacheEntry struct {
 // supported_endpoint_types 过滤，只留下能经 System One 调用、且我们配了定价行的
 // 那部分，供 GET /v1/models 与后台同步使用。
 func (s *TypesafeGatewayService) ListServableModels(ctx context.Context, account *Account) ([]string, error) {
+	cacheKey, cached, ok := s.servableModelsCacheLookup(account)
+	if ok {
+		return cached, nil
+	}
+	return s.fetchServableModels(ctx, account, cacheKey)
+}
+
+// ListServableModelsForceRefresh 跳过缓存直读上游，并把结果写回缓存。
+//
+// 后台「同步上游模型」是显式动作：上游刚变更模型时，命中 5 分钟缓存会让按钮返回旧
+// 清单。与 mirasim 同步的 force=true 语义保持一致。
+func (s *TypesafeGatewayService) ListServableModelsForceRefresh(ctx context.Context, account *Account) ([]string, error) {
+	cacheKey, _, _ := s.servableModelsCacheLookup(account)
+	return s.fetchServableModels(ctx, account, cacheKey)
+}
+
+// servableModelsCacheLookup 校验前置条件并尝试命中缓存。
+// 第三个返回值为 true 表示缓存命中，调用方应直接返回 cached。
+func (s *TypesafeGatewayService) servableModelsCacheLookup(account *Account) (int64, []string, bool) {
+	if s == nil || s.httpUpstream == nil {
+		return 0, nil, false
+	}
+	if account == nil {
+		return 0, nil, false
+	}
+	cacheKey := account.ID
+	if ids, ok := s.getCachedModels(cacheKey); ok {
+		return cacheKey, ids, true
+	}
+	return cacheKey, nil, false
+}
+
+// fetchServableModels 真正打一次上游并刷新缓存。
+func (s *TypesafeGatewayService) fetchServableModels(ctx context.Context, account *Account, cacheKey int64) ([]string, error) {
 	if s == nil || s.httpUpstream == nil {
 		return nil, fmt.Errorf("typesafe gateway service unavailable")
 	}
 	if account == nil {
 		return nil, fmt.Errorf("typesafe account is required")
-	}
-	cacheKey := account.ID
-	if ids, ok := s.getCachedModels(cacheKey); ok {
-		return ids, nil
 	}
 
 	body, status, err := s.ListModels(ctx, account)

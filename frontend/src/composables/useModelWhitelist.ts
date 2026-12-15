@@ -193,6 +193,11 @@ const perplexityModels = [
   'llama-3-sonar-small-32k-chat', 'llama-3-sonar-large-32k-chat'
 ]
 
+// TypeSafe（Jev / System One 协议）— 种子列表，可被 GET /admin/model-catalog 覆盖。
+// 之前该平台在 getModelsByPlatform 里落到 default 分支，Jev 账号的模型下拉会列出
+// Claude 模型；这里给出真实 ID。
+let typesafeModels = ['jev-1.13.0', 'jev-1.14.0', 'jev-latest']
+
 // 所有模型（去重）
 const allModelsList: string[] = Array.from(
   new Set([
@@ -214,7 +219,8 @@ const allModelsList: string[] = Array.from(
     ...baiduModels,
     ...sparkModels,
     ...hunyuanModels,
-    ...perplexityModels
+    ...perplexityModels,
+    ...typesafeModels
   ])
 )
 
@@ -380,6 +386,7 @@ export function getModelsByPlatform(platform: string): string[] {
     case 'spark': return sparkModels
     case 'hunyuan': return hunyuanModels
     case 'perplexity': return perplexityModels
+    case 'typesafe': return typesafeModels
     default: return claudeModels
   }
 }
@@ -658,7 +665,8 @@ export async function ensureModelCatalogLoaded(options?: { force?: boolean }): P
       const antigravity = platformModelIDs(catalog, 'antigravity')
       const grok = platformModelIDs(catalog, 'grok')
 		  const deepseek = platformModelIDs(catalog, 'deepseek')
-	  const kimi = platformModelIDs(catalog, 'kimi')
+		  const kimi = platformModelIDs(catalog, 'kimi')
+      const typesafe = platformModelIDs(catalog, 'typesafe')
 
       if (openai.length) openaiModels = openai
       if (anthropic.length) claudeModels = anthropic
@@ -667,6 +675,7 @@ export async function ensureModelCatalogLoaded(options?: { force?: boolean }): P
       if (grok.length) xaiModels = grok
 		  if (deepseek.length) deepseekModels = deepseek
 	  if (kimi.length) moonshotModels = kimi
+      if (typesafe.length) typesafeModels = typesafe
 
       const presets = catalog.ui_presets || {}
       const o = mapPresets(presets.openai)

@@ -101,6 +101,14 @@ func (s *AccountTestService) FetchUpstreamSupportedModels(ctx context.Context, a
 		return s.fetchMirasimUpstreamModels(ctx, account)
 	}
 
+	// TypeSafe（Jev）：清单来自账号维度的 GET /v1/models，并且必须按上游标注的
+	// supported_endpoint_types=["decisions"] 过滤——第三方网关返回整站目录，非 jev
+	// 条目打到 System One 会被上游 400 拒绝。判定放在通用 switch 之前，让同步与
+	// 公开 GET /v1/models 共用同一份实现。
+	if account.Platform == PlatformTypesafe {
+		return s.fetchTypesafeUpstreamModels(ctx, account)
+	}
+
 	req, err := s.buildUpstreamModelsRequest(ctx, account)
 	if err != nil {
 		return nil, err
@@ -182,6 +190,40 @@ func (s *AccountTestService) fetchMirasimUpstreamModels(ctx context.Context, acc
 		// 真实实现不会走到这里（解析器对空列表直接报错），这是针对注入实现的防御：
 		// 空白名单会让账号突然「没有任何可用模型」，比报错更糟。
 		return nil, newUpstreamModelSyncUpstreamError("Mirasim returned no available models", nil)
+	}
+	return models, nil
+}
+
+// fetchTypesafeUpstreamModels 同步 TypeSafe（Jev）账号可服务的模型清单。
+//
+// 复用 TypesafeGatewayService.ListServableModelsForceRefresh：账号维度路径
+// （base_url / models_path 覆盖）、proxy、api_key Bearer 鉴权与
+// supported_endpoint_types=["decisions"] 过滤都在那层实现，公开 GET /v1/models
+// 走的是同一份逻辑，因此两处不会对「这个账号能服务什么」产生分歧。
+//
+// 显式同步必须绕过 5 分钟缓存，否则上游新增模型后按钮仍返回旧清单。
+func (s *AccountTestService) fetchTypesafeUpstreamModels(ctx context.Context, account *Account) ([]string, error) {
+	if account.Type != AccountTypeAPIKey {
+		return nil, newUpstreamModelSyncUnsupportedError(
+			fmt.Sprintf("Unsupported TypeSafe account type for upstream model sync: %s", account.Type), nil,
+		)
+	}
+	if s.typesafeGatewayService == nil {
+		return nil, newUpstreamModelSyncConfigError("TypeSafe gateway service is not configured", nil)
+	}
+	if strings.TrimSpace(account.GetCredential("api_key")) == "" {
+		return nil, newUpstreamModelSyncConfigError("No TypeSafe API key is available", nil)
+	}
+
+	models, err := s.typesafeGatewayService.ListServableModelsForceRefresh(ctx, account)
+	if err != nil {
+		// Message 是固定文案：不带上游响应正文，也不回显 api_key。
+		return nil, newUpstreamModelSyncUpstreamError("Failed to fetch TypeSafe available models", err)
+	}
+	if len(models) == 0 {
+		// 上游 200 但没有任何可用模型时不能当作成功：空白名单会让账号突然
+		// 「没有任何可用模型」，比报错更糟。
+		return nil, newUpstreamModelSyncUpstreamError("TypeSafe returned no available models", nil)
 	}
 	return models, nil
 }
