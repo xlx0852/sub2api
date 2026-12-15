@@ -236,16 +236,6 @@ const ProviderOAuthSessionDenied = domain.ProviderOAuthSessionDenied
 type ProviderOAuthSessionLease = domain.ProviderOAuthSessionLease
 
 const ProviderOAuthSessionPending = domain.ProviderOAuthSessionPending
-const ProviderStatusFresh = domain.ProviderStatusFresh
-
-type ProviderStatusHistoryFilter = domain.ProviderStatusHistoryFilter
-
-const ProviderStatusOpenAI = domain.ProviderStatusOpenAI
-
-type ProviderStatusSnapshotRecord = domain.ProviderStatusSnapshotRecord
-
-const ProviderStatusStale = domain.ProviderStatusStale
-const ProviderStatusUnavailable = domain.ProviderStatusUnavailable
 
 type Proxy = domain.Proxy
 type ProxyAccountSummary = domain.ProxyAccountSummary

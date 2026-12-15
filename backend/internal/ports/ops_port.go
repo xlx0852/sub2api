@@ -41,10 +41,6 @@ type OpsRepository interface {
 	UpsertJobHeartbeat(ctx context.Context, input *domain.OpsUpsertJobHeartbeatInput) error
 	ListJobHeartbeats(ctx context.Context) ([]*domain.OpsJobHeartbeat, error)
 
-	InsertProviderStatusSnapshot(ctx context.Context, input *domain.ProviderStatusSnapshotRecord) (bool, error)
-	GetLatestProviderStatusSnapshot(ctx context.Context, provider string) (*domain.ProviderStatusSnapshotRecord, error)
-	ListProviderStatusSnapshots(ctx context.Context, filter *domain.ProviderStatusHistoryFilter) ([]*domain.ProviderStatusSnapshotRecord, error)
-
 	// Alerts (rules + events)
 	ListAlertRules(ctx context.Context) ([]*domain.OpsAlertRule, error)
 	CreateAlertRule(ctx context.Context, input *domain.OpsAlertRule) (*domain.OpsAlertRule, error)

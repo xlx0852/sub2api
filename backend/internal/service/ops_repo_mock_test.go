@@ -14,9 +14,6 @@ type opsRepoMock struct {
 	DeleteSystemLogsFn                func(ctx context.Context, filter *OpsSystemLogCleanupFilter) (int64, error)
 	InsertSystemLogCleanupAuditFn     func(ctx context.Context, input *OpsSystemLogCleanupAudit) error
 	LookupDeletedKeyAuditFn           func(ctx context.Context, key string) (*DeletedKeyAuditResult, error)
-	InsertProviderStatusSnapshotFn    func(ctx context.Context, input *ProviderStatusSnapshotRecord) (bool, error)
-	GetLatestProviderStatusSnapshotFn func(ctx context.Context, provider string) (*ProviderStatusSnapshotRecord, error)
-	ListProviderStatusSnapshotsFn     func(ctx context.Context, filter *ProviderStatusHistoryFilter) ([]*ProviderStatusSnapshotRecord, error)
 	ListAlertEventsFn                 func(ctx context.Context, filter *OpsAlertEventFilter) ([]*OpsAlertEvent, error)
 	CreateAlertEventFn                func(ctx context.Context, event *OpsAlertEvent) (*OpsAlertEvent, error)
 	UpdateAlertEventStatusFn          func(ctx context.Context, eventID int64, status string, resolvedAt *time.Time) error
@@ -126,27 +123,6 @@ func (m *opsRepoMock) UpsertJobHeartbeat(ctx context.Context, input *OpsUpsertJo
 
 func (m *opsRepoMock) ListJobHeartbeats(ctx context.Context) ([]*OpsJobHeartbeat, error) {
 	return []*OpsJobHeartbeat{}, nil
-}
-
-func (m *opsRepoMock) InsertProviderStatusSnapshot(ctx context.Context, input *ProviderStatusSnapshotRecord) (bool, error) {
-	if m.InsertProviderStatusSnapshotFn != nil {
-		return m.InsertProviderStatusSnapshotFn(ctx, input)
-	}
-	return false, nil
-}
-
-func (m *opsRepoMock) GetLatestProviderStatusSnapshot(ctx context.Context, provider string) (*ProviderStatusSnapshotRecord, error) {
-	if m.GetLatestProviderStatusSnapshotFn != nil {
-		return m.GetLatestProviderStatusSnapshotFn(ctx, provider)
-	}
-	return nil, nil
-}
-
-func (m *opsRepoMock) ListProviderStatusSnapshots(ctx context.Context, filter *ProviderStatusHistoryFilter) ([]*ProviderStatusSnapshotRecord, error) {
-	if m.ListProviderStatusSnapshotsFn != nil {
-		return m.ListProviderStatusSnapshotsFn(ctx, filter)
-	}
-	return nil, nil
 }
 
 func (m *opsRepoMock) ListAlertRules(ctx context.Context) ([]*OpsAlertRule, error) {

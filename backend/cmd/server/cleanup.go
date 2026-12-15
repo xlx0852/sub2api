@@ -16,7 +16,6 @@ func provideCleanup(
 	opsMetricsCollector *service.OpsMetricsCollector,
 	opsAggregation *service.OpsAggregationService,
 	opsAlertEvaluator *service.OpsAlertEvaluatorService,
-	openAIStatusCollector *service.OpenAIStatusCollectorService,
 	opsCleanup *service.OpsCleanupService,
 	opsScheduledReport *service.OpsScheduledReportService,
 	opsSystemLogSink *service.OpsSystemLogSink,
@@ -58,12 +57,6 @@ func provideCleanup(
 			{"OpenAICodexVersionSyncService", func() error {
 				if openAICodexVersionSync != nil {
 					openAICodexVersionSync.Stop()
-				}
-				return nil
-			}},
-			{"OpenAIStatusCollectorService", func() error {
-				if openAIStatusCollector != nil {
-					openAIStatusCollector.Stop()
 				}
 				return nil
 			}},

@@ -261,7 +261,6 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	opsMetricsCollector := service.ProvideOpsMetricsCollector(v26, v4, v18, concurrencyService, db, redisClient, configConfig)
 	opsAggregationService := service.ProvideOpsAggregationService(v26, v4, db, redisClient, configConfig)
 	opsAlertEvaluatorService := service.ProvideOpsAlertEvaluatorService(opsService, v26, emailService, redisClient, configConfig, v6)
-	openAIStatusCollectorService := service.ProvideOpenAIStatusCollectorService(v26, redisClient, configConfig)
 	opsCleanupService := service.ProvideOpsCleanupService(v26, db, redisClient, configConfig, v4, opsService)
 	opsScheduledReportService := service.ProvideOpsScheduledReportService(opsService, userService, emailService, redisClient, configConfig)
 	tokenRefreshService := service.ProvideTokenRefreshService(v18, openAIOAuthService, geminiOAuthService, grokOAuthService, kimiOAuthService, compositeTokenCacheInvalidator, schedulerCache, configConfig, v31, privacyClientFactory, v6, oAuthRefreshAPI, openAIGatewayService)
@@ -280,7 +279,7 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	quotaWindowSweepService := service.ProvideQuotaWindowSweepService(v18, openAIQuotaService, kimiQuotaService, grokQuotaService, v4)
 	v68 := repository.ProvideGitHubReleaseClient(configConfig)
 	openAICodexVersionSyncService := service.ProvideOpenAICodexVersionSyncService(v4, settingService, v68)
-	v69 := provideCleanup(client, redisClient, opsMetricsCollector, opsAggregationService, opsAlertEvaluatorService, openAIStatusCollectorService, opsCleanupService, opsScheduledReportService, opsSystemLogSink, schedulerSnapshotService, tokenRefreshService, accountExpiryService, proxyExpiryService, subscriptionExpiryService, usageCleanupService, idempotencyCleanupService, subscriptionAutoRenewService, pricingService, emailQueueService, billingCacheService, usageRecordWorkerPool, mainUsageSettlementBindings, subscriptionService, openAIOAuthService, geminiOAuthService, grokOAuthService, openAIGatewayService, scheduledTestRunnerService, backupService, paymentOrderExpiryService, userPlatformQuotaUsageFlusher, upstreamBillingProbeService, quotaWindowSweepService, retrospectiveRiskService, openAICodexVersionSyncService)
+	v69 := provideCleanup(client, redisClient, opsMetricsCollector, opsAggregationService, opsAlertEvaluatorService, opsCleanupService, opsScheduledReportService, opsSystemLogSink, schedulerSnapshotService, tokenRefreshService, accountExpiryService, proxyExpiryService, subscriptionExpiryService, usageCleanupService, idempotencyCleanupService, subscriptionAutoRenewService, pricingService, emailQueueService, billingCacheService, usageRecordWorkerPool, mainUsageSettlementBindings, subscriptionService, openAIOAuthService, geminiOAuthService, grokOAuthService, openAIGatewayService, scheduledTestRunnerService, backupService, paymentOrderExpiryService, userPlatformQuotaUsageFlusher, upstreamBillingProbeService, quotaWindowSweepService, retrospectiveRiskService, openAICodexVersionSyncService)
 	application := &Application{
 		Server:  httpServer,
 		Cleanup: v69,

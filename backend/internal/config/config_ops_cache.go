@@ -21,16 +21,6 @@ type OpsConfig struct {
 	// Pre-aggregation configuration.
 	Aggregation OpsAggregationConfig `mapstructure:"aggregation"`
 
-	// ProviderStatus controls best-effort collection of public provider status data.
-	ProviderStatus OpsProviderStatusConfig `mapstructure:"provider_status"`
-}
-
-type OpsProviderStatusConfig struct {
-	Enabled               bool `mapstructure:"enabled"`
-	PollIntervalSeconds   int  `mapstructure:"poll_interval_seconds"`
-	StaleAfterSeconds     int  `mapstructure:"stale_after_seconds"`
-	RequestTimeoutSeconds int  `mapstructure:"request_timeout_seconds"`
-	MaxBodyBytes          int  `mapstructure:"max_body_bytes"`
 }
 
 type OpsCleanupConfig struct {

@@ -530,12 +530,6 @@ func setDefaults() {
 	viper.SetDefault("ops.metrics_collector_cache.enabled", true)
 	// TTL should be slightly larger than collection interval (1m) to maximize cross-replica cache hits.
 	viper.SetDefault("ops.metrics_collector_cache.ttl", 65*time.Second)
-	viper.SetDefault("ops.provider_status.enabled", true)
-	viper.SetDefault("ops.provider_status.poll_interval_seconds", 60)
-	viper.SetDefault("ops.provider_status.stale_after_seconds", 180)
-	viper.SetDefault("ops.provider_status.request_timeout_seconds", 5)
-	viper.SetDefault("ops.provider_status.max_body_bytes", 512*1024)
-
 	// JWT
 	viper.SetDefault("jwt.secret", "")
 	viper.SetDefault("jwt.expire_hour", 24)
