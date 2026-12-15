@@ -43,13 +43,6 @@ export default {
         costSaved: 'Cost basis saved',
       },
       features: {
-        availableChannels: {
-          title: 'Model Plaza',
-          description: 'Show logged-in users an aggregate view of accessible models, sell-price policies, and group discounts. Disabled by default.',
-          configureLink: 'Configure sell prices in Group Plans → Pricing',
-          enabled: 'Enable Model Plaza',
-          enabledHint: 'When off, the sidebar entry is hidden and the endpoint returns an empty list.',
-        },
         affiliate: {
           title: 'Affiliate (Invite Rebate)',
           description: 'Existing users invite new ones; the inviter earns a percentage rebate on the invitee’s recharges. Disabled by default.',

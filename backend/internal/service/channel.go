@@ -6,7 +6,6 @@ import (
 
 type Channel = domain.Channel
 type ChannelUsageFields = domain.ChannelUsageFields
-type SupportedModel = domain.SupportedModel
 
 const (
 	BillingModelSourceRequested     = domain.BillingModelSourceRequested

@@ -49,7 +49,6 @@ function createPublicSettings(overrides: Partial<PublicSettings> = {}): PublicSe
     balance_low_notify_enabled: false,
     account_quota_notify_enabled: false,
     balance_low_notify_threshold: 0,
-    available_channels_enabled: false,
     service_quota_enabled: false,
     affiliate_enabled: false,
     ...overrides,

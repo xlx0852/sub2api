@@ -119,7 +119,6 @@ type ChannelService struct {
 	repo                 ChannelRepository
 	groupRepo            GroupRepository
 	authCacheInvalidator APIKeyAuthCacheInvalidator
-	pricingService       *PricingService // 用于「可用渠道」展示时回落到全局定价；可为 nil（测试场景）
 
 	cache   atomic.Value // *channelCache
 	cacheSF singleflight.Group
@@ -133,9 +132,6 @@ type ChannelService struct {
 	costs           map[int64]*domain.PriceCost
 }
 
-// NewChannelService 创建渠道服务实例。
-// pricingService 仅供 ListAvailable 在渠道未配置定价时回落到全局 LiteLLM 数据；
-// 计费热路径走独立的 ModelPricingResolver，与此参数无关。可传 nil。
 // ListPriceModifiers 返回启用的定价修饰因子（L3）。短 TTL 缓存，避免每请求查库。
 func (s *ChannelService) ListPriceModifiers(ctx context.Context) []domain.PriceModifier {
 	s.modifiersMu.RLock()
@@ -194,12 +190,12 @@ func (s *ChannelService) GetPriceCost(ctx context.Context, id int64) *domain.Pri
 	return cost
 }
 
-func NewChannelService(repo ChannelRepository, groupRepo GroupRepository, authCacheInvalidator APIKeyAuthCacheInvalidator, pricingService *PricingService) *ChannelService {
+// NewChannelService 创建渠道服务实例。
+func NewChannelService(repo ChannelRepository, groupRepo GroupRepository, authCacheInvalidator APIKeyAuthCacheInvalidator) *ChannelService {
 	s := &ChannelService{
 		repo:                 repo,
 		groupRepo:            groupRepo,
 		authCacheInvalidator: authCacheInvalidator,
-		pricingService:       pricingService,
 	}
 	return s
 }

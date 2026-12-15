@@ -19,13 +19,11 @@ var controlPlaneRoutePrefixes = []string{
 	"/api/v1/user",
 	"/api/v1/keys",
 	"/api/v1/groups",
-	"/api/v1/channels",
 	"/api/v1/usage",
 	"/api/v1/redeem",
 	"/api/v1/payment",
 	"/api/v1/settings",
 	"/api/v1/public",
-	"/api/v1/model-catalog",
 }
 
 var openAPIPathParam = regexp.MustCompile(`\{([^{}/]+)\}`)

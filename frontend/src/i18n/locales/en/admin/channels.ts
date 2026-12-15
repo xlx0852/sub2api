@@ -1,44 +1,4 @@
 export default {
-    availableChannels: {
-      title: 'Model Plaza Preview',
-      description: 'Model sell prices and group bindings only. Routing lives on Groups; upstream mapping on Accounts.',
-      searchPlaceholder: 'Search policies or models...',
-      columns: {
-        name: 'Policy',
-        status: 'Status',
-        billingSource: 'Billing Model Source',
-        groups: 'Bound Groups',
-        supportedModels: 'Supported Models'
-      },
-      empty: 'No data',
-      noGroups: 'No bound groups',
-      noModels: 'No model mapping configured',
-      noPricing: 'Pricing not configured',
-      statusActive: 'Active',
-      statusDisabled: 'Disabled',
-      billingSource: {
-        requested: 'Requested model',
-        upstream: 'Upstream model',
-        channel_mapped: 'Policy-mapped model'
-      },
-      pricing: {
-        billingMode: 'Billing Mode',
-		currency: 'Pricing Currency',
-        billingModeToken: 'Per Token',
-        billingModePerRequest: 'Per Request',
-        billingModeImage: 'Per Image',
-        inputPrice: 'Input',
-        outputPrice: 'Output',
-        cacheWritePrice: 'Cache Write',
-        cacheReadPrice: 'Cache Read',
-        imageOutputPrice: 'Image Output',
-        perRequestPrice: 'Per Request',
-        intervals: 'Tiered Pricing',
-        unitPerMillion: '/ 1M tokens',
-        unitPerRequest: '/ request'
-      }
-    },
-
     // Channel Management → group-first sell-price workspace (storage still channels)
     channels: {
       title: 'Sell-Price Policies',

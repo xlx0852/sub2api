@@ -1,14 +1,11 @@
 package routes
 
 import (
-	"time"
-
 	"github.com/Wei-Shaw/sub2api/internal/handler"
 	"github.com/Wei-Shaw/sub2api/internal/server/middleware"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 
 	"github.com/gin-gonic/gin"
-	"github.com/redis/go-redis/v9"
 )
 
 // RegisterUserRoutes 注册用户相关路由（需要认证）
@@ -17,18 +14,7 @@ func RegisterUserRoutes(
 	h *handler.Handlers,
 	jwtAuth middleware.JWTAuthMiddleware,
 	settingService *service.SettingService,
-	redisClients ...*redis.Client,
 ) {
-	publicPricingHandlers := []gin.HandlerFunc{}
-	if len(redisClients) > 0 && redisClients[0] != nil {
-		publicLimiter := middleware.NewRateLimiter(redisClients[0])
-		publicPricingHandlers = append(publicPricingHandlers, publicLimiter.LimitWithOptions(
-			"public_pricing", 60, time.Minute,
-			middleware.RateLimitOptions{FailureMode: middleware.RateLimitFailClose},
-		))
-	}
-	publicPricingHandlers = append(publicPricingHandlers, h.AvailableChannel.PublicPricing)
-	v1.GET("/public/pricing", publicPricingHandlers...)
 	// Canonical public runtime config (8.1). /settings/public stays as a compatibility alias.
 	v1.GET("/public/config", h.Setting.GetPublicSettings)
 	v1.GET("/public/version", h.Setting.GetPublicVersion)
@@ -90,15 +76,6 @@ func RegisterUserRoutes(
 			groups.GET("/available", h.APIKey.GetAvailableGroups)
 			groups.GET("/rates", h.APIKey.GetUserGroupRates)
 		}
-
-		// 用户可用渠道（非管理员接口）
-		channels := authenticated.Group("/channels")
-		{
-			channels.GET("/available", h.AvailableChannel.List)
-		}
-
-		// 模型广场元信息（与 available-channels 共用开关）
-		authenticated.GET("/model-catalog", h.AvailableChannel.GetModelCatalog)
 
 		// 使用记录
 		usage := authenticated.Group("/usage")

@@ -16,7 +16,6 @@ export { userAPI } from './user'
 export { redeemAPI, type RedeemHistoryItem } from './redeem'
 export { paymentAPI } from './payment'
 export { userGroupsAPI } from './groups'
-export { userChannelsAPI } from './channels'
 export { totpAPI } from './totp'
 
 // Admin APIs

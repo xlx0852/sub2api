@@ -196,7 +196,7 @@ func TestBuildPricingOverview(t *testing.T) {
 			}, nil
 		},
 	}
-	svc := NewChannelService(repo, nil, nil, nil)
+	svc := NewChannelService(repo, nil, nil)
 	out, err := svc.BuildPricingOverview(context.Background())
 	require.NoError(t, err)
 	require.Len(t, out.Policies, 2)

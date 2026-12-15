@@ -257,7 +257,7 @@ func newResolverWithChannel(t *testing.T, pricing []ChannelModelPricing) *ModelP
 			return map[int64]string{groupID: "anthropic"}, nil
 		},
 	}
-	cs := NewChannelService(repo, nil, nil, nil)
+	cs := NewChannelService(repo, nil, nil)
 	bs := newTestBillingServiceForResolver()
 	return NewModelPricingResolver(cs, bs)
 }
@@ -460,7 +460,7 @@ func TestGetIntervalPricing_ChannelIntervalsIgnored(t *testing.T) {
 			}, nil
 		},
 	}
-	cs := NewChannelService(repo, nil, nil, nil)
+	cs := NewChannelService(repo, nil, nil)
 	r := NewModelPricingResolver(cs, newTestBillingServiceForResolver())
 	gid := int64(groupID)
 

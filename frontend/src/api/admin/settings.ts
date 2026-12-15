@@ -665,9 +665,6 @@ export interface SystemSettings {
 
   // Channel Monitor feature switch
 
-  // Available Channels feature switch
-  available_channels_enabled: boolean;
-
   // Affiliate (邀请返利) feature switch
   affiliate_enabled: boolean;
 
@@ -912,9 +909,6 @@ export interface UpdateSettingsRequest {
   account_quota_notify_emails?: NotifyEmailEntry[];
 
   // Channel Monitor feature switch
-
-  // Available Channels feature switch
-  available_channels_enabled?: boolean;
 
   // Affiliate (邀请返利) feature switch
   affiliate_enabled?: boolean;

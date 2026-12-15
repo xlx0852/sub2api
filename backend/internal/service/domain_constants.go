@@ -354,16 +354,6 @@ const (
 	// Channel Monitor (渠道监控)
 	// =========================
 
-	// SettingKeyAvailableChannelsEnabled is a DB-backed soft switch for the "Available Channels"
-	// user-facing aggregate view. When false: user endpoint returns an empty list and the
-	// sidebar entry is hidden. Defaults to false (opt-in feature).
-	// P4: prefer SettingKeyModelPlazaEnabled; readers accept either key (OR).
-	SettingKeyAvailableChannelsEnabled = "available_channels_enabled"
-
-	// SettingKeyModelPlazaEnabled is the P4 product name for available_channels_enabled.
-	// Writers dual-write both keys; readers treat either "true" as enabled.
-	SettingKeyModelPlazaEnabled = "model_plaza_enabled"
-
 	// =========================
 	// Overload Cooldown (529)
 	// =========================

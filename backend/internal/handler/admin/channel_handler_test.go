@@ -112,7 +112,7 @@ func TestChannelToResponse_EmptyDefaults(t *testing.T) {
 	}
 
 	// handler 层 channelToResponse 现在是纯透传：BillingModelSource 的空值兜底
-	// 已下放到 service 层（Create/GetByID/List/Update/ListAvailable 出口统一处理），
+	// 已下放到 service 层（Create/GetByID/List/Update 出口统一处理），
 	// 因此这里构造 fixture 时直接传入归一化后的值。
 	resp := channelToResponse(ch)
 	require.Equal(t, "requested", resp.BillingModelSource)

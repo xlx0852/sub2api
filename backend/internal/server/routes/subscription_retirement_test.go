@@ -39,6 +39,9 @@ func TestUserSubscriptionRoutesAreNotRegistered(t *testing.T) {
 		http.MethodGet + " /api/v1/admin/profit/configs/:account_id/cycles",
 		http.MethodGet + " /api/v1/admin/risk-control/config",
 		http.MethodGet + " /api/v1/admin/data-management/config",
+		http.MethodGet + " /api/v1/channels/available",
+		http.MethodGet + " /api/v1/model-catalog",
+		http.MethodGet + " /api/v1/public/pricing",
 	}
 	for _, route := range removed {
 		_, ok := registered[route]

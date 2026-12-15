@@ -1,44 +1,4 @@
 export default {
-    availableChannels: {
-      title: '模型广场预览',
-      description: '只配置模型售价与绑定分组。模型路由在「分组」，上游映射在「账号」。',
-      searchPlaceholder: '搜索策略或模型...',
-      columns: {
-        name: '策略名',
-        status: '状态',
-        billingSource: '计费模型来源',
-        groups: '绑定分组',
-        supportedModels: '支持模型'
-      },
-      empty: '暂无数据',
-      noGroups: '未绑定分组',
-      noModels: '未配置模型映射',
-      noPricing: '未配置定价',
-      statusActive: '启用',
-      statusDisabled: '停用',
-      billingSource: {
-        requested: '请求模型',
-        upstream: '上游模型',
-        channel_mapped: '映射后模型'
-      },
-      pricing: {
-        billingMode: '计费模式',
-		currency: '定价币种',
-        billingModeToken: '按 Token',
-        billingModePerRequest: '按次',
-        billingModeImage: '按图片',
-        inputPrice: '输入',
-        outputPrice: '输出',
-        cacheWritePrice: '缓存写入',
-        cacheReadPrice: '缓存读取',
-        imageOutputPrice: '图片输出',
-        perRequestPrice: '每次请求',
-        intervals: '阶梯定价',
-        unitPerMillion: '/ 1M token',
-        unitPerRequest: '/ 次'
-      }
-    },
-
     // Channel Management → group-first sell-price workspace (storage still channels)
     channels: {
       title: '售价策略',

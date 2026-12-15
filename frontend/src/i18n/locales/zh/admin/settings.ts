@@ -43,13 +43,6 @@ export default {
         costSaved: '成本基已保存',
       },
       features: {
-        availableChannels: {
-          title: '模型广场',
-          description: '向已登录用户展示可访问的模型、售价策略与分组折扣聚合视图。默认关闭。',
-          configureLink: '前往 分组套餐 → 定价 配置售价',
-          enabled: '启用模型广场',
-          enabledHint: '关闭后用户端侧边栏入口隐藏，接口返回空数组。',
-        },
         affiliate: {
           title: '邀请返利',
           description: '老用户邀请新用户注册，新用户充值后老用户按比例获得返利额度。默认关闭。',

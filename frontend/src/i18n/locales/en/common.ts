@@ -174,7 +174,6 @@ export default {
     pricing: 'Pricing',
     models: 'Models',
     channels: 'Sell-Price Policies',
-    availableChannels: 'Model Plaza',
     accounts: 'Account Pool',
     proxies: 'Proxies',
     redeemCodes: 'Redeem Codes',

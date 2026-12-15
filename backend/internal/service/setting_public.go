@@ -216,8 +216,6 @@ func (s *SettingService) GetPublicSettings(ctx context.Context) (*PublicSettings
 		SettingKeyBalanceLowNotifyThreshold,
 		SettingKeyBalanceLowNotifyRechargeURL,
 		SettingKeyAccountQuotaNotifyEnabled,
-		SettingKeyAvailableChannelsEnabled,
-		SettingKeyModelPlazaEnabled,
 		SettingKeyAffiliateEnabled,
 		SettingKeyAllowUserViewErrorRequests,
 	}
@@ -323,36 +321,10 @@ func (s *SettingService) GetPublicSettings(ctx context.Context) (*PublicSettings
 		BalanceLowNotifyThreshold:        balanceLowNotifyThreshold,
 		BalanceLowNotifyRechargeURL:      settings[SettingKeyBalanceLowNotifyRechargeURL],
 
-		AvailableChannelsEnabled: settings[SettingKeyAvailableChannelsEnabled] == "true" ||
-			settings[SettingKeyModelPlazaEnabled] == "true",
-
 		AffiliateEnabled: settings[SettingKeyAffiliateEnabled] == "true",
 
 		AllowUserViewErrorRequests: settings[SettingKeyAllowUserViewErrorRequests] == "true",
 	}, nil
-}
-
-// AvailableChannelsRuntime is the lightweight view of the available-channels feature
-// switch consumed by the user-facing handler.
-type AvailableChannelsRuntime struct {
-	Enabled bool
-}
-
-// GetAvailableChannelsRuntime reads the available-channels feature switch directly
-// from the settings store. Fail-closed: on error returns Enabled=false, matching
-// the opt-in default (unknown ↔ disabled).
-func (s *SettingService) GetAvailableChannelsRuntime(ctx context.Context) AvailableChannelsRuntime {
-	vals, err := s.settingRepo.GetMultiple(ctx, []string{
-		SettingKeyAvailableChannelsEnabled,
-		SettingKeyModelPlazaEnabled,
-	})
-	if err != nil {
-		return AvailableChannelsRuntime{Enabled: false}
-	}
-	return AvailableChannelsRuntime{
-		Enabled: vals[SettingKeyAvailableChannelsEnabled] == "true" ||
-			vals[SettingKeyModelPlazaEnabled] == "true",
-	}
 }
 
 // IsUserErrorViewAllowed reads the user-facing error-requests visibility switch
@@ -429,9 +401,7 @@ type PublicSettingsInjectionPayload struct {
 	BalanceLowNotifyRechargeURL string  `json:"balance_low_notify_recharge_url"`
 
 	// Feature flags — MUST match the opt-in/opt-out registry in
-	// frontend/src/utils/featureFlags.ts. Missing a field here is the bug
-	// that hid the "可用渠道" menu on page refresh.
-	AvailableChannelsEnabled   bool `json:"available_channels_enabled"`
+	// frontend/src/utils/featureFlags.ts.
 	AffiliateEnabled           bool `json:"affiliate_enabled"`
 	AllowUserViewErrorRequests bool `json:"allow_user_view_error_requests"`
 }
@@ -491,7 +461,6 @@ func (s *SettingService) GetPublicSettingsForInjection(ctx context.Context) (any
 		AccountQuotaNotifyEnabled:        settings.AccountQuotaNotifyEnabled,
 		BalanceLowNotifyThreshold:        settings.BalanceLowNotifyThreshold,
 		BalanceLowNotifyRechargeURL:      settings.BalanceLowNotifyRechargeURL,
-		AvailableChannelsEnabled:         settings.AvailableChannelsEnabled,
 		AffiliateEnabled:                 settings.AffiliateEnabled,
 		AllowUserViewErrorRequests:       settings.AllowUserViewErrorRequests,
 	}, nil

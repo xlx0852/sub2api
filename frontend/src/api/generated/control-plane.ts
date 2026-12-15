@@ -1059,28 +1059,6 @@ export interface paths {
       }
     }
   }
-  '/api/v1/channels/available': {
-    get: {
-      parameters: {
-        query?: Record<string, unknown>
-        header?: never
-        path?: Record<string, string | number>
-        cookie?: never
-      }
-      requestBody?: {
-        content: {
-          'application/json': Record<string, unknown>
-        }
-      }
-      responses: {
-        200: {
-          content: {
-            'application/json': Record<string, unknown>
-          }
-        }
-      }
-    }
-  }
   '/api/v1/groups/available': {
     get: {
       parameters: {
@@ -1230,28 +1208,6 @@ export interface paths {
     }
   }
   '/api/v1/keys/{id}/models': {
-    get: {
-      parameters: {
-        query?: Record<string, unknown>
-        header?: never
-        path?: Record<string, string | number>
-        cookie?: never
-      }
-      requestBody?: {
-        content: {
-          'application/json': Record<string, unknown>
-        }
-      }
-      responses: {
-        200: {
-          content: {
-            'application/json': Record<string, unknown>
-          }
-        }
-      }
-    }
-  }
-  '/api/v1/model-catalog': {
     get: {
       parameters: {
         query?: Record<string, unknown>
@@ -1690,28 +1646,6 @@ export interface paths {
     }
   }
   '/api/v1/public/version': {
-    get: {
-      parameters: {
-        query?: Record<string, unknown>
-        header?: never
-        path?: Record<string, string | number>
-        cookie?: never
-      }
-      requestBody?: {
-        content: {
-          'application/json': Record<string, unknown>
-        }
-      }
-      responses: {
-        200: {
-          content: {
-            'application/json': Record<string, unknown>
-          }
-        }
-      }
-    }
-  }
-  '/api/v1/public/pricing': {
     get: {
       parameters: {
         query?: Record<string, unknown>

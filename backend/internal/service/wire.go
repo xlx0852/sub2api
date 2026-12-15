@@ -612,9 +612,8 @@ func ProvideChannelService(
 	repo ChannelRepository,
 	groupRepo GroupRepository,
 	authCacheInvalidator APIKeyAuthCacheInvalidator,
-	pricingService *PricingService,
 ) *ChannelService {
-	return NewChannelService(repo, groupRepo, authCacheInvalidator, pricingService)
+	return NewChannelService(repo, groupRepo, authCacheInvalidator)
 }
 
 func ProvideSettingService(settingRepo SettingRepository, groupRepo GroupRepository, proxyRepo ProxyRepository, cfg *config.Config) *SettingService {
