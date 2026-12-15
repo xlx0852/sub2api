@@ -1,4 +1,4 @@
--- Antigravity 平台下线
+-- Antigravity 平台下线（openspec: remove-antigravity-platform）
 --
 -- 生产环境已无 antigravity 账号（0 个），仅剩 1 个空分组。本迁移清理残留：
 --   1. 解绑并删除 antigravity 分组
