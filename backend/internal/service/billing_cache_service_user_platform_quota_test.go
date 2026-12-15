@@ -524,18 +524,6 @@ func (f *fakeZeroQuotaCache) SetUserPlatformQuotaCache(_ context.Context, _ int6
 	return nil
 }
 
-// GetSubscriptionCache 返回有效订阅（active、未过期、usage 远低于 limit），
-// 用于支持 checkSubscriptionEligibility 通过，以便验证 quota 检查不被触发。
-func (f *fakeZeroQuotaCache) GetSubscriptionCache(_ context.Context, _ int64, _ int64) (*SubscriptionCacheData, error) {
-	return &SubscriptionCacheData{
-		Status:       SubscriptionStatusActive,
-		ExpiresAt:    time.Now().Add(30 * 24 * time.Hour),
-		DailyUsage:   0,
-		WeeklyUsage:  0,
-		MonthlyUsage: 0,
-	}, nil
-}
-
 func (f *fakeZeroQuotaCache) GetUserBalanceCache(_ context.Context, _ int64) (float64, bool, error) {
 	return 100.0, true, nil
 }
@@ -557,35 +545,6 @@ func TestCheckUserPlatformQuotaEligibility_StandardMode_BlocksWhenLimitZero(t *t
 	}
 	if !fake.called {
 		t.Error("GetUserPlatformQuotaCache should have been called in standard mode")
-	}
-}
-
-// 历史订阅参数不再绕过标准余额与 user×platform 配额预检。
-func TestCheckBillingEligibility_RetiredSubscriptionInputUsesStandardQuota(t *testing.T) {
-	fake := &fakeZeroQuotaCache{}
-	cfg := &config.Config{}
-	cfg.Billing.UserPlatformQuotaCacheTTLSeconds = 60
-	s := &BillingCacheService{
-		cache:                 fake,
-		cfg:                   cfg,
-		userPlatformQuotaRepo: &fakeQuotaRepo{},
-	}
-
-	subGroup := &Group{
-		ID:               10,
-		SubscriptionType: "subscription",
-		Status:           "active",
-		// 无 DailyLimitUSD → checkSubscriptionEligibility 不会因超限失败
-	}
-	sub := &UserSubscription{Status: "active"}
-	user := &User{ID: 42}
-
-	err := s.CheckBillingEligibility(context.Background(), user, nil, subGroup, sub, "anthropic")
-	if !errors.Is(err, ErrUserPlatformDailyQuotaExhausted) {
-		t.Errorf("retired subscription input should use standard quota checks, got: %v", err)
-	}
-	if !fake.called {
-		t.Error("GetUserPlatformQuotaCache must be called after subscription retirement")
 	}
 }
 

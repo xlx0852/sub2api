@@ -45,12 +45,9 @@ func (s *UsageSettlementPostCommit) AfterUsageSettlement(ctx context.Context, at
 	}
 	payload := attempt.Payload
 	billing := payload.Billing
-	usageLog := payload.UsageLog
 
 	if s.billingCache != nil {
-		if billing.SubscriptionCost > 0 && usageLog.GroupID != nil {
-			s.billingCache.QueueUpdateSubscriptionUsage(billing.UserID, *usageLog.GroupID, billing.SubscriptionCost)
-		} else if billing.BalanceCost > 0 {
+		if billing.BalanceCost > 0 {
 			if result.Billing.NewBalance != nil && s.billingCache.balanceBelowEligibilityThreshold(*result.Billing.NewBalance) {
 				if err := s.billingCache.InvalidateUserBalance(ctx, billing.UserID); err != nil {
 					slog.Warn("invalidate balance cache after durable settlement failed", "user_id", billing.UserID, "error", err)
@@ -121,7 +118,6 @@ func (s *UsageSettlementPostCommit) notifySettlement(ctx context.Context, payloa
 	params := &postUsageBillingParams{
 		Cost: &CostBreakdown{ActualCost: payload.UsageLog.ActualCost, TotalCost: payload.UsageLog.TotalCost},
 		User: user, Account: account, AccountRateMultiplier: accountRate,
-		IsSubscriptionBill: payload.Billing.SubscriptionCost > 0,
 	}
 	notifyBalanceLow(params, &billingDeps{balanceNotifyService: s.balanceNotify}, result)
 	notifyAccountQuota(params, &billingDeps{balanceNotifyService: s.balanceNotify}, result)

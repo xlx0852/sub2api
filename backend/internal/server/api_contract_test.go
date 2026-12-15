@@ -332,7 +332,6 @@ func TestAPIContracts(t *testing.T) {
 						UpdatedAt:    deps.now,
 					},
 				})
-				deps.userSubRepo.SetActiveByUserID(1, nil)
 			},
 			method:     http.MethodGet,
 			path:       "/api/v1/groups/available",
@@ -518,7 +517,6 @@ func TestAPIContracts(t *testing.T) {
 								"request_type": "stream",
 								"openai_ws_mode": false,
 								"group_id": null,
-								"subscription_id": null,
 							"input_tokens": 10,
 							"output_tokens": 20,
 							"cache_creation_tokens": 1,
@@ -723,37 +721,30 @@ func TestAPIContracts(t *testing.T) {
 					"doc_url": "https://docs.example.com",
 					"auth_source_default_email_balance": 0,
 					"auth_source_default_email_concurrency": 5,
-					"auth_source_default_email_subscriptions": [],
 					"auth_source_default_email_grant_on_signup": false,
 					"auth_source_default_email_grant_on_first_bind": false,
 					"auth_source_default_github_balance": 0,
 					"auth_source_default_github_concurrency": 5,
-					"auth_source_default_github_subscriptions": [],
 					"auth_source_default_github_grant_on_signup": false,
 					"auth_source_default_github_grant_on_first_bind": false,
 					"auth_source_default_google_balance": 0,
 					"auth_source_default_google_concurrency": 5,
-					"auth_source_default_google_subscriptions": [],
 					"auth_source_default_google_grant_on_signup": false,
 					"auth_source_default_google_grant_on_first_bind": false,
 					"auth_source_default_linuxdo_balance": 0,
 					"auth_source_default_linuxdo_concurrency": 5,
-					"auth_source_default_linuxdo_subscriptions": [],
 					"auth_source_default_linuxdo_grant_on_signup": false,
 					"auth_source_default_linuxdo_grant_on_first_bind": false,
 					"auth_source_default_oidc_balance": 0,
 					"auth_source_default_oidc_concurrency": 5,
-					"auth_source_default_oidc_subscriptions": [],
 					"auth_source_default_oidc_grant_on_signup": false,
 					"auth_source_default_oidc_grant_on_first_bind": false,
 					"auth_source_default_wechat_balance": 0,
 					"auth_source_default_wechat_concurrency": 5,
-					"auth_source_default_wechat_subscriptions": [],
 					"auth_source_default_wechat_grant_on_signup": false,
 					"auth_source_default_wechat_grant_on_first_bind": false,
 					"auth_source_default_dingtalk_balance": 0,
 					"auth_source_default_dingtalk_concurrency": 5,
-					"auth_source_default_dingtalk_subscriptions": [],
 					"auth_source_default_dingtalk_grant_on_signup": false,
 					"auth_source_default_dingtalk_grant_on_first_bind": false,
 					"force_email_on_third_party_signup": false,
@@ -772,7 +763,6 @@ func TestAPIContracts(t *testing.T) {
 					"affiliate_rebate_duration_days": 0,
 					"affiliate_rebate_per_invitee_cap": 0,
 					"default_user_rpm_limit": 0,
-					"default_subscriptions": [],
 					"enable_model_fallback": false,
 					"fallback_model_anthropic": "claude-3-5-sonnet-20241022",
 					"fallback_model_antigravity": "gemini-2.5-pro",
@@ -783,8 +773,6 @@ func TestAPIContracts(t *testing.T) {
 						"invitation_code_enabled": false,
 						"home_content": "",
 					"hide_ccs_import_button": false,
-					"purchase_subscription_enabled": false,
-					"purchase_subscription_url": "",
 					"table_default_page_size": 20,
 						"table_page_size_options": [10, 20, 50, 100],
 					"min_claude_code_version": "",
@@ -842,7 +830,6 @@ func TestAPIContracts(t *testing.T) {
 					"payment_max_pending_orders": 0,
 					"payment_balance_disabled": false,
 					"payment_balance_recharge_multiplier": 0,
-					"payment_subscription_usd_to_cny_rate": 0,
 					"payment_recharge_fee_rate": 0,
 					"payment_load_balance_strategy": "",
 					"payment_product_name_prefix": "",
@@ -858,7 +845,6 @@ func TestAPIContracts(t *testing.T) {
 					"payment_alipay_force_qrcode": false,
 					"balance_low_notify_enabled": false,
 					"account_quota_notify_enabled": false,
-					"subscription_expiry_notify_enabled": true,
 					"balance_low_notify_threshold": 0,
 					"balance_low_notify_recharge_url": "",
 					"account_quota_notify_emails": [],
@@ -1014,8 +1000,6 @@ func TestAPIContracts(t *testing.T) {
 					"doc_url": "",
 					"home_content": "",
 					"hide_ccs_import_button": false,
-					"purchase_subscription_enabled": false,
-					"purchase_subscription_url": "",
 					"table_default_page_size": 20,
 					"table_page_size_options": [10, 20, 50],
 					"default_platform_quotas": {"anthropic":{"daily":null,"weekly":null,"monthly":null},"antigravity":{"daily":null,"weekly":null,"monthly":null},"gemini":{"daily":null,"weekly":null,"monthly":null},"grok":{"daily":null,"weekly":null,"monthly":null},"openai":{"daily":null,"weekly":null,"monthly":null}},
@@ -1035,7 +1019,6 @@ func TestAPIContracts(t *testing.T) {
 					"affiliate_rebate_duration_days": 0,
 					"affiliate_rebate_per_invitee_cap": 0,
 					"default_user_rpm_limit": 0,
-					"default_subscriptions": [],
 					"enable_model_fallback": false,
 					"fallback_model_anthropic": "claude-3-5-sonnet-20241022",
 					"fallback_model_openai": "gpt-4o",
@@ -1101,7 +1084,6 @@ func TestAPIContracts(t *testing.T) {
 					"payment_enabled_types": null,
 					"payment_balance_disabled": false,
 					"payment_balance_recharge_multiplier": 0,
-					"payment_subscription_usd_to_cny_rate": 0,
 					"payment_recharge_fee_rate": 0,
 					"payment_load_balance_strategy": "",
 					"payment_product_name_prefix": "",
@@ -1116,7 +1098,6 @@ func TestAPIContracts(t *testing.T) {
 					"payment_alipay_force_qrcode": false,
 					"balance_low_notify_enabled": false,
 					"account_quota_notify_enabled": false,
-					"subscription_expiry_notify_enabled": true,
 					"balance_low_notify_threshold": 0,
 					"balance_low_notify_recharge_url": "",
 					"account_quota_notify_emails": [],
@@ -1141,37 +1122,30 @@ func TestAPIContracts(t *testing.T) {
 					"wechat_connect_scopes": "snsapi_login",
 					"auth_source_default_email_balance": 0,
 					"auth_source_default_email_concurrency": 5,
-					"auth_source_default_email_subscriptions": [],
 					"auth_source_default_email_grant_on_signup": false,
 					"auth_source_default_email_grant_on_first_bind": false,
 					"auth_source_default_github_balance": 0,
 					"auth_source_default_github_concurrency": 5,
-					"auth_source_default_github_subscriptions": [],
 					"auth_source_default_github_grant_on_signup": false,
 					"auth_source_default_github_grant_on_first_bind": false,
 					"auth_source_default_google_balance": 0,
 					"auth_source_default_google_concurrency": 5,
-					"auth_source_default_google_subscriptions": [],
 					"auth_source_default_google_grant_on_signup": false,
 					"auth_source_default_google_grant_on_first_bind": false,
 					"auth_source_default_linuxdo_balance": 0,
 					"auth_source_default_linuxdo_concurrency": 5,
-					"auth_source_default_linuxdo_subscriptions": [],
 					"auth_source_default_linuxdo_grant_on_signup": false,
 					"auth_source_default_linuxdo_grant_on_first_bind": false,
 					"auth_source_default_oidc_balance": 0,
 					"auth_source_default_oidc_concurrency": 5,
-					"auth_source_default_oidc_subscriptions": [],
 					"auth_source_default_oidc_grant_on_signup": false,
 					"auth_source_default_oidc_grant_on_first_bind": false,
 					"auth_source_default_wechat_balance": 0,
 					"auth_source_default_wechat_concurrency": 5,
-					"auth_source_default_wechat_subscriptions": [],
 					"auth_source_default_wechat_grant_on_signup": false,
 					"auth_source_default_wechat_grant_on_first_bind": false,
 					"auth_source_default_dingtalk_balance": 0,
 					"auth_source_default_dingtalk_concurrency": 5,
-					"auth_source_default_dingtalk_subscriptions": [],
 					"auth_source_default_dingtalk_grant_on_signup": false,
 					"auth_source_default_dingtalk_grant_on_first_bind": false,
 					"force_email_on_third_party_signup": false,
@@ -1225,7 +1199,6 @@ type contractDeps struct {
 	cfg         *config.Config
 	apiKeyRepo  *stubApiKeyRepo
 	groupRepo   *stubGroupRepo
-	userSubRepo *stubUserSubscriptionRepo
 	usageRepo   *stubUsageLogRepo
 	settingRepo *stubSettingRepo
 	redeemRepo  *stubRedeemCodeRepo
@@ -1257,7 +1230,6 @@ func newContractDeps(t *testing.T) *contractDeps {
 	apiKeyRepo := newStubApiKeyRepo(now)
 	apiKeyCache := stubApiKeyCache{}
 	groupRepo := &stubGroupRepo{}
-	userSubRepo := &stubUserSubscriptionRepo{}
 	accountRepo := stubAccountRepo{}
 	proxyRepo := stubProxyRepo{}
 	redeemRepo := &stubRedeemCodeRepo{}
@@ -1270,19 +1242,18 @@ func newContractDeps(t *testing.T) *contractDeps {
 	}
 
 	userService := service.NewUserService(userRepo, nil, nil, nil)
-	apiKeyService := service.NewAPIKeyService(apiKeyRepo, userRepo, groupRepo, userSubRepo, nil, apiKeyCache, cfg)
+	apiKeyService := service.NewAPIKeyService(apiKeyRepo, userRepo, groupRepo, nil, apiKeyCache, cfg)
 
 	usageRepo := newStubUsageLogRepo()
 	usageService := service.NewUsageService(usageRepo, userRepo, nil, nil)
 
-	subscriptionService := service.NewSubscriptionService(groupRepo, userSubRepo, nil, nil, cfg)
-	redeemService := service.NewRedeemService(redeemRepo, userRepo, subscriptionService, nil, nil, nil, nil, nil)
+	redeemService := service.NewRedeemService(redeemRepo, userRepo, nil, nil, nil, nil, nil)
 	redeemHandler := handler.NewRedeemHandler(redeemService)
 
 	settingRepo := newStubSettingRepo()
 	settingService := service.NewSettingService(settingRepo, cfg)
 
-	adminService := service.NewAdminService(userRepo, groupRepo, &accountRepo, proxyRepo, apiKeyRepo, redeemRepo, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	adminService := service.NewAdminService(userRepo, groupRepo, &accountRepo, proxyRepo, apiKeyRepo, redeemRepo, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	authHandler := handler.NewAuthHandler(cfg, nil, userService, settingService, nil, redeemService, nil, nil)
 	apiKeyHandler := handler.NewAPIKeyHandler(apiKeyService, nil)
 	usageHandler := handler.NewUsageHandler(usageService, apiKeyService, nil, nil)
@@ -1340,7 +1311,6 @@ func newContractDeps(t *testing.T) *contractDeps {
 		cfg:         cfg,
 		apiKeyRepo:  apiKeyRepo,
 		groupRepo:   groupRepo,
-		userSubRepo: userSubRepo,
 		usageRepo:   usageRepo,
 		settingRepo: settingRepo,
 		redeemRepo:  redeemRepo,
@@ -1973,11 +1943,6 @@ func (stubRedeemCodeRepo) ListByUserPaginated(ctx context.Context, userID int64,
 
 func (stubRedeemCodeRepo) SumPositiveBalanceByUser(ctx context.Context, userID int64) (float64, error) {
 	return 0, errors.New("not implemented")
-}
-
-type stubUserSubscriptionRepo struct {
-	byUser       map[int64][]service.UserSubscription
-	activeByUser map[int64][]service.UserSubscription
 }
 
 func (r *stubUserSubscriptionRepo) SetByUserID(userID int64, subs []service.UserSubscription) {
@@ -2727,11 +2692,10 @@ func paginationResult(total int64, params pagination.PaginationParams) *paginati
 
 // Ensure compile-time interface compliance.
 var (
-	_ service.UserRepository             = (*stubUserRepo)(nil)
-	_ service.APIKeyRepository           = (*stubApiKeyRepo)(nil)
-	_ service.APIKeyCache                = (*stubApiKeyCache)(nil)
-	_ service.GroupRepository            = (*stubGroupRepo)(nil)
-	_ service.UserSubscriptionRepository = (*stubUserSubscriptionRepo)(nil)
-	_ service.UsageLogRepository         = (*stubUsageLogRepo)(nil)
-	_ service.SettingRepository          = (*stubSettingRepo)(nil)
+	_ service.UserRepository     = (*stubUserRepo)(nil)
+	_ service.APIKeyRepository   = (*stubApiKeyRepo)(nil)
+	_ service.APIKeyCache        = (*stubApiKeyCache)(nil)
+	_ service.GroupRepository    = (*stubGroupRepo)(nil)
+	_ service.UsageLogRepository = (*stubUsageLogRepo)(nil)
+	_ service.SettingRepository  = (*stubSettingRepo)(nil)
 )

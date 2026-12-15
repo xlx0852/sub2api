@@ -221,7 +221,6 @@ type UsageBillingSnapshot struct {
 	RequestPayloadHash  string  `json:"request_payload_hash,omitempty"`
 	UserID              int64   `json:"user_id"`
 	AccountID           int64   `json:"account_id"`
-	SubscriptionID      *int64  `json:"subscription_id,omitempty"`
 	AccountType         string  `json:"account_type"`
 	Model               string  `json:"model"`
 	ServiceTier         string  `json:"service_tier,omitempty"`
@@ -234,7 +233,6 @@ type UsageBillingSnapshot struct {
 	ImageCount          int     `json:"image_count"`
 	MediaType           string  `json:"media_type,omitempty"`
 	BalanceCost         float64 `json:"balance_cost"`
-	SubscriptionCost    float64 `json:"subscription_cost"`
 	APIKeyQuotaCost     float64 `json:"api_key_quota_cost"`
 	APIKeyRateLimitCost float64 `json:"api_key_rate_limit_cost"`
 	AccountQuotaCost    float64 `json:"account_quota_cost"`
@@ -249,11 +247,11 @@ func NewUsageBillingSnapshot(command *UsageBillingCommand) UsageBillingSnapshot 
 	return UsageBillingSnapshot{
 		RequestID: clone.RequestID, APIKeyID: clone.APIKeyID, RequestFingerprint: clone.RequestFingerprint,
 		RequestPayloadHash: clone.RequestPayloadHash, UserID: clone.UserID, AccountID: clone.AccountID,
-		SubscriptionID: clone.SubscriptionID, AccountType: clone.AccountType, Model: clone.Model,
+		AccountType: clone.AccountType, Model: clone.Model,
 		ServiceTier: clone.ServiceTier, ReasoningEffort: clone.ReasoningEffort, BillingType: clone.BillingType,
 		InputTokens: clone.InputTokens, OutputTokens: clone.OutputTokens, CacheCreationTokens: clone.CacheCreationTokens,
 		CacheReadTokens: clone.CacheReadTokens, ImageCount: clone.ImageCount, MediaType: clone.MediaType,
-		BalanceCost: clone.BalanceCost, SubscriptionCost: clone.SubscriptionCost, APIKeyQuotaCost: clone.APIKeyQuotaCost,
+		BalanceCost: clone.BalanceCost, APIKeyQuotaCost: clone.APIKeyQuotaCost,
 		APIKeyRateLimitCost: clone.APIKeyRateLimitCost, AccountQuotaCost: clone.AccountQuotaCost,
 	}
 }
@@ -262,11 +260,11 @@ func (s UsageBillingSnapshot) Command() *UsageBillingCommand {
 	return &UsageBillingCommand{
 		RequestID: s.RequestID, APIKeyID: s.APIKeyID, RequestFingerprint: s.RequestFingerprint,
 		RequestPayloadHash: s.RequestPayloadHash, UserID: s.UserID, AccountID: s.AccountID,
-		SubscriptionID: s.SubscriptionID, AccountType: s.AccountType, Model: s.Model,
+		AccountType: s.AccountType, Model: s.Model,
 		ServiceTier: s.ServiceTier, ReasoningEffort: s.ReasoningEffort, BillingType: s.BillingType,
 		InputTokens: s.InputTokens, OutputTokens: s.OutputTokens, CacheCreationTokens: s.CacheCreationTokens,
 		CacheReadTokens: s.CacheReadTokens, ImageCount: s.ImageCount, MediaType: s.MediaType,
-		BalanceCost: s.BalanceCost, SubscriptionCost: s.SubscriptionCost, APIKeyQuotaCost: s.APIKeyQuotaCost,
+		BalanceCost: s.BalanceCost, APIKeyQuotaCost: s.APIKeyQuotaCost,
 		APIKeyRateLimitCost: s.APIKeyRateLimitCost, AccountQuotaCost: s.AccountQuotaCost,
 	}
 }
@@ -290,7 +288,6 @@ type UsageLogSnapshot struct {
 	InboundEndpoint       *string            `json:"inbound_endpoint,omitempty"`
 	UpstreamEndpoint      *string            `json:"upstream_endpoint,omitempty"`
 	GroupID               *int64             `json:"group_id,omitempty"`
-	SubscriptionID        *int64             `json:"subscription_id,omitempty"`
 	InputTokens           int                `json:"input_tokens"`
 	OutputTokens          int                `json:"output_tokens"`
 	CacheCreationTokens   int                `json:"cache_creation_tokens"`
@@ -355,7 +352,7 @@ func NewUsageLogSnapshot(log *UsageLog) UsageLogSnapshot {
 		ChannelID:         log.ChannelID,
 		ModelMappingChain: log.ModelMappingChain, BillingTier: log.BillingTier, BillingMode: log.BillingMode,
 		ServiceTier: log.ServiceTier, ReasoningEffort: log.ReasoningEffort, InboundEndpoint: log.InboundEndpoint,
-		UpstreamEndpoint: log.UpstreamEndpoint, GroupID: log.GroupID, SubscriptionID: log.SubscriptionID,
+		UpstreamEndpoint: log.UpstreamEndpoint, GroupID: log.GroupID,
 		InputTokens: log.InputTokens, OutputTokens: log.OutputTokens, CacheCreationTokens: log.CacheCreationTokens,
 		CacheReadTokens: log.CacheReadTokens, CacheCreation5mTokens: log.CacheCreation5mTokens,
 		CacheCreation1hTokens: log.CacheCreation1hTokens, ImageOutputTokens: log.ImageOutputTokens,
@@ -389,7 +386,7 @@ func (s UsageLogSnapshot) UsageLog() *UsageLog {
 		PricingPolicyID: s.ChannelID, ModelMappingChain: s.ModelMappingChain, BillingTier: s.BillingTier,
 		BillingMode: s.BillingMode, ServiceTier: s.ServiceTier, ReasoningEffort: s.ReasoningEffort,
 		InboundEndpoint: s.InboundEndpoint, UpstreamEndpoint: s.UpstreamEndpoint, GroupID: s.GroupID,
-		SubscriptionID: s.SubscriptionID, InputTokens: s.InputTokens, OutputTokens: s.OutputTokens,
+		InputTokens: s.InputTokens, OutputTokens: s.OutputTokens,
 		CacheCreationTokens: s.CacheCreationTokens, CacheReadTokens: s.CacheReadTokens,
 		CacheCreation5mTokens: s.CacheCreation5mTokens, CacheCreation1hTokens: s.CacheCreation1hTokens,
 		ImageOutputTokens: s.ImageOutputTokens, ImageOutputCost: s.ImageOutputCost, InputCost: s.InputCost,

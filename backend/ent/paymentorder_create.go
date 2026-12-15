@@ -169,48 +169,6 @@ func (_c *PaymentOrderCreate) SetNillableOrderType(v *string) *PaymentOrderCreat
 	return _c
 }
 
-// SetPlanID sets the "plan_id" field.
-func (_c *PaymentOrderCreate) SetPlanID(v int64) *PaymentOrderCreate {
-	_c.mutation.SetPlanID(v)
-	return _c
-}
-
-// SetNillablePlanID sets the "plan_id" field if the given value is not nil.
-func (_c *PaymentOrderCreate) SetNillablePlanID(v *int64) *PaymentOrderCreate {
-	if v != nil {
-		_c.SetPlanID(*v)
-	}
-	return _c
-}
-
-// SetSubscriptionGroupID sets the "subscription_group_id" field.
-func (_c *PaymentOrderCreate) SetSubscriptionGroupID(v int64) *PaymentOrderCreate {
-	_c.mutation.SetSubscriptionGroupID(v)
-	return _c
-}
-
-// SetNillableSubscriptionGroupID sets the "subscription_group_id" field if the given value is not nil.
-func (_c *PaymentOrderCreate) SetNillableSubscriptionGroupID(v *int64) *PaymentOrderCreate {
-	if v != nil {
-		_c.SetSubscriptionGroupID(*v)
-	}
-	return _c
-}
-
-// SetSubscriptionDays sets the "subscription_days" field.
-func (_c *PaymentOrderCreate) SetSubscriptionDays(v int) *PaymentOrderCreate {
-	_c.mutation.SetSubscriptionDays(v)
-	return _c
-}
-
-// SetNillableSubscriptionDays sets the "subscription_days" field if the given value is not nil.
-func (_c *PaymentOrderCreate) SetNillableSubscriptionDays(v *int) *PaymentOrderCreate {
-	if v != nil {
-		_c.SetSubscriptionDays(*v)
-	}
-	return _c
-}
-
 // SetProviderInstanceID sets the "provider_instance_id" field.
 func (_c *PaymentOrderCreate) SetProviderInstanceID(v string) *PaymentOrderCreate {
 	_c.mutation.SetProviderInstanceID(v)
@@ -757,18 +715,6 @@ func (_c *PaymentOrderCreate) createSpec() (*PaymentOrder, *sqlgraph.CreateSpec)
 		_spec.SetField(paymentorder.FieldOrderType, field.TypeString, value)
 		_node.OrderType = value
 	}
-	if value, ok := _c.mutation.PlanID(); ok {
-		_spec.SetField(paymentorder.FieldPlanID, field.TypeInt64, value)
-		_node.PlanID = &value
-	}
-	if value, ok := _c.mutation.SubscriptionGroupID(); ok {
-		_spec.SetField(paymentorder.FieldSubscriptionGroupID, field.TypeInt64, value)
-		_node.SubscriptionGroupID = &value
-	}
-	if value, ok := _c.mutation.SubscriptionDays(); ok {
-		_spec.SetField(paymentorder.FieldSubscriptionDays, field.TypeInt, value)
-		_node.SubscriptionDays = &value
-	}
 	if value, ok := _c.mutation.ProviderInstanceID(); ok {
 		_spec.SetField(paymentorder.FieldProviderInstanceID, field.TypeString, value)
 		_node.ProviderInstanceID = &value
@@ -1141,78 +1087,6 @@ func (u *PaymentOrderUpsert) SetOrderType(v string) *PaymentOrderUpsert {
 // UpdateOrderType sets the "order_type" field to the value that was provided on create.
 func (u *PaymentOrderUpsert) UpdateOrderType() *PaymentOrderUpsert {
 	u.SetExcluded(paymentorder.FieldOrderType)
-	return u
-}
-
-// SetPlanID sets the "plan_id" field.
-func (u *PaymentOrderUpsert) SetPlanID(v int64) *PaymentOrderUpsert {
-	u.Set(paymentorder.FieldPlanID, v)
-	return u
-}
-
-// UpdatePlanID sets the "plan_id" field to the value that was provided on create.
-func (u *PaymentOrderUpsert) UpdatePlanID() *PaymentOrderUpsert {
-	u.SetExcluded(paymentorder.FieldPlanID)
-	return u
-}
-
-// AddPlanID adds v to the "plan_id" field.
-func (u *PaymentOrderUpsert) AddPlanID(v int64) *PaymentOrderUpsert {
-	u.Add(paymentorder.FieldPlanID, v)
-	return u
-}
-
-// ClearPlanID clears the value of the "plan_id" field.
-func (u *PaymentOrderUpsert) ClearPlanID() *PaymentOrderUpsert {
-	u.SetNull(paymentorder.FieldPlanID)
-	return u
-}
-
-// SetSubscriptionGroupID sets the "subscription_group_id" field.
-func (u *PaymentOrderUpsert) SetSubscriptionGroupID(v int64) *PaymentOrderUpsert {
-	u.Set(paymentorder.FieldSubscriptionGroupID, v)
-	return u
-}
-
-// UpdateSubscriptionGroupID sets the "subscription_group_id" field to the value that was provided on create.
-func (u *PaymentOrderUpsert) UpdateSubscriptionGroupID() *PaymentOrderUpsert {
-	u.SetExcluded(paymentorder.FieldSubscriptionGroupID)
-	return u
-}
-
-// AddSubscriptionGroupID adds v to the "subscription_group_id" field.
-func (u *PaymentOrderUpsert) AddSubscriptionGroupID(v int64) *PaymentOrderUpsert {
-	u.Add(paymentorder.FieldSubscriptionGroupID, v)
-	return u
-}
-
-// ClearSubscriptionGroupID clears the value of the "subscription_group_id" field.
-func (u *PaymentOrderUpsert) ClearSubscriptionGroupID() *PaymentOrderUpsert {
-	u.SetNull(paymentorder.FieldSubscriptionGroupID)
-	return u
-}
-
-// SetSubscriptionDays sets the "subscription_days" field.
-func (u *PaymentOrderUpsert) SetSubscriptionDays(v int) *PaymentOrderUpsert {
-	u.Set(paymentorder.FieldSubscriptionDays, v)
-	return u
-}
-
-// UpdateSubscriptionDays sets the "subscription_days" field to the value that was provided on create.
-func (u *PaymentOrderUpsert) UpdateSubscriptionDays() *PaymentOrderUpsert {
-	u.SetExcluded(paymentorder.FieldSubscriptionDays)
-	return u
-}
-
-// AddSubscriptionDays adds v to the "subscription_days" field.
-func (u *PaymentOrderUpsert) AddSubscriptionDays(v int) *PaymentOrderUpsert {
-	u.Add(paymentorder.FieldSubscriptionDays, v)
-	return u
-}
-
-// ClearSubscriptionDays clears the value of the "subscription_days" field.
-func (u *PaymentOrderUpsert) ClearSubscriptionDays() *PaymentOrderUpsert {
-	u.SetNull(paymentorder.FieldSubscriptionDays)
 	return u
 }
 
@@ -1841,90 +1715,6 @@ func (u *PaymentOrderUpsertOne) SetOrderType(v string) *PaymentOrderUpsertOne {
 func (u *PaymentOrderUpsertOne) UpdateOrderType() *PaymentOrderUpsertOne {
 	return u.Update(func(s *PaymentOrderUpsert) {
 		s.UpdateOrderType()
-	})
-}
-
-// SetPlanID sets the "plan_id" field.
-func (u *PaymentOrderUpsertOne) SetPlanID(v int64) *PaymentOrderUpsertOne {
-	return u.Update(func(s *PaymentOrderUpsert) {
-		s.SetPlanID(v)
-	})
-}
-
-// AddPlanID adds v to the "plan_id" field.
-func (u *PaymentOrderUpsertOne) AddPlanID(v int64) *PaymentOrderUpsertOne {
-	return u.Update(func(s *PaymentOrderUpsert) {
-		s.AddPlanID(v)
-	})
-}
-
-// UpdatePlanID sets the "plan_id" field to the value that was provided on create.
-func (u *PaymentOrderUpsertOne) UpdatePlanID() *PaymentOrderUpsertOne {
-	return u.Update(func(s *PaymentOrderUpsert) {
-		s.UpdatePlanID()
-	})
-}
-
-// ClearPlanID clears the value of the "plan_id" field.
-func (u *PaymentOrderUpsertOne) ClearPlanID() *PaymentOrderUpsertOne {
-	return u.Update(func(s *PaymentOrderUpsert) {
-		s.ClearPlanID()
-	})
-}
-
-// SetSubscriptionGroupID sets the "subscription_group_id" field.
-func (u *PaymentOrderUpsertOne) SetSubscriptionGroupID(v int64) *PaymentOrderUpsertOne {
-	return u.Update(func(s *PaymentOrderUpsert) {
-		s.SetSubscriptionGroupID(v)
-	})
-}
-
-// AddSubscriptionGroupID adds v to the "subscription_group_id" field.
-func (u *PaymentOrderUpsertOne) AddSubscriptionGroupID(v int64) *PaymentOrderUpsertOne {
-	return u.Update(func(s *PaymentOrderUpsert) {
-		s.AddSubscriptionGroupID(v)
-	})
-}
-
-// UpdateSubscriptionGroupID sets the "subscription_group_id" field to the value that was provided on create.
-func (u *PaymentOrderUpsertOne) UpdateSubscriptionGroupID() *PaymentOrderUpsertOne {
-	return u.Update(func(s *PaymentOrderUpsert) {
-		s.UpdateSubscriptionGroupID()
-	})
-}
-
-// ClearSubscriptionGroupID clears the value of the "subscription_group_id" field.
-func (u *PaymentOrderUpsertOne) ClearSubscriptionGroupID() *PaymentOrderUpsertOne {
-	return u.Update(func(s *PaymentOrderUpsert) {
-		s.ClearSubscriptionGroupID()
-	})
-}
-
-// SetSubscriptionDays sets the "subscription_days" field.
-func (u *PaymentOrderUpsertOne) SetSubscriptionDays(v int) *PaymentOrderUpsertOne {
-	return u.Update(func(s *PaymentOrderUpsert) {
-		s.SetSubscriptionDays(v)
-	})
-}
-
-// AddSubscriptionDays adds v to the "subscription_days" field.
-func (u *PaymentOrderUpsertOne) AddSubscriptionDays(v int) *PaymentOrderUpsertOne {
-	return u.Update(func(s *PaymentOrderUpsert) {
-		s.AddSubscriptionDays(v)
-	})
-}
-
-// UpdateSubscriptionDays sets the "subscription_days" field to the value that was provided on create.
-func (u *PaymentOrderUpsertOne) UpdateSubscriptionDays() *PaymentOrderUpsertOne {
-	return u.Update(func(s *PaymentOrderUpsert) {
-		s.UpdateSubscriptionDays()
-	})
-}
-
-// ClearSubscriptionDays clears the value of the "subscription_days" field.
-func (u *PaymentOrderUpsertOne) ClearSubscriptionDays() *PaymentOrderUpsertOne {
-	return u.Update(func(s *PaymentOrderUpsert) {
-		s.ClearSubscriptionDays()
 	})
 }
 
@@ -2773,90 +2563,6 @@ func (u *PaymentOrderUpsertBulk) SetOrderType(v string) *PaymentOrderUpsertBulk 
 func (u *PaymentOrderUpsertBulk) UpdateOrderType() *PaymentOrderUpsertBulk {
 	return u.Update(func(s *PaymentOrderUpsert) {
 		s.UpdateOrderType()
-	})
-}
-
-// SetPlanID sets the "plan_id" field.
-func (u *PaymentOrderUpsertBulk) SetPlanID(v int64) *PaymentOrderUpsertBulk {
-	return u.Update(func(s *PaymentOrderUpsert) {
-		s.SetPlanID(v)
-	})
-}
-
-// AddPlanID adds v to the "plan_id" field.
-func (u *PaymentOrderUpsertBulk) AddPlanID(v int64) *PaymentOrderUpsertBulk {
-	return u.Update(func(s *PaymentOrderUpsert) {
-		s.AddPlanID(v)
-	})
-}
-
-// UpdatePlanID sets the "plan_id" field to the value that was provided on create.
-func (u *PaymentOrderUpsertBulk) UpdatePlanID() *PaymentOrderUpsertBulk {
-	return u.Update(func(s *PaymentOrderUpsert) {
-		s.UpdatePlanID()
-	})
-}
-
-// ClearPlanID clears the value of the "plan_id" field.
-func (u *PaymentOrderUpsertBulk) ClearPlanID() *PaymentOrderUpsertBulk {
-	return u.Update(func(s *PaymentOrderUpsert) {
-		s.ClearPlanID()
-	})
-}
-
-// SetSubscriptionGroupID sets the "subscription_group_id" field.
-func (u *PaymentOrderUpsertBulk) SetSubscriptionGroupID(v int64) *PaymentOrderUpsertBulk {
-	return u.Update(func(s *PaymentOrderUpsert) {
-		s.SetSubscriptionGroupID(v)
-	})
-}
-
-// AddSubscriptionGroupID adds v to the "subscription_group_id" field.
-func (u *PaymentOrderUpsertBulk) AddSubscriptionGroupID(v int64) *PaymentOrderUpsertBulk {
-	return u.Update(func(s *PaymentOrderUpsert) {
-		s.AddSubscriptionGroupID(v)
-	})
-}
-
-// UpdateSubscriptionGroupID sets the "subscription_group_id" field to the value that was provided on create.
-func (u *PaymentOrderUpsertBulk) UpdateSubscriptionGroupID() *PaymentOrderUpsertBulk {
-	return u.Update(func(s *PaymentOrderUpsert) {
-		s.UpdateSubscriptionGroupID()
-	})
-}
-
-// ClearSubscriptionGroupID clears the value of the "subscription_group_id" field.
-func (u *PaymentOrderUpsertBulk) ClearSubscriptionGroupID() *PaymentOrderUpsertBulk {
-	return u.Update(func(s *PaymentOrderUpsert) {
-		s.ClearSubscriptionGroupID()
-	})
-}
-
-// SetSubscriptionDays sets the "subscription_days" field.
-func (u *PaymentOrderUpsertBulk) SetSubscriptionDays(v int) *PaymentOrderUpsertBulk {
-	return u.Update(func(s *PaymentOrderUpsert) {
-		s.SetSubscriptionDays(v)
-	})
-}
-
-// AddSubscriptionDays adds v to the "subscription_days" field.
-func (u *PaymentOrderUpsertBulk) AddSubscriptionDays(v int) *PaymentOrderUpsertBulk {
-	return u.Update(func(s *PaymentOrderUpsert) {
-		s.AddSubscriptionDays(v)
-	})
-}
-
-// UpdateSubscriptionDays sets the "subscription_days" field to the value that was provided on create.
-func (u *PaymentOrderUpsertBulk) UpdateSubscriptionDays() *PaymentOrderUpsertBulk {
-	return u.Update(func(s *PaymentOrderUpsert) {
-		s.UpdateSubscriptionDays()
-	})
-}
-
-// ClearSubscriptionDays clears the value of the "subscription_days" field.
-func (u *PaymentOrderUpsertBulk) ClearSubscriptionDays() *PaymentOrderUpsertBulk {
-	return u.Update(func(s *PaymentOrderUpsert) {
-		s.ClearSubscriptionDays()
 	})
 }
 

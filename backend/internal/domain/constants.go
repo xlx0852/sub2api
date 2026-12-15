@@ -71,7 +71,6 @@ const (
 const (
 	RedeemTypeBalance      = "balance"
 	RedeemTypeConcurrency  = "concurrency"
-	RedeemTypeSubscription = "subscription"
 	RedeemTypeInvitation   = "invitation"
 )
 
@@ -85,12 +84,6 @@ const (
 const (
 	SubscriptionTypeStandard     = "standard"     // 标准计费模式（按余额扣费）
 	SubscriptionTypeSubscription = "subscription" // 订阅模式（按限额控制）
-)
-
-// Subscription status constants
-const (
-	SubscriptionStatusActive    = "active"
-	SubscriptionStatusExpired   = "expired"
 )
 
 // AntigravityGemini31ProAgentModel is the upstream route for Gemini 3.1 Pro High.

@@ -96,7 +96,6 @@ func TestOpenAIGatewayHandlerAlphaSearch_ContextCanceledDoesNotFailOverOrPenaliz
 		accountRepo,
 		nil,
 		nil,
-		nil,
 		nil, // kimiTokenProvider
 		nil,
 		nil,

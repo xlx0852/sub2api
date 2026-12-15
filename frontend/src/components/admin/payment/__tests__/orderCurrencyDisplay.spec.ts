@@ -41,7 +41,7 @@ function orderFactory(overrides: Partial<PaymentOrder> = {}): PaymentOrder {
     payment_type: 'stripe',
     out_trade_no: 'sub2_202606250001',
     status: 'COMPLETED',
-    order_type: 'subscription',
+    order_type: 'balance',
     created_at: '2026-06-25T10:00:00Z',
     expires_at: '2026-06-25T10:30:00Z',
     refund_amount: 25,

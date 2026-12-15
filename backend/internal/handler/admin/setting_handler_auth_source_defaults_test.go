@@ -128,11 +128,10 @@ func TestSettingHandler_GetSettings_InjectsAuthSourceDefaults(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	repo := &settingHandlerRepoStub{
 		values: map[string]string{
-			service.SettingKeyRegistrationEnabled:                 "true",
-			service.SettingKeyAuthSourceDefaultEmailBalance:       "9.5",
-			service.SettingKeyAuthSourceDefaultEmailConcurrency:   "8",
-			service.SettingKeyAuthSourceDefaultEmailSubscriptions: `[{"group_id":31,"validity_days":15}]`,
-			service.SettingKeyForceEmailOnThirdPartySignup:        "true",
+			service.SettingKeyRegistrationEnabled:               "true",
+			service.SettingKeyAuthSourceDefaultEmailBalance:     "9.5",
+			service.SettingKeyAuthSourceDefaultEmailConcurrency: "8",
+			service.SettingKeyForceEmailOnThirdPartySignup:      "true",
 		},
 	}
 	svc := service.NewSettingService(repo, &config.Config{Default: config.DefaultConfig{UserConcurrency: 5}})
@@ -153,19 +152,15 @@ func TestSettingHandler_GetSettings_InjectsAuthSourceDefaults(t *testing.T) {
 	require.Equal(t, float64(8), data["auth_source_default_email_concurrency"])
 	require.Equal(t, true, data["force_email_on_third_party_signup"])
 
-	subscriptions, ok := data["auth_source_default_email_subscriptions"].([]any)
-	require.True(t, ok)
-	require.Len(t, subscriptions, 1)
 }
 
-func TestSettingHandler_UpdateSettings_ClearsRetiredSubscriptionDefaults(t *testing.T) {
+func TestSettingHandler_UpdateSettings_UpdatesAuthSourceBalance(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	repo := &settingHandlerRepoStub{
 		values: map[string]string{
 			service.SettingKeyRegistrationEnabled:                    "false",
 			service.SettingKeyAuthSourceDefaultEmailBalance:          "9.5",
 			service.SettingKeyAuthSourceDefaultEmailConcurrency:      "8",
-			service.SettingKeyAuthSourceDefaultEmailSubscriptions:    `[{"group_id":31,"validity_days":15}]`,
 			service.SettingKeyAuthSourceDefaultEmailGrantOnSignup:    "true",
 			service.SettingKeyAuthSourceDefaultEmailGrantOnFirstBind: "false",
 			service.SettingKeyForceEmailOnThirdPartySignup:           "true",
@@ -191,7 +186,6 @@ func TestSettingHandler_UpdateSettings_ClearsRetiredSubscriptionDefaults(t *test
 	require.Equal(t, http.StatusOK, rec.Code)
 	require.Equal(t, "12.75000000", repo.values[service.SettingKeyAuthSourceDefaultEmailBalance])
 	require.Equal(t, "8", repo.values[service.SettingKeyAuthSourceDefaultEmailConcurrency])
-	require.Equal(t, `[]`, repo.values[service.SettingKeyAuthSourceDefaultEmailSubscriptions])
 	require.Equal(t, "true", repo.values[service.SettingKeyForceEmailOnThirdPartySignup])
 
 	var resp response.Response
@@ -428,10 +422,9 @@ func TestSettingHandler_UpdateSettings_DoesNotPersistPartialSystemSettingsWhenAu
 	gin.SetMode(gin.TestMode)
 	repo := &failingAuthSourceSettingsRepoStub{
 		values: map[string]string{
-			service.SettingKeyRegistrationEnabled:                 "false",
-			service.SettingKeyAuthSourceDefaultEmailBalance:       "9.5",
-			service.SettingKeyAuthSourceDefaultEmailConcurrency:   "8",
-			service.SettingKeyAuthSourceDefaultEmailSubscriptions: `[{"group_id":31,"validity_days":15}]`,
+			service.SettingKeyRegistrationEnabled:               "false",
+			service.SettingKeyAuthSourceDefaultEmailBalance:     "9.5",
+			service.SettingKeyAuthSourceDefaultEmailConcurrency: "8",
 		},
 		err: errors.New("write auth source defaults failed"),
 	}
@@ -465,7 +458,6 @@ func TestDiffSettings_IncludesAuthSourceDefaultsAndForceEmail(t *testing.T) {
 			Email: service.ProviderDefaultGrantSettings{
 				Balance:          0,
 				Concurrency:      5,
-				Subscriptions:    nil,
 				GrantOnSignup:    true,
 				GrantOnFirstBind: false,
 			},
@@ -475,7 +467,6 @@ func TestDiffSettings_IncludesAuthSourceDefaultsAndForceEmail(t *testing.T) {
 			Email: service.ProviderDefaultGrantSettings{
 				Balance:          12.5,
 				Concurrency:      7,
-				Subscriptions:    []service.DefaultSubscriptionSetting{{GroupID: 21, ValidityDays: 30}},
 				GrantOnSignup:    false,
 				GrantOnFirstBind: true,
 			},
@@ -486,7 +477,6 @@ func TestDiffSettings_IncludesAuthSourceDefaultsAndForceEmail(t *testing.T) {
 
 	require.Contains(t, changed, "auth_source_default_email_balance")
 	require.Contains(t, changed, "auth_source_default_email_concurrency")
-	require.Contains(t, changed, "auth_source_default_email_subscriptions")
 	require.Contains(t, changed, "auth_source_default_email_grant_on_signup")
 	require.Contains(t, changed, "auth_source_default_email_grant_on_first_bind")
 	require.Contains(t, changed, "force_email_on_third_party_signup")

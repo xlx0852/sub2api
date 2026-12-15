@@ -153,12 +153,12 @@ func (s *RedeemCodeRepoSuite) TestList() {
 
 func (s *RedeemCodeRepoSuite) TestListWithFilters_Type() {
 	s.Require().NoError(s.repo.Create(s.ctx, &domain.RedeemCode{Code: "TYPE-BAL", Type: domain.RedeemTypeBalance, Value: 0, Status: domain.StatusUnused}))
-	s.Require().NoError(s.repo.Create(s.ctx, &domain.RedeemCode{Code: "TYPE-SUB", Type: domain.RedeemTypeSubscription, Value: 0, Status: domain.StatusUnused}))
+	s.Require().NoError(s.repo.Create(s.ctx, &domain.RedeemCode{Code: "TYPE-SUB", Type: domain.RedeemTypeInvitation, Value: 0, Status: domain.StatusUnused}))
 
-	codes, _, err := s.repo.ListWithFilters(s.ctx, pagination.PaginationParams{Page: 1, PageSize: 10}, domain.RedeemTypeSubscription, "", "")
+	codes, _, err := s.repo.ListWithFilters(s.ctx, pagination.PaginationParams{Page: 1, PageSize: 10}, domain.RedeemTypeInvitation, "", "")
 	s.Require().NoError(err)
 	s.Require().Len(codes, 1)
-	s.Require().Equal(domain.RedeemTypeSubscription, codes[0].Type)
+	s.Require().Equal(domain.RedeemTypeInvitation, codes[0].Type)
 }
 
 func (s *RedeemCodeRepoSuite) TestListWithFilters_Status() {
@@ -202,7 +202,7 @@ func (s *RedeemCodeRepoSuite) TestListWithFilters_GroupPreload() {
 	group := s.createGroup(uniqueTestValue(s.T(), "g-preload"))
 	_, err := s.client.RedeemCode.Create().
 		SetCode("WITH-GROUP").
-		SetType(domain.RedeemTypeSubscription).
+		SetType(domain.RedeemTypeInvitation).
 		SetStatus(domain.StatusUnused).
 		SetValue(0).
 		SetNotes("").
@@ -443,7 +443,7 @@ func (s *RedeemCodeRepoSuite) TestListByUser_WithGroupPreload() {
 
 	_, err := s.client.RedeemCode.Create().
 		SetCode("WITH-GRP").
-		SetType(domain.RedeemTypeSubscription).
+		SetType(domain.RedeemTypeInvitation).
 		SetStatus(domain.StatusUsed).
 		SetValue(0).
 		SetNotes("").
@@ -490,11 +490,11 @@ func (s *RedeemCodeRepoSuite) TestCreateBatch_Filters_Use_Idempotency_ListByUser
 
 	codes := []domain.RedeemCode{
 		{Code: "CODEA", Type: domain.RedeemTypeBalance, Value: 1, Status: domain.StatusUnused, Notes: ""},
-		{Code: "CODEB", Type: domain.RedeemTypeSubscription, Value: 0, Status: domain.StatusUnused, Notes: "", GroupID: &groupID, ValidityDays: 7},
+		{Code: "CODEB", Type: domain.RedeemTypeInvitation, Value: 0, Status: domain.StatusUnused, Notes: "", GroupID: &groupID, ValidityDays: 7},
 	}
 	s.Require().NoError(s.repo.CreateBatch(s.ctx, codes), "CreateBatch")
 
-	list, page, err := s.repo.ListWithFilters(s.ctx, pagination.PaginationParams{Page: 1, PageSize: 10}, domain.RedeemTypeSubscription, domain.StatusUnused, "code")
+	list, page, err := s.repo.ListWithFilters(s.ctx, pagination.PaginationParams{Page: 1, PageSize: 10}, domain.RedeemTypeInvitation, domain.StatusUnused, "code")
 	s.Require().NoError(err, "ListWithFilters")
 	s.Require().Equal(int64(1), page.Total)
 	s.Require().Len(list, 1)

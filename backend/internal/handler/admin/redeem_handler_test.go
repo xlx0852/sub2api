@@ -50,7 +50,7 @@ func postCreateAndRedeemValidation(t *testing.T, handler *RedeemHandler, body an
 }
 
 func TestCreateAndRedeem_TypeDefaultsToBalance(t *testing.T) {
-	// 不传 type 字段时应默认 balance，不触发 subscription 校验。
+	// 不传 type 字段时应默认 balance。
 	// 验证通过后进入 service 层会 panic（返回 0），说明默认值生效。
 	h := newCreateAndRedeemHandler()
 	code := postCreateAndRedeemValidation(t, h, map[string]any{
@@ -61,70 +61,6 @@ func TestCreateAndRedeem_TypeDefaultsToBalance(t *testing.T) {
 
 	assert.NotEqual(t, http.StatusBadRequest, code,
 		"omitting type should default to balance and pass validation")
-}
-
-func TestCreateAndRedeem_SubscriptionRequiresGroupID(t *testing.T) {
-	h := newCreateAndRedeemHandler()
-	code := postCreateAndRedeemValidation(t, h, map[string]any{
-		"code":          "test-sub-no-group",
-		"type":          "subscription",
-		"value":         29.9,
-		"user_id":       1,
-		"validity_days": 30,
-		// group_id 缺失
-	})
-
-	assert.Equal(t, http.StatusBadRequest, code)
-}
-
-func TestCreateAndRedeem_SubscriptionRequiresNonZeroValidityDays(t *testing.T) {
-	groupID := int64(5)
-	h := newCreateAndRedeemHandler()
-
-	// zero should be rejected
-	t.Run("zero", func(t *testing.T) {
-		code := postCreateAndRedeemValidation(t, h, map[string]any{
-			"code":          "test-sub-bad-days-zero",
-			"type":          "subscription",
-			"value":         29.9,
-			"user_id":       1,
-			"group_id":      groupID,
-			"validity_days": 0,
-		})
-
-		assert.Equal(t, http.StatusBadRequest, code)
-	})
-
-	// negative should pass validation (used for refund/reduction)
-	t.Run("negative_passes_validation", func(t *testing.T) {
-		code := postCreateAndRedeemValidation(t, h, map[string]any{
-			"code":          "test-sub-negative-days",
-			"type":          "subscription",
-			"value":         29.9,
-			"user_id":       1,
-			"group_id":      groupID,
-			"validity_days": -7,
-		})
-
-		assert.NotEqual(t, http.StatusBadRequest, code,
-			"negative validity_days should pass validation for refund")
-	})
-}
-
-func TestCreateAndRedeem_SubscriptionValidParamsPassValidation(t *testing.T) {
-	groupID := int64(5)
-	h := newCreateAndRedeemHandler()
-	code := postCreateAndRedeemValidation(t, h, map[string]any{
-		"code":          "test-sub-valid",
-		"type":          "subscription",
-		"value":         29.9,
-		"user_id":       1,
-		"group_id":      groupID,
-		"validity_days": 31,
-	})
-
-	assert.NotEqual(t, http.StatusBadRequest, code,
-		"valid subscription params should pass validation")
 }
 
 func TestCreateAndRedeem_BalanceIgnoresSubscriptionFields(t *testing.T) {

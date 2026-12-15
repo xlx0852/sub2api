@@ -51,7 +51,6 @@ func TestUsageLogRepositoryCreateSyncRequestTypeAndLegacyFields(t *testing.T) {
 			sqlmock.AnyArg(), // upstream_response_model
 			sqlmock.AnyArg(), // upstream_model_mismatch
 			sqlmock.AnyArg(), // group_id
-			sqlmock.AnyArg(), // subscription_id
 			log.InputTokens,
 			log.OutputTokens,
 			log.CacheCreationTokens,
@@ -150,7 +149,6 @@ func TestUsageLogRepositoryCreate_PersistsServiceTier(t *testing.T) {
 			sqlmock.AnyArg(), // upstream_response_model
 			sqlmock.AnyArg(), // upstream_model_mismatch
 			sqlmock.AnyArg(), // group_id
-			sqlmock.AnyArg(), // subscription_id
 			log.InputTokens,
 			log.OutputTokens,
 			log.CacheCreationTokens,
@@ -294,11 +292,11 @@ func TestPrepareUsageLogInsert_PersistsImageSizeMetadata(t *testing.T) {
 	// Indices track usageLogInsertArgTypes: compact_* occupy 39-41 (two upstream_response_model /
 	// upstream_model_mismatch args sit at 7-8), then user_agent/ip/image_count, then image size
 	// metadata at 45-49.
-	require.Equal(t, sql.NullString{String: imageSize, Valid: true}, prepared.args[45])
-	require.Equal(t, sql.NullString{String: inputSize, Valid: true}, prepared.args[46])
-	require.Equal(t, sql.NullString{String: outputSize, Valid: true}, prepared.args[47])
-	require.Equal(t, sql.NullString{String: source, Valid: true}, prepared.args[48])
-	breakdownJSON, ok := prepared.args[49].(string)
+	require.Equal(t, sql.NullString{String: imageSize, Valid: true}, prepared.args[44])
+	require.Equal(t, sql.NullString{String: inputSize, Valid: true}, prepared.args[45])
+	require.Equal(t, sql.NullString{String: outputSize, Valid: true}, prepared.args[46])
+	require.Equal(t, sql.NullString{String: source, Valid: true}, prepared.args[47])
+	breakdownJSON, ok := prepared.args[48].(string)
 	require.True(t, ok)
 	require.JSONEq(t, `{"1K":1,"4K":1}`, breakdownJSON)
 }
@@ -856,8 +854,7 @@ func TestScanUsageLogRequestTypeAndLegacyFallback(t *testing.T) {
 			sql.NullString{}, // upstream_model
 			sql.NullString{}, // upstream_response_model
 			sql.NullBool{},   // upstream_model_mismatch
-			sql.NullInt64{},
-			sql.NullInt64{},
+			sql.NullInt64{},  // group_id
 			0, 0, 0, 0, 0, 0,
 			0, 0.0, // image_output_tokens, image_output_cost
 			0.0, 0.0, 0.0, 0.0, 0.8, 0.8,
@@ -905,7 +902,6 @@ func TestScanUsageLogRequestTypeAndLegacyFallback(t *testing.T) {
 			sql.NullString{},  // upstream_response_model
 			sql.NullBool{},    // upstream_model_mismatch
 			sql.NullInt64{},   // group_id
-			sql.NullInt64{},   // subscription_id
 			1,                 // input_tokens
 			2,                 // output_tokens
 			3,                 // cache_creation_tokens
@@ -958,8 +954,7 @@ func TestScanUsageLogRequestTypeAndLegacyFallback(t *testing.T) {
 			sql.NullString{}, // upstream_model
 			sql.NullString{}, // upstream_response_model
 			sql.NullBool{},   // upstream_model_mismatch
-			sql.NullInt64{},
-			sql.NullInt64{},
+			sql.NullInt64{},  // group_id
 			1, 2, 3, 4, 5, 6,
 			0, 0.0, // image_output_tokens, image_output_cost
 			0.1, 0.2, 0.3, 0.4, 1.0, 0.9,
@@ -1001,8 +996,7 @@ func TestScanUsageLogRequestTypeAndLegacyFallback(t *testing.T) {
 			sql.NullString{}, // upstream_model
 			sql.NullString{}, // upstream_response_model
 			sql.NullBool{},   // upstream_model_mismatch
-			sql.NullInt64{},
-			sql.NullInt64{},
+			sql.NullInt64{},  // group_id
 			1, 2, 3, 4, 5, 6,
 			0, 0.0, // image_output_tokens, image_output_cost
 			0.1, 0.2, 0.3, 0.4, 1.0, 0.9,

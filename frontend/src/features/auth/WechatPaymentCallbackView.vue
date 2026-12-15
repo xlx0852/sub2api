@@ -114,7 +114,6 @@ onMounted(async () => {
   const paymentType = readParam('payment_type')
   const amount = readParam('amount')
   const orderType = readParam('order_type')
-  const planId = readParam('plan_id')
   const redirectURL = new URL(
     normalizeRedirectPath(readParam('redirect')),
     window.location.origin,
@@ -139,7 +138,6 @@ onMounted(async () => {
     appendQueryParam(query, 'payment_type', paymentType)
     appendQueryParam(query, 'amount', amount)
     appendQueryParam(query, 'order_type', orderType)
-    appendQueryParam(query, 'plan_id', planId)
   }
 
   await router.replace({

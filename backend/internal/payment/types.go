@@ -50,9 +50,8 @@ const (
 
 // Deduction types for refund flow.
 const (
-	DeductionTypeBalance      = "balance"
-	DeductionTypeSubscription = "subscription"
-	DeductionTypeNone         = "none"
+	DeductionTypeBalance = "balance"
+	DeductionTypeNone    = "none"
 )
 
 // Payment notification status values.

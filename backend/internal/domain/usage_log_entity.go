@@ -7,8 +7,7 @@ import (
 )
 
 const (
-	BillingTypeBalance      int8 = 0 // 钱包余额
-	BillingTypeSubscription int8 = 1 // 订阅套餐
+	BillingTypeBalance int8 = 0 // 钱包余额
 )
 
 func ParseUsageRequestType(value string) (RequestType, error) {
@@ -81,8 +80,7 @@ type UsageLog struct {
 	// UpstreamEndpoint is the normalized upstream endpoint path, e.g. /v1/responses.
 	UpstreamEndpoint *string
 
-	GroupID        *int64
-	SubscriptionID *int64
+	GroupID *int64
 
 	InputTokens         int
 	OutputTokens        int
@@ -149,9 +147,8 @@ type UsageLog struct {
 
 	User         *User
 	APIKey       *APIKey
-	Account      *Account
-	Group        *Group
-	Subscription *UserSubscription
+	Account *Account
+	Group   *Group
 }
 
 func (u *UsageLog) TotalTokens() int {

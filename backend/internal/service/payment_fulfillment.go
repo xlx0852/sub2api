@@ -214,12 +214,8 @@ func (s *PaymentService) alreadyProcessed(ctx context.Context, o *dbent.PaymentO
 }
 
 func (s *PaymentService) executeFulfillment(ctx context.Context, oid int64) error {
-	o, err := s.entClient.PaymentOrder.Get(ctx, oid)
-	if err != nil {
+	if _, err := s.entClient.PaymentOrder.Get(ctx, oid); err != nil {
 		return fmt.Errorf("get order: %w", err)
-	}
-	if o.OrderType == payment.OrderTypeSubscription {
-		return infraerrors.BadRequest("SUBSCRIPTION_MODE_RETIRED", "user subscription fulfillment is no longer supported")
 	}
 	return s.ExecuteBalanceFulfillment(ctx, oid)
 }
@@ -398,8 +394,6 @@ func (s *PaymentService) dispatchPaymentFulfillmentNotification(o *dbent.Payment
 		switch auditAction {
 		case "RECHARGE_SUCCESS":
 			err = s.sendBalanceRechargeSuccessNotification(ctx, o)
-		case "SUBSCRIPTION_SUCCESS":
-			err = s.sendSubscriptionPurchaseSuccessNotification(ctx, o)
 		default:
 			return
 		}
@@ -429,43 +423,6 @@ func (s *PaymentService) sendBalanceRechargeSuccessNotification(ctx context.Cont
 			"order_id":        strconv.FormatInt(o.ID, 10),
 		},
 	})
-}
-
-func (s *PaymentService) sendSubscriptionPurchaseSuccessNotification(ctx context.Context, o *dbent.PaymentOrder) error {
-	variables := map[string]string{
-		"subscription_group": "Subscription",
-		"subscription_days":  "",
-		"expiry_time":        "",
-		"order_id":           strconv.FormatInt(o.ID, 10),
-	}
-	if o.SubscriptionDays != nil {
-		variables["subscription_days"] = strconv.Itoa(*o.SubscriptionDays)
-	}
-	if o.SubscriptionGroupID != nil {
-		if s.groupRepo != nil {
-			if group, err := s.groupRepo.GetByID(ctx, *o.SubscriptionGroupID); err == nil && group != nil && strings.TrimSpace(group.Name) != "" {
-				variables["subscription_group"] = group.Name
-			}
-		}
-		if s.subscriptionSvc != nil {
-			if sub, err := s.subscriptionSvc.GetActiveSubscription(ctx, o.UserID, *o.SubscriptionGroupID); err == nil && sub != nil {
-				variables["expiry_time"] = sub.ExpiresAt.Format("2006-01-02 15:04")
-			}
-		}
-	}
-	return s.notificationEmailService.Send(ctx, NotificationEmailSendInput{
-		Event:          NotificationEmailEventSubscriptionPurchaseSuccess,
-		RecipientEmail: o.UserEmail,
-		RecipientName:  firstNonEmpty(o.UserName, o.UserEmail),
-		UserID:         o.UserID,
-		SourceType:     "payment_order",
-		SourceID:       strconv.FormatInt(o.ID, 10),
-		Variables:      variables,
-	})
-}
-
-func (s *PaymentService) ExecuteSubscriptionFulfillment(ctx context.Context, oid int64) error {
-	return infraerrors.BadRequest("SUBSCRIPTION_MODE_RETIRED", "user subscription fulfillment is no longer supported")
 }
 
 func (s *PaymentService) hasAuditLog(ctx context.Context, orderID int64, action string) bool {
@@ -558,7 +515,7 @@ func affiliateRebateBaseAmount(o *dbent.PaymentOrder) float64 {
 		return 0
 	}
 	switch o.OrderType {
-	case payment.OrderTypeBalance, payment.OrderTypeSubscription:
+	case payment.OrderTypeBalance:
 		return o.Amount
 	default:
 		return 0

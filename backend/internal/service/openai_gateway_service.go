@@ -411,7 +411,6 @@ type OpenAIGatewayService struct {
 	usageLogRepo     UsageLogRepository
 	usageBillingRepo UsageBillingRepository
 	userRepo         UserRepository
-	userSubRepo      UserSubscriptionRepository
 	cache            GatewayCache
 	cfg              *config.Config
 	// ttftTracker 记录账号×模型的近期首字节中位数，供选号做延迟偏好（可为 nil）。
@@ -504,7 +503,6 @@ func NewOpenAIGatewayService(
 	usageLogRepo UsageLogRepository,
 	usageBillingRepo UsageBillingRepository,
 	userRepo UserRepository,
-	userSubRepo UserSubscriptionRepository,
 	userGroupRateRepo UserGroupRateRepository,
 	cache GatewayCache,
 	cfg *config.Config,
@@ -531,7 +529,6 @@ func NewOpenAIGatewayService(
 		usageLogRepo:        usageLogRepo,
 		usageBillingRepo:    usageBillingRepo,
 		userRepo:            userRepo,
-		userSubRepo:         userSubRepo,
 		cache:               cache,
 		cfg:                 cfg,
 		schedulerSnapshot:   schedulerSnapshot,
@@ -667,7 +664,6 @@ func (s *OpenAIGatewayService) billingDeps() *billingDeps {
 	return &billingDeps{
 		accountRepo:           s.accountRepo,
 		userRepo:              s.userRepo,
-		userSubRepo:           s.userSubRepo,
 		billingCacheService:   s.billingCacheService,
 		deferredService:       s.deferredService,
 		balanceNotifyService:  s.balanceNotifyService,

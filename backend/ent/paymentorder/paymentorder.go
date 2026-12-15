@@ -44,12 +44,6 @@ const (
 	FieldQrCodeImg = "qr_code_img"
 	// FieldOrderType holds the string denoting the order_type field in the database.
 	FieldOrderType = "order_type"
-	// FieldPlanID holds the string denoting the plan_id field in the database.
-	FieldPlanID = "plan_id"
-	// FieldSubscriptionGroupID holds the string denoting the subscription_group_id field in the database.
-	FieldSubscriptionGroupID = "subscription_group_id"
-	// FieldSubscriptionDays holds the string denoting the subscription_days field in the database.
-	FieldSubscriptionDays = "subscription_days"
 	// FieldProviderInstanceID holds the string denoting the provider_instance_id field in the database.
 	FieldProviderInstanceID = "provider_instance_id"
 	// FieldProviderKey holds the string denoting the provider_key field in the database.
@@ -123,9 +117,6 @@ var Columns = []string{
 	FieldQrCode,
 	FieldQrCodeImg,
 	FieldOrderType,
-	FieldPlanID,
-	FieldSubscriptionGroupID,
-	FieldSubscriptionDays,
 	FieldProviderInstanceID,
 	FieldProviderKey,
 	FieldProviderSnapshot,
@@ -287,21 +278,6 @@ func ByQrCodeImg(opts ...sql.OrderTermOption) OrderOption {
 // ByOrderType orders the results by the order_type field.
 func ByOrderType(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldOrderType, opts...).ToFunc()
-}
-
-// ByPlanID orders the results by the plan_id field.
-func ByPlanID(opts ...sql.OrderTermOption) OrderOption {
-	return sql.OrderByField(FieldPlanID, opts...).ToFunc()
-}
-
-// BySubscriptionGroupID orders the results by the subscription_group_id field.
-func BySubscriptionGroupID(opts ...sql.OrderTermOption) OrderOption {
-	return sql.OrderByField(FieldSubscriptionGroupID, opts...).ToFunc()
-}
-
-// BySubscriptionDays orders the results by the subscription_days field.
-func BySubscriptionDays(opts ...sql.OrderTermOption) OrderOption {
-	return sql.OrderByField(FieldSubscriptionDays, opts...).ToFunc()
 }
 
 // ByProviderInstanceID orders the results by the provider_instance_id field.

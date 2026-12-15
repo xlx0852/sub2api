@@ -109,13 +109,13 @@ describe('decidePaymentLaunch', () => {
       client_secret: 'cs_test',
     }), {
       visibleMethod: 'wxpay',
-      orderType: 'subscription',
+      orderType: 'balance',
       isMobile: true,
     })
 
     expect(decision.kind).toBe('stripe_route')
     expect(decision.stripeMethod).toBe('wechat_pay')
-    expect(decision.paymentState.orderType).toBe('subscription')
+    expect(decision.paymentState.orderType).toBe('balance')
   })
 
   it('routes Airwallex client secrets through the hosted Airwallex page', () => {
@@ -224,13 +224,13 @@ describe('decidePaymentLaunch', () => {
       },
     }), {
       visibleMethod: 'wxpay',
-      orderType: 'subscription',
+      orderType: 'balance',
       isMobile: true,
     })
 
     expect(decision.kind).toBe('wechat_jsapi')
     expect(decision.jsapi?.appId).toBe('wx123')
-    expect(decision.paymentState.orderType).toBe('subscription')
+    expect(decision.paymentState.orderType).toBe('balance')
   })
 
   it('forces qr_waiting for mobile alipay when forceQRCode is enabled', () => {
@@ -287,16 +287,14 @@ describe('buildCreateOrderPayload', () => {
     expect(buildCreateOrderPayload({
       amount: 128,
       paymentType: 'wxpay',
-      orderType: 'subscription',
-      planId: 7,
+      orderType: 'balance',
       origin: 'https://app.example.com',
       isMobile: false,
       isWechatBrowser: true,
     })).toEqual({
       amount: 128,
       payment_type: 'wxpay',
-      order_type: 'subscription',
-      plan_id: 7,
+      order_type: 'balance',
       return_url: 'https://app.example.com/payment/result',
       is_mobile: false,
       payment_source: 'wechat_in_app_resume',

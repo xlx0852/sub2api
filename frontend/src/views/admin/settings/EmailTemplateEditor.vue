@@ -250,8 +250,6 @@ const fallbackPlaceholders = [
   "{{verification_code}}",
   "{{expires_in_minutes}}",
   "{{reset_url}}",
-  "{{subscription_group}}",
-  "{{subscription_days}}",
   "{{expiry_time}}",
   "{{days_remaining}}",
   "{{current_balance}}",
@@ -328,16 +326,6 @@ const eventDisplayMeta: Record<string, EventDisplayMeta> = {
     timing: "用户添加并验证额外通知邮箱时发送。",
     categoryLabel: "认证安全",
   },
-  "subscription.purchase_success": {
-    label: "订阅开通成功",
-    timing: "订阅订单完成支付并成功开通或续期后发送。",
-    categoryLabel: "订阅",
-  },
-  "subscription.expiry_reminder": {
-    label: "订阅到期提醒",
-    timing: "后台任务在订阅仍有效且距离到期剩余 7 天、3 天、1 天时各发送一次，可通过邮件设置中的开关关闭。",
-    categoryLabel: "订阅",
-  },
   "balance.low": {
     label: "余额不足提醒",
     timing: "用户余额低于全局或个人配置的提醒阈值时发送。",
@@ -380,16 +368,6 @@ const eventDisplayMetaEn: Record<string, EventDisplayMeta> = {
     label: "Notification Email Verification",
     timing: "Sent when a user adds and verifies an extra notification email address.",
     categoryLabel: "Auth",
-  },
-  "subscription.purchase_success": {
-    label: "Subscription Activated",
-    timing: "Sent after a subscription order is paid and the subscription is activated or extended.",
-    categoryLabel: "Subscription",
-  },
-  "subscription.expiry_reminder": {
-    label: "Subscription Expiry Reminder",
-    timing: "Sent by the background job when an active subscription has 7, 3, or 1 day remaining. It can be disabled in Email settings.",
-    categoryLabel: "Subscription",
   },
   "balance.low": {
     label: "Low Balance Alert",
@@ -455,7 +433,6 @@ function formatCategory(category: string): string {
   if (!normalized) return localText("通知", "Notification");
   const labels: Record<string, { zh: string; en: string }> = {
     auth: { zh: "认证安全", en: "Auth" },
-    subscription: { zh: "订阅", en: "Subscription" },
     billing: { zh: "计费", en: "Billing" },
     admin: { zh: "管理告警", en: "Admin" },
     ops: { zh: "运维", en: "Ops" },

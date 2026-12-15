@@ -202,8 +202,7 @@ const typeOptions = computed(() => [
   { value: 'affiliate_balance', label: t('admin.users.typeAffiliateBalance') },
   { value: 'admin_balance', label: t('admin.users.typeAdminBalance') },
   { value: 'concurrency', label: t('admin.users.typeConcurrency') },
-  { value: 'admin_concurrency', label: t('admin.users.typeAdminConcurrency') },
-  { value: 'subscription', label: t('admin.users.typeSubscription') }
+  { value: 'admin_concurrency', label: t('admin.users.typeAdminConcurrency') }
 ])
 
 // Watch modal open
@@ -241,13 +240,9 @@ const isAdminType = (type: string) => type === 'admin_balance' || type === 'admi
 // Helper: check if balance type (includes admin_balance)
 const isBalanceType = (type: string) => type === 'balance' || type === 'admin_balance' || type === 'affiliate_balance'
 
-// Helper: check if subscription type
-const isSubscriptionType = (type: string) => type === 'subscription'
-
 // Icon name based on type
 const getIconName = (item: BalanceHistoryItem) => {
   if (isBalanceType(item.type)) return 'dollar'
-  if (isSubscriptionType(item.type)) return 'badge'
   return 'bolt' // concurrency
 }
 
@@ -258,7 +253,6 @@ const getIconBg = (item: BalanceHistoryItem) => {
       ? 'bg-emerald-100 dark:bg-emerald-900/30'
       : 'bg-red-100 dark:bg-red-900/30'
   }
-  if (isSubscriptionType(item.type)) return 'bg-purple-100 dark:bg-purple-900/30'
   return item.value >= 0
     ? 'bg-blue-100 dark:bg-blue-900/30'
     : 'bg-orange-100 dark:bg-orange-900/30'
@@ -271,7 +265,6 @@ const getIconColor = (item: BalanceHistoryItem) => {
       ? 'text-emerald-600 dark:text-emerald-400'
       : 'text-red-600 dark:text-red-400'
   }
-  if (isSubscriptionType(item.type)) return 'text-purple-600 dark:text-purple-400'
   return item.value >= 0
     ? 'text-blue-600 dark:text-blue-400'
     : 'text-orange-600 dark:text-orange-400'
@@ -284,7 +277,6 @@ const getValueColor = (item: BalanceHistoryItem) => {
       ? 'text-emerald-600 dark:text-emerald-400'
       : 'text-red-600 dark:text-red-400'
   }
-  if (isSubscriptionType(item.type)) return 'text-purple-600 dark:text-purple-400'
   return item.value >= 0
     ? 'text-blue-600 dark:text-blue-400'
     : 'text-orange-600 dark:text-orange-400'
@@ -303,8 +295,6 @@ const getItemTitle = (item: BalanceHistoryItem) => {
       return t('redeem.concurrencyAddedRedeem')
     case 'admin_concurrency':
       return item.value >= 0 ? t('redeem.concurrencyAddedAdmin') : t('redeem.concurrencyReducedAdmin')
-    case 'subscription':
-      return t('redeem.subscriptionAssigned')
     default:
       return t('common.unknown')
   }
@@ -315,11 +305,6 @@ const formatValue = (item: BalanceHistoryItem) => {
   if (isBalanceType(item.type)) {
     const sign = item.value >= 0 ? '+' : ''
     return `${sign}$${item.value.toFixed(2)}`
-  }
-  if (isSubscriptionType(item.type)) {
-    const days = item.validity_days || Math.round(item.value)
-    const groupName = item.group?.name || ''
-    return groupName ? `${days}d - ${groupName}` : `${days}d`
   }
   // concurrency types
   const sign = item.value >= 0 ? '+' : ''

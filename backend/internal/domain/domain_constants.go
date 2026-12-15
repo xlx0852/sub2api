@@ -1,9 +1,6 @@
 // Package domain —— 自 internal/service 机械搬移。
 package domain
 
-// SubscriptionStatusRevoked 是 soft-deleted 订阅的 API 展示态，不写入 status 字段。
-const SubscriptionStatusRevoked = "revoked"
-
 // LinuxDoConnectSyntheticEmailDomain 是 LinuxDo Connect 用户的合成邮箱后缀（RFC 保留域名）。
 const LinuxDoConnectSyntheticEmailDomain = "@linuxdo-connect.invalid"
 

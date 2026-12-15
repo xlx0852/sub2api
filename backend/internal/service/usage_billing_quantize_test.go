@@ -46,7 +46,6 @@ func TestUsageBillingCommandNormalizesEveryMonetaryEffectAfterFingerprint(t *tes
 		APIKeyID:            2,
 		AccountID:           3,
 		BalanceCost:         0.0000781234567,
-		SubscriptionCost:    0.123456001,
 		APIKeyQuotaCost:     0.000000001,
 		APIKeyRateLimitCost: 1.000000001,
 		AccountQuotaCost:    0.333333333,
@@ -57,7 +56,6 @@ func TestUsageBillingCommandNormalizesEveryMonetaryEffectAfterFingerprint(t *tes
 
 	require.Equal(t, wantFingerprint, cmd.RequestFingerprint)
 	require.Equal(t, 0.000079, cmd.BalanceCost)
-	require.Equal(t, 0.123457, cmd.SubscriptionCost)
 	require.Equal(t, 0.000001, cmd.APIKeyQuotaCost)
 	require.Equal(t, 1.000001, cmd.APIKeyRateLimitCost)
 	require.Equal(t, 0.333334, cmd.AccountQuotaCost)
@@ -86,19 +84,4 @@ func TestApplyCanonicalUsageBillingAmountsKeepsCustomerLedgersAligned(t *testing
 	require.Equal(t, cmd.BalanceCost, usageLog.TotalCost)
 	require.Equal(t, 0.000063, cmd.AccountQuotaCost,
 		"account-side quota keeps its own cost basis while sharing the precision contract")
-}
-
-func TestApplyCanonicalUsageBillingAmountsUsesSubscriptionCharge(t *testing.T) {
-	t.Parallel()
-
-	usageLog := &UsageLog{ActualCost: 0.123456001, TotalCost: 0.123456001}
-	params := &postUsageBillingParams{Cost: &CostBreakdown{ActualCost: 0.123456001}}
-	cmd := &UsageBillingCommand{SubscriptionCost: 0.123456001}
-	cmd.Normalize()
-
-	applyCanonicalUsageBillingAmounts(usageLog, params, cmd)
-
-	require.Equal(t, 0.123457, params.Cost.ActualCost)
-	require.Equal(t, params.Cost.ActualCost, usageLog.ActualCost)
-	require.Equal(t, 0.123457, usageLog.TotalCost)
 }

@@ -843,3 +843,5 @@ func TestIdempotencyCoordinator_HelperBranches(t *testing.T) {
 	_, err = c.decodeStoredResponse(&invalid)
 	require.Error(t, err)
 }
+
+func ptrTime(t time.Time) *time.Time { return &t }

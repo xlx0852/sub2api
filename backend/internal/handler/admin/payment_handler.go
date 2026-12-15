@@ -134,9 +134,6 @@ type AdminPaymentOrderResult struct {
 	QRCode              *string    `json:"qr_code,omitempty"`
 	QRCodeImg           *string    `json:"qr_code_img,omitempty"`
 	OrderType           string     `json:"order_type"`
-	PlanID              *int64     `json:"plan_id,omitempty"`
-	SubscriptionGroupID *int64     `json:"subscription_group_id,omitempty"`
-	SubscriptionDays    *int       `json:"subscription_days,omitempty"`
 	ProviderInstanceID  *string    `json:"provider_instance_id,omitempty"`
 	ProviderKey         *string    `json:"provider_key,omitempty"`
 	Status              string     `json:"status"`
@@ -191,9 +188,6 @@ func sanitizeAdminPaymentOrderForResponse(order *dbent.PaymentOrder) *AdminPayme
 		QRCode:              order.QrCode,
 		QRCodeImg:           order.QrCodeImg,
 		OrderType:           order.OrderType,
-		PlanID:              order.PlanID,
-		SubscriptionGroupID: order.SubscriptionGroupID,
-		SubscriptionDays:    order.SubscriptionDays,
 		ProviderInstanceID:  order.ProviderInstanceID,
 		ProviderKey:         order.ProviderKey,
 		Status:              order.Status,
@@ -271,69 +265,6 @@ func (h *PaymentHandler) QueryAndFinalizeRefund(c *gin.Context) {
 		return
 	}
 	response.Success(c, result)
-}
-
-// --- Subscription Plans ---
-
-// ListPlans returns all subscription plans.
-// GET /api/v1/admin/payment/plans
-func (h *PaymentHandler) ListPlans(c *gin.Context) {
-	plans, err := h.configService.ListPlans(c.Request.Context())
-	if err != nil {
-		response.ErrorFrom(c, err)
-		return
-	}
-	response.Success(c, plans)
-}
-
-// CreatePlan creates a new subscription plan.
-// POST /api/v1/admin/payment/plans
-func (h *PaymentHandler) CreatePlan(c *gin.Context) {
-	var req service.CreatePlanRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
-		return
-	}
-	plan, err := h.configService.CreatePlan(c.Request.Context(), req)
-	if err != nil {
-		response.ErrorFrom(c, err)
-		return
-	}
-	response.Created(c, plan)
-}
-
-// UpdatePlan updates an existing subscription plan.
-// PUT /api/v1/admin/payment/plans/:id
-func (h *PaymentHandler) UpdatePlan(c *gin.Context) {
-	id, ok := parseIDParam(c, "id")
-	if !ok {
-		return
-	}
-	var req service.UpdatePlanRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
-		return
-	}
-	plan, err := h.configService.UpdatePlan(c.Request.Context(), id, req)
-	if err != nil {
-		response.ErrorFrom(c, err)
-		return
-	}
-	response.Success(c, plan)
-}
-
-// DeletePlan deletes a subscription plan.
-// DELETE /api/v1/admin/payment/plans/:id
-func (h *PaymentHandler) DeletePlan(c *gin.Context) {
-	id, ok := parseIDParam(c, "id")
-	if !ok {
-		return
-	}
-	if err := h.configService.DeletePlan(c.Request.Context(), id); err != nil {
-		response.ErrorFrom(c, err)
-		return
-	}
-	response.Success(c, gin.H{"message": "deleted"})
 }
 
 // --- Provider Instances ---

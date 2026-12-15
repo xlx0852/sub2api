@@ -8,7 +8,6 @@ type UsageLog = domain.UsageLog
 
 const (
 	BillingTypeBalance      = domain.BillingTypeBalance
-	BillingTypeSubscription = domain.BillingTypeSubscription
 )
 
 func ParseUsageRequestType(value string) (RequestType, error) {

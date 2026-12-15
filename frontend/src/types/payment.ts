@@ -21,7 +21,7 @@ export type OrderStatus =
 
 export type PaymentType = 'alipay' | 'wxpay' | 'alipay_direct' | 'wxpay_direct' | 'stripe' | 'easypay' | 'airwallex'
 
-export type OrderType = 'balance' | 'subscription'
+export type OrderType = 'balance'
 
 // ==================== Configuration ====================
 
@@ -34,7 +34,6 @@ export interface PaymentConfig {
   order_timeout_minutes: number
   balance_disabled: boolean
   balance_recharge_multiplier: number
-  subscription_usd_to_cny_rate: number
   enabled_payment_types: PaymentType[]
   help_image_url: string
   help_text: string
@@ -65,11 +64,8 @@ export interface CheckoutInfoResponse {
   methods: Record<string, MethodLimit>
   global_min: number
   global_max: number
-  plans: SubscriptionPlan[]
   balance_disabled: boolean
   balance_recharge_multiplier: number
-  /** Subscription CNY conversion rate (1 USD = X CNY); 0 = disabled, plan price is charged as-is */
-  subscription_usd_to_cny_rate: number
   recharge_fee_rate: number
   help_text: string
   help_image_url: string
@@ -100,36 +96,7 @@ export interface PaymentOrder {
   refund_requested_at?: string
   refund_requested_by?: number
   refund_request_reason?: string
-  plan_id?: number
   provider_instance_id?: string
-}
-
-// ==================== Plans & Channels ====================
-
-export interface SubscriptionPlan {
-  id: number
-  group_id: number
-  group_platform?: string
-  group_name?: string
-  rate_multiplier?: number
-  peak_rate_enabled?: boolean
-  peak_start?: string
-  peak_end?: string
-  peak_rate_multiplier?: number
-  daily_limit_usd?: number | null
-  weekly_limit_usd?: number | null
-  monthly_limit_usd?: number | null
-  supported_model_scopes?: string[]
-  name: string
-  description: string
-  price: number
-  original_price?: number
-  validity_days: number
-  validity_unit: string
-  /** Stored as JSON string in backend; API layer should parse before use */
-  features: string[]
-  for_sale: boolean
-  sort_order: number
 }
 
 // ==================== Providers ====================
@@ -154,7 +121,6 @@ export interface CreateOrderRequest {
   amount: number
   payment_type: string
   order_type: string
-  plan_id?: number
   return_url?: string
   payment_source?: string
   openid?: string

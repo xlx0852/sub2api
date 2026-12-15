@@ -1,6 +1,6 @@
 /**
  * Payment Store
- * Manages payment configuration, current order state, and subscription plans
+ * Manages payment configuration and current order state
  */
 
 import { defineStore } from 'pinia'

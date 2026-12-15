@@ -109,7 +109,6 @@ type APIKeyService struct {
 	apiKeyRepo            APIKeyRepository
 	userRepo              UserRepository
 	groupRepo             GroupRepository
-	userSubRepo           UserSubscriptionRepository
 	userGroupRateRepo     UserGroupRateRepository
 	cache                 APIKeyCache
 	rateLimitCacheInvalid RateLimitCacheInvalidator // optional: invalidate Redis rate limit cache
@@ -127,7 +126,6 @@ func NewAPIKeyService(
 	apiKeyRepo APIKeyRepository,
 	userRepo UserRepository,
 	groupRepo GroupRepository,
-	userSubRepo UserSubscriptionRepository,
 	userGroupRateRepo UserGroupRateRepository,
 	cache APIKeyCache,
 	cfg *config.Config,
@@ -136,7 +134,6 @@ func NewAPIKeyService(
 		apiKeyRepo:        apiKeyRepo,
 		userRepo:          userRepo,
 		groupRepo:         groupRepo,
-		userSubRepo:       userSubRepo,
 		userGroupRateRepo: userGroupRateRepo,
 		cache:             cache,
 		cfg:               cfg,
@@ -822,18 +819,6 @@ func (s *APIKeyService) GetUserUsedGroupIDs(ctx context.Context, userID int64) (
 				if _, ok := seen[*k.GroupID]; !ok {
 					seen[*k.GroupID] = struct{}{}
 					out = append(out, *k.GroupID)
-				}
-			}
-		}
-	}
-	if s.userSubRepo != nil {
-		if subs, err := s.userSubRepo.ListActiveByUserID(ctx, userID); err == nil {
-			for _, sub := range subs {
-				if sub.GroupID > 0 {
-					if _, ok := seen[sub.GroupID]; !ok {
-						seen[sub.GroupID] = struct{}{}
-						out = append(out, sub.GroupID)
-					}
 				}
 			}
 		}

@@ -79,18 +79,12 @@ type AuthService struct {
 	turnstileService      *TurnstileService
 	emailQueueService     *EmailQueueService
 	affiliateService      *AffiliateService
-	defaultSubAssigner    DefaultSubscriptionAssigner
 	userPlatformQuotaRepo UserPlatformQuotaRepository
-}
-
-type DefaultSubscriptionAssigner interface {
-	AssignOrExtendSubscription(ctx context.Context, input *AssignSubscriptionInput) (*UserSubscription, bool, error)
 }
 
 type signupGrantPlan struct {
 	Balance        float64
 	Concurrency    int
-	Subscriptions  []DefaultSubscriptionSetting
 	PlatformQuotas map[string]*DefaultPlatformQuotaSetting
 }
 
@@ -110,7 +104,6 @@ func NewAuthService(
 	emailService *EmailService,
 	turnstileService *TurnstileService,
 	emailQueueService *EmailQueueService,
-	defaultSubAssigner DefaultSubscriptionAssigner,
 	affiliateService *AffiliateService,
 	userPlatformQuotaRepo UserPlatformQuotaRepository,
 ) *AuthService {
@@ -125,7 +118,6 @@ func NewAuthService(
 		turnstileService:      turnstileService,
 		emailQueueService:     emailQueueService,
 		affiliateService:      affiliateService,
-		defaultSubAssigner:    defaultSubAssigner,
 		userPlatformQuotaRepo: userPlatformQuotaRepo,
 	}
 }
@@ -260,7 +252,6 @@ func (s *AuthService) RegisterWithVerification(ctx context.Context, email, passw
 	}
 
 	s.postAuthUserBootstrap(ctx, user, "email", true)
-	s.assignSubscriptions(ctx, user.ID, grantPlan.Subscriptions, "auto assigned by signup defaults")
 	// snapshot user × platform quota（fail-open）
 	_ = s.snapshotPlatformQuotaDefaults(ctx, user.ID, &grantPlan)
 	if s.affiliateService != nil {
@@ -636,8 +627,7 @@ func (s *AuthService) LoginOrRegisterOAuth(ctx context.Context, email, username 
 			} else {
 				user = newUser
 				s.postAuthUserBootstrap(ctx, user, signupSource, false)
-				s.assignSubscriptions(ctx, user.ID, grantPlan.Subscriptions, "auto assigned by signup defaults")
-				// snapshot user × platform quota（fail-open）
+							// snapshot user × platform quota（fail-open）
 				_ = s.snapshotPlatformQuotaDefaults(ctx, user.ID, &grantPlan)
 			}
 		} else {
@@ -794,8 +784,7 @@ func (s *AuthService) loginOrRegisterOAuthWithTokenPair(ctx context.Context, ema
 				user = newUser
 				created = true
 				s.postAuthUserBootstrap(ctx, user, signupSource, false)
-				s.assignSubscriptions(ctx, user.ID, grantPlan.Subscriptions, "auto assigned by signup defaults")
-				// snapshot user × platform quota（fail-open）
+							// snapshot user × platform quota（fail-open）
 				_ = s.snapshotPlatformQuotaDefaults(ctx, user.ID, &grantPlan)
 				s.bindOAuthAffiliate(ctx, user.ID, invitationResolution.affiliateCode)
 			}
@@ -815,8 +804,7 @@ func (s *AuthService) loginOrRegisterOAuthWithTokenPair(ctx context.Context, ema
 				user = newUser
 				created = true
 				s.postAuthUserBootstrap(ctx, user, signupSource, false)
-				s.assignSubscriptions(ctx, user.ID, grantPlan.Subscriptions, "auto assigned by signup defaults")
-				// snapshot user × platform quota（fail-open）
+							// snapshot user × platform quota（fail-open）
 				_ = s.snapshotPlatformQuotaDefaults(ctx, user.ID, &grantPlan)
 				s.bindOAuthAffiliate(ctx, user.ID, invitationResolution.affiliateCode)
 				if invitationResolution.redeemCode != nil {
@@ -858,10 +846,6 @@ func (s *AuthService) loginOrRegisterOAuthWithTokenPair(ctx context.Context, ema
 	return tokenPair, user, nil
 }
 
-func (s *AuthService) assignSubscriptions(ctx context.Context, userID int64, items []DefaultSubscriptionSetting, notes string) {
-	// 用户订阅配额模式已退役；保留方法以兼容既有认证流程签名。
-}
-
 func (s *AuthService) resolveSignupGrantPlan(ctx context.Context, signupSource string) signupGrantPlan {
 	plan := signupGrantPlan{}
 	if s != nil && s.cfg != nil {
@@ -874,7 +858,6 @@ func (s *AuthService) resolveSignupGrantPlan(ctx context.Context, signupSource s
 
 	plan.Balance = s.settingService.GetDefaultBalance(ctx)
 	plan.Concurrency = s.settingService.GetDefaultConcurrency(ctx)
-	plan.Subscriptions = s.settingService.GetDefaultSubscriptions(ctx)
 
 	// ============ 全局 quota 装载（必须在 ResolveAuthSourceGrantSettings 之前） ============
 	// 无论 auth source 是否 enabled，全局层都要先装载，确保 !enabled 早退路径也携带全局 quota。
@@ -896,7 +879,6 @@ func (s *AuthService) resolveSignupGrantPlan(ctx context.Context, signupSource s
 
 	plan.Balance = resolved.Balance
 	plan.Concurrency = resolved.Concurrency
-	plan.Subscriptions = resolved.Subscriptions
 
 	// ============ auth source quota merge（仅在 enabled 分支内） ============
 	asQuotas := s.settingService.GetAuthSourcePlatformQuotas(ctx, signupSource)

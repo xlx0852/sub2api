@@ -23,7 +23,6 @@ type OpenAIRecordUsageInput struct {
 	APIKey             *APIKey
 	User               *User
 	Account            *Account
-	Subscription       *UserSubscription
 	InboundEndpoint    string
 	UpstreamEndpoint   string
 	UserAgent          string // 请求的 User-Agent
@@ -42,7 +41,6 @@ type OpenAIRecordUsageInput struct {
 type CyberPolicyUsageInput struct {
 	APIKey       *APIKey
 	Account      *Account
-	Subscription *UserSubscription
 	RequestID    string
 	Model        string
 	Stream       bool
@@ -83,7 +81,6 @@ func (s *OpenAIGatewayService) RecordCyberPolicyUsageLog(ctx context.Context, in
 		APIKey:             in.APIKey,
 		User:               in.APIKey.User,
 		Account:            in.Account,
-		Subscription:       in.Subscription,
 		InboundEndpoint:    in.InboundEndpoint,
 		UpstreamEndpoint:   in.UpstreamEndpoint,
 		UserAgent:          in.UserAgent,
@@ -113,9 +110,6 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 	apiKey := input.APIKey
 	user := input.User
 	account := input.Account
-	// 用户订阅配额模式已退役。保留输入字段只为兼容现有调用方；
-	// 新用量统一余额扣费且不再写入 subscription_id。
-	var subscription *UserSubscription
 	ApplyOpenAIImageBillingResolution(result)
 	// 选号延迟偏好数据源：记录该账号在本次请求模型上的首字节耗时。
 	if s.ttftTracker != nil && result.FirstTokenMs != nil && account != nil {
@@ -265,7 +259,6 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		Account:               account,
 		APIKey:                apiKey,
 		User:                  user,
-		Subscription:          subscription,
 	}, usageBillingExecutionDeps{
 		Cost: usageBillingCostDeps{
 			BillingService: s.billingService,

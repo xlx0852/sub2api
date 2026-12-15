@@ -9,14 +9,11 @@ describe('parseWechatResumeRoute', () => {
       openid: 'openid-123',
       payment_type: 'wxpay',
       amount: '12.5',
-      order_type: 'subscription',
-      plan_id: '7',
-    }, [], 88)).toEqual({
+    }, 88)).toEqual({
       wechatResumeToken: 'resume-token-123',
       paymentType: 'wxpay',
-      orderType: 'subscription',
+      orderType: 'balance',
       orderAmount: 0,
-      planId: 7,
     })
   })
 
@@ -27,12 +24,11 @@ describe('parseWechatResumeRoute', () => {
       payment_type: 'wxpay',
       amount: '12.5',
       order_type: 'balance',
-    }, [], 88)).toEqual({
+    }, 88)).toEqual({
       openid: 'openid-123',
       paymentType: 'wxpay',
       orderType: 'balance',
       orderAmount: 12.5,
-      planId: undefined,
     })
   })
 })
@@ -46,8 +42,6 @@ describe('stripWechatResumeQuery', () => {
       openid: 'openid-123',
       payment_type: 'wxpay',
       amount: '12.5',
-      order_type: 'subscription',
-      plan_id: '7',
       state: 'state-123',
       scope: 'snsapi_base',
     })).toEqual({

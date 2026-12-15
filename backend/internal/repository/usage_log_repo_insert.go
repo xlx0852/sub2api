@@ -34,7 +34,6 @@ var usageLogInsertArgTypes = [...]string{
 	"text",        // upstream_response_model
 	"boolean",     // upstream_model_mismatch
 	"bigint",      // group_id
-	"bigint",      // subscription_id
 	"integer",     // input_tokens
 	"integer",     // output_tokens
 	"integer",     // cache_creation_tokens
@@ -103,7 +102,6 @@ const usageLogInsertColumns = `
 	upstream_response_model,
 	upstream_model_mismatch,
 	group_id,
-	subscription_id,
 	input_tokens,
 	output_tokens,
 	cache_creation_tokens,
@@ -712,8 +710,7 @@ func buildUsageLogBatchInsertQuery(keys []string, preparedByKey map[string]usage
 			upstream_response_model,
 			upstream_model_mismatch,
 			group_id,
-			subscription_id,
-			input_tokens,
+					input_tokens,
 			output_tokens,
 			cache_creation_tokens,
 			cache_read_tokens,
@@ -810,8 +807,7 @@ func buildUsageLogBatchInsertQuery(keys []string, preparedByKey map[string]usage
 				upstream_response_model,
 				upstream_model_mismatch,
 				group_id,
-				subscription_id,
-				input_tokens,
+							input_tokens,
 				output_tokens,
 				cache_creation_tokens,
 				cache_read_tokens,
@@ -918,8 +914,7 @@ func buildUsageLogBestEffortInsertQuery(preparedList []usageLogInsertPrepared) (
 			upstream_response_model,
 			upstream_model_mismatch,
 			group_id,
-			subscription_id,
-			input_tokens,
+					input_tokens,
 			output_tokens,
 			cache_creation_tokens,
 			cache_read_tokens,
@@ -1013,8 +1008,7 @@ func buildUsageLogBestEffortInsertQuery(preparedList []usageLogInsertPrepared) (
 			upstream_response_model,
 			upstream_model_mismatch,
 			group_id,
-			subscription_id,
-			input_tokens,
+					input_tokens,
 			output_tokens,
 			cache_creation_tokens,
 			cache_read_tokens,
@@ -1106,7 +1100,6 @@ func prepareUsageLogInsert(log *domain.UsageLog) usageLogInsertPrepared {
 	requestType := int16(log.RequestType)
 
 	groupID := nullInt64(log.GroupID)
-	subscriptionID := nullInt64(log.SubscriptionID)
 	duration := nullInt(log.DurationMs)
 	firstToken := nullInt(log.FirstTokenMs)
 	wsConnReused := nullBool(log.WSConnReused)
@@ -1177,7 +1170,6 @@ func prepareUsageLogInsert(log *domain.UsageLog) usageLogInsertPrepared {
 			upstreamResponseModel,
 			upstreamModelMismatch,
 			groupID,
-			subscriptionID,
 			log.InputTokens,
 			log.OutputTokens,
 			log.CacheCreationTokens,

@@ -118,7 +118,6 @@ func TestOpenAIGatewayHandlerImages_ServerErrorFailsOverAndReturnsClearErrorWhen
 		accountRepo,
 		nil,
 		nil,
-		nil,
 		nil, // kimiTokenProvider
 		nil,
 		nil,

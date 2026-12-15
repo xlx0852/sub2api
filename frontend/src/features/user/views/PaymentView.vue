@@ -269,7 +269,7 @@ async function redirectToPaymentResult(state: PaymentRecoverySnapshot): Promise<
 
 function buildWechatOAuthAuthorizeUrl(
   authorizeUrl: string,
-  context: { paymentType: string; orderType: OrderType; planId?: number; orderAmount: number },
+  context: { paymentType: string; orderType: OrderType; orderAmount: number },
 ): string {
   const normalizedUrl = authorizeUrl.trim()
   if (!normalizedUrl || typeof window === 'undefined') {
@@ -284,12 +284,6 @@ function buildWechatOAuthAuthorizeUrl(
 
     redirectUrl.searchParams.set('payment_type', paymentType)
     redirectUrl.searchParams.set('order_type', context.orderType)
-
-    if (context.planId) {
-      redirectUrl.searchParams.set('plan_id', String(context.planId))
-    } else {
-      redirectUrl.searchParams.delete('plan_id')
-    }
 
     if (context.orderAmount > 0) {
       redirectUrl.searchParams.set('amount', String(context.orderAmount))
@@ -320,7 +314,7 @@ function onPaymentSettled() {
 // All checkout data from single API call
 const checkout = ref<CheckoutInfoResponse>({
   methods: {}, global_min: 0, global_max: 0,
-  plans: [], balance_disabled: false, balance_recharge_multiplier: 1, subscription_usd_to_cny_rate: 0, recharge_fee_rate: 0, help_text: '', help_image_url: '', stripe_publishable_key: '',
+  balance_disabled: false, balance_recharge_multiplier: 1, recharge_fee_rate: 0, help_text: '', help_image_url: '', stripe_publishable_key: '',
 })
 
 const visibleMethods = computed(() => getVisibleMethods(checkout.value.methods))
@@ -440,7 +434,7 @@ async function handleSubmitRecharge() {
   await createOrder(validAmount.value, 'balance')
 }
 
-async function createOrder(orderAmount: number, orderType: OrderType, planId?: number, options: CreateOrderOptions = {}) {
+async function createOrder(orderAmount: number, orderType: OrderType, options: CreateOrderOptions = {}) {
   submitting.value = true
   errorMessage.value = ''
   errorHintMessage.value = ''
@@ -450,7 +444,6 @@ async function createOrder(orderAmount: number, orderType: OrderType, planId?: n
       amount: orderAmount,
       paymentType: requestType,
       orderType,
-      planId,
       origin: typeof window !== 'undefined' ? window.location.origin : '',
       isMobile: isMobileDevice(),
       isWechatBrowser: typeof window !== 'undefined' && /MicroMessenger/i.test(window.navigator.userAgent),
@@ -512,7 +505,6 @@ async function createOrder(orderAmount: number, orderType: OrderType, planId?: n
       window.location.href = buildWechatOAuthAuthorizeUrl(decision.oauth.authorize_url, {
         paymentType: visibleMethod,
         orderType,
-        planId,
         orderAmount,
       })
       return
@@ -553,7 +545,6 @@ async function createOrder(orderAmount: number, orderType: OrderType, planId?: n
             {
               orderAmount,
               orderType,
-              planId,
               paymentType: visibleMethod,
               attempted: options.mobileQrFallbackAttempted === true,
             },
@@ -571,7 +562,6 @@ async function createOrder(orderAmount: number, orderType: OrderType, planId?: n
         const fallbackApplied = await attemptMobileQrFallback(err, {
           orderAmount,
           orderType,
-          planId,
           paymentType: visibleMethod,
           attempted: options.mobileQrFallbackAttempted === true,
         })
@@ -600,7 +590,6 @@ async function createOrder(orderAmount: number, orderType: OrderType, planId?: n
     } else if (await attemptMobileQrFallback(err, {
       orderAmount,
       orderType,
-      planId,
       paymentType: requestType,
       attempted: options.mobileQrFallbackAttempted === true,
     })) {
@@ -627,7 +616,6 @@ async function createOrder(orderAmount: number, orderType: OrderType, planId?: n
 interface MobileQrFallbackContext {
   orderAmount: number
   orderType: OrderType
-  planId?: number
   paymentType: string
   attempted: boolean
 }
@@ -676,7 +664,6 @@ async function attemptMobileQrFallback(err: unknown, context: MobileQrFallbackCo
       amount: context.orderAmount,
       paymentType: visibleMethod,
       orderType: context.orderType,
-      planId: context.planId,
       origin: typeof window !== 'undefined' ? window.location.origin : '',
       isMobile: false,
       isWechatBrowser: false,
@@ -737,25 +724,20 @@ function applyScenarioError(err: unknown, paymentMethod: string): boolean {
 }
 
 async function resumeWechatPaymentFromQuery() {
-  const resume = parseWechatResumeRoute(route.query, checkout.value.plans, validAmount.value)
+  const resume = parseWechatResumeRoute(route.query, validAmount.value)
   if (!resume) {
     return
   }
 
   selectedMethod.value = resume.paymentType
-  if (resume.orderType === 'balance' && resume.orderAmount > 0) {
+  if (resume.orderAmount > 0) {
     amount.value = resume.orderAmount
-  }
-  if (resume.orderType !== 'balance') {
-    await router.replace({ path: route.path, query: stripWechatResumeQuery(route.query) })
-    appStore.showError(t('common.error'))
-    return
   }
 
   await router.replace({ path: route.path, query: stripWechatResumeQuery(route.query) })
 
   if (resume.wechatResumeToken) {
-    await createOrder(0, resume.orderType, resume.planId, {
+    await createOrder(0, resume.orderType, {
       wechatResumeToken: resume.wechatResumeToken,
       paymentType: resume.paymentType,
       isResume: true,
@@ -764,7 +746,7 @@ async function resumeWechatPaymentFromQuery() {
   }
 
   if (resume.orderAmount > 0 && resume.openid) {
-    await createOrder(resume.orderAmount, resume.orderType, resume.planId, {
+    await createOrder(resume.orderAmount, resume.orderType, {
       openid: resume.openid,
       paymentType: resume.paymentType,
       isResume: true,

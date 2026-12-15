@@ -72,10 +72,10 @@ func TestNotificationEmailTemplateRejectsUnsupportedPlaceholder(t *testing.T) {
 
 	_, err := svc.UpdateTemplate(
 		ctx,
-		NotificationEmailEventSubscriptionPurchaseSuccess,
+		NotificationEmailEventBalanceRechargeSuccess,
 		"en",
 		"Purchased {{not_allowed}}",
-		"<p>{{subscription_group}}</p>",
+		"<p>{{threshold}}</p>",
 	)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "unsupported placeholder")
@@ -265,8 +265,8 @@ func TestNotificationEmailLocaleMemoryNormalizesAcceptLanguage(t *testing.T) {
 
 func TestNotificationEmailDeliveryKeyUsesShortStableHash(t *testing.T) {
 	key := notificationEmailDeliveryKey(
-		NotificationEmailEventSubscriptionExpiryReminder,
-		"user_subscription",
+		NotificationEmailEventBalanceLow,
+		"balance_low",
 		"1234567890",
 		"User@Example.com",
 		"7d",
@@ -275,23 +275,23 @@ func TestNotificationEmailDeliveryKeyUsesShortStableHash(t *testing.T) {
 	require.LessOrEqual(t, len(key), 100)
 	require.True(t, strings.HasPrefix(key, notificationEmailDeliveryKeyPrefix+"v2:"))
 	require.Equal(t, key, notificationEmailDeliveryKey(
-		NotificationEmailEventSubscriptionExpiryReminder,
-		"user_subscription",
+		NotificationEmailEventBalanceLow,
+		"balance_low",
 		"1234567890",
 		"user@example.com",
 		"7d",
 	))
 	require.NotEqual(t, key, notificationEmailDeliveryKey(
-		NotificationEmailEventSubscriptionExpiryReminder,
-		"user_subscription",
+		NotificationEmailEventBalanceLow,
+		"balance_low",
 		"1234567890",
 		"user@example.com",
 		"3d",
 	))
 
 	legacyKey := legacyNotificationEmailDeliveryKey(
-		NotificationEmailEventSubscriptionExpiryReminder,
-		"user_subscription",
+		NotificationEmailEventBalanceLow,
+		"balance_low",
 		"1234567890",
 		"user@example.com",
 		"7d",
@@ -304,17 +304,17 @@ func TestNotificationEmailPreferenceKeyUsesShortStableHashAndReadsLegacyKey(t *t
 	repo := newNotificationEmailMemorySettingRepo()
 	svc := NewNotificationEmailService(repo, nil)
 
-	key := notificationEmailPreferenceKey(NotificationEmailEventSubscriptionExpiryReminder, "User@Example.com")
+	key := notificationEmailPreferenceKey(NotificationEmailEventBalanceLow, "User@Example.com")
 	require.NotEmpty(t, key)
 	require.LessOrEqual(t, len(key), 100)
 	require.True(t, strings.HasPrefix(key, notificationEmailPreferenceKeyPrefix+"v2:"))
-	require.Equal(t, key, notificationEmailPreferenceKey(NotificationEmailEventSubscriptionExpiryReminder, "user@example.com"))
+	require.Equal(t, key, notificationEmailPreferenceKey(NotificationEmailEventBalanceLow, "user@example.com"))
 
-	legacyKey := legacyNotificationEmailPreferenceKey(NotificationEmailEventSubscriptionExpiryReminder, "user@example.com")
+	legacyKey := legacyNotificationEmailPreferenceKey(NotificationEmailEventBalanceLow, "user@example.com")
 	require.Greater(t, len(legacyKey), 100)
 	require.NoError(t, repo.Set(ctx, legacyKey, "unsubscribed"))
 
-	unsubscribed, err := svc.IsUnsubscribed(ctx, "User@Example.com", NotificationEmailEventSubscriptionExpiryReminder)
+	unsubscribed, err := svc.IsUnsubscribed(ctx, "User@Example.com", NotificationEmailEventBalanceLow)
 	require.NoError(t, err)
 	require.True(t, unsubscribed)
 }
@@ -328,17 +328,18 @@ func TestNotificationEmailSendDeduplicatesSubscriptionExpiryReminder(t *testing.
 	emailSvc := NewEmailService(repo, nil)
 	svc := NewNotificationEmailService(repo, emailSvc)
 	input := NotificationEmailSendInput{
-		Event:          NotificationEmailEventSubscriptionExpiryReminder,
+		Event:          NotificationEmailEventBalanceLow,
 		RecipientEmail: "User@Example.com",
 		RecipientName:  "User",
 		UserID:         42,
-		SourceType:     "user_subscription",
+		SourceType:     "balance_low",
 		SourceID:       "1234567890",
 		ReminderKey:    "7d",
 		Variables: map[string]string{
-			"subscription_group": "Codex",
-			"expiry_time":        "2026-05-27 12:00",
-			"days_remaining":     "7",
+			"current_balance": "10",
+			"threshold":       "20",
+			"recharge_url":    "https://example.com/recharge",
+			"unsubscribe_url": "https://example.com/unsubscribe",
 		},
 	}
 
@@ -359,9 +360,9 @@ func TestNotificationEmailSendRespectsLegacyDeliveryKey(t *testing.T) {
 	repo := newNotificationEmailMemorySettingRepo()
 	svc := NewNotificationEmailService(repo, nil)
 	input := NotificationEmailSendInput{
-		Event:          NotificationEmailEventSubscriptionExpiryReminder,
+		Event:          NotificationEmailEventBalanceLow,
 		RecipientEmail: "user@example.com",
-		SourceType:     "user_subscription",
+		SourceType:     "balance_low",
 		SourceID:       "1234567890",
 		ReminderKey:    "7d",
 	}

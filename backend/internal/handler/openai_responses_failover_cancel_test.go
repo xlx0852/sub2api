@@ -81,7 +81,6 @@ func newOpenAIResponsesFailoverTestHandler(t *testing.T, upstream service.HTTPUp
 		accountRepo,
 		nil,
 		nil,
-		nil,
 		nil, // kimiTokenProvider
 		nil,
 		nil,

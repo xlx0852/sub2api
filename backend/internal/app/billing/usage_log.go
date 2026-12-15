@@ -66,9 +66,6 @@ func BuildUsageLog(input RecordInput, cost *CostBreakdown, effectiveRateMultipli
 		WSQueueWaitMs:         input.WSQueueWaitMs,
 		CreatedAt:             time.Now(),
 	}
-	if input.Subscription != nil {
-		usageLog.SubscriptionID = &input.Subscription.ID
-	}
 	if input.VideoUsage {
 		usageLog.ImageSize = nil
 		usageLog.VideoCount = input.VideoCount

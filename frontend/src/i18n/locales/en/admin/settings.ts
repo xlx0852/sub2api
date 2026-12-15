@@ -268,14 +268,6 @@ export default {
         defaultConcurrencyHint: 'Maximum concurrent requests for new users',
         defaultUserRpmLimit: 'Default User RPM Limit',
         defaultUserRpmLimitHint: 'Default max requests per minute for new users; 0 = unlimited. Only applied at new user creation.',
-        defaultSubscriptions: 'Default Subscriptions',
-        defaultSubscriptionsHint: 'Auto-assign these subscriptions when a new user is created or registered',
-        addDefaultSubscription: 'Add Default Subscription',
-        defaultSubscriptionsEmpty: 'No default subscriptions configured.',
-        defaultSubscriptionsDuplicate:
-          'Duplicate subscription group: {groupId}. Each group can only appear once.',
-        subscriptionGroup: 'Subscription Group',
-        subscriptionValidityDays: 'Validity (days)',
         defaultPlatformQuotas: 'Default Platform Quotas (on signup)',
         defaultPlatformQuotasHint: 'Automatically assigned to new users on signup; existing users are not affected. Leave blank = unlimited.',
         platformQuotaNotice: 'Monthly quota uses a 30-day rolling window, not a calendar month.',
@@ -522,10 +514,6 @@ export default {
         balanceRechargeMultiplier: 'Balance Recharge Multiplier',
         balanceRechargeMultiplierHint: 'How many USD balance the user receives for each 1 CNY paid',
         balanceRechargePreview: 'Preview: 1 CNY = {usd} USD',
-        subscriptionUsdToCnyRate: 'Subscription USD to CNY Rate',
-        subscriptionUsdToCnyRateHint:
-          'CNY charged per 1 USD of plan price on CNY channels (e.g. 7.15). 0 or empty = disabled, plan price is charged as-is. When enabled, all plan prices must be set in USD',
-        subscriptionUsdToCnyRateDisabled: 'Disabled (price charged as-is)',
         rechargeFeeRate: 'Recharge Fee Rate',
         rechargeFeeRateHint: 'Percentage of service fee charged on top of recharge amount, 0 means no fee',
         rechargeFeePreview: 'Preview: Recharge 100, fee {fee}',
@@ -697,12 +685,6 @@ export default {
         emailsHint: 'Leave empty to disable notifications',
         addEmail: 'Add Email',
         emailPlaceholder: 'Enter email address',
-      },
-      subscriptionExpiryNotify: {
-        title: 'Subscription Expiry Reminder',
-        description: 'Control whether users receive subscription expiry reminder emails.',
-        enabled: 'Enable Subscription Expiry Reminder',
-        enabledHint: 'When enabled, the system sends reminders 7, 3, and 1 day before expiry.'
       },
       smtp: {
         title: 'SMTP Settings',
@@ -1072,9 +1054,6 @@ export default {
         },
         grantOnFirstBindLabel: 'Grant on first bind',
         grantOnFirstBindHint: 'Grant default entitlements when an existing user first binds this source.',
-        defaultSubscriptionsLabel: 'Default subscriptions',
-        defaultSubscriptionsHint: 'Applies only to this auth source. Leave empty to skip source-specific subscriptions.',
-        noSourceSubscriptions: 'No source-specific default subscriptions configured.',
         platformQuotasOverride: 'Platform Quota Overrides',
         platformQuotasOverrideHint: 'Blank fields inherit the system default. Set to 0 to fully block that window for this auth source.',
       },

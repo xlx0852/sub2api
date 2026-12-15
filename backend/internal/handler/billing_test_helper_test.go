@@ -22,7 +22,7 @@ func (billingEligibleUserRepository) DeductBalance(context.Context, int64, float
 
 func newBillingEligibleCache(t testing.TB, cfg *config.Config) *service.BillingCacheService {
 	t.Helper()
-	svc := service.NewBillingCacheService(nil, billingEligibleUserRepository{}, nil, nil, nil, nil, cfg, nil)
+	svc := service.NewBillingCacheService(nil, billingEligibleUserRepository{}, nil, nil, nil, cfg, nil)
 	t.Cleanup(svc.Stop)
 	return svc
 }

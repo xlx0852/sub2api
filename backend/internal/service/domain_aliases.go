@@ -86,10 +86,6 @@ var ErrRedeemCodeNotFound = domain.ErrRedeemCodeNotFound
 var ErrRedeemCodeUsed = domain.ErrRedeemCodeUsed
 var ErrRefreshTokenNotFound = domain.ErrRefreshTokenNotFound
 var ErrSettingNotFound = domain.ErrSettingNotFound
-var ErrSubscriptionAlreadyExists = domain.ErrSubscriptionAlreadyExists
-var ErrSubscriptionNilInput = domain.ErrSubscriptionNilInput
-var ErrSubscriptionNotFound = domain.ErrSubscriptionNotFound
-var ErrSubscriptionRestoreConflict = domain.ErrSubscriptionRestoreConflict
 var ErrUpstreamBillingProbeIdentityChanged = domain.ErrUpstreamBillingProbeIdentityChanged
 var ErrUsageBillingRequestConflict = domain.ErrUsageBillingRequestConflict
 var ErrUsageBillingRequestIDRequired = domain.ErrUsageBillingRequestIDRequired
@@ -261,9 +257,7 @@ const StatusAPIKeyDisabled = domain.StatusAPIKeyDisabled
 const StatusAPIKeyQuotaExhausted = domain.StatusAPIKeyQuotaExhausted
 const StatusAPIKeyInactive = domain.StatusAPIKeyInactive
 
-type SubscriptionCacheData = domain.SubscriptionCacheData
 
-const SubscriptionStatusRevoked = domain.SubscriptionStatusRevoked
 
 type TempUnschedState = domain.TempUnschedState
 type TotpLoginSession = domain.TotpLoginSession

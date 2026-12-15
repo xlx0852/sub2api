@@ -134,5 +134,4 @@ type RecordInput struct {
 	Account               *domain.Account
 	APIKey                *domain.APIKey
 	User                  *domain.User
-	Subscription          *domain.UserSubscription
 }

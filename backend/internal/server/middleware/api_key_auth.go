@@ -214,16 +214,6 @@ func GetOpsFallbackAPIKey(c *gin.Context) (*service.APIKey, bool) {
 	return apiKey, ok
 }
 
-// GetSubscriptionFromContext 从上下文中获取订阅信息
-func GetSubscriptionFromContext(c *gin.Context) (*service.UserSubscription, bool) {
-	value, exists := c.Get(string(ContextKeySubscription))
-	if !exists {
-		return nil, false
-	}
-	subscription, ok := value.(*service.UserSubscription)
-	return subscription, ok
-}
-
 func setGroupContext(c *gin.Context, group *service.Group) {
 	if !service.IsGroupContextValid(group) {
 		return

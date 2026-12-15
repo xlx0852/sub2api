@@ -225,7 +225,6 @@ func newOpenAIRecordUsageServiceForTest(usageRepo UsageLogRepository, userRepo U
 		usageRepo,
 		nil,
 		userRepo,
-		subRepo,
 		rateRepo,
 		nil,
 		cfg,
