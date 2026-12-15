@@ -236,7 +236,7 @@ func TestMirasimRealRelayRefreshRejected(t *testing.T) {
 	}
 
 	client.invalidateTokens()
-	if _, err = client.accessToken(context.Background()); err == nil {
+	if _, err = client.accessTokenLocked(context.Background()); err == nil {
 		t.Fatal("伪造 refresh token 竟然换到 access token")
 	}
 	t.Logf("accessToken+bogus -> err=%s isAuthError=%v", mirasimTruncate(err.Error(), 200), mirasimIsAuthError(err))

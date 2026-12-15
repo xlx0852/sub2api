@@ -336,10 +336,6 @@ func schedulerSnapshotKey(bucket domain.SchedulerBucket, version string) string 
 	return rediskeys.SchedulerSnapshot(bucket.GroupID, bucket.Platform, bucket.Mode, version)
 }
 
-func schedulerAccountKey(id string) string {
-	return rediskeys.SchedulerAccountString(id)
-}
-
 func schedulerAccountMetaKey(id string) string {
 	return rediskeys.SchedulerAccountMetaString(id)
 }

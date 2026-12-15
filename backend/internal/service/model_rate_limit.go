@@ -28,7 +28,3 @@ func OpenAIImageGenerationIntentFromContext(ctx context.Context) bool {
 func resolveFinalAntigravityModelKey(ctx context.Context, account *Account, requestedModel string) string {
 	return domain.ResolveFinalAntigravityModelKey(ctx, account, requestedModel)
 }
-
-func antigravityModelRateLimitKeys(model string) []string {
-	return domain.AntigravityModelRateLimitKeys(model)
-}

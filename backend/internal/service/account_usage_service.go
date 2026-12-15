@@ -85,15 +85,15 @@ const (
 
 // UsageCache 封装账户使用量相关的缓存
 type UsageCache struct {
-	apiCache          sync.Map           // accountID -> *apiUsageCache
-	windowStatsCache  sync.Map           // accountID -> *windowStatsCache
-	apiFlight         singleflight.Group // 防止同一账号的并发请求击穿缓存（Anthropic）
-	openAIProbeCache  sync.Map           // accountID -> time.Time
-	grokProbeFlight   singleflight.Group // 防止同一 Grok 账号的并发 billing probe
-	kimiQuotaCache    sync.Map           // accountID -> *kimiUsageCache
-	kimiQuotaFlight   singleflight.Group // 防止同一 Kimi 账号的并发额度查询
-	kimiWindowStats   sync.Map           // accountID -> *kimiWindowStatsCache
-	externalBridge    sync.Map           // accountID -> *externalBridgeUsageCache
+	apiCache         sync.Map           // accountID -> *apiUsageCache
+	windowStatsCache sync.Map           // accountID -> *windowStatsCache
+	apiFlight        singleflight.Group // 防止同一账号的并发请求击穿缓存（Anthropic）
+	openAIProbeCache sync.Map           // accountID -> time.Time
+	grokProbeFlight  singleflight.Group // 防止同一 Grok 账号的并发 billing probe
+	kimiQuotaCache   sync.Map           // accountID -> *kimiUsageCache
+	kimiQuotaFlight  singleflight.Group // 防止同一 Kimi 账号的并发额度查询
+	kimiWindowStats  sync.Map           // accountID -> *kimiWindowStatsCache
+	externalBridge   sync.Map           // accountID -> *externalBridgeUsageCache
 }
 
 // NewUsageCache 创建 UsageCache 实例
@@ -300,23 +300,23 @@ type ClaudeUsageFetcher = ports.ClaudeUsageFetcher
 
 // AccountUsageService 账号使用量查询服务
 type AccountUsageService struct {
-	accountRepo             AccountRepository
-	usageLogRepo            UsageLogRepository
-	usageFetcher            ClaudeUsageFetcher
-	geminiQuotaService      *GeminiQuotaService
-	grokQuotaFetcher        *GrokQuotaFetcher
-	openAIQuotaService      *OpenAIQuotaService
-	grokQuotaService        *GrokQuotaService
-	kimiQuotaService        KimiQuotaQuerier
-	mirasimMetadataService  MirasimMetadataQuerier
-	quotaWindowLedger       *QuotaWindowLedger
-	cache                   *UsageCache
-	identityCache           IdentityCache
-	tlsFPProfileService     *TLSFingerprintProfileService
-	agentIdentityTaskMu     sync.Mutex
-	grokSnapshotMu          sync.Mutex
-	agentIdentityWS         agentIdentityWSConnectionInvalidator
-	codexIdentity           *CodexIdentity
+	accountRepo            AccountRepository
+	usageLogRepo           UsageLogRepository
+	usageFetcher           ClaudeUsageFetcher
+	geminiQuotaService     *GeminiQuotaService
+	grokQuotaFetcher       *GrokQuotaFetcher
+	openAIQuotaService     *OpenAIQuotaService
+	grokQuotaService       *GrokQuotaService
+	kimiQuotaService       KimiQuotaQuerier
+	mirasimMetadataService MirasimMetadataQuerier
+	quotaWindowLedger      *QuotaWindowLedger
+	cache                  *UsageCache
+	identityCache          IdentityCache
+	tlsFPProfileService    *TLSFingerprintProfileService
+	agentIdentityTaskMu    sync.Mutex
+	grokSnapshotMu         sync.Mutex
+	agentIdentityWS        agentIdentityWSConnectionInvalidator
+	codexIdentity          *CodexIdentity
 }
 
 func (s *AccountUsageService) SetQuotaWindowLedger(ledger *QuotaWindowLedger) {
@@ -338,15 +338,15 @@ func NewAccountUsageService(
 	tlsFPProfileService *TLSFingerprintProfileService,
 ) *AccountUsageService {
 	return &AccountUsageService{
-		accountRepo:             accountRepo,
-		usageLogRepo:            usageLogRepo,
-		usageFetcher:            usageFetcher,
-		geminiQuotaService:      geminiQuotaService,
-		grokQuotaFetcher:        grokQuotaFetcher,
-		openAIQuotaService:      openAIQuotaService,
-		cache:                   cache,
-		identityCache:           identityCache,
-		tlsFPProfileService:     tlsFPProfileService,
+		accountRepo:         accountRepo,
+		usageLogRepo:        usageLogRepo,
+		usageFetcher:        usageFetcher,
+		geminiQuotaService:  geminiQuotaService,
+		grokQuotaFetcher:    grokQuotaFetcher,
+		openAIQuotaService:  openAIQuotaService,
+		cache:               cache,
+		identityCache:       identityCache,
+		tlsFPProfileService: tlsFPProfileService,
 	}
 }
 
@@ -1003,50 +1003,6 @@ func (s *AccountUsageService) getGeminiUsage(ctx context.Context, account *Accou
 	return usage, nil
 }
 
-
-func (s *AccountUsageService) attachAntigravityBucketEstimates(ctx context.Context, accountID int64, usage *UsageInfo) {
-	if s == nil || s.usageLogRepo == nil || usage == nil || accountID <= 0 {
-		return
-	}
-	now := time.Now()
-	statsByWindow := make(map[string]*WindowStats)
-	for groupIndex := range usage.AntigravityQuotaGroups {
-		for bucketIndex := range usage.AntigravityQuotaGroups[groupIndex].Buckets {
-			bucket := &usage.AntigravityQuotaGroups[groupIndex].Buckets[bucketIndex]
-			duration, key := antigravityQuotaWindowDuration(bucket.Window, bucket.Label)
-			if duration <= 0 {
-				continue
-			}
-			stats := statsByWindow[key]
-			if stats == nil {
-				start := now.Add(-duration)
-				if resetAt, err := time.Parse(time.RFC3339Nano, bucket.ResetTime); err == nil {
-					candidate := resetAt.Add(-duration)
-					if !candidate.After(now) {
-						start = candidate
-					}
-				}
-				var raw *usagestats.AccountStats
-				var err error
-				if rangeReader, ok := s.usageLogRepo.(accountWindowStatsRangeReader); ok {
-					raw, err = rangeReader.GetAccountWindowStatsRange(ctx, accountID, start, now)
-				} else {
-					raw, err = s.usageLogRepo.GetAccountWindowStats(ctx, accountID, start)
-				}
-				if err != nil {
-					continue
-				}
-				stats = windowStatsFromAccountStats(raw)
-				statsByWindow[key] = stats
-			}
-			copied := *stats
-			attachFullWindowEstimate(&copied, roundUsagePercent2((1-bucket.RemainingFraction)*100))
-			bucket.WindowStats = &copied
-		}
-	}
-}
-
-
 func (s *AccountUsageService) getGrokUsage(ctx context.Context, account *Account, force ...bool) (*UsageInfo, error) {
 	if s.grokQuotaFetcher == nil {
 		now := time.Now()
@@ -1358,9 +1314,6 @@ func cloneKimiUsageInfo(info *UsageInfo, now time.Time) *UsageInfo {
 	}
 	return &cloned
 }
-
-
-
 
 // enrichUsageWithAccountError 结合账号错误状态修正 UsageInfo
 // 场景 1（成功路径）：FetchAvailableModels 正常返回，但账号已因 403 被标记为 error，

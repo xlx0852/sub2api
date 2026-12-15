@@ -19,63 +19,12 @@ import (
 	"golang.org/x/crypto/hkdf"
 )
 
-func mirasimTestKey(t *testing.T) []byte {
-	t.Helper()
-	key := make([]byte, 32)
-	if _, err := rand.Read(key); err != nil {
-		t.Fatal(err)
-	}
-	return key
-}
-
 func mirasimPinnedDeviceKey() ed25519.PrivateKey {
 	seed := make([]byte, ed25519.SeedSize)
 	for i := range seed {
 		seed[i] = byte(i + 1)
 	}
 	return ed25519.NewKeyFromSeed(seed)
-}
-
-func TestMirasimMRS1RoundTrip(t *testing.T) {
-	key := mirasimTestKey(t)
-	blob, err := mirasimEncryptMRS1("refresh-token-明文", key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.HasPrefix(blob, "mrs1:") {
-		t.Fatalf("缺少 mrs1: 前缀: %q", blob)
-	}
-	got, err := mirasimDecryptMRS1(blob, key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got != "refresh-token-明文" {
-		t.Fatalf("往返不一致: %q", got)
-	}
-	empty, err := mirasimEncryptMRS1("", key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got, err := mirasimDecryptMRS1(empty, key); err != nil || got != "" {
-		t.Fatalf("空串往返失败: %q err=%v", got, err)
-	}
-}
-
-func TestMirasimMRS1WrongKey(t *testing.T) {
-	blob, err := mirasimEncryptMRS1("secret", mirasimTestKey(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := mirasimDecryptMRS1(blob, mirasimTestKey(t)); err == nil {
-		t.Fatal("错误 key 应解密失败")
-	}
-}
-
-func TestMirasimMRS1PlaintextPassthrough(t *testing.T) {
-	got, err := mirasimDecryptMRS1("not-encrypted", mirasimTestKey(t))
-	if err != nil || got != "not-encrypted" {
-		t.Fatalf("非 mrs1: 输入应原样返回, got %q err %v", got, err)
-	}
 }
 
 // 设备身份黄金向量（与参考实现 internal/mirasim/crypto_test.go 一致）。

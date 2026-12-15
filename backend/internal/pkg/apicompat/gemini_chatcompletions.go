@@ -315,11 +315,6 @@ func parseChatStopSequences(raw json.RawMessage) []string {
 	return nil
 }
 
-func firstString(v any) string {
-	s, _ := v.(string)
-	return s
-}
-
 // SanitizeGeminiToolSchema 把 JSON Schema 形态的工具参数规整成 Gemini 可接受的形态。
 //
 // Gemini 的 schema 校验要求 type 是单个字符串，而 JSON Schema 允许

@@ -23,10 +23,6 @@ const (
 	featureKeyCodexImageGenerationExplicitToolPolicy = "codex_image_generation_explicit_tool_policy"
 	codexImageGenerationExplicitToolPolicyAllow      = "allow"
 	codexImageGenerationExplicitToolPolicyStrip      = "strip"
-
-	defaultOpenAIMessagesDispatchOpusMappedModel   = "gpt-5.4"
-	defaultOpenAIMessagesDispatchSonnetMappedModel = "gpt-5.3-codex"
-	defaultOpenAIMessagesDispatchHaikuMappedModel  = "gpt-5.4-mini"
 )
 
 func NormalizeAccountNotes(value *string) *string {

@@ -60,8 +60,6 @@ type SettingService struct {
 	openAICodexUASF              singleflight.Group
 	openAICodexVersionCache      atomic.Value // *cachedOpenAICodexClientVersion
 	openAICodexVersionSF         singleflight.Group
-	codexRestrictionPolicyCache  atomic.Value // *cachedCodexRestrictionPolicy
-	codexRestrictionPolicySF     singleflight.Group
 
 	cyberSessionBlockRuntimeCache atomic.Value // *cachedCyberSessionBlockRuntime
 	cyberSessionBlockRuntimeSF    singleflight.Group

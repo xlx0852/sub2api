@@ -121,17 +121,3 @@ func upstreamHostAllowed(baseURL string, allowed []string) bool {
 	}
 	return false
 }
-
-// recordUpstreamBodyBytesIfUncompressed 在决定不压缩时也记录出站长度，
-// 便于「出站/入站」对照观测。
-func recordUpstreamBodyBytesIfUncompressed(req *http.Request, body []byte) {
-	if req == nil || len(body) == 0 {
-		return
-	}
-	if req.Header.Get(openAIRequestCompressionHeader) != "" {
-		return
-	}
-	if collector := requesttiming.FromContext(req.Context()); collector != nil {
-		collector.SetUpstreamRequestBytes(int64(len(body)))
-	}
-}

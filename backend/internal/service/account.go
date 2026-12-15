@@ -55,7 +55,3 @@ func NormalizePeakRateConfig(subscriptionType string, enabled bool, start, end s
 func ValidatePeakRateConfig(subscriptionType string, enabled bool, start, end string, multiplier float64) error {
 	return domain.ValidatePeakRateConfig(subscriptionType, enabled, start, end, multiplier)
 }
-
-func matchWildcard(pattern, str string) bool {
-	return domain.MatchWildcard(pattern, str)
-}

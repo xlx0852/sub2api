@@ -296,31 +296,6 @@ func modifierWindowMatches(m PriceModifier, now time.Time) bool {
 	return inside
 }
 
-func parseClockMinutes(value string) (int, bool) {
-	parts := strings.SplitN(strings.TrimSpace(value), ":", 2)
-	if len(parts) != 2 {
-		return 0, false
-	}
-	hour := 0
-	minute := 0
-	for _, c := range strings.TrimSpace(parts[0]) {
-		if c < '0' || c > '9' {
-			return 0, false
-		}
-		hour = hour*10 + int(c-'0')
-	}
-	for _, c := range strings.TrimSpace(parts[1]) {
-		if c < '0' || c > '9' {
-			return 0, false
-		}
-		minute = minute*10 + int(c-'0')
-	}
-	if hour > 23 || minute > 59 {
-		return 0, false
-	}
-	return hour*60 + minute, true
-}
-
 // priceTuplesDiffer 判断两条管线结果是否超出四舍五入容差。
 func priceTuplesDiffer(legacy, unified *ModelPricing) bool {
 	if legacy == nil || unified == nil {

@@ -23,11 +23,6 @@ const (
 )
 
 const (
-	openAIAdvancedSchedulerSettingCacheTTL  = 5 * time.Second
-	openAIAdvancedSchedulerSettingDBTimeout = 2 * time.Second
-)
-
-const (
 	openAIQuotaHeadroomNeutralFactor      = 0.5
 	openAIQuotaHeadroomSecondaryLowRemain = 0.10
 	openAIQuotaHeadroomSnapshotStaleAfter = 8 * time.Hour
@@ -117,14 +112,13 @@ type openAIAccountLoadPlan struct {
 }
 
 type openAIAccountLoadSelectionAttempt struct {
-	result              *AccountSelectionResult
-	selectionOrder      []openAIAccountCandidate
-	candidateCount      int
-	topK                int
-	loadSkew            float64
-	compactBlocked      bool
-	noCompactCandidates bool
-	err                 error
+	result         *AccountSelectionResult
+	selectionOrder []openAIAccountCandidate
+	candidateCount int
+	topK           int
+	loadSkew       float64
+	compactBlocked bool
+	err            error
 }
 
 func (m *openAIAccountSchedulerMetrics) recordSelect(decision OpenAIAccountScheduleDecision) {
@@ -270,14 +264,6 @@ func (s *openAIAccountRuntimeStats) snapshot(accountID int64) (errorRate float64
 	return errorRate, ttftValue, true
 }
 
-func (s *openAIAccountRuntimeStats) has(accountID int64) bool {
-	if s == nil || accountID <= 0 {
-		return false
-	}
-	_, ok := s.accounts.Load(accountID)
-	return ok
-}
-
 func (s *openAIAccountRuntimeStats) reportCompact(accountID int64, success bool, duration time.Duration) {
 	if s == nil || accountID <= 0 {
 		return
@@ -301,27 +287,6 @@ func (s *openAIAccountRuntimeStats) reportCompact(accountID int64, success bool,
 	if duration >= openAICompactHardPenaltyMinDuration {
 		stat.compactPenaltyUntilNano.Store(time.Now().Add(openAICompactHardPenaltyDuration).UnixNano())
 	}
-}
-
-func (s *openAIAccountRuntimeStats) snapshotCompact(accountID int64) (errorRate float64, latencyMs float64, hasLatency bool, penaltyActive bool) {
-	if s == nil || accountID <= 0 {
-		return 0, 0, false, false
-	}
-	value, ok := s.accounts.Load(accountID)
-	if !ok {
-		return 0, 0, false, false
-	}
-	stat, _ := value.(*openAIAccountRuntimeStat)
-	if stat == nil {
-		return 0, 0, false, false
-	}
-	penaltyActive = stat.compactPenaltyUntilNano.Load() > time.Now().UnixNano()
-	errorRate = clamp01(math.Float64frombits(stat.compactErrorRateEWMABits.Load()))
-	latencyValue := math.Float64frombits(stat.compactLatencyEWMABits.Load())
-	if math.IsNaN(latencyValue) {
-		return errorRate, 0, false, penaltyActive
-	}
-	return errorRate, latencyValue, true, penaltyActive
 }
 
 func (s *openAIAccountRuntimeStats) size() int {
@@ -466,27 +431,6 @@ type openAIAccountCandidate struct {
 	account  *Account
 	loadInfo *AccountLoadInfo
 	priority int
-}
-
-func openAIAccountCandidateIDs(candidates []openAIAccountCandidate) []int64 {
-	result := make([]int64, 0, len(candidates))
-	for _, candidate := range candidates {
-		if candidate.account == nil {
-			continue
-		}
-		result = append(result, candidate.account.ID)
-	}
-	return result
-}
-
-func openAIAccountPointerIDs(accounts []*Account) []int64 {
-	result := make([]int64, 0, len(accounts))
-	for _, account := range accounts {
-		if account != nil {
-			result = append(result, account.ID)
-		}
-	}
-	return result
 }
 
 func (s *defaultOpenAIAccountScheduler) buildOpenAIAccountLoadPlan(ctx context.Context, req OpenAIAccountScheduleRequest, filtered []*Account, loadMap map[int64]*AccountLoadInfo) openAIAccountLoadPlan {
@@ -802,11 +746,6 @@ func (s *defaultOpenAIAccountScheduler) SnapshotMetrics() OpenAIAccountScheduler
 		snapshot.LoadSkewAvg = float64(loadSkewTotal) / 1000 / float64(selectTotal)
 	}
 	return snapshot
-}
-
-type openAIAdvancedSchedulerWeightOverrideSpec struct {
-	key  string
-	name string
 }
 
 func (s *OpenAIGatewayService) getOpenAIAccountScheduler(ctx context.Context) OpenAIAccountScheduler {

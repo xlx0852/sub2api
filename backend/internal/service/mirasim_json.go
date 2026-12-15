@@ -8,7 +8,6 @@ package service
 
 import (
 	"encoding/json"
-	"math"
 )
 
 // mirasimJSONObject 把原始 JSON 解成字段表；非对象（含 null/数组）返回 nil。
@@ -34,22 +33,6 @@ func mirasimJSONStringValue(raw json.RawMessage) (string, bool) {
 	var value string
 	if err := json.Unmarshal(raw, &value); err != nil {
 		return "", false
-	}
-	return value, true
-}
-
-// mirasimJSONNumberField 只在值确为有限数字时返回 ok（字符串 "1" 不算）。
-func mirasimJSONNumberField(fields map[string]json.RawMessage, key string) (float64, bool) {
-	raw, ok := fields[key]
-	if !ok {
-		return 0, false
-	}
-	var value float64
-	if err := json.Unmarshal(raw, &value); err != nil {
-		return 0, false
-	}
-	if math.IsNaN(value) || math.IsInf(value, 0) {
-		return 0, false
 	}
 	return value, true
 }

@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"math"
 	"os"
 	"testing"
 	"time"
@@ -533,18 +532,4 @@ func legacyReplayWaitPlanFrom(plan *AccountWaitPlan) *legacyReplayWaitPlan {
 
 func legacyReplayTimePtr(value time.Time) *time.Time {
 	return &value
-}
-
-func setLegacyReplayRuntimeStat(stats *openAIAccountRuntimeStats, accountID int64, errorRate, ttft float64) {
-	stat := stats.loadOrCreate(accountID)
-	stat.errorRateEWMABits.Store(math.Float64bits(errorRate))
-	stat.ttftEWMABits.Store(math.Float64bits(ttft))
-}
-
-func legacyReplayOpenAIIDs(candidates []openAIAccountCandidate) []int64 {
-	result := make([]int64, 0, len(candidates))
-	for _, candidate := range candidates {
-		result = append(result, candidate.account.ID)
-	}
-	return result
 }

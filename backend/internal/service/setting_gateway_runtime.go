@@ -353,11 +353,6 @@ func (s *SettingService) GetOpenAICodexCanonicalUserAgent(ctx context.Context) s
 	return ua
 }
 
-var legacyClaudeCodeCodexWhitelistEntry = openai.AllowedClientEntry{
-	Originator: "Claude Code",
-	UAContains: []string{"Claude Code/"},
-}
-
 func (s *SettingService) IsBackendModeEnabled(ctx context.Context) bool {
 	if cached, ok := s.backendModeCache.Load().(*cachedBackendMode); ok && cached != nil {
 		if time.Now().UnixNano() < cached.expiresAt {

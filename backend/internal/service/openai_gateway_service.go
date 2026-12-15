@@ -55,8 +55,6 @@ const (
 	// 版本段必须来自 codexCLIVersion：UA 与 version 头是同一个版本声明的两个出口，
 	// 各自硬编码会漂移成互相矛盾的身份。
 	codexCLIUserAgent = "codex_cli_rs/" + codexCLIVersion + codexCLIUserAgentSuffix + codexUserAgentTrailer
-	// codex_cli_only 拒绝时单个请求头日志长度上限（字符）
-	codexCLIOnlyHeaderValueMaxBytes = 256
 
 	// OpenAI WS Mode 失败后的重连次数上限（不含首次尝试）。
 	// 与 Codex 客户端保持一致：失败后最多重连 5 次。
@@ -137,22 +135,6 @@ var openaiPassthroughAllowedHeaders = map[string]bool{
 	// 「App 流量」会缺失一个真实 App 请求必然携带的头。
 	// 注意：其载荷内含客户端 locale / 时区 / 设备 UUID，转发即把这些交给上游（已确认接受）。
 	"x-oai-attestation": true,
-}
-
-// codex_cli_only 拒绝时记录的请求头白名单（仅用于诊断日志，不参与上游透传）
-var codexCLIOnlyDebugHeaderWhitelist = []string{
-	"User-Agent",
-	"Content-Type",
-	"Accept",
-	"Accept-Language",
-	"OpenAI-Beta",
-	"Originator",
-	"Session_ID",
-	"Conversation_ID",
-	"X-Request-ID",
-	"X-Client-Request-ID",
-	"X-Forwarded-For",
-	"X-Real-IP",
 }
 
 // OpenAICodexUsageSnapshot represents Codex API usage limits from response headers

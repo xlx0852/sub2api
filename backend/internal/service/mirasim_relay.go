@@ -520,12 +520,6 @@ func (c *mirasimRelayClient) handleTicketMintFailureLocked(ctx context.Context, 
 	return "", err
 }
 
-func (c *mirasimRelayClient) accessToken(ctx context.Context) (string, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.accessTokenLocked(ctx)
-}
-
 // accessTokenLocked 返回可用的 access token，必要时刷新。
 //
 // 关键约束（改动前请先读）——两个阀值刻意不同（对齐官方客户端）：

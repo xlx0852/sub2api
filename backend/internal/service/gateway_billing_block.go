@@ -3,7 +3,6 @@ package service
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"fmt"
 
 	"github.com/tidwall/gjson"
 )
@@ -68,28 +67,4 @@ func extractFirstUserText(body []byte) string {
 		return false
 	})
 	return first
-}
-
-// buildBillingAttributionText 构造 system 数组的 billing attribution 文本。
-//
-// 形态对齐真实 Claude Code CLI：
-//
-//	x-anthropic-billing-header: cc_version=2.1.161.{fp}; cc_entrypoint=cli;
-//
-// 注意：新版 Claude Code CLI 已不再发送 cch=... 签名字段（见 issue #3358）。我们
-// 随之去掉了 cch 段——继续注入它反而会让伪装请求偏离真实 CLI 流量。cc_version +
-// cc_entrypoint=cli 仍保留：它们是客户端识别（claude_code_validator）与 Anthropic
-// 第一方判定都依赖的稳定信号。
-//
-// 此 block 不带 cache_control（与真实 CLI 一致；cache breakpoint 由后续的
-// Claude Code prompt block 承担）。
-func buildBillingAttributionText(body []byte, cliVersion string) (string, error) {
-	if cliVersion == "" {
-		return "", fmt.Errorf("cliVersion required")
-	}
-	fp := computeClaudeCodeFingerprint(body, cliVersion)
-	return fmt.Sprintf(
-		"x-anthropic-billing-header: cc_version=%s.%s; cc_entrypoint=cli;",
-		cliVersion, fp,
-	), nil
 }

@@ -415,39 +415,6 @@ func TestBillingService_GetModelPricing_FailsClosedForImageOnlyEntries(t *testin
 	require.InDelta(t, 0.04, raw.OutputCostPerImage, 1e-12)
 }
 
-func TestPricingService_MergesFallbackOnlyModels(t *testing.T) {
-	dir := t.TempDir()
-	fallbackFile := filepath.Join(dir, "fallback.json")
-	require.NoError(t, os.WriteFile(fallbackFile, []byte(`{
-		"remote-model": {
-			"input_cost_per_token": 0.000001,
-			"litellm_provider": "test",
-			"mode": "chat"
-		},
-		"gemini-3.1-flash-lite-image": {
-			"output_cost_per_image": 0.034,
-			"litellm_provider": "vertex_ai-language-models",
-			"mode": "image_generation"
-		}
-	}`), 0644))
-
-	svc := &PricingService{cfg: &config.Config{}}
-	svc.cfg.Pricing.FallbackFile = fallbackFile
-	remoteData, err := svc.parsePricingData([]byte(`{
-		"remote-model": {
-			"input_cost_per_token": 0.000002,
-			"litellm_provider": "test",
-			"mode": "chat"
-		}
-	}`))
-	require.NoError(t, err)
-
-	merged := svc.mergeFallbackPricingData(remoteData)
-	require.InDelta(t, 0.000002, merged["remote-model"].InputCostPerToken, 1e-12)
-	require.NotNil(t, merged["gemini-3.1-flash-lite-image"])
-	require.InDelta(t, 0.034, merged["gemini-3.1-flash-lite-image"].OutputCostPerImage, 1e-12)
-}
-
 func TestBundledPricingContainsGrokFallbackOnlyModels(t *testing.T) {
 	data, err := os.ReadFile(filepath.Join("..", "..", "resources", "model-pricing", "model_prices_and_context_window.json"))
 	require.NoError(t, err)

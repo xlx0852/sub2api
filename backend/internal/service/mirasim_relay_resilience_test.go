@@ -173,7 +173,7 @@ func TestMirasimAccessRefreshDefersFailureInsideLeadWindow(t *testing.T) {
 	c.cachedAccess = "cached-at"
 	c.accessExp = time.Now().Add(time.Hour)
 	c.mu.Unlock()
-	tok, err := c.accessToken(context.Background())
+	tok, err := c.accessTokenLocked(context.Background())
 	require.NoError(t, err)
 	require.Equal(t, "cached-at", tok)
 	require.Equal(t, 0, up.refreshCalls)
@@ -184,7 +184,7 @@ func TestMirasimAccessRefreshDefersFailureInsideLeadWindow(t *testing.T) {
 	c.mu.Unlock()
 	up.refreshCalls = 0
 	up.refreshStatus = http.StatusInternalServerError
-	tok, err = c.accessToken(context.Background())
+	tok, err = c.accessTokenLocked(context.Background())
 	require.NoError(t, err)
 	require.Equal(t, "cached-at", tok, "lead 窗口内 refresh 失败不得让请求失败")
 
@@ -193,7 +193,7 @@ func TestMirasimAccessRefreshDefersFailureInsideLeadWindow(t *testing.T) {
 	c.mu.Lock()
 	c.accessExp = time.Now().Add(5 * time.Second)
 	c.mu.Unlock()
-	tok, err = c.accessToken(context.Background())
+	tok, err = c.accessTokenLocked(context.Background())
 	require.NoError(t, err)
 	require.Equal(t, "at", tok, "stale 窗口内必须用刷新后的 token")
 }

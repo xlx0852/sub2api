@@ -151,20 +151,6 @@ func (r *ModelPricingResolver) applyRegistryPricing(ctx context.Context, input P
 	}
 }
 
-func sourceOf(resolved *ResolvedPricing) string {
-	if resolved == nil {
-		return ""
-	}
-	return resolved.Source
-}
-
-func priceOrZero(p *ModelPricing) float64 {
-	if p == nil {
-		return 0
-	}
-	return p.InputPricePerToken
-}
-
 // resolveBasePricing 从 LiteLLM 或 Fallback 获取基础定价
 func (r *ModelPricingResolver) resolveBasePricing(model string) (*ModelPricing, string) {
 	pricing, err := r.billingService.GetModelPricing(model)

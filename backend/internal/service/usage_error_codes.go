@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"regexp"
 	"strings"
-	"time"
 )
 
 // 账号用量查询的错误分类常量。
@@ -23,22 +22,6 @@ const (
 	errorCodeRateLimited     = "rate_limited"
 	errorCodeNetworkError    = "network_error"
 )
-
-// antigravityQuotaWindowDuration 把窗口标签（"5h"/"7d"/"1d" 等）归一为时长与标准标签。
-// 原属 Antigravity 额度抓取，现被通用用量统计复用。
-func antigravityQuotaWindowDuration(window, label string) (time.Duration, string) {
-	value := strings.ToLower(strings.TrimSpace(window + " " + label))
-	switch {
-	case strings.Contains(value, "5h"), strings.Contains(value, "5 hour"), strings.Contains(value, "five hour"):
-		return 5 * time.Hour, "5h"
-	case strings.Contains(value, "7d"), strings.Contains(value, "week"):
-		return 7 * 24 * time.Hour, "7d"
-	case strings.Contains(value, "1d"), strings.Contains(value, "daily"), strings.Contains(value, "day"):
-		return 24 * time.Hour, "1d"
-	default:
-		return 0, ""
-	}
-}
 
 // classifyForbiddenType 根据 403 响应体判断禁止类型（验证/违规/其它）。
 func classifyForbiddenType(body string) string {

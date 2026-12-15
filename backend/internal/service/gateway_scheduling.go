@@ -388,22 +388,6 @@ func (s *GatewayService) accountPassesQuota(account *Account) bool {
 	return !account.IsQuotaExceeded()
 }
 
-func (s *GatewayService) newSelectionResult(ctx context.Context, account *Account, acquired bool, release func(), waitPlan *AccountWaitPlan) (*AccountSelectionResult, error) {
-	return newHydratedSelectionResult(ctx, s.schedulerSnapshot, account, "gateway", acquired, release, waitPlan)
-}
-
-// newAcquiredSelectionResult 构造已抢到并发槽的选择结果；若 hydrate 失败则立即释放槽位，
-// 避免槽位泄漏直到 Redis TTL 过期（与 OpenAIGatewayService.newAcquiredSelectionResult 对称）。
-func (s *GatewayService) newAcquiredSelectionResult(ctx context.Context, account *Account, release func()) (*AccountSelectionResult, error) {
-	return newHydratedAcquiredResult(ctx, s.schedulerSnapshot, account, "gateway", release)
-}
-
-// newModelLimitedSelectionResult 构造模型级预算已满的拒绝结果。
-// WaitPlan 恒为 nil，Handler 层据此直接 429 让路，不进入账号等待队列。
-func (s *GatewayService) newModelLimitedSelectionResult(ctx context.Context, account *Account) (*AccountSelectionResult, error) {
-	return newHydratedModelLimitedResult(ctx, s.schedulerSnapshot, account, "gateway")
-}
-
 type selectionFailureStats struct {
 	Total              int
 	Eligible           int

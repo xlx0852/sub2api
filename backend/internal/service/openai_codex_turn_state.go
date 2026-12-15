@@ -731,12 +731,6 @@ func accountHasOpenAICodexTurnStateReserve(account *Account, now time.Time, ttl 
 	return lookupCachedOpenAICodexTurnState(account, now, ttl) != ""
 }
 
-// accountHasOpenAICodexTurnStateReserveForModel 按请求 model 判断任一候选池槽位是否有票。
-// 用于调度：astra 请求认 astra 或 luna 槽的票；sol/terra 只认自身槽。
-func accountHasOpenAICodexTurnStateReserveForModel(account *Account, reqModel string, now time.Time, ttl time.Duration) bool {
-	return lookupCachedOpenAICodexTurnStateForModel(account, reqModel, now, ttl) != ""
-}
-
 func (s *OpenAIGatewayService) seedOpenAICodexTurnState(ctx context.Context, account *Account) {
 	s.seedOpenAICodexTurnStateWithClient(ctx, account, nil)
 }

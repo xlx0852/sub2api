@@ -13,8 +13,6 @@ package service
 //   - 密封明文是固定字段顺序的 4 字段 JSON，不能用 map（字典序会变）。
 
 import (
-	"crypto/aes"
-	"crypto/cipher"
 	"crypto/ecdh"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -39,7 +37,6 @@ const (
 	mirasimSigVersion   = "mrs-sig-v2"
 	mirasimSealVersion  = "mrs-seal-v1"
 	mirasimSealInfo     = "mrs-seal-v1"
-	mirasimMRS1Prefix   = "mrs1:"
 	mirasimNonceSize    = 12
 	mirasimDeviceIDSize = 22
 
@@ -165,17 +162,6 @@ func mirasimSignHeaders(priv ed25519.PrivateKey, deviceID string, p mirasimSignP
 		mirasimHeaderSig:    base64.RawURLEncoding.EncodeToString(sig),
 		mirasimHeaderClient: p.ClientVersion,
 	}
-}
-
-// mirasimSealPlaintext 按参考实现的字段顺序序列化（struct 而非 map，保证字节一致）。
-//
-// 已被 mirasimSealableHeaders 取代：官方客户端把**所有**待密封头（签名头 + relay
-// 元数据头）放进同一个 JSON 对象，键按字典序，因此保留类型仅为兼容旧引用。
-type mirasimSealPlaintext struct {
-	Device string `json:"x-mirasim-device"`
-	TS     string `json:"x-mirasim-ts"`
-	Nonce  string `json:"x-mirasim-nonce"`
-	Sig    string `json:"x-mirasim-sig"`
 }
 
 // mirasimIsSealedHeader 判定一个（小写）头名是否应进入 x-mirasim-enc。
@@ -349,58 +335,4 @@ func mirasimParsePrivateKeyPEM(pemStr string) (ed25519.PrivateKey, error) {
 		return nil, fmt.Errorf("mirasim: 非 Ed25519 设备私钥: %T", key)
 	}
 	return priv, nil
-}
-
-// mirasimEncryptMRS1 用 AES-256-GCM 加密为 "mrs1:" + base64(iv(12)||tag(16)||ct)。
-// 保留此原语用于本地密文存储（如未来需要加密保存 refresh token）。
-func mirasimEncryptMRS1(plaintext string, key []byte) (string, error) {
-	block, err := aes.NewCipher(key)
-	if err != nil {
-		return "", fmt.Errorf("mirasim: 非法 master key 长度 %d", len(key))
-	}
-	gcm, err := cipher.NewGCM(block)
-	if err != nil {
-		return "", fmt.Errorf("mirasim: GCM 初始化失败: %w", err)
-	}
-	iv := make([]byte, gcm.NonceSize())
-	if _, err := rand.Read(iv); err != nil {
-		return "", fmt.Errorf("mirasim: IV 生成失败: %w", err)
-	}
-	sealed := gcm.Seal(nil, iv, []byte(plaintext), nil)
-	ct, tag := sealed[:len(sealed)-gcm.Overhead()], sealed[len(sealed)-gcm.Overhead():]
-	out := make([]byte, 0, len(iv)+len(tag)+len(ct))
-	out = append(out, iv...)
-	out = append(out, tag...)
-	out = append(out, ct...)
-	return mirasimMRS1Prefix + base64.StdEncoding.EncodeToString(out), nil
-}
-
-// mirasimDecryptMRS1 解密 mrs1 blob；非 "mrs1:" 前缀的输入原样返回。
-func mirasimDecryptMRS1(blob string, key []byte) (string, error) {
-	if !strings.HasPrefix(blob, mirasimMRS1Prefix) {
-		return blob, nil
-	}
-	raw, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(blob, mirasimMRS1Prefix))
-	if err != nil {
-		return "", fmt.Errorf("mirasim: mrs1 base64 解码失败: %w", err)
-	}
-	block, err := aes.NewCipher(key)
-	if err != nil {
-		return "", fmt.Errorf("mirasim: 非法 master key 长度 %d", len(key))
-	}
-	gcm, err := cipher.NewGCM(block)
-	if err != nil {
-		return "", fmt.Errorf("mirasim: GCM 初始化失败: %w", err)
-	}
-	ns, ov := gcm.NonceSize(), gcm.Overhead()
-	if len(raw) < ns+ov {
-		return "", errors.New("mirasim: mrs1 blob 过短")
-	}
-	iv, tag, ct := raw[:ns], raw[ns:ns+ov], raw[ns+ov:]
-	sealed := append(append([]byte{}, ct...), tag...)
-	pt, err := gcm.Open(nil, iv, sealed, nil)
-	if err != nil {
-		return "", fmt.Errorf("mirasim: mrs1 解密失败: %w", err)
-	}
-	return string(pt), nil
 }

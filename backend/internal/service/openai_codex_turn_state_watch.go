@@ -78,14 +78,3 @@ func (w *codexTurnStateProbeWatch) observe(verdict string, rawLen int) (bool, in
 	sort.Ints(lengths)
 	return true, w.streak, lengths
 }
-
-// reset 只清理当前实例；生产代码通过 OpenAIGatewayService 持有 watcher。
-func (w *codexTurnStateProbeWatch) reset() {
-	if w == nil {
-		return
-	}
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	w.verdict, w.streak, w.fired = "", 0, false
-	w.lengths = map[int]struct{}{}
-}

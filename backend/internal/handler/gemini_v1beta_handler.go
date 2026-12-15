@@ -813,23 +813,3 @@ func derefGroupID(groupID *int64) int64 {
 	}
 	return *groupID
 }
-
-// selectGeminiAccountForModels 为模型清单请求选一个可用 gemini 账号。
-func (h *GatewayHandler) selectGeminiAccountForModels(c *gin.Context, apiKey *service.APIKey) (*service.Account, error) {
-	var groupID *int64
-	if apiKey != nil && apiKey.Group != nil {
-		groupID = &apiKey.Group.ID
-	}
-	account, err := h.gatewayService.SelectAccountForModelWithExclusions(
-		c.Request.Context(), groupID, "", "", nil,
-	)
-	if err != nil {
-		return nil, err
-	}
-	if account == nil {
-		return nil, errNoGeminiAccount
-	}
-	return account, nil
-}
-
-var errNoGeminiAccount = errors.New("no available gemini account")
