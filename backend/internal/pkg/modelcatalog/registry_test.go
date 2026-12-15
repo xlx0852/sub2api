@@ -182,6 +182,66 @@ func TestOpenAICatalogIncludesGPT61Sol(t *testing.T) {
 	}
 }
 
+// OpenAI 在 2026-11-17 发布 GPT-6.2 Astra/Sol，2026-10-26 发布 GPT-6.1 Terra。
+// 三者必须作为独立条目出现，且不能顶掉既有的 GPT-6 条目。
+func TestOpenAICatalogIncludesGPT62AndTerra(t *testing.T) {
+	if err := Load(nil); err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	want := map[string]string{
+		"gpt-6.2-astra": "GPT-6.2 Astra",
+		"gpt-6.2-sol":   "GPT-6.2 Sol",
+		"gpt-6.1-terra": "GPT-6.1 Terra",
+	}
+	models := OpenAIModels()
+	for id, display := range want {
+		var found *ModelEntry
+		for i := range models {
+			if models[i].ID == id {
+				found = &models[i]
+				break
+			}
+		}
+		if found == nil {
+			t.Fatalf("expected %s in OpenAI catalog", id)
+		}
+		if found.DisplayName != display {
+			t.Fatalf("%s display name = %q, want %q", id, found.DisplayName, display)
+		}
+		if found.OwnedBy != "openai" {
+			t.Fatalf("%s owned_by = %q, want openai", id, found.OwnedBy)
+		}
+		if !found.Media["image_input"] {
+			t.Fatalf("%s must declare image input like the rest of the GPT-6 family", id)
+		}
+	}
+
+	// 既有条目保持原样，且仍在目录里。
+	for _, id := range []string{"gpt-6-astra", "gpt-6-sol", "gpt-6.1-sol", "gpt-6-luna"} {
+		found := false
+		for _, model := range models {
+			if model.ID == id {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Fatalf("expected existing %s to stay in the catalog", id)
+		}
+	}
+
+	// 三个新条目各自出现在 UI preset 里，供管理端直接选用。
+	presets := map[string]bool{}
+	for _, preset := range Get().UIPresets["openai"] {
+		presets[preset.From] = true
+	}
+	for id := range want {
+		if !presets[id] {
+			t.Fatalf("expected a ui preset for %s", id)
+		}
+	}
+}
+
 func TestKimiCatalogIncludesK31ProWithoutReplacingCodingIDs(t *testing.T) {
 	models := KimiModels()
 	got := make([]string, 0, len(models))

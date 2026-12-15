@@ -485,15 +485,18 @@ func (s *BillingService) applyModelSpecificPricingPolicy(model string, pricing *
 	if !isOpenAIGPT54Model(model) {
 		return pricing
 	}
-	isGPT56 := normalized == "gpt-5.6-sol" || normalized == "gpt-5.6-terra" || normalized == "gpt-5.6-luna"
+	// GPT-5.6 起官方把 cache write 定为 input 的 1.25 倍，GPT-6 全代沿用同一比例
+	// （例如 6.2 Astra 8.00 → 10.00、6.1 Terra 1.00 → 1.25）。这里只在价格载荷
+	// 缺少 cache write 价时补默认值，显式价一律不覆盖。
+	needsCacheWriteFallback := isOpenAIGPT56Or6Family(normalized)
 	needsLongContextPolicy := pricing.LongContextInputThreshold <= 0 || pricing.LongContextInputMultiplier <= 0 || pricing.LongContextOutputMultiplier <= 0
-	needsCacheCreationPolicy := isGPT56 && !pricing.CacheCreationPriceExplicit && (pricing.CacheCreationPricePerToken <= 0 ||
+	needsCacheCreationPolicy := needsCacheWriteFallback && !pricing.CacheCreationPriceExplicit && (pricing.CacheCreationPricePerToken <= 0 ||
 		(pricing.InputPricePerTokenPriority > 0 && pricing.CacheCreationPricePerTokenPriority <= 0))
 	if !needsLongContextPolicy && !needsCacheCreationPolicy {
 		return pricing
 	}
 	cloned := *pricing
-	if isGPT56 {
+	if needsCacheWriteFallback {
 		if !cloned.CacheCreationPriceExplicit && cloned.CacheCreationPricePerToken <= 0 {
 			// OpenAI GPT-5.6 cache writes are billed at 1.25x the input rate.
 			// Keep an explicit upstream/cache catalog price untouched; this only
@@ -532,8 +535,37 @@ func isOpenAIGPT54Model(model string) bool {
 	// normalizeCodexModel 的默认兜底把非 OpenAI 模型（claude-*、gemini-*、gpt-4o）
 	// 误识别为 gpt-5.4。
 	normalized := normalizeKnownOpenAICodexModel(model)
-	return normalized == "gpt-5.4" || normalized == "gpt-5.5" || normalized == "gpt-5.5-pro" ||
-		normalized == "gpt-5.6-sol" || normalized == "gpt-5.6-terra" || normalized == "gpt-5.6-luna"
+	return isOpenAIGPT5LongContextFamily(normalized) || isOpenAIGPT6LongContextFamily(normalized)
+}
+
+// isOpenAIGPT5LongContextFamily 覆盖 272K 长上下文梯度的 GPT-5.x 家族。
+func isOpenAIGPT5LongContextFamily(normalized string) bool {
+	switch normalized {
+	case "gpt-5.4", "gpt-5.5", "gpt-5.5-pro", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna":
+		return true
+	}
+	return false
+}
+
+// isOpenAIGPT56Or6Family 表示官方 cache write = input × 1.25 的家族（GPT-5.6 起，
+// GPT-6 全代沿用）。
+func isOpenAIGPT56Or6Family(normalized string) bool {
+	switch normalized {
+	case "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna":
+		return true
+	}
+	return isOpenAIGPT6LongContextFamily(normalized)
+}
+
+// isOpenAIGPT6LongContextFamily 覆盖 GPT-6 全代。官方对 6.1/6.2 的每个型号都给出
+// 同一套 above-272K 梯度（输入×2 / 输出×1.5），codex 变体与日期/effort 后缀已经在
+// normalizeKnownOpenAICodexModel 里折叠到这些规范名。
+func isOpenAIGPT6LongContextFamily(normalized string) bool {
+	switch normalized {
+	case "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-astra", "gpt-6.1-sol", "gpt-6-sol", "gpt-6-luna":
+		return true
+	}
+	return false
 }
 
 // CalculateCostWithConfig 使用配置中的默认倍率计算费用

@@ -585,6 +585,14 @@ func normalizeModelNameForPricing(model string) string {
 		if suffix, ok := strings.CutPrefix(canonical, "gpt-5.6-"); ok && (suffix == "max" || isKnownCodexModelSuffix(suffix)) {
 			return "gpt-5.6-sol"
 		}
+		// GPT-6 家族同理：裸 gpt-6 与 effort 变体落到当前一代 sol 档，具体型号
+		// （6.2-astra / 6.2-sol / 6.1-terra / 6-astra …）在 canonicalize 后精确匹配。
+		if canonical == "gpt-6" {
+			return "gpt-6.2-sol"
+		}
+		if suffix, ok := strings.CutPrefix(canonical, "gpt-6-"); ok && isKnownCodexModelSuffix(suffix) {
+			return "gpt-6.2-sol"
+		}
 		return canonical
 	}
 	return model

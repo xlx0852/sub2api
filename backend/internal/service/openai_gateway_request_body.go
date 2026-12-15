@@ -1446,7 +1446,7 @@ func normalizeOpenAIReasoningEffort(raw string) string {
 }
 
 func normalizeOpenAIReasoningEffortForModel(raw, model string) string {
-	if strings.EqualFold(strings.TrimSpace(raw), "max") && isOpenAIGPT56Model(model) {
+	if strings.EqualFold(strings.TrimSpace(raw), "max") && openAIModelSupportsMaxReasoningEffort(model) {
 		return "max"
 	}
 	if strings.EqualFold(strings.TrimSpace(raw), "ultra") && strings.HasPrefix(canonicalizeOpenAIModelAliasSpelling(model), "gpt-6-astra") {
@@ -1455,12 +1455,34 @@ func normalizeOpenAIReasoningEffortForModel(raw, model string) string {
 	return normalizeOpenAIReasoningEffort(raw)
 }
 
-func isOpenAIGPT56Model(model string) bool {
-	normalized := canonicalizeOpenAIModelAliasSpelling(model)
-	for _, prefix := range []string{"gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "gpt-6-astra"} {
-		if normalized == prefix || strings.HasPrefix(normalized, prefix+"-") {
+// openAIModelSupportsMaxReasoningEffort 表示官方文档列出 max 推理档的家族：
+// GPT-5.6 三档与 GPT-6 的 astra / 6.2 系 / 6.1 terra。ultra 仍只属于 gpt-6-astra。
+func openAIModelSupportsMaxReasoningEffort(model string) bool {
+	for _, prefix := range []string{
+		"gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna",
+		"gpt-6-astra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra",
+	} {
+		if hasOpenAIModelPrefix(model, prefix) {
 			return true
 		}
 	}
 	return false
+}
+
+// isOpenAIGPT56Model 是 compact 端点使用的窄集合：只有这些模型在 ChatGPT compact
+// 子请求上仍需把 max 降级为 xhigh（Astra 例外，见 normalizeOpenAICodexCompactReasoningEffort）。
+// 新增 GPT-6 型号不在这里，避免顺带改掉 compact 的上游兼容行为。
+func isOpenAIGPT56Model(model string) bool {
+	for _, prefix := range []string{"gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "gpt-6-astra"} {
+		if hasOpenAIModelPrefix(model, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+func hasOpenAIModelPrefix(model, prefix string) bool {
+	normalized := canonicalizeOpenAIModelAliasSpelling(model)
+	normalized = strings.TrimSuffix(normalized, "-openai-compact")
+	return normalized == prefix || strings.HasPrefix(normalized, prefix+"-")
 }

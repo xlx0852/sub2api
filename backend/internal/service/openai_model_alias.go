@@ -65,6 +65,29 @@ func normalizeKnownOpenAICodexModel(model string) string {
 	}
 
 	switch {
+	// GPT-6 家族：具体型号必须排在 gpt-6 兜底之前，否则 6.2/6.1 的变体会串到
+	// 兄弟型号的价目上（6.2-sol 与 6.1-sol 同价、缓存读价不同）。
+	case strings.Contains(normalized, "gpt-6.2-astra"):
+		return "gpt-6.2-astra"
+	case strings.Contains(normalized, "gpt-6.2-sol"):
+		return "gpt-6.2-sol"
+	case strings.Contains(normalized, "gpt-6.1-terra"):
+		return "gpt-6.1-terra"
+	case strings.Contains(normalized, "gpt-6-astra"):
+		return "gpt-6-astra"
+	case strings.Contains(normalized, "gpt-6.1-sol"):
+		return "gpt-6.1-sol"
+	case strings.Contains(normalized, "gpt-6-luna"):
+		return "gpt-6-luna"
+	case strings.Contains(normalized, "gpt-6-sol"):
+		return "gpt-6-sol"
+	// 裸 gpt-6 与它的 effort 变体折叠到当前一代 sol 档，与 gpt-5.6 的既有语义一致。
+	// 只认裸名和已知 effort 后缀：未登记的小版本（如 gpt-6.3-nova）保持未知，
+	// 避免把不认识的模型静默改写成某个已知档位再发给上游。
+	case normalized == "gpt-6":
+		return "gpt-6.2-sol"
+	case strings.HasPrefix(normalized, "gpt-6-") && isKnownCodexModelSuffix(strings.TrimPrefix(normalized, "gpt-6-")):
+		return "gpt-6.2-sol"
 	case strings.Contains(normalized, "gpt-5.6-sol"):
 		return "gpt-5.6-sol"
 	case strings.Contains(normalized, "gpt-5.6-terra"):
