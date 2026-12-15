@@ -37,7 +37,6 @@ type Group struct {
 
 	// 图片生成计费配置（antigravity 和 gemini 平台使用）
 	AllowImageGeneration         bool
-	AllowBatchImageGeneration    bool
 	ImageRateIndependent         bool
 	ImageRateMultiplier          float64
 	ImagePrice1K                 *float64
@@ -48,8 +47,6 @@ type Group struct {
 	VideoPrice480P               *float64
 	VideoPrice720P               *float64
 	VideoPrice1080P              *float64
-	BatchImageDiscountMultiplier float64
-	BatchImageHoldMultiplier     float64
 
 	// Claude Code 客户端限制
 	ClaudeCodeOnly  bool

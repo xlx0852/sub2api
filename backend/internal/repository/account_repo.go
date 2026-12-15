@@ -544,7 +544,6 @@ func (r *accountRepository) ReassignAccountReferences(ctx context.Context, fromI
 		{"usage_logs", `UPDATE usage_logs SET account_id = $2 WHERE account_id = $1`},
 		{"account_subscription_cycles", `UPDATE account_subscription_cycles SET account_id = $2, updated_at = NOW() WHERE account_id = $1`},
 		{"account_subscription_terminations", `UPDATE account_subscription_terminations SET account_id = $2, updated_at = NOW() WHERE account_id = $1`},
-		{"batch_image_jobs", `UPDATE batch_image_jobs SET account_id = $2 WHERE account_id = $1`},
 		{"ops_error_logs", `UPDATE ops_error_logs SET account_id = $2 WHERE account_id = $1`},
 		{"ops_system_logs", `UPDATE ops_system_logs SET account_id = $2 WHERE account_id = $1`},
 		{"scheduled_test_plans", `UPDATE scheduled_test_plans SET account_id = $2, updated_at = NOW() WHERE account_id = $1`},
