@@ -137,7 +137,7 @@ func (s *BillingService) GetModelPricing(model string) (*ModelPricing, error) {
 		}
 	}
 
-	// 2. 运行期数据层未命中即 fail-closed（openspec: retire-legacy-pricing-layers 4.2）：
+	// 2. 运行期数据层未命中即 fail-closed：
 	// model_prices 注册表是唯一价格来源；catalog fallback / 硬编码兜底层已全部退役，
 	// 删除前已验证 catalog 的 91 条 fallback 全部被注册表默认行覆盖。
 	return nil, fmt.Errorf("%w for model: %s", ErrModelPricingUnavailable, model)
@@ -260,7 +260,7 @@ func (s *BillingService) calculateTokenCost(resolved *ResolvedPricing, input Cos
 
 	pricing = s.applyModelSpecificPricingPolicy(input.Model, pricing)
 
-	// 统一管线是唯一管线（openspec: retire-legacy-pricing-layers 5.1）：在 base 单价之上做
+	// 统一管线是唯一管线：在 base 单价之上做
 	// 派生（fx_auto）与修饰因子（vendor_time → request_tier → group_time）。峰谷唯一来源是
 	// price_modifiers / 分组峰时配置，legacy 谷时折扣链已删除，不存在二次叠加。
 	if unified, _, ok := input.Resolver.UnifiedTokenPrice(input.Ctx, resolved, UnifiedPriceRequest{

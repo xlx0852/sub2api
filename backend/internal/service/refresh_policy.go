@@ -46,7 +46,7 @@ func GeminiProviderRefreshPolicy() ProviderRefreshPolicy {
 }
 
 // GenericProviderRefreshPolicy 是「刷新失败即返回、锁占用复用现有 token」的通用策略。
-// 原为 Antigravity 专属（该平台已下线，openspec: remove-antigravity-platform），
+// 原为 Antigravity 专属（该平台已下线），
 // Grok 等 provider 继续复用同一语义。
 func GenericProviderRefreshPolicy() ProviderRefreshPolicy {
 	return ProviderRefreshPolicy{

@@ -1,4 +1,4 @@
-// Package domain —— 由 OpenSpec change refactor-architecture P1 自 internal/service 机械搬移。
+// Package domain —— 自 internal/service 机械搬移。
 package domain
 
 // SubscriptionStatusRevoked 是 soft-deleted 订阅的 API 展示态，不写入 status 字段。

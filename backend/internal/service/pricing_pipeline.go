@@ -11,7 +11,7 @@ import (
 
 // 统一定价管线（L1 成本 → L2 售价 → L3 修饰因子）。
 //
-// 设计约束（见 openspec/changes/unify-pricing-pipeline/design.md）：
+// 设计约束：
 //   - 扣费只认 L2 的售价；L1 只提供成本与毛利口径；
 //   - L2 每行声明一种派生方式：cny_native（人民币原生，永不换汇）、fx_auto（由成本派生）、
 //     manual（人工填写，永不换汇）；
@@ -20,7 +20,7 @@ import (
 //     modifier id，便于账单事后复盘。
 
 // PricingPipelineUnified 是唯一管线模式。legacy/shadow 双跑已随统一切换收口删除
-// （openspec: retire-legacy-pricing-layers 5.1），仅作诊断报告的展示值。
+// 仅作诊断报告的展示值。
 const PricingPipelineUnified = "unified"
 
 // groupIDValue 把可空分组 id 折成 int64（nil → 0）。

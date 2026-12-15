@@ -1,4 +1,4 @@
-# 包级可变全局基线（OpenSpec change: refactor-architecture, P0 边界冻结）
+# 包级可变全局基线（P0 边界冻结）
 #
 # 每行一条现存的包级可变全局状态，格式：
 #   <包路径>: var <变量名>   —— 指针/atomic/sync.Map/函数值/channel 类包级变量

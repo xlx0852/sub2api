@@ -85,7 +85,6 @@ func (s *AccountTestService) FetchUpstreamSupportedModels(ctx context.Context, a
 	// 而订阅 token 只在 chatgpt.com/backend-api/codex/models 上有效。因此这里不经过
 	// buildUpstreamModelsRequest，直接复用网关的 manifest 取回（刷新感知 token、
 	// 账号身份头、代理都已在网关侧实现）。
-	// 见 openspec/changes/add-oauth-upstream-model-sync。
 	if account.IsOpenAIOAuth() {
 		return s.fetchOpenAIOAuthUpstreamModels(ctx, account)
 	}
@@ -97,7 +96,7 @@ func (s *AccountTestService) FetchUpstreamSupportedModels(ctx context.Context, a
 	// Mirasim relay：模型清单来自账号维度只读接口 GET /v1/models（只返回本账号当前
 	// 可用的模型），而不是 /v1/model-roster（全局目录，与本账号可用性无关）。
 	// 放在 httpUpstream 校验之后，保留账号为空 / 客户端未配置的既有 configuration
-	// 错误语义。见 openspec/changes/restrict-mirasim-whitelist-to-available-models。
+	// 错误语义。
 	if mirasimRelayAccountCandidate(account) {
 		return s.fetchMirasimUpstreamModels(ctx, account)
 	}
@@ -298,8 +297,7 @@ func (s *AccountTestService) buildAnthropicUpstreamModelsRequest(ctx context.Con
 		)
 	}
 	// Mirasim relay 账号已在 FetchUpstreamSupportedModels 首分支改走
-	// GET /v1/models（账号维度可用模型，见
-	// openspec/changes/restrict-mirasim-whitelist-to-available-models）；
+	// GET /v1/models（账号维度可用模型）。
 	// 这里不再保留 mirasim 的 unsupported 分支，避免与可用模型路径重复判定。
 
 	baseURL := "https://api.anthropic.com"

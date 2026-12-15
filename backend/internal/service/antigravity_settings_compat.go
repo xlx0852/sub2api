@@ -1,6 +1,6 @@
 package service
 
-// Antigravity 平台已下线（openspec: remove-antigravity-platform），但后台设置项
+// Antigravity 平台已下线，但后台设置项
 // `antigravity_user_agent_version` 仍保留（避免既有配置文件解析失败、并让历史数据可读）。
 // 这里内联原先位于 internal/pkg/antigravity 的两个纯函数，供设置读写路径使用。
 

@@ -10,7 +10,7 @@ import (
 // 账号用量查询的错误分类常量。
 //
 // 这些值原先定义在 antigravity_quota_fetcher.go 中（该平台已下线，
-// openspec: remove-antigravity-platform），但 account_usage_service 的通用
+// 但 account_usage_service 的通用
 // 错误处理路径仍在使用，因此保留为平台无关的共享常量。
 
 const (

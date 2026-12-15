@@ -45,7 +45,7 @@ linters:
               desc: "handler must not import redis"
 
         # ---------------------------------------------------------------
-        # P0 边界冻结（OpenSpec change: refactor-architecture, design.md D1/D10）
+        # P0 边界冻结（design.md D1/D10）
         #
         # 以下规则编码"当前已成立"的依赖不变量，防止迁移期间架构回退腐化；
         # 已存在的历史违例（domain→pkg/*、domain→model）由 internal/archtest

@@ -207,7 +207,7 @@ func TestImportBoundaries(t *testing.T) {
 
 	baseline := loadBaseline(t, "baseline_imports.txt")
 	reportBaselineDiff(t, "internal/archtest/baseline_imports.txt", violations, baseline,
-		"请优先调整依赖方向（见 openspec/changes/refactor-architecture/design.md D1）；\n"+
+		"请优先调整依赖方向；\n"+
 			"若确认为过渡期必须保留的依赖，将上述 \"from -> to\" 行加入 internal/archtest/baseline_imports.txt 并在评审中说明。\n",
 		"")
 }

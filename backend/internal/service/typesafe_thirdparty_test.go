@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// 锁定第三方兼容网关的接入能力（openspec: add-typesafe-jev-platform）：
+// 锁定第三方兼容网关的接入能力：
 // base_url / systemone_path / models_path 均可由账号 credentials 覆盖，
 // 鉴权固定 Bearer，usage 字段名固定 input_tokens/output_tokens。
 

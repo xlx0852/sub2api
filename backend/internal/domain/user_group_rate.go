@@ -1,4 +1,4 @@
-// Package domain —— 由 OpenSpec change refactor-architecture P1 自 internal/service 机械搬移。
+// Package domain —— 自 internal/service 机械搬移。
 package domain
 
 // UserGroupRateEntry 分组下用户专属倍率/RPM 条目。

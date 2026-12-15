@@ -21,7 +21,7 @@ import (
 // TypeSafe AI 的 Jev 是 System One 模型：协议为 POST /v1/systemone，
 // 请求 = state + 命名 questions，响应 = 结构化 answers + usage。
 // 与 chat/messages/responses 语义完全不同，因此走独立的服务与 handler，
-// 不接入现有转发管道（openspec: add-typesafe-jev-platform）。
+// 不接入现有转发管道。
 
 const (
 	// DefaultTypesafeBaseURL 是 TypeSafe 官方 API 根地址。

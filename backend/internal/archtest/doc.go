@@ -1,4 +1,4 @@
-// Package archtest 承载架构基线测试（OpenSpec change: refactor-architecture, P0 边界冻结）。
+// Package archtest 承载架构基线测试。
 //
 // 本包只包含测试代码，不参与生产构建：
 //

@@ -2417,7 +2417,7 @@ func (a *Account) isFixedDailyPeriodExpired(periodStart time.Time) bool {
 		return true
 	}
 	// 以落库的 quota_daily_reset_at 为唯一判定基准（与 SQL dailyExpiredExpr 同源，
-	// openspec: centralize-implicit-state-machines 批4）；旧数据缺键时回退现算。
+	// 旧数据缺键时回退现算。
 	if resetAt := a.getExtraTime("quota_daily_reset_at"); !resetAt.IsZero() {
 		return !time.Now().Before(resetAt)
 	}

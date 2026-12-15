@@ -1305,7 +1305,7 @@ func (h *GatewayHandler) errorResponse(c *gin.Context, status int, errType, mess
 // POST /v1/messages/count_tokens
 // 特点：校验订阅/余额，但不计算并发、不记录使用量
 func (h *GatewayHandler) CountTokens(c *gin.Context) {
-	// Token 计数随 antigravity 平台下线（openspec: remove-antigravity-platform）。
+	// Token 计数随 antigravity 平台下线。
 	h.errorResponse(c, http.StatusGone, "platform_retired", "Token counting is not available")
 }
 

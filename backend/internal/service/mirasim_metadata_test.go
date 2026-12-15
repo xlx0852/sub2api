@@ -4,8 +4,7 @@ package service
 
 // Mirasim 只读元数据（账号维度可用模型 /v1/models + 额度窗口 limits）单测。
 //
-// 覆盖 openspec/changes/restrict-mirasim-whitelist-to-available-models/tasks.md 与
-// add-mirasim-model-roster-and-limits/tasks.md 的 1.8 / 2.5 /
+// 覆盖 add-mirasim-model-roster-and-limits 的 1.8 / 2.5 /
 // 3.4 / 4.7。测试全部是白盒：直接断言真实发出的 HTTP 形状（方法/路径/查询串/头/
 // 签名/超时），而不是断言"函数被调用过"。
 //

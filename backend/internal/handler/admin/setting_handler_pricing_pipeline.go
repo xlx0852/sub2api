@@ -12,7 +12,7 @@ import (
 
 // PricingPipelineSettings 是定价相关的后台视图。
 //
-// 管线模式与价格来源已随双跑收口退役（openspec: retire-legacy-pricing-layers 5.1）：
+// 管线模式与价格来源已随双跑收口退役：
 // 两者现在恒为 unified / model_prices，不再作为可切换项暴露。仍保留字段是为了让前端
 // 与旧客户端能读到当前值（只读），而不是报错。
 //

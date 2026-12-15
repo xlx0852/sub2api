@@ -1,4 +1,4 @@
-// P1 过渡别名（OpenSpec change refactor-architecture）：
+// P1 过渡别名：
 // Repository/Cache 等端口接口下沉至 internal/ports，接口引用的领域类型下沉至
 // internal/domain；service 保留同名别名/转发，调用点与 wire 装配零改动。
 // 后续拆分（P2+）逐步改写调用点后收敛本文件。

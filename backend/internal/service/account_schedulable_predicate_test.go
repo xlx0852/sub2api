@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// 本文件锁定「账号可调度性」的唯一事实源语义（openspec: centralize-implicit-state-machines 批1）：
+// 本文件锁定「账号可调度性」的唯一事实源语义：
 // Account.IsSchedulable（internal/domain/account_entity.go）是唯一判定；
 // ops 看板可用性统计与 BulkUpdate SQL 谓词必须与它同口径。
 

@@ -13,7 +13,7 @@ const PricingModelSourceRegistry = "model_prices"
 
 // modelPricingSource 恒为 model_prices。
 //
-// 价格来源开关已随双跑收口退役（openspec: retire-legacy-pricing-layers 5.1）：
+// 价格来源开关已随双跑收口退役：
 // 生产自 2026-11-06 起只用注册表，legacy 链路仅作为「注册表无价」时的内部兜底，
 // 不再由外部配置选择。
 func (s *ChannelService) modelPricingSource(ctx context.Context) string {

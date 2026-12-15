@@ -1,6 +1,6 @@
 import { apiClient } from '../client'
 
-// 定价解析诊断（openspec: retire-legacy-pricing-layers Phase 2，只读端点）。
+// 定价解析诊断（只读端点）。
 
 export interface PricingLayerReport {
   layer: string

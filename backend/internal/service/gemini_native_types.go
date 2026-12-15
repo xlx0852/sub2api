@@ -3,7 +3,7 @@ package service
 // Gemini 原生协议的最小类型定义。
 //
 // 这些类型原先来自 internal/pkg/antigravity（该包已随 Antigravity 平台下线删除，
-// openspec: remove-antigravity-platform）。gemini 平台的标准 /v1beta 供给只需要
+// gemini 平台的标准 /v1beta 供给只需要
 // 解析请求里的 contents / systemInstruction 来计算摘要链，因此在此保留最小子集。
 
 const (

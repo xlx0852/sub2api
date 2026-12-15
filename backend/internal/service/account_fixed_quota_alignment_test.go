@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// 本文件锁定 fixed 配额周期的 Go/SQL 单一判定（openspec: centralize-implicit-state-machines 批4）：
+// 本文件锁定 fixed 配额周期的 Go/SQL 单一判定：
 // Go 侧 isFixedDailyPeriodExpired / isFixedWeeklyPeriodExpired 以落库 reset_at 为唯一基准
 // （与 SQL dailyExpiredExpr/weeklyExpiredExpr 同源），缺键回退现算。
 

@@ -93,7 +93,7 @@ func TestNoNewPackageLevelMutableGlobals(t *testing.T) {
 	baseline := loadBaseline(t, "baseline_globals.txt")
 	reportBaselineDiff(t, "internal/archtest/baseline_globals.txt", findings, baseline,
 		"新代码请将依赖收归构造函数注入（Wire），不要新增包级可变全局/全局 Set* 装配旁路\n"+
-			"（见 openspec/changes/refactor-architecture/design.md D6）；\n"+
+			"；\n"+
 			"确属现状过渡产物的，将上述条目加入 internal/archtest/baseline_globals.txt 并在评审中说明。\n",
 		"")
 }

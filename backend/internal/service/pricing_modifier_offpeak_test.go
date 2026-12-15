@@ -7,7 +7,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/domain"
 )
 
-// 回归：DeepSeek 谷时 0.5 折在统一管线里必须生效（openspec: unify-pricing-pipeline 4.2）。
+// 回归：DeepSeek 谷时 0.5 折在统一管线里必须生效。
 //
 // 生产的表达方式是「两条峰时窗口（priority 10，倍率 1.0）+ 一条全时段兜底（空窗口 +
 // when_mode=inside + priority 100，倍率 0.5）」。同一 scope 内首个命中生效，所以峰时

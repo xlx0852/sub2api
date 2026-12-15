@@ -1,5 +1,4 @@
 // Claude（Anthropic 上游）OAuth / setup-token 供给已退役的回归护栏。
-// 见 openspec/changes/remove-claude-oauth-login。
 package service
 
 import (

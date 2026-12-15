@@ -210,7 +210,7 @@ func RegisterGatewayRoutes(
 		gateway.GET("/videos/:request_id", videoStatusHandler)
 	}
 
-	// Gemini 原生 /v1beta 供给端点（openspec: restore-gemini-native-supply）。
+	// Gemini 原生 /v1beta 供给端点。
 	// gemini 平台走标准 Gemini 协议；antigravity 平台仍由 /antigravity/v1beta 承载。
 	geminiV1Beta := r.Group("/v1beta")
 	geminiV1Beta.Use(bodyLimit)

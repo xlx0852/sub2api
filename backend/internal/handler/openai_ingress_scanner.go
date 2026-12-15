@@ -13,7 +13,7 @@ type openAITopLevelScalar struct {
 //
 // 为什么需要它：gjson 的惰性查找对「不存在或位置靠后」的键必须走完整个 JSON。
 // 实测 46MiB 的 Responses 包里 `model` / `stream` / `previous_response_id` 三次查找
-// 合计约 900ms（见 openspec/OBSERVE-2026-09-25-perf-wave.md）。本函数只做一次线性扫描，
+// 合计约 900ms。本函数只做一次线性扫描，
 // 且对不需要的嵌套值按括号深度跳过，不构造任何中间对象。
 //
 // 结构非法时返回已取到的部分，由调用方沿用既有校验（缺失 model → 400）。

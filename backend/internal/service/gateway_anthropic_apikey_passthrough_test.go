@@ -767,7 +767,7 @@ func TestGatewayService_AnthropicAPIKeyPassthrough_BuildRequestRejectsInvalidBas
 }
 
 // Anthropic（Claude）OAuth / setup-token 供给已退役：网关必须在取 token 阶段 fail-closed，
-// 保证存量账号无法再触达上游。见 openspec/changes/remove-claude-oauth-login。
+// 保证存量账号无法再触达上游。
 func TestGatewayService_AnthropicOAuth_ForwardRejectedAfterRetirement(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 

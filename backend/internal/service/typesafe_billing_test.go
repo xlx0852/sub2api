@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// 锁定 TypeSafe Jev 的计费口径（openspec: add-typesafe-jev-platform）：
+// 锁定 TypeSafe Jev 的计费口径：
 // 仅 input token 计价（$42/Btok = 4.2e-8 USD/token），output token 免费。
 
 const typesafeInputPricePerToken = 4.2e-8 // $42 / 1e9

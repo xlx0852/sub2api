@@ -511,7 +511,7 @@ func (s *APIKeyService) Update(ctx context.Context, id int64, userID int64, req 
 
 	if req.Status != nil {
 		// 白名单：active / inactive（用户开关）/ disabled / quota_exhausted。
-		// 未知字符串一律拒绝，防止状态字段成为自由文本（openspec: 批3）。
+		// 未知字符串一律拒绝，防止状态字段成为自由文本。
 		switch *req.Status {
 		case StatusAPIKeyActive, StatusAPIKeyInactive, StatusAPIKeyDisabled, StatusAPIKeyQuotaExhausted:
 		default:

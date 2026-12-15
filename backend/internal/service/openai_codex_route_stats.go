@@ -19,7 +19,7 @@ import (
 //
 //	docker logs <容器> | grep CodexRouteStat
 //
-// 与真实客户端基线的对比口径见 openspec 第十七章（归档抓包 123 条：
+// 与真实客户端基线的对比口径（归档抓包 123 条：
 // 312 占 99.2%、292 占 0.8%、astra 命中 1.0%）。
 var openAICodexRouteStats = struct {
 	mu       sync.Mutex

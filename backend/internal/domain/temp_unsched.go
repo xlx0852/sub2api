@@ -1,4 +1,4 @@
-// Package domain —— 由 OpenSpec change refactor-architecture P1 自 internal/service 机械搬移。
+// Package domain —— 自 internal/service 机械搬移。
 package domain
 
 // TempUnschedState 临时不可调度状态

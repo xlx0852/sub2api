@@ -22,8 +22,8 @@ var updateRouteGolden = flag.Bool("update", false, "重写路由清单 golden �
 
 const routeGoldenPath = "testdata/routes.golden"
 
-// TestRouteInventoryGolden 是路由清单回归护栏（OpenSpec change: refactor-architecture,
-// P0 边界冻结）：快照当前注册的全部路由（method + path），任何路由的增删改都会使
+// TestRouteInventoryGolden 是路由清单回归护栏（P0 边界冻结）：
+// 快照当前注册的全部路由（method + path），任何路由的增删改都会使
 // 本测试失败，防止后续结构性搬移（P1+）无意间丢失或改变对外端点。
 //
 // 实现说明：直接调用 registerRoutes（与生产 SetupRouter 相同的注册入口），
@@ -132,7 +132,7 @@ func TestRouteInventoryDoesNotExposeGitHubUpdateEndpoints(t *testing.T) {
 }
 
 // TestRouteInventoryDoesNotExposeClaudeOAuthEndpoints 是 Claude OAuth 登录能力下线
-// （OpenSpec change: remove-claude-oauth-login）的路由级回归护栏：这 6 条 Anthropic
+// 路由级回归护栏：这 6 条 Anthropic
 // OAuth / setup-token 授权接入端点必须彻底消失，且不得被任何后续改动重新注册。
 //
 // 注意区分：/api/v1/admin/openai/*、/api/v1/admin/antigravity/oauth/*、

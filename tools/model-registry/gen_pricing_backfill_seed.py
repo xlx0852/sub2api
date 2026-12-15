@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""从 coverage-audit 快照生成 model_prices 默认行回填迁移（openspec: retire-legacy-pricing-layers Phase 3）。
+"""从 coverage-audit 快照生成 model_prices 默认行回填迁移。
 
 用法：
   python3 tools/model-registry/gen_pricing_backfill_seed.py \

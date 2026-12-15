@@ -618,7 +618,7 @@ onMounted(() => {
   void loadGroups()
 })
 
-// --- 定价解析诊断（openspec: retire-legacy-pricing-layers Phase 2，只读） ---
+// --- 定价解析诊断（只读） ---
 
 const diagOpen = ref(false)
 const diagModel = ref('')

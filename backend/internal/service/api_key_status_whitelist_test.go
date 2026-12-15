@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// 锁定 API key 状态更新白名单（openspec: centralize-implicit-state-machines 批3）：
+// 锁定 API key 状态更新白名单：
 // 更新接口只接受 active/inactive/disabled/quota_exhausted；未知字符串一律 400。
 
 func TestAPIKeyUpdate_StatusWhitelist(t *testing.T) {

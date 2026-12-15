@@ -153,4 +153,4 @@ EMBEDDED_IMAGE=<old-image@digest> \
   docker compose -f docker-compose.yml -f docker-compose.embedded.yml up -d
 ```
 
-最终门禁还包括：针对性 Go 测试与非 embed Linux build、前端 typecheck/build/关键测试、组件部署测试、Nginx route-contract/`nginx -t`、Compose render、`git diff --check`、`openspec validate --strict`。涉及调度/计费时继续跑对应差分测试床。在 staging 三种 scope 与独立回滚留证前，不得声称重构或本 change 已完成。
+最终门禁还包括：针对性 Go 测试与非 embed Linux build、前端 typecheck/build/关键测试、组件部署测试、Nginx route-contract/`nginx -t`、Compose render、`git diff --check`。涉及调度/计费时继续跑对应差分测试床。在 staging 三种 scope 与独立回滚留证前，不得声称重构或本 change 已完成。

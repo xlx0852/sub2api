@@ -97,7 +97,6 @@ Version skew is checked in both directions. At runtime the SPA warns if it is ol
 
 ## Related files
 
-- OpenSpec change: `openspec/changes/refactor-architecture/`
 - Control-plane spec: `openapi/README.md`
 - Separated proxy: `deploy/nginx/README.md`
 - Default compose: `deploy/docker-compose.yml`

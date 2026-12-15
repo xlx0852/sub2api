@@ -25,7 +25,7 @@ describe('account form registry', () => {
   })
 
   it('keeps the create picker aligned with the current CreateAccountModal buttons', () => {
-    // antigravity 平台已下线（openspec: remove-antigravity-platform），不再出现在创建器
+    // antigravity 平台已下线，不再出现在创建器
     expect(createPickerPlatforms().map((item) => item.id)).toEqual([
       'anthropic',
       'openai',

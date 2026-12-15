@@ -26,7 +26,7 @@ func newTestGinContext() (*gin.Context, *httptest.ResponseRecorder) {
 	return c, w
 }
 
-// 锁定标准 Gemini 原生协议转发（openspec: restore-gemini-native-supply）：
+// 锁定标准 Gemini 原生协议转发：
 // 请求透传、x-goog-api-key 鉴权、usageMetadata 映射、错误透传、base_url 可配。
 
 func newGeminiTestAccount(creds map[string]any) *Account {

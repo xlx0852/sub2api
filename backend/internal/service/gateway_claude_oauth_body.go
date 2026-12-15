@@ -128,7 +128,7 @@ func normalizeClaudeOAuthSystemBody(body []byte, opts claudeOAuthNormalizeOption
 	}
 
 	// system **文本**一律不再改写：客户端身份必须原样到上游
-	// （Anthropic 提示词注入已彻底移除，见 openspec 第 26 节）。
+	// （Anthropic 提示词注入已彻底移除）。
 	// 这里只做形态归一：按需剥离 system 块上的 cache_control。
 	if !sys.IsArray() {
 		return body, false

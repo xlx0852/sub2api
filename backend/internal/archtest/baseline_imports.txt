@@ -1,11 +1,11 @@
-# 架构 import 违例基线（OpenSpec change: refactor-architecture, P0 边界冻结）
+# 架构 import 违例基线（P0 边界冻结）
 #
 # 每行一条现存的跨层依赖违例，格式：<from 包> -> <to 包>（路径相对 module 根）。
 # 由 internal/archtest/imports_test.go 消费：
 #   - 实际违例必须是本清单的子集，出现基线外新违例即测试失败；
 #   - 某条违例消失后测试同样失败并提示从本清单移除（只允许收敛，不允许回退）。
 #
-# 迁移计划见 openspec/changes/refactor-architecture/design.md（Migration Plan）。
+# 迁移计划见 refactor-architecture 的 Migration Plan。
 
 # 现有 internal/domain 尚依赖 pkg 的错误、模型目录与若干协议/工具类型；
 # P2 domain 拆分时收敛为零依赖。P1 为打破 repository→service 拆包死锁，

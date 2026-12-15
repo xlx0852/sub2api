@@ -9,8 +9,7 @@ const (
 	StatusError    = "error"
 	// StatusInactive 是用户/管理端 UI 的「手动停用」存储值：账号域由导入/同步归一
 	// （account_data.go disabled→inactive），API key 域由用户开关直写（KeysView
-	// active|inactive 二元）。与 StatusDisabled 语义等价（都非 active），但不可互换——
-	// 见 openspec: centralize-implicit-state-machines 批3。
+	// active|inactive 二元）。与 StatusDisabled 语义等价（都非 active），但不可互换。
 	StatusInactive = "inactive"
 	StatusUnused   = "unused"
 	StatusUsed     = "used"

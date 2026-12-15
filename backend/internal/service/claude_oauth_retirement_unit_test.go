@@ -2,7 +2,6 @@
 
 // Claude（Anthropic 上游）OAuth / setup-token 供给退役后，所有账号写入路径必须
 // fail-closed（创建 / 更新 / 状态变更 / 批量 / 恢复 / 清除错误 / 调度开关）。
-// 见 openspec/changes/remove-claude-oauth-login。
 //
 // 与 account_vertex_onboarding_test.go 同构：用 accountRepoStub 隔离仓储，
 // 断言守卫在触达仓储之前就返回 ErrRetiredClaudeOAuthAccount。

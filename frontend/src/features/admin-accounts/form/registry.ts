@@ -117,7 +117,7 @@ export const ACCOUNT_PLATFORM_REGISTRY: readonly PlatformDefinition[] = [
     label: 'Antigravity',
     icon: 'cloud',
     activeClass: 'bg-white text-purple-600  dark:bg-dark-600 dark:text-purple-400',
-    // 平台已下线（openspec: remove-antigravity-platform）
+    // 平台已下线
     showInCreatePicker: false,
     categories: ['oauth', 'upstream'],
     types: ['oauth', 'upstream'],
@@ -445,7 +445,7 @@ export const ACCOUNT_CATEGORY_PICKERS: Record<string, CategoryPickerConfig> = {
     ]
   },
   gemini: {
-    // OAuth / Code Assist 已退役（openspec: restore-gemini-native-supply 仅恢复 API Key 原生供给），
+    // OAuth / Code Assist 已退役（仅恢复 API Key 原生供给），
     // 只剩单一类别，因此不再显示类别选择器。
     model: 'none',
     layoutClass: 'grid-cols-1',

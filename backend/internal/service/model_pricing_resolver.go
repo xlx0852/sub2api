@@ -47,7 +47,7 @@ type ResolvedPricing struct {
 
 // ModelPricingResolver 统一模型定价解析器。
 //
-// 当前解析序（openspec: retire-legacy-pricing-layers 之后的形态）：
+// 当前解析序：
 //  1. 渠道策略行（per_request / image 直接短路；token 行作 L2 覆盖）
 //  2. 运行期数据层（BillingService.GetModelPricing，生产为空目录 → 通常未命中）
 //  3. model_prices 注册表行终审：命中即覆盖；未命中置空 BasePricing → fail-closed

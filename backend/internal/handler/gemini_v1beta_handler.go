@@ -142,7 +142,7 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 		zap.Any("group_id", apiKey.GroupID),
 	)
 
-	// Gemini 原生供给已恢复（openspec: restore-gemini-native-supply）：
+	// Gemini 原生供给已恢复：
 	// gemini 平台走标准 Gemini 协议转发，antigravity 平台仍走其转换层。
 	forcePlatform, hasForcePlatform := middleware.GetForcePlatformFromContext(c)
 	if hasForcePlatform && forcePlatform != service.PlatformGemini {

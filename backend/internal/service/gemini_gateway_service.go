@@ -25,7 +25,6 @@ import (
 // 与 AntigravityGatewayService.ForwardGemini 的区别：这里不做任何请求改写
 // （antigravity 需要转换成它自己的格式），只做鉴权替换、透传与 usage 提取，
 // 因此可以对接任意标准 Gemini 兼容上游（官方、第三方中转）。
-// openspec: restore-gemini-native-supply。
 type GeminiGatewayService struct {
 	httpUpstream ports.HTTPUpstream
 }

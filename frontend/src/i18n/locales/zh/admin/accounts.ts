@@ -371,7 +371,7 @@ export default {
         cursorExhausted: '已耗尽',
         passiveSampled: '被动采样',
         activeQuery: '刷新额度',
-        // Mirasim relay 额度窗口（后端已归一化，见 openspec/changes/add-mirasim-model-roster-and-limits）
+        // Mirasim relay 额度窗口（后端已归一化）
         mirasimUnlimited: '不限量',
         mirasimModelScoped: '模型级',
         mirasimPaid: '付费',

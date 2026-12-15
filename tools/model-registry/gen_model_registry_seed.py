@@ -4,7 +4,7 @@
 用法：
   python3 tools/model-registry/gen_model_registry_seed.py > backend/migrations/216_seed_model_registry.sql
 
-设计约束（见 openspec/changes/move-model-registry-to-db/design.md）：
+设计约束：
   * catalog 的 models → models（含上下文/能力/默认 chat-test/upstream 映射）
   * catalog 的 aliases / id_overrides / retired_ids → model_aliases
   * catalog 的 fallback_pricing → model_prices(group_id IS NULL)

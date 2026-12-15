@@ -10,7 +10,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/pkg/modelcatalog"
 )
 
-// 定价解析诊断（openspec: retire-legacy-pricing-layers Phase 2）。
+// 定价解析诊断。
 // 只读：与计费路径共用同一套 Resolve/取价函数，不产生扣费、不改任何状态。
 // 回答两个问题：
 //  1. 某个 (model, group) 现在每个定价层有没有数据、哪层生效（DescribeResolution）；

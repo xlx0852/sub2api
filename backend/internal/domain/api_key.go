@@ -1,4 +1,4 @@
-// Package domain —— 由 OpenSpec change refactor-architecture P1 自 internal/service 机械搬移。
+// Package domain —— 自 internal/service 机械搬移。
 package domain
 
 import (
@@ -9,7 +9,7 @@ import (
 
 // API Key status constants。
 // 没有 expired：真实过期由 ExpiresAt 时间派生（IsExpired），存储态 expired 是
-// 从未写入的死值（openspec: centralize-implicit-state-machines 批2）。
+// 从未写入的死值。
 const (
 	StatusAPIKeyActive         = "active"
 	StatusAPIKeyDisabled       = "disabled"

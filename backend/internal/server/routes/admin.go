@@ -689,7 +689,7 @@ func registerChannelRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 		models.DELETE("/:id/price", h.Admin.Channel.DeleteModelPrice)
 	}
 
-	// 定价解析诊断（openspec: retire-legacy-pricing-layers Phase 2；只读）
+	// 定价解析诊断（只读）
 	pricingDiagnostics := admin.Group("/pricing")
 	{
 		pricingDiagnostics.GET("/resolution", h.Admin.Channel.DescribePricingResolution)

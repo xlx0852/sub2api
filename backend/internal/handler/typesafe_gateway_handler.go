@@ -18,8 +18,7 @@ import (
 // TypesafeGatewayHandler 承载 TypeSafe AI 的 Jev System One 协议。
 //
 // 与 chat/messages/responses 完全不同：请求是 state + 命名 questions，
-// 响应是结构化 answers + usage。因此独立成 handler，不接入现有转发管道
-// （openspec: add-typesafe-jev-platform）。
+// 响应是结构化 answers + usage。因此独立成 handler，不接入现有转发管道。
 type TypesafeGatewayHandler struct {
 	typesafeService *service.TypesafeGatewayService
 	gatewayService  *service.GatewayService

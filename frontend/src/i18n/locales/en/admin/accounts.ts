@@ -1325,7 +1325,7 @@ export default {
         cursorExhausted: 'Exhausted',
         passiveSampled: 'Passive',
         activeQuery: 'Refresh quota',
-        // Mirasim relay quota windows (normalized server-side, see openspec/changes/add-mirasim-model-roster-and-limits)
+        // Mirasim relay quota windows (normalized server-side)
         mirasimUnlimited: 'Unlimited',
         mirasimModelScoped: 'Model-scoped',
         mirasimPaid: 'Paid',

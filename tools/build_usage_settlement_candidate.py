@@ -15,14 +15,6 @@ from typing import Any
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-DEFAULT_MANIFEST = (
-    ROOT
-    / "openspec"
-    / "changes"
-    / "harden-usage-settlement-durability"
-    / "staging-candidate.json"
-)
-
 
 def run(command: list[str], *, cwd: pathlib.Path = ROOT, env: dict[str, str] | None = None) -> str:
     result = subprocess.run(
@@ -271,7 +263,7 @@ def build_candidate(
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--manifest", type=pathlib.Path, default=DEFAULT_MANIFEST)
+    parser.add_argument("--manifest", type=pathlib.Path, required=True)
     parser.add_argument("--report", type=pathlib.Path, required=True)
     parser.add_argument("--artifact-dir", type=pathlib.Path)
     args = parser.parse_args()

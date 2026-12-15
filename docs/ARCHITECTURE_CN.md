@@ -97,7 +97,6 @@ SPA 启动时拉取公开配置。`window.__APP_CONFIG__` 只作首屏缓存（V
 
 ## 相关文件
 
-- OpenSpec 变更：`openspec/changes/refactor-architecture/`
 - 控制面规格：`openapi/README.md`
 - 分离代理：`deploy/nginx/README.md`
 - 默认 Compose：`deploy/docker-compose.yml`
