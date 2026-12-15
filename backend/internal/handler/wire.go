@@ -145,7 +145,10 @@ var ProviderSet = wire.NewSet(
 	NewAuthHandler,
 	NewTypesafeGatewayHandler,
 	NewUserHandler,
-	NewAPIKeyHandler,
+	// ProvideAPIKeyHandler 而非 NewAPIKeyHandler：创建 Key 时要解析分组可用模型，
+	// 需要构造后注入 GatewayService。直接列构造函数会逼着 wire 生成后再手工补
+	// setter，那个补丁每次重新生成都会丢失。
+	ProvideAPIKeyHandler,
 	NewUsageHandler,
 	NewRedeemHandler,
 	NewAnnouncementHandler,

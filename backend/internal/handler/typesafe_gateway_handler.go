@@ -24,23 +24,24 @@ type TypesafeGatewayHandler struct {
 	gatewayService  *service.GatewayService
 	apiKeyService   *service.APIKeyService
 	usageWorkerPool *service.UsageRecordWorkerPool
-	maxSwitches     int
 }
 
 // NewTypesafeGatewayHandler 创建 TypeSafe handler。
+//
+// System One 路径只做一次账号选择、没有重试/换号循环，因此不需要
+// max_account_switches；此前多挂的 int 参数是未使用的死字段，还会让 wire 无法
+// 构造（没有 provider 能提供裸 int），导致 DI 代码生成失败。
 func NewTypesafeGatewayHandler(
 	typesafeService *service.TypesafeGatewayService,
 	gatewayService *service.GatewayService,
 	apiKeyService *service.APIKeyService,
 	usageWorkerPool *service.UsageRecordWorkerPool,
-	maxSwitches int,
 ) *TypesafeGatewayHandler {
 	return &TypesafeGatewayHandler{
 		typesafeService: typesafeService,
 		gatewayService:  gatewayService,
 		apiKeyService:   apiKeyService,
 		usageWorkerPool: usageWorkerPool,
-		maxSwitches:     maxSwitches,
 	}
 }
 
