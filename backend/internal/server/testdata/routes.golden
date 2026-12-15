@@ -32,11 +32,6 @@ DELETE /api/v1/admin/users/:id
 DELETE /api/v1/keys/:id
 DELETE /api/v1/user/account-bindings/:provider
 DELETE /api/v1/user/notify-email
-GET /antigravity/models
-GET /antigravity/v1/models
-GET /antigravity/v1/usage
-GET /antigravity/v1beta/models
-GET /antigravity/v1beta/models/:model
 GET /api/v1/admin/accounts
 GET /api/v1/admin/accounts/:id
 GET /api/v1/admin/accounts/:id/models
@@ -281,11 +276,10 @@ GET /v1/models
 GET /v1/responses
 GET /v1/usage
 GET /v1/videos/:request_id
+GET /v1beta/models
+GET /v1beta/models/:model
 GET /videos/:request_id
 POST /alpha/search
-POST /antigravity/v1/messages
-POST /antigravity/v1/messages/count_tokens
-POST /antigravity/v1beta/models/*modelAction
 POST /api/event_logging/batch
 POST /api/v1/admin/accounts
 POST /api/v1/admin/accounts/:id/apply-oauth-credentials
@@ -323,9 +317,6 @@ POST /api/v1/admin/accounts/today-stats/batch
 POST /api/v1/admin/accounts/upstream-billing-probe/batch
 POST /api/v1/admin/affiliates/users/batch-rate
 POST /api/v1/admin/announcements
-POST /api/v1/admin/antigravity/oauth/auth-url
-POST /api/v1/admin/antigravity/oauth/exchange-code
-POST /api/v1/admin/antigravity/oauth/refresh-token
 POST /api/v1/admin/backups
 POST /api/v1/admin/backups/:id/restore
 POST /api/v1/admin/backups/s3-config/test
@@ -497,8 +488,10 @@ POST /v1/messages
 POST /v1/messages/count_tokens
 POST /v1/responses
 POST /v1/responses/*subpath
+POST /v1/systemone
 POST /v1/videos/edits
 POST /v1/videos/generations
+POST /v1beta/models/*modelAction
 POST /videos/edits
 POST /videos/generations
 PUT /api/v1/admin/accounts/:id

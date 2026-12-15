@@ -96,8 +96,8 @@ func TestRouteInventoryCoversGatewayEndpoints(t *testing.T) {
 		"POST /responses",
 		"POST /chat/completions",
 		"POST /backend-api/codex/responses",
-		"POST /antigravity/v1/messages",
-		"GET /antigravity/v1beta/models",
+		"POST /v1/systemone",
+		"GET /v1beta/models",
 		"GET /health",
 	}
 	for _, canary := range canaries {
@@ -135,7 +135,7 @@ func TestRouteInventoryDoesNotExposeGitHubUpdateEndpoints(t *testing.T) {
 // 路由级回归护栏：这 6 条 Anthropic
 // OAuth / setup-token 授权接入端点必须彻底消失，且不得被任何后续改动重新注册。
 //
-// 注意区分：/api/v1/admin/openai/*、/api/v1/admin/antigravity/oauth/*、
+// 注意区分：/api/v1/admin/openai/*、
 // /api/v1/admin/grok/oauth/* 等非 Anthropic 平台的 OAuth 端点必须继续保留。
 func TestRouteInventoryDoesNotExposeClaudeOAuthEndpoints(t *testing.T) {
 	gin.SetMode(gin.TestMode)
@@ -163,7 +163,6 @@ func TestRouteInventoryDoesNotExposeClaudeOAuthEndpoints(t *testing.T) {
 	requirePresent := []string{
 		"POST /api/v1/admin/openai/generate-auth-url",
 		"POST /api/v1/admin/openai/exchange-code",
-		"POST /api/v1/admin/antigravity/oauth/exchange-code",
 		"POST /api/v1/admin/grok/oauth/exchange-code",
 	}
 	for _, path := range requirePresent {
