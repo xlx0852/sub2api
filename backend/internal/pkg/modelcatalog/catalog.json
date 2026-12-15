@@ -1,6 +1,6 @@
 {
-  "version": 20,
-  "updated_at": "2026-11-05T08:40:00Z",
+  "version": 22,
+  "updated_at": "2026-12-04T00:00:00Z",
   "platforms": {
     "openai": {
       "default_test_model": "gpt-5.5",
@@ -270,46 +270,160 @@
       }
     },
     "gemini": {
-      "default_test_model": "gemini-3.5-flash",
+      "default_test_model": "gemini-4-neon",
       "models": [
         {
-          "id": "gemini-3.5-flash",
-          "name": "models/gemini-3.5-flash",
-          "display_name": "Gemini 3.5 Flash",
+          "id": "gemini-4-carbon",
+          "name": "models/gemini-4-carbon",
+          "display_name": "Gemini 4 Carbon",
           "supported_generation_methods": [
             "generateContent",
             "streamGenerateContent"
           ]
         },
         {
-          "id": "gemini-3.1-pro-preview",
-          "name": "models/gemini-3.1-pro-preview",
-          "display_name": "Gemini 3.1 Pro Preview",
+          "id": "gemini-4-carbon-low",
+          "name": "models/gemini-4-carbon-low",
+          "display_name": "Gemini 4 Carbon Low",
           "supported_generation_methods": [
             "generateContent",
             "streamGenerateContent"
           ]
         },
         {
-          "id": "gemini-3.1-pro-preview-customtools",
-          "name": "models/gemini-3.1-pro-preview-customtools",
-          "display_name": "Gemini 3.1 Pro Preview Custom Tools",
+          "id": "gemini-4-carbon-medium",
+          "name": "models/gemini-4-carbon-medium",
+          "display_name": "Gemini 4 Carbon Medium",
           "supported_generation_methods": [
             "generateContent",
             "streamGenerateContent"
           ]
         },
         {
-          "id": "gemini-3.1-flash-image",
-          "name": "models/gemini-3.1-flash-image",
-          "display_name": "Gemini 3.1 Flash Image",
+          "id": "gemini-4-carbon-high",
+          "name": "models/gemini-4-carbon-high",
+          "display_name": "Gemini 4 Carbon High",
           "supported_generation_methods": [
             "generateContent",
             "streamGenerateContent"
-          ],
-          "media": {
-            "image_generation": true
-          }
+          ]
+        },
+        {
+          "id": "gemini-4-hydrogen",
+          "name": "models/gemini-4-hydrogen",
+          "display_name": "Gemini 4 Hydrogen",
+          "supported_generation_methods": [
+            "generateContent",
+            "streamGenerateContent"
+          ]
+        },
+        {
+          "id": "gemini-4-hydrogen-low",
+          "name": "models/gemini-4-hydrogen-low",
+          "display_name": "Gemini 4 Hydrogen Low",
+          "supported_generation_methods": [
+            "generateContent",
+            "streamGenerateContent"
+          ]
+        },
+        {
+          "id": "gemini-4-hydrogen-medium",
+          "name": "models/gemini-4-hydrogen-medium",
+          "display_name": "Gemini 4 Hydrogen Medium",
+          "supported_generation_methods": [
+            "generateContent",
+            "streamGenerateContent"
+          ]
+        },
+        {
+          "id": "gemini-4-hydrogen-high",
+          "name": "models/gemini-4-hydrogen-high",
+          "display_name": "Gemini 4 Hydrogen High",
+          "supported_generation_methods": [
+            "generateContent",
+            "streamGenerateContent"
+          ]
+        },
+        {
+          "id": "gemini-4-hydrogen-xhigh",
+          "name": "models/gemini-4-hydrogen-xhigh",
+          "display_name": "Gemini 4 Hydrogen Xhigh",
+          "supported_generation_methods": [
+            "generateContent",
+            "streamGenerateContent"
+          ]
+        },
+        {
+          "id": "gemini-4-hydrogen-sonar",
+          "name": "models/gemini-4-hydrogen-sonar",
+          "display_name": "Gemini 4 Hydrogen Sonar",
+          "supported_generation_methods": [
+            "generateContent",
+            "streamGenerateContent"
+          ]
+        },
+        {
+          "id": "gemini-4-hydrogen-tiered-high",
+          "name": "models/gemini-4-hydrogen-tiered-high",
+          "display_name": "Gemini 4 Hydrogen Tiered High",
+          "supported_generation_methods": [
+            "generateContent",
+            "streamGenerateContent"
+          ]
+        },
+        {
+          "id": "gemini-4-hydrogen-tiered-xhigh",
+          "name": "models/gemini-4-hydrogen-tiered-xhigh",
+          "display_name": "Gemini 4 Hydrogen Tiered Xhigh",
+          "supported_generation_methods": [
+            "generateContent",
+            "streamGenerateContent"
+          ]
+        },
+        {
+          "id": "gemini-4-neon",
+          "name": "models/gemini-4-neon",
+          "display_name": "Gemini 4 Neon",
+          "supported_generation_methods": [
+            "generateContent",
+            "streamGenerateContent"
+          ]
+        },
+        {
+          "id": "gemini-4-neon-low",
+          "name": "models/gemini-4-neon-low",
+          "display_name": "Gemini 4 Neon Low",
+          "supported_generation_methods": [
+            "generateContent",
+            "streamGenerateContent"
+          ]
+        },
+        {
+          "id": "gemini-4-neon-medium",
+          "name": "models/gemini-4-neon-medium",
+          "display_name": "Gemini 4 Neon Medium",
+          "supported_generation_methods": [
+            "generateContent",
+            "streamGenerateContent"
+          ]
+        },
+        {
+          "id": "gemini-4-neon-high",
+          "name": "models/gemini-4-neon-high",
+          "display_name": "Gemini 4 Neon High",
+          "supported_generation_methods": [
+            "generateContent",
+            "streamGenerateContent"
+          ]
+        },
+        {
+          "id": "gemini-4-neon-xhigh",
+          "name": "models/gemini-4-neon-xhigh",
+          "display_name": "Gemini 4 Neon Xhigh",
+          "supported_generation_methods": [
+            "generateContent",
+            "streamGenerateContent"
+          ]
         }
       ]
     },
