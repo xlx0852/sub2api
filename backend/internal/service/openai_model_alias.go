@@ -64,6 +64,12 @@ func normalizeKnownOpenAICodexModel(model string) string {
 		}
 	}
 
+	// 仅折叠已知后缀，避免将第三方自定义型号按 Astra 长上下文计价。
+	const astra63 = "gpt-6.3-astra"
+	if suffix, ok := strings.CutPrefix(normalized, astra63+"-"); normalized == astra63 || (ok && (isKnownCodexModelSuffix(suffix) || suffix == "openai-compact")) {
+		return astra63
+	}
+
 	switch {
 	// GPT-6 家族：具体型号必须排在 gpt-6 兜底之前，否则 6.2/6.1 的变体会串到
 	// 兄弟型号的价目上（6.2-sol 与 6.1-sol 同价、缓存读价不同）。

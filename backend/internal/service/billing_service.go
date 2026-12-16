@@ -562,7 +562,7 @@ func isOpenAIGPT56Or6Family(normalized string) bool {
 // normalizeKnownOpenAICodexModel 里折叠到这些规范名。
 func isOpenAIGPT6LongContextFamily(normalized string) bool {
 	switch normalized {
-	case "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-astra", "gpt-6.1-sol", "gpt-6-sol", "gpt-6-luna":
+	case "gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6-astra", "gpt-6.1-sol", "gpt-6-sol", "gpt-6-luna":
 		return true
 	}
 	return false
