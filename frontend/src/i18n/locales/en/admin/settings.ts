@@ -171,18 +171,6 @@ export default {
         monthly:     'Monthly (USD, 30d rolling)',
         placeholder: 'Unlimited',
       },
-      claudeCode: {
-        title: 'Claude Code Settings',
-        description: 'Control Claude Code client access requirements',
-        minVersion: 'Minimum Version',
-        minVersionPlaceholder: 'e.g. 2.1.63',
-        minVersionHint:
-          'Reject Claude Code clients below this version (semver format). Leave empty to disable version check.',
-        maxVersion: 'Maximum Version',
-        maxVersionPlaceholder: 'e.g. 2.5.0',
-        maxVersionHint:
-          'Reject Claude Code clients above this version (semver format). Leave empty to allow any version.'
-      },
       scheduling: {
         simpleTitle: 'Unified account selection',
         simpleDescription: 'After model, quota and cooldown checks, all providers use priority, current concurrent load and randomized ties. Valid affinity is preferred; busy ordinary bindings yield. Continuation and authentication isolation remain enforced. Composite scores, TopK and rollout switches are retired.',

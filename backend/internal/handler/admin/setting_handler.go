@@ -3,7 +3,6 @@ package admin
 import (
 	"encoding/json"
 	"log/slog"
-	"regexp"
 	"strings"
 
 	"github.com/Wei-Shaw/sub2api/internal/handler/dto"
@@ -12,9 +11,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 )
-
-// semverPattern 预编译 semver 格式校验正则
-var semverPattern = regexp.MustCompile(`^\d+\.\d+\.\d+$`)
 
 // SettingHandler 系统设置处理器
 type SettingHandler struct {
@@ -118,8 +114,6 @@ func (h *SettingHandler) GetSettings(c *gin.Context) {
 		OpsRealtimeMonitoringEnabled:                 settings.OpsRealtimeMonitoringEnabled,
 		OpsQueryModeDefault:                          settings.OpsQueryModeDefault,
 		OpsMetricsIntervalSeconds:                    settings.OpsMetricsIntervalSeconds,
-		MinClaudeCodeVersion:                         settings.MinClaudeCodeVersion,
-		MaxClaudeCodeVersion:                         settings.MaxClaudeCodeVersion,
 		AllowUngroupedKeyScheduling:                  settings.AllowUngroupedKeyScheduling,
 		BackendModeEnabled:                           settings.BackendModeEnabled,
 		PaymentVisibleMethodAlipaySource:             settings.PaymentVisibleMethodAlipaySource,

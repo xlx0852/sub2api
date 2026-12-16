@@ -300,25 +300,6 @@ func SetClaudeCodeClient(ctx context.Context, isClaudeCode bool) context.Context
 	return context.WithValue(ctx, ctxkey.IsClaudeCodeClient, isClaudeCode)
 }
 
-// ExtractVersion 从 User-Agent 中提取 Claude Code 版本号
-// 返回 "2.1.22" 形式的版本号，如果不匹配返回空字符串
-func (v *ClaudeCodeValidator) ExtractVersion(ua string) string {
-	return ExtractCLIVersion(ua)
-}
-
-// SetClaudeCodeVersion 将 Claude Code 版本号设置到 context 中
-func SetClaudeCodeVersion(ctx context.Context, version string) context.Context {
-	return context.WithValue(ctx, ctxkey.ClaudeCodeVersion, version)
-}
-
-// GetClaudeCodeVersion 从 context 中获取 Claude Code 版本号
-func GetClaudeCodeVersion(ctx context.Context) string {
-	if v, ok := ctx.Value(ctxkey.ClaudeCodeVersion).(string); ok {
-		return v
-	}
-	return ""
-}
-
 // CompareVersions 比较两个 semver 版本号
 // 返回: -1 (a < b), 0 (a == b), 1 (a > b)
 func CompareVersions(a, b string) int {

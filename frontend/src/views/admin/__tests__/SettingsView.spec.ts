@@ -315,8 +315,6 @@ const baseSettingsResponse = {
   ops_realtime_monitoring_enabled: false,
   ops_query_mode_default: "auto",
   ops_metrics_interval_seconds: 60,
-  min_claude_code_version: "",
-  max_claude_code_version: "",
   allow_ungrouped_key_scheduling: false,
   payment_enabled: true,
   payment_min_amount: 1,

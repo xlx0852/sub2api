@@ -140,7 +140,7 @@
         </div>
         <!-- /Tab: Users (extracted) -->
 
-        <!-- Tab: Gateway — Claude Code, Scheduling -->
+        <!-- Tab: Gateway — Scheduling -->
 
         <!-- Tab: General -->
         <div v-show="activeTab === 'general'" class="space-y-6">
@@ -698,9 +698,6 @@ const form = reactive<SettingsForm>({
   ops_realtime_monitoring_enabled: true,
   ops_query_mode_default: "auto",
   ops_metrics_interval_seconds: 60,
-  // Claude Code version check
-  min_claude_code_version: "",
-  max_claude_code_version: "",
   // 分组隔离
   allow_ungrouped_key_scheduling: false,
   openai_advanced_scheduler_enabled: false,
@@ -1120,8 +1117,6 @@ async function saveSettings() {
       fallback_model_openai: form.fallback_model_openai,
       fallback_model_gemini: form.fallback_model_gemini,
       fallback_model_antigravity: form.fallback_model_antigravity,
-      min_claude_code_version: form.min_claude_code_version,
-      max_claude_code_version: form.max_claude_code_version,
       allow_ungrouped_key_scheduling: form.allow_ungrouped_key_scheduling,
       // Payment configuration
       payment_enabled: form.payment_enabled,

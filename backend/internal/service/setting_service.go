@@ -22,8 +22,6 @@ type SettingService struct {
 	cfg                          *config.Config
 	onUpdate                     func()       // Callback when settings are updated (for cache invalidation)
 	version                      string       // Application version
-	versionBoundsCache           atomic.Value // *cachedVersionBounds
-	versionBoundsSF              singleflight.Group
 	backendModeCache             atomic.Value // *cachedBackendMode
 	backendModeSF                singleflight.Group
 	schedulerScoringRolloutCache atomic.Value // *cachedSchedulerScoringRollout

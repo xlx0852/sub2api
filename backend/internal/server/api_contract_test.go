@@ -540,8 +540,6 @@ func TestAPIContracts(t *testing.T) {
 					"hide_ccs_import_button": false,
 					"table_default_page_size": 20,
 						"table_page_size_options": [10, 20, 50, 100],
-					"min_claude_code_version": "",
-					"max_claude_code_version": "",
 					"codex_cli_only_whitelist": "",
 					"codex_cli_only_engine_fingerprint_signals": "[{\"type\":\"header_prefix\",\"match\":[\"x-codex-\"],\"required\":true},{\"type\":\"header_exact\",\"match\":[\"session-id\",\"session_id\"],\"required\":false},{\"type\":\"header_exact\",\"match\":[\"thread-id\",\"thread_id\"],\"required\":false},{\"type\":\"body_path\",\"match\":[\"client_metadata.x-codex-window-id\",\"client_metadata.x-codex-installation-id\"],\"required\":false}]",
 					"allow_ungrouped_key_scheduling": false,

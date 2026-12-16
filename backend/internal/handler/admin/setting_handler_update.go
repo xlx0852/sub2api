@@ -2,7 +2,6 @@ package admin
 
 import (
 	"log/slog"
-	"net/http"
 	"strings"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
@@ -81,9 +80,6 @@ type UpdateSettingsRequest struct {
 	OpsRealtimeMonitoringEnabled *bool   `json:"ops_realtime_monitoring_enabled"`
 	OpsQueryModeDefault          *string `json:"ops_query_mode_default"`
 	OpsMetricsIntervalSeconds    *int    `json:"ops_metrics_interval_seconds"`
-
-	MinClaudeCodeVersion string `json:"min_claude_code_version"`
-	MaxClaudeCodeVersion string `json:"max_claude_code_version"`
 
 	// 分组隔离
 	AllowUngroupedKeyScheduling bool `json:"allow_ungrouped_key_scheduling"`
@@ -336,30 +332,6 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		}
 		req.OpsMetricsIntervalSeconds = &v
 	}
-	// 验证最低版本号格式（空字符串=禁用，或合法 semver）
-	if req.MinClaudeCodeVersion != "" {
-		if !semverPattern.MatchString(req.MinClaudeCodeVersion) {
-			response.Error(c, http.StatusBadRequest, "min_claude_code_version must be empty or a valid semver (e.g. 2.1.63)")
-			return
-		}
-	}
-
-	// 验证最高版本号格式（空字符串=禁用，或合法 semver）
-	if req.MaxClaudeCodeVersion != "" {
-		if !semverPattern.MatchString(req.MaxClaudeCodeVersion) {
-			response.Error(c, http.StatusBadRequest, "max_claude_code_version must be empty or a valid semver (e.g. 3.0.0)")
-			return
-		}
-	}
-
-	// 交叉验证：如果同时设置了最低和最高版本号，最高版本号必须 >= 最低版本号
-	if req.MinClaudeCodeVersion != "" && req.MaxClaudeCodeVersion != "" {
-		if service.CompareVersions(req.MaxClaudeCodeVersion, req.MinClaudeCodeVersion) < 0 {
-			response.Error(c, http.StatusBadRequest, "max_claude_code_version must be greater than or equal to min_claude_code_version")
-			return
-		}
-	}
-
 	settings := &service.SystemSettings{
 		// 系统全局 platform quota 默认值（整体替换语义）
 		DefaultPlatformQuotas: req.DefaultPlatformQuotas,
@@ -414,8 +386,6 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		FallbackModelOpenAI:          req.FallbackModelOpenAI,
 		FallbackModelGemini:          req.FallbackModelGemini,
 		FallbackModelAntigravity:     req.FallbackModelAntigravity,
-		MinClaudeCodeVersion:         req.MinClaudeCodeVersion,
-		MaxClaudeCodeVersion:         req.MaxClaudeCodeVersion,
 		AllowUngroupedKeyScheduling:  req.AllowUngroupedKeyScheduling,
 		BackendModeEnabled:           req.BackendModeEnabled,
 		AllowUserViewErrorRequests: func() bool {
@@ -674,8 +644,6 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		OpsRealtimeMonitoringEnabled:                 updatedSettings.OpsRealtimeMonitoringEnabled,
 		OpsQueryModeDefault:                          updatedSettings.OpsQueryModeDefault,
 		OpsMetricsIntervalSeconds:                    updatedSettings.OpsMetricsIntervalSeconds,
-		MinClaudeCodeVersion:                         updatedSettings.MinClaudeCodeVersion,
-		MaxClaudeCodeVersion:                         updatedSettings.MaxClaudeCodeVersion,
 		AllowUngroupedKeyScheduling:                  updatedSettings.AllowUngroupedKeyScheduling,
 		BackendModeEnabled:                           updatedSettings.BackendModeEnabled,
 		PaymentVisibleMethodAlipaySource:             updatedSettings.PaymentVisibleMethodAlipaySource,

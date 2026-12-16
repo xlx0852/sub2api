@@ -183,10 +183,6 @@ func (s *SettingService) buildSystemSettingsUpdates(ctx context.Context, setting
 	// Affiliate (邀请返利) feature switch
 	updates[SettingKeyAffiliateEnabled] = strconv.FormatBool(settings.AffiliateEnabled)
 
-	// Claude Code version check
-	updates[SettingKeyMinClaudeCodeVersion] = settings.MinClaudeCodeVersion
-	updates[SettingKeyMaxClaudeCodeVersion] = settings.MaxClaudeCodeVersion
-
 	// 分组隔离
 	updates[SettingKeyAllowUngroupedKeyScheduling] = strconv.FormatBool(settings.AllowUngroupedKeyScheduling)
 
@@ -286,12 +282,6 @@ func (s *SettingService) refreshCachedSettings(settings *SystemSettings) {
 	}
 
 	// 先使 inflight singleflight 失效，再刷新缓存，缩小旧值覆盖新值的竞态窗口
-	s.versionBoundsSF.Forget("version_bounds")
-	s.versionBoundsCache.Store(&cachedVersionBounds{
-		min:       settings.MinClaudeCodeVersion,
-		max:       settings.MaxClaudeCodeVersion,
-		expiresAt: time.Now().Add(versionBoundsCacheTTL).UnixNano(),
-	})
 	s.backendModeSF.Forget("backend_mode")
 	s.backendModeCache.Store(&cachedBackendMode{
 		value:     settings.BackendModeEnabled,
