@@ -88,10 +88,6 @@ type userProfileResponse struct {
 	EmailBound bool   `json:"email_bound"`
 }
 
-type userProfileSourceContext struct {
-	Provider string `json:"provider,omitempty"`
-	Source   string `json:"source,omitempty"`
-}
 
 // GetProfile handles getting user profile
 // GET /api/v1/users/me

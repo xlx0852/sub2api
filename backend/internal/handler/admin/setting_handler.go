@@ -17,23 +17,6 @@ import (
 var semverPattern = regexp.MustCompile(`^\d+\.\d+\.\d+$`)
 
 
-func scopesContainOpenID(scopes string) bool {
-	for _, scope := range strings.Fields(strings.ToLower(strings.TrimSpace(scopes))) {
-		if scope == "openid" {
-			return true
-		}
-	}
-	return false
-}
-
-func firstNonEmpty(values ...string) string {
-	for _, value := range values {
-		if trimmed := strings.TrimSpace(value); trimmed != "" {
-			return trimmed
-		}
-	}
-	return ""
-}
 
 // SettingHandler 系统设置处理器
 type SettingHandler struct {

@@ -595,16 +595,6 @@ func (s *AuthService) resolveSignupGrantPlan(ctx context.Context, signupSource s
 	return plan
 }
 
-func authSourceSignupSettings(defaults *AuthSourceDefaultSettings, signupSource string) (ProviderDefaultGrantSettings, bool) {
-	if defaults == nil {
-		return ProviderDefaultGrantSettings{}, false
-	}
-
-	if strings.EqualFold(strings.TrimSpace(signupSource), "email") {
-		return defaults.Email, true
-	}
-	return ProviderDefaultGrantSettings{}, false
-}
 
 func (s *AuthService) postAuthUserBootstrap(ctx context.Context, user *User, signupSource string, touchLogin bool) {
 	if user == nil || user.ID <= 0 {
@@ -863,16 +853,6 @@ func (s *AuthService) ValidateToken(tokenString string) (*JWTClaims, error) {
 	return nil, ErrInvalidToken
 }
 
-func randomHexString(byteLength int) (string, error) {
-	if byteLength <= 0 {
-		byteLength = 16
-	}
-	buf := make([]byte, byteLength)
-	if _, err := rand.Read(buf); err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(buf), nil
-}
 
 func isReservedEmail(email string) bool {
 	normalized := strings.ToLower(strings.TrimSpace(email))

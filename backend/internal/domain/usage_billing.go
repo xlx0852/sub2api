@@ -143,9 +143,3 @@ func HashUsageRequestPayload(payload []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func valueOrZeroInt64(v *int64) int64 {
-	if v == nil {
-		return 0
-	}
-	return *v
-}
