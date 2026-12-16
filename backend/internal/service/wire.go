@@ -734,7 +734,6 @@ var ProviderSet = wire.NewSet(
 	NewQuotaWindowLedger,
 	ProvideQuotaWindowSweepService,
 	NewGrokQuotaFetcher,
-	NewUserAttributeService,
 	NewUsageCache,
 	NewErrorPassthroughService,
 	NewTLSFingerprintProfileService,

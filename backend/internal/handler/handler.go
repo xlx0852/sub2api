@@ -20,7 +20,6 @@ type AdminHandlers struct {
 	Ops                   *admin.OpsHandler
 	System                *admin.SystemHandler
 	Usage                 *admin.UsageHandler
-	UserAttribute         *admin.UserAttributeHandler
 	ErrorPassthrough      *admin.ErrorPassthroughHandler
 	TLSFingerprintProfile *admin.TLSFingerprintProfileHandler
 	APIKey                *admin.AdminAPIKeyHandler

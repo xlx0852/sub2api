@@ -52,10 +52,6 @@ type Tx struct {
 	User *UserClient
 	// UserAllowedGroup is the client for interacting with the UserAllowedGroup builders.
 	UserAllowedGroup *UserAllowedGroupClient
-	// UserAttributeDefinition is the client for interacting with the UserAttributeDefinition builders.
-	UserAttributeDefinition *UserAttributeDefinitionClient
-	// UserAttributeValue is the client for interacting with the UserAttributeValue builders.
-	UserAttributeValue *UserAttributeValueClient
 	// UserPlatformQuota is the client for interacting with the UserPlatformQuota builders.
 	UserPlatformQuota *UserPlatformQuotaClient
 
@@ -208,8 +204,6 @@ func (tx *Tx) init() {
 	tx.UsageLog = NewUsageLogClient(tx.config)
 	tx.User = NewUserClient(tx.config)
 	tx.UserAllowedGroup = NewUserAllowedGroupClient(tx.config)
-	tx.UserAttributeDefinition = NewUserAttributeDefinitionClient(tx.config)
-	tx.UserAttributeValue = NewUserAttributeValueClient(tx.config)
 	tx.UserPlatformQuota = NewUserPlatformQuotaClient(tx.config)
 }
 

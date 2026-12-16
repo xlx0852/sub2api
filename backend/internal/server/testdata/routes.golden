@@ -19,7 +19,6 @@ DELETE /api/v1/admin/sell-price-policies/:id
 DELETE /api/v1/admin/settings/admin-api-key
 DELETE /api/v1/admin/settings/price-costs/:id
 DELETE /api/v1/admin/tls-fingerprint-profiles/:id
-DELETE /api/v1/admin/user-attributes/:id
 DELETE /api/v1/admin/users/:id
 DELETE /api/v1/keys/:id
 DELETE /api/v1/user/notify-email
@@ -158,11 +157,9 @@ GET /api/v1/admin/usage/cleanup-tasks
 GET /api/v1/admin/usage/search-api-keys
 GET /api/v1/admin/usage/search-users
 GET /api/v1/admin/usage/stats
-GET /api/v1/admin/user-attributes
 GET /api/v1/admin/users
 GET /api/v1/admin/users/:id
 GET /api/v1/admin/users/:id/api-keys
-GET /api/v1/admin/users/:id/attributes
 GET /api/v1/admin/users/:id/balance-history
 GET /api/v1/admin/users/:id/platform-quotas
 GET /api/v1/admin/users/:id/rpm-status
@@ -326,8 +323,6 @@ POST /api/v1/admin/system/restart
 POST /api/v1/admin/tls-fingerprint-profiles
 POST /api/v1/admin/usage/cleanup-tasks
 POST /api/v1/admin/usage/cleanup-tasks/:id/cancel
-POST /api/v1/admin/user-attributes
-POST /api/v1/admin/user-attributes/batch
 POST /api/v1/admin/users
 POST /api/v1/admin/users/:id/balance
 POST /api/v1/admin/users/:id/platform-quotas/reset
@@ -426,10 +421,7 @@ PUT /api/v1/admin/settings/rectifier
 PUT /api/v1/admin/settings/stream-timeout
 PUT /api/v1/admin/settings/web-search-emulation
 PUT /api/v1/admin/tls-fingerprint-profiles/:id
-PUT /api/v1/admin/user-attributes/:id
-PUT /api/v1/admin/user-attributes/reorder
 PUT /api/v1/admin/users/:id
-PUT /api/v1/admin/users/:id/attributes
 PUT /api/v1/admin/users/:id/platform-quotas
 PUT /api/v1/keys/:id
 PUT /api/v1/user

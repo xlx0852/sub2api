@@ -23,18 +23,16 @@ type AuthHandler struct {
 	userService          *service.UserService
 	settingSvc           *service.SettingService
 	redeemService        *service.RedeemService
-	userAttributeService *service.UserAttributeService
 }
 
 // NewAuthHandler creates a new AuthHandler
-func NewAuthHandler(cfg *config.Config, authService *service.AuthService, userService *service.UserService, settingService *service.SettingService, redeemService *service.RedeemService, userAttributeService *service.UserAttributeService) *AuthHandler {
+func NewAuthHandler(cfg *config.Config, authService *service.AuthService, userService *service.UserService, settingService *service.SettingService, redeemService *service.RedeemService) *AuthHandler {
 	return &AuthHandler{
 		cfg:                  cfg,
 		authService:          authService,
 		userService:          userService,
 		settingSvc:           settingService,
 		redeemService:        redeemService,
-		userAttributeService: userAttributeService,
 	}
 }
 

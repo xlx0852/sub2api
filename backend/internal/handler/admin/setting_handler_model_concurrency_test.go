@@ -24,7 +24,7 @@ func TestSettingHandler_GetSettings_ReturnsModelConcurrencyLimits(t *testing.T) 
 		},
 	}
 	svc := service.NewSettingService(repo, &config.Config{Default: config.DefaultConfig{UserConcurrency: 5}})
-	handler := NewSettingHandler(svc, nil, nil, nil, nil, nil, nil)
+	handler := NewSettingHandler(svc, nil, nil, nil, nil, nil)
 
 	rec := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(rec)
@@ -50,7 +50,7 @@ func TestSettingHandler_UpdateSettings_PersistsModelConcurrencyLimits(t *testing
 		},
 	}
 	svc := service.NewSettingService(repo, &config.Config{Default: config.DefaultConfig{UserConcurrency: 5}})
-	handler := NewSettingHandler(svc, nil, nil, nil, nil, nil, nil)
+	handler := NewSettingHandler(svc, nil, nil, nil, nil, nil)
 
 	body := map[string]any{
 		"model_concurrency_limits": map[string]int{"gpt-5.6-luna": 6},

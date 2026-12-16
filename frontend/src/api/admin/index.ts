@@ -15,7 +15,6 @@ import usageAPI from './usage'
 import antigravityAPI from './antigravity'
 import grokAPI from './grok'
 import kimiAPI from './kimi'
-import userAttributesAPI from './userAttributes'
 import opsAPI from './ops'
 import errorPassthroughAPI from './errorPassthrough'
 import apiKeysAPI from './apiKeys'
@@ -47,7 +46,6 @@ export const adminAPI = {
   antigravity: antigravityAPI,
   grok: grokAPI,
   kimi: kimiAPI,
-  userAttributes: userAttributesAPI,
   ops: opsAPI,
   errorPassthrough: errorPassthroughAPI,
   apiKeys: apiKeysAPI,
@@ -73,7 +71,6 @@ export {
   antigravityAPI,
   grokAPI,
   kimiAPI,
-  userAttributesAPI,
   opsAPI,
   errorPassthroughAPI,
   apiKeysAPI,

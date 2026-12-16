@@ -108,7 +108,6 @@ func (h *UserHandler) List(c *gin.Context) {
 		Role:       c.Query("role"),
 		Search:     search,
 		GroupName:  strings.TrimSpace(c.Query("group_name")),
-		Attributes: parseAttributeFilters(c),
 	}
 	if raw := strings.TrimSpace(c.Query("api_key_group_id")); raw != "" {
 		if id, parseErr := strconv.ParseInt(raw, 10, 64); parseErr == nil && id > 0 {
@@ -151,28 +150,6 @@ func (h *UserHandler) List(c *gin.Context) {
 	response.Paginated(c, out, total, page, pageSize)
 }
 
-// parseAttributeFilters extracts attribute filters from query params
-// Format: attr[{attributeID}]=value, e.g. attr[1]=company&attr[2]=developer
-func parseAttributeFilters(c *gin.Context) map[int64]string {
-	result := make(map[int64]string)
-
-	// Get all query params and look for attr[*] pattern
-	for key, values := range c.Request.URL.Query() {
-		if len(values) == 0 || values[0] == "" {
-			continue
-		}
-		// Check if key matches pattern attr[{id}]
-		if len(key) > 5 && key[:5] == "attr[" && key[len(key)-1] == ']' {
-			idStr := key[5 : len(key)-1]
-			id, err := strconv.ParseInt(idStr, 10, 64)
-			if err == nil && id > 0 {
-				result[id] = values[0]
-			}
-		}
-	}
-
-	return result
-}
 
 // GetByID handles getting a user by ID
 // GET /api/v1/admin/users/:id
