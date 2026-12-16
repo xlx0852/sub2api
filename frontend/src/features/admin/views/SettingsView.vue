@@ -693,9 +693,6 @@ const form = reactive<SettingsForm>({
   fallback_model_openai: "gpt-4o",
   fallback_model_gemini: "gemini-3.5-flash",
   fallback_model_antigravity: "gemini-3.1-pro-high",
-  // Identity patch (Claude -> Gemini)
-  enable_identity_patch: true,
-  identity_patch_prompt: "",
   // Ops monitoring (vNext)
   ops_monitoring_enabled: true,
   ops_realtime_monitoring_enabled: true,
@@ -720,13 +717,7 @@ const form = reactive<SettingsForm>({
   openai_advanced_scheduler_weight_previous_response: "",
   openai_advanced_scheduler_weight_session_sticky: "",
   scheduler_scoring_rollout: '{"default":"off"}',
-  // Gateway forwarding behavior
-  enable_fingerprint_unification: true,
-  enable_metadata_passthrough: false,
-  enable_cch_signing: false,
-  enable_anthropic_cache_ttl_1h_injection: false,
-  rewrite_message_cache_control: false,
-  enable_client_dateline_normalization: true,
+  // OpenAI Codex identity
   openai_codex_user_agent: "",
   openai_codex_client_version: "",
   openai_codex_client_version_synced: "",
@@ -1134,19 +1125,9 @@ async function saveSettings() {
       fallback_model_openai: form.fallback_model_openai,
       fallback_model_gemini: form.fallback_model_gemini,
       fallback_model_antigravity: form.fallback_model_antigravity,
-      enable_identity_patch: form.enable_identity_patch,
-      identity_patch_prompt: form.identity_patch_prompt,
       min_claude_code_version: form.min_claude_code_version,
       max_claude_code_version: form.max_claude_code_version,
       allow_ungrouped_key_scheduling: form.allow_ungrouped_key_scheduling,
-      enable_fingerprint_unification: form.enable_fingerprint_unification,
-      enable_metadata_passthrough: form.enable_metadata_passthrough,
-      enable_cch_signing: form.enable_cch_signing,
-      enable_anthropic_cache_ttl_1h_injection:
-        form.enable_anthropic_cache_ttl_1h_injection,
-      rewrite_message_cache_control: form.rewrite_message_cache_control,
-      enable_client_dateline_normalization:
-        form.enable_client_dateline_normalization,
       openai_codex_user_agent:
         form.openai_codex_user_agent?.trim() || "",
       openai_codex_client_version:

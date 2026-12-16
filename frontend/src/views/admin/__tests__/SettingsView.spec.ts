@@ -311,8 +311,6 @@ const baseSettingsResponse = {
   fallback_model_openai: "",
   fallback_model_gemini: "",
   fallback_model_antigravity: "",
-  enable_identity_patch: false,
-  identity_patch_prompt: "",
   ops_monitoring_enabled: false,
   ops_realtime_monitoring_enabled: false,
   ops_query_mode_default: "auto",
@@ -320,12 +318,6 @@ const baseSettingsResponse = {
   min_claude_code_version: "",
   max_claude_code_version: "",
   allow_ungrouped_key_scheduling: false,
-  enable_fingerprint_unification: true,
-  enable_metadata_passthrough: false,
-  enable_cch_signing: false,
-  enable_anthropic_cache_ttl_1h_injection: false,
-  rewrite_message_cache_control: false,
-  enable_client_dateline_normalization: true,
   openai_codex_user_agent: "",
   payment_enabled: true,
   payment_min_amount: 1,
@@ -552,45 +544,7 @@ describe("admin SettingsView payment visible method controls", () => {
     expect(payload).not.toHaveProperty("payment_visible_method_wxpay_enabled");
   });
 
-  it("submits Anthropic cache TTL injection gateway setting", async () => {
-    getSettings.mockResolvedValueOnce({
-      ...baseSettingsResponse,
-      enable_anthropic_cache_ttl_1h_injection: true,
-    });
 
-    const wrapper = mountView();
-
-    await flushPromises();
-    await wrapper.find("form").trigger("submit.prevent");
-    await flushPromises();
-
-    expect(updateSettings).toHaveBeenCalledTimes(1);
-    expect(updateSettings).toHaveBeenCalledWith(
-      expect.objectContaining({
-        enable_anthropic_cache_ttl_1h_injection: true,
-      }),
-    );
-  });
-
-  it("submits message cache_control rewrite gateway setting", async () => {
-    getSettings.mockResolvedValueOnce({
-      ...baseSettingsResponse,
-      rewrite_message_cache_control: true,
-    });
-
-    const wrapper = mountView();
-
-    await flushPromises();
-    await wrapper.find("form").trigger("submit.prevent");
-    await flushPromises();
-
-    expect(updateSettings).toHaveBeenCalledTimes(1);
-    expect(updateSettings).toHaveBeenCalledWith(
-      expect.objectContaining({
-        rewrite_message_cache_control: true,
-      }),
-    );
-  });
 
   it("updates provider enablement immediately and reloads providers", async () => {
     const provider = {

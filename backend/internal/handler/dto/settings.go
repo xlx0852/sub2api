@@ -30,16 +30,16 @@ type SystemSettings struct {
 	TurnstileSecretKeyConfigured bool   `json:"turnstile_secret_key_configured"`
 	APIKeyACLTrustForwardedIP    bool   `json:"api_key_acl_trust_forwarded_ip"`
 
-	SiteName             string           `json:"site_name"`
-	SiteLogo             string           `json:"site_logo"`
-	SiteSubtitle         string           `json:"site_subtitle"`
-	APIBaseURL           string           `json:"api_base_url"`
-	ContactInfo          string           `json:"contact_info"`
-	DocURL               string           `json:"doc_url"`
-	HomeContent          string           `json:"home_content"`
-	HideCcsImportButton  bool             `json:"hide_ccs_import_button"`
-	TableDefaultPageSize int              `json:"table_default_page_size"`
-	TablePageSizeOptions []int            `json:"table_page_size_options"`
+	SiteName             string `json:"site_name"`
+	SiteLogo             string `json:"site_logo"`
+	SiteSubtitle         string `json:"site_subtitle"`
+	APIBaseURL           string `json:"api_base_url"`
+	ContactInfo          string `json:"contact_info"`
+	DocURL               string `json:"doc_url"`
+	HomeContent          string `json:"home_content"`
+	HideCcsImportButton  bool   `json:"hide_ccs_import_button"`
+	TableDefaultPageSize int    `json:"table_default_page_size"`
+	TablePageSizeOptions []int  `json:"table_page_size_options"`
 
 	DefaultConcurrency           int     `json:"default_concurrency"`
 	DefaultBalance               float64 `json:"default_balance"`
@@ -56,10 +56,6 @@ type SystemSettings struct {
 	FallbackModelGemini      string `json:"fallback_model_gemini"`
 	FallbackModelAntigravity string `json:"fallback_model_antigravity"`
 
-	// Identity patch configuration (Claude -> Gemini)
-	EnableIdentityPatch bool   `json:"enable_identity_patch"`
-	IdentityPatchPrompt string `json:"identity_patch_prompt"`
-
 	// Ops monitoring (vNext)
 	OpsMonitoringEnabled         bool   `json:"ops_monitoring_enabled"`
 	OpsRealtimeMonitoringEnabled bool   `json:"ops_realtime_monitoring_enabled"`
@@ -75,17 +71,11 @@ type SystemSettings struct {
 	// Backend Mode
 	BackendModeEnabled bool `json:"backend_mode_enabled"`
 
-	// Gateway forwarding behavior
-	EnableFingerprintUnification       bool   `json:"enable_fingerprint_unification"`
-	EnableMetadataPassthrough          bool   `json:"enable_metadata_passthrough"`
-	EnableCCHSigning                   bool   `json:"enable_cch_signing"`
-	EnableAnthropicCacheTTL1hInjection bool   `json:"enable_anthropic_cache_ttl_1h_injection"`
-	RewriteMessageCacheControl         bool   `json:"rewrite_message_cache_control"`
-	EnableClientDatelineNormalization  bool   `json:"enable_client_dateline_normalization"`
-	OpenAICodexUserAgent               string `json:"openai_codex_user_agent"`
-	OpenAICodexClientVersion           string `json:"openai_codex_client_version"`
-	OpenAICodexClientVersionSynced     string `json:"openai_codex_client_version_synced"`
-	OpenAICodexVersionAutoSyncEnabled  bool   `json:"openai_codex_version_auto_sync_enabled"`
+	// OpenAI Codex identity settings
+	OpenAICodexUserAgent              string `json:"openai_codex_user_agent"`
+	OpenAICodexClientVersion          string `json:"openai_codex_client_version"`
+	OpenAICodexClientVersionSynced    string `json:"openai_codex_client_version_synced"`
+	OpenAICodexVersionAutoSyncEnabled bool   `json:"openai_codex_version_auto_sync_enabled"`
 
 	// codex_cli_only 加固
 

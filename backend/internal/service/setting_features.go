@@ -50,7 +50,6 @@ func (s *SettingService) IsInvitationCodeEnabled(ctx context.Context) bool {
 	return value == "true"
 }
 
-
 // IsAffiliateEnabled 检查是否启用邀请返利功能（总开关）
 func (s *SettingService) IsAffiliateEnabled(ctx context.Context) bool {
 	value, err := s.settingRepo.GetValue(ctx, SettingKeyAffiliateEnabled)
@@ -136,7 +135,6 @@ func (s *SettingService) IsPasswordResetEnabled(ctx context.Context) bool {
 	}
 	return value == "true"
 }
-
 
 // GetSiteName 获取网站名称
 func (s *SettingService) GetSiteName(ctx context.Context) string {
@@ -249,25 +247,6 @@ func (s *SettingService) IsTurnstileEnabled(ctx context.Context) bool {
 // GetTurnstileSecretKey 获取 Turnstile Secret Key
 func (s *SettingService) GetTurnstileSecretKey(ctx context.Context) string {
 	value, err := s.settingRepo.GetValue(ctx, SettingKeyTurnstileSecretKey)
-	if err != nil {
-		return ""
-	}
-	return value
-}
-
-// IsIdentityPatchEnabled 检查是否启用身份补丁（Claude -> Gemini systemInstruction 注入）
-func (s *SettingService) IsIdentityPatchEnabled(ctx context.Context) bool {
-	value, err := s.settingRepo.GetValue(ctx, SettingKeyEnableIdentityPatch)
-	if err != nil {
-		// 默认开启，保持兼容
-		return true
-	}
-	return value == "true"
-}
-
-// GetIdentityPatchPrompt 获取自定义身份补丁提示词（为空表示使用内置默认模板）
-func (s *SettingService) GetIdentityPatchPrompt(ctx context.Context) string {
-	value, err := s.settingRepo.GetValue(ctx, SettingKeyIdentityPatchPrompt)
 	if err != nil {
 		return ""
 	}

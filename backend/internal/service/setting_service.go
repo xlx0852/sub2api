@@ -20,14 +20,12 @@ var (
 type SettingService struct {
 	settingRepo                  SettingRepository
 	cfg                          *config.Config
-	onUpdate                     func() // Callback when settings are updated (for cache invalidation)
-	version                      string // Application version
+	onUpdate                     func()       // Callback when settings are updated (for cache invalidation)
+	version                      string       // Application version
 	versionBoundsCache           atomic.Value // *cachedVersionBounds
 	versionBoundsSF              singleflight.Group
 	backendModeCache             atomic.Value // *cachedBackendMode
 	backendModeSF                singleflight.Group
-	gatewayForwardingCache       atomic.Value // *cachedGatewayForwardingSettings
-	gatewayForwardingSF          singleflight.Group
 	schedulerScoringRolloutCache atomic.Value // *cachedSchedulerScoringRollout
 	schedulerScoringRolloutSF    singleflight.Group
 	openAICodexUACache           atomic.Value // *cachedOpenAICodexUserAgent

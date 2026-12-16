@@ -45,16 +45,16 @@ type UpdateSettingsRequest struct {
 	APIKeyACLTrustForwardedIP *bool `json:"api_key_acl_trust_forwarded_ip"`
 
 	// OEM设置
-	SiteName             string                `json:"site_name"`
-	SiteLogo             string                `json:"site_logo"`
-	SiteSubtitle         string                `json:"site_subtitle"`
-	APIBaseURL           string                `json:"api_base_url"`
-	ContactInfo          string                `json:"contact_info"`
-	DocURL               string                `json:"doc_url"`
-	HomeContent          string                `json:"home_content"`
-	HideCcsImportButton  bool                  `json:"hide_ccs_import_button"`
-	TableDefaultPageSize int                   `json:"table_default_page_size"`
-	TablePageSizeOptions []int                 `json:"table_page_size_options"`
+	SiteName             string `json:"site_name"`
+	SiteLogo             string `json:"site_logo"`
+	SiteSubtitle         string `json:"site_subtitle"`
+	APIBaseURL           string `json:"api_base_url"`
+	ContactInfo          string `json:"contact_info"`
+	DocURL               string `json:"doc_url"`
+	HomeContent          string `json:"home_content"`
+	HideCcsImportButton  bool   `json:"hide_ccs_import_button"`
+	TableDefaultPageSize int    `json:"table_default_page_size"`
+	TablePageSizeOptions []int  `json:"table_page_size_options"`
 
 	// 默认配置
 	DefaultConcurrency                     int      `json:"default_concurrency"`
@@ -76,10 +76,6 @@ type UpdateSettingsRequest struct {
 	FallbackModelGemini      string `json:"fallback_model_gemini"`
 	FallbackModelAntigravity string `json:"fallback_model_antigravity"`
 
-	// Identity patch configuration (Claude -> Gemini)
-	EnableIdentityPatch bool   `json:"enable_identity_patch"`
-	IdentityPatchPrompt string `json:"identity_patch_prompt"`
-
 	// Ops monitoring (vNext)
 	OpsMonitoringEnabled         *bool   `json:"ops_monitoring_enabled"`
 	OpsRealtimeMonitoringEnabled *bool   `json:"ops_realtime_monitoring_enabled"`
@@ -95,16 +91,9 @@ type UpdateSettingsRequest struct {
 	// Backend Mode
 	BackendModeEnabled bool `json:"backend_mode_enabled"`
 
-	// Gateway forwarding behavior
-	EnableFingerprintUnification       *bool   `json:"enable_fingerprint_unification"`
-	EnableMetadataPassthrough          *bool   `json:"enable_metadata_passthrough"`
-	EnableCCHSigning                   *bool   `json:"enable_cch_signing"`
-	EnableAnthropicCacheTTL1hInjection *bool   `json:"enable_anthropic_cache_ttl_1h_injection"`
-	RewriteMessageCacheControl         *bool   `json:"rewrite_message_cache_control"`
-	EnableClientDatelineNormalization  *bool   `json:"enable_client_dateline_normalization"`
-	OpenAICodexUserAgent               *string `json:"openai_codex_user_agent"`
-	OpenAICodexClientVersion           *string `json:"openai_codex_client_version"`
-	OpenAICodexVersionAutoSyncEnabled  *bool   `json:"openai_codex_version_auto_sync_enabled"`
+	OpenAICodexUserAgent              *string `json:"openai_codex_user_agent"`
+	OpenAICodexClientVersion          *string `json:"openai_codex_client_version"`
+	OpenAICodexVersionAutoSyncEnabled *bool   `json:"openai_codex_version_auto_sync_enabled"`
 
 	// codex_cli_only 加固（global-only）
 
@@ -444,8 +433,6 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		FallbackModelOpenAI:          req.FallbackModelOpenAI,
 		FallbackModelGemini:          req.FallbackModelGemini,
 		FallbackModelAntigravity:     req.FallbackModelAntigravity,
-		EnableIdentityPatch:          req.EnableIdentityPatch,
-		IdentityPatchPrompt:          req.IdentityPatchPrompt,
 		MinClaudeCodeVersion:         req.MinClaudeCodeVersion,
 		MaxClaudeCodeVersion:         req.MaxClaudeCodeVersion,
 		AllowUngroupedKeyScheduling:  req.AllowUngroupedKeyScheduling,
@@ -479,42 +466,6 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 				return *req.OpsMetricsIntervalSeconds
 			}
 			return previousSettings.OpsMetricsIntervalSeconds
-		}(),
-		EnableFingerprintUnification: func() bool {
-			if req.EnableFingerprintUnification != nil {
-				return *req.EnableFingerprintUnification
-			}
-			return previousSettings.EnableFingerprintUnification
-		}(),
-		EnableMetadataPassthrough: func() bool {
-			if req.EnableMetadataPassthrough != nil {
-				return *req.EnableMetadataPassthrough
-			}
-			return previousSettings.EnableMetadataPassthrough
-		}(),
-		EnableCCHSigning: func() bool {
-			if req.EnableCCHSigning != nil {
-				return *req.EnableCCHSigning
-			}
-			return previousSettings.EnableCCHSigning
-		}(),
-		EnableAnthropicCacheTTL1hInjection: func() bool {
-			if req.EnableAnthropicCacheTTL1hInjection != nil {
-				return *req.EnableAnthropicCacheTTL1hInjection
-			}
-			return previousSettings.EnableAnthropicCacheTTL1hInjection
-		}(),
-		RewriteMessageCacheControl: func() bool {
-			if req.RewriteMessageCacheControl != nil {
-				return *req.RewriteMessageCacheControl
-			}
-			return previousSettings.RewriteMessageCacheControl
-		}(),
-		EnableClientDatelineNormalization: func() bool {
-			if req.EnableClientDatelineNormalization != nil {
-				return *req.EnableClientDatelineNormalization
-			}
-			return previousSettings.EnableClientDatelineNormalization
 		}(),
 		OpenAICodexUserAgent: func() string {
 			if req.OpenAICodexUserAgent != nil {
@@ -757,8 +708,6 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		FallbackModelOpenAI:                          updatedSettings.FallbackModelOpenAI,
 		FallbackModelGemini:                          updatedSettings.FallbackModelGemini,
 		FallbackModelAntigravity:                     updatedSettings.FallbackModelAntigravity,
-		EnableIdentityPatch:                          updatedSettings.EnableIdentityPatch,
-		IdentityPatchPrompt:                          updatedSettings.IdentityPatchPrompt,
 		OpsMonitoringEnabled:                         updatedSettings.OpsMonitoringEnabled,
 		OpsRealtimeMonitoringEnabled:                 updatedSettings.OpsRealtimeMonitoringEnabled,
 		OpsQueryModeDefault:                          updatedSettings.OpsQueryModeDefault,
@@ -767,12 +716,6 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		MaxClaudeCodeVersion:                         updatedSettings.MaxClaudeCodeVersion,
 		AllowUngroupedKeyScheduling:                  updatedSettings.AllowUngroupedKeyScheduling,
 		BackendModeEnabled:                           updatedSettings.BackendModeEnabled,
-		EnableFingerprintUnification:                 updatedSettings.EnableFingerprintUnification,
-		EnableMetadataPassthrough:                    updatedSettings.EnableMetadataPassthrough,
-		EnableCCHSigning:                             updatedSettings.EnableCCHSigning,
-		EnableAnthropicCacheTTL1hInjection:           updatedSettings.EnableAnthropicCacheTTL1hInjection,
-		RewriteMessageCacheControl:                   updatedSettings.RewriteMessageCacheControl,
-		EnableClientDatelineNormalization:            updatedSettings.EnableClientDatelineNormalization,
 		OpenAICodexUserAgent:                         updatedSettings.OpenAICodexUserAgent,
 		OpenAICodexClientVersion:                     updatedSettings.OpenAICodexClientVersion,
 		OpenAICodexClientVersionSynced:               updatedSettings.OpenAICodexClientVersionSynced,

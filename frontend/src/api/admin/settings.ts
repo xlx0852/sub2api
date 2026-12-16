@@ -311,10 +311,6 @@ export interface SystemSettings {
   fallback_model_gemini: string;
   fallback_model_antigravity: string;
 
-  // Identity patch configuration (Claude -> Gemini)
-  enable_identity_patch: boolean;
-  identity_patch_prompt: string;
-
   // Ops Monitoring (vNext)
   ops_monitoring_enabled: boolean;
   ops_realtime_monitoring_enabled: boolean;
@@ -328,13 +324,7 @@ export interface SystemSettings {
   // 分组隔离
   allow_ungrouped_key_scheduling: boolean;
 
-  // Gateway forwarding behavior
-  enable_fingerprint_unification: boolean;
-  enable_metadata_passthrough: boolean;
-  enable_cch_signing: boolean;
-  enable_anthropic_cache_ttl_1h_injection: boolean;
-  rewrite_message_cache_control: boolean;
-  enable_client_dateline_normalization: boolean;
+  // OpenAI Codex identity
   openai_codex_user_agent: string;
   openai_codex_client_version: string;
   openai_codex_client_version_synced: string;
@@ -463,8 +453,6 @@ export interface UpdateSettingsRequest {
   fallback_model_openai?: string;
   fallback_model_gemini?: string;
   fallback_model_antigravity?: string;
-  enable_identity_patch?: boolean;
-  identity_patch_prompt?: string;
   ops_monitoring_enabled?: boolean;
   ops_realtime_monitoring_enabled?: boolean;
   ops_query_mode_default?: "auto" | "raw" | "preagg" | string;
@@ -472,12 +460,6 @@ export interface UpdateSettingsRequest {
   min_claude_code_version?: string;
   max_claude_code_version?: string;
   allow_ungrouped_key_scheduling?: boolean;
-  enable_fingerprint_unification?: boolean;
-  enable_metadata_passthrough?: boolean;
-  enable_cch_signing?: boolean;
-  enable_anthropic_cache_ttl_1h_injection?: boolean;
-  rewrite_message_cache_control?: boolean;
-  enable_client_dateline_normalization?: boolean;
   openai_codex_user_agent?: string;
   openai_codex_client_version?: string;
   openai_codex_version_auto_sync_enabled?: boolean;
