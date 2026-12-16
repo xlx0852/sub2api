@@ -120,7 +120,7 @@ func (r *UsageSettlementRecovery) retrieveStoredResponse(ctx context.Context, ac
 	if err != nil {
 		return nil, err
 	}
-	target := strings.TrimRight(buildOpenAIEndpointURL(validated, "/v1/responses"), "/") + "/" + url.PathEscape(responseID)
+	target := strings.TrimRight(buildOpenAIInferenceEndpointURL(validated, "/v1/responses"), "/") + "/" + url.PathEscape(responseID)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
 		return nil, err

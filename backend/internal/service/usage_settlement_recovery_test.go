@@ -48,7 +48,7 @@ func TestUsageSettlementRecoveryRetrievesStoredResponseAndHandsOffReady(t *testi
 		"model":"gpt-5.1","usage":{"input_tokens":15,"output_tokens":4,"input_tokens_details":{"cached_tokens":5}}
 	}`}
 	coordinator := &usageSettlementCoordinatorFake{enabled: true, authoritative: true}
-	svc := newOpenAIRecordUsageServiceForTest(nil, &openAIRecordUsageUserRepoStub{}, &openAIRecordUsageSubRepoStub{}, nil)
+	svc := newOpenAIRecordUsageServiceForTest(nil, &openAIRecordUsageUserRepoStub{}, nil)
 	svc.accountRepo = stubOpenAIAccountRepo{accounts: []Account{account}}
 	svc.httpUpstream = upstream
 	svc.SetUsageSettlementCoordinator(coordinator)
@@ -88,7 +88,7 @@ func TestUsageSettlementRecoveryLeavesRetrieve404ForReconciliation(t *testing.T)
 		"api_key": "test-only-key", "base_url": "https://api.openai.com/v1",
 	}}
 	upstream := &usageSettlementRecoveryHTTPUpstream{status: http.StatusNotFound, body: `{}`}
-	svc := newOpenAIRecordUsageServiceForTest(nil, &openAIRecordUsageUserRepoStub{}, &openAIRecordUsageSubRepoStub{}, nil)
+	svc := newOpenAIRecordUsageServiceForTest(nil, &openAIRecordUsageUserRepoStub{}, nil)
 	svc.accountRepo = stubOpenAIAccountRepo{accounts: []Account{account}}
 	svc.httpUpstream = upstream
 	recovery := NewUsageSettlementRecovery(svc, svc.accountRepo, &usageSettlementRecoveryAPIKeyRepo{key: apiKey})

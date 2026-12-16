@@ -12,7 +12,6 @@ type AdminHandlers struct {
 	Account               *admin.AccountHandler
 	Backup                *admin.BackupHandler
 	OpenAIOAuth           *admin.OpenAIOAuthHandler
-	GeminiOAuth           *admin.GeminiOAuthHandler
 	GrokOAuth             *admin.GrokOAuthHandler
 	KimiOAuth             *admin.KimiOAuthHandler
 	MirasimOAuth          *admin.MirasimOAuthHandler

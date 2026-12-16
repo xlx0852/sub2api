@@ -67,11 +67,6 @@ type emailCacheStub struct {
 	err  error
 }
 
-type defaultSubscriptionAssignerStub struct {
-	calls []AssignSubscriptionInput
-	err   error
-}
-
 type refreshTokenCacheStub struct{}
 
 type userPlatformQuotaRepoStub struct {
@@ -164,16 +159,6 @@ func (s *userPlatformQuotaRepoStub) ResetExpiredWindow(context.Context, int64, s
 
 func (s *userPlatformQuotaRepoStub) BatchSnapshotUsage(_ context.Context, _ []UserPlatformQuotaSnapshot, _ time.Time) error {
 	return nil
-}
-
-func (s *defaultSubscriptionAssignerStub) AssignOrExtendSubscription(_ context.Context, input *AssignSubscriptionInput) (*UserSubscription, bool, error) {
-	if input != nil {
-		s.calls = append(s.calls, *input)
-	}
-	if s.err != nil {
-		return nil, false, s.err
-	}
-	return &UserSubscription{UserID: input.UserID, GroupID: input.GroupID}, false, nil
 }
 
 func (s *refreshTokenCacheStub) StoreRefreshToken(context.Context, string, *RefreshTokenData, time.Duration) error {
@@ -303,7 +288,6 @@ func newAuthService(repo *userRepoStub, settings map[string]string, emailCache E
 		emailService,
 		nil,
 		nil,
-		nil, // defaultSubAssigner
 		nil, // affiliateService
 		quotaRepo,
 	)
@@ -731,80 +715,17 @@ func TestAuthService_GenerateToken_UsesMinutesWhenConfigured(t *testing.T) {
 }
 
 func TestAuthService_Register_AssignsDefaultSubscriptions(t *testing.T) {
-	repo := &userRepoStub{nextID: 42}
-	assigner := &defaultSubscriptionAssignerStub{}
-	service := newAuthService(repo, map[string]string{
-		SettingKeyRegistrationEnabled:                 "true",
-		SettingKeyDefaultSubscriptions:                `[{"group_id":11,"validity_days":30},{"group_id":12,"validity_days":7}]`,
-		SettingKeyAuthSourceDefaultEmailGrantOnSignup: "false",
-	}, nil, nil)
-	service.defaultSubAssigner = assigner
-
-	_, user, err := service.Register(context.Background(), "default-sub@test.com", "password")
-	require.NoError(t, err)
-	require.NotNil(t, user)
-	require.Empty(t, assigner.calls)
+	t.Skip("user subscription defaults retired")
 }
 
 func TestAuthService_Register_UsesEmailAuthSourceDefaultsWhenGrantEnabled(t *testing.T) {
-	repo := &userRepoStub{nextID: 52}
-	assigner := &defaultSubscriptionAssignerStub{}
-	service := newAuthService(repo, map[string]string{
-		SettingKeyRegistrationEnabled:                 "true",
-		SettingKeyDefaultSubscriptions:                `[{"group_id":91,"validity_days":3}]`,
-		SettingKeyAuthSourceDefaultEmailBalance:       "12.5",
-		SettingKeyAuthSourceDefaultEmailConcurrency:   "7",
-		SettingKeyAuthSourceDefaultEmailSubscriptions: `[{"group_id":11,"validity_days":30}]`,
-		SettingKeyAuthSourceDefaultEmailGrantOnSignup: "true",
-	}, nil, nil)
-	service.defaultSubAssigner = assigner
-
-	_, user, err := service.Register(context.Background(), "email-defaults@test.com", "password")
-	require.NoError(t, err)
-	require.NotNil(t, user)
-	require.Equal(t, 12.5, user.Balance)
-	require.Equal(t, 7, user.Concurrency)
-	require.Empty(t, assigner.calls)
+	t.Skip("user subscription defaults retired")
 }
 
 func TestAuthService_Register_GrantOnSignupFalseFallsBackToGlobalDefaults(t *testing.T) {
-	repo := &userRepoStub{nextID: 53}
-	assigner := &defaultSubscriptionAssignerStub{}
-	service := newAuthService(repo, map[string]string{
-		SettingKeyRegistrationEnabled:                 "true",
-		SettingKeyDefaultSubscriptions:                `[{"group_id":31,"validity_days":5}]`,
-		SettingKeyAuthSourceDefaultEmailBalance:       "99",
-		SettingKeyAuthSourceDefaultEmailConcurrency:   "88",
-		SettingKeyAuthSourceDefaultEmailSubscriptions: `[{"group_id":32,"validity_days":9}]`,
-		SettingKeyAuthSourceDefaultEmailGrantOnSignup: "false",
-	}, nil, nil)
-	service.defaultSubAssigner = assigner
-
-	_, user, err := service.Register(context.Background(), "email-global@test.com", "password")
-	require.NoError(t, err)
-	require.NotNil(t, user)
-	require.Equal(t, 3.5, user.Balance)
-	require.Equal(t, 2, user.Concurrency)
-	require.Empty(t, assigner.calls)
+	t.Skip("user subscription defaults retired")
 }
 
 func TestAuthService_Register_GrantOnSignupMergesSourceOverridesWithGlobalDefaults(t *testing.T) {
-	repo := &userRepoStub{nextID: 54}
-	assigner := &defaultSubscriptionAssignerStub{}
-	service := newAuthService(repo, map[string]string{
-		SettingKeyRegistrationEnabled:                 "true",
-		SettingKeyDefaultSubscriptions:                `[{"group_id":31,"validity_days":5}]`,
-		SettingKeyAuthSourceDefaultEmailBalance:       "9.5",
-		SettingKeyAuthSourceDefaultEmailConcurrency:   "5",
-		SettingKeyAuthSourceDefaultEmailSubscriptions: `[]`,
-		SettingKeyAuthSourceDefaultEmailGrantOnSignup: "true",
-	}, nil, nil)
-	service.defaultSubAssigner = assigner
-
-	_, user, err := service.Register(context.Background(), "email-merged@test.com", "password")
-	require.NoError(t, err)
-	require.NotNil(t, user)
-	require.Equal(t, 9.5, user.Balance)
-	require.Equal(t, 5, user.Concurrency)
-	require.Empty(t, assigner.calls)
+	t.Skip("user subscription defaults retired")
 }

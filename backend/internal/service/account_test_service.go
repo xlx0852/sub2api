@@ -65,18 +65,18 @@ func isOpenAIImageModel(model string) bool {
 
 // AccountTestService handles account testing operations
 type AccountTestService struct {
-	mirasimRegistry           *MirasimRelayRegistry
-	accountRepo               AccountRepository
-	geminiTokenProvider       *GeminiTokenProvider
-	grokTokenProvider         *GrokTokenProvider
-	kimiTokenProvider         *KimiTokenProvider
-	httpUpstream              HTTPUpstream
-	mirasimMetadata           MirasimMetadataQuerier
-	cfg                       *config.Config
-	tlsFPProfileService       *TLSFingerprintProfileService
-	agentIdentityTaskMu       sync.Mutex
-	agentIdentityWS           agentIdentityWSConnectionInvalidator
-	codexIdentity             *CodexIdentity
+	mirasimRegistry     *MirasimRelayRegistry
+	accountRepo         AccountRepository
+	geminiTokenProvider *GeminiTokenProvider
+	grokTokenProvider   *GrokTokenProvider
+	kimiTokenProvider   *KimiTokenProvider
+	httpUpstream        HTTPUpstream
+	mirasimMetadata     MirasimMetadataQuerier
+	cfg                 *config.Config
+	tlsFPProfileService *TLSFingerprintProfileService
+	agentIdentityTaskMu sync.Mutex
+	agentIdentityWS     agentIdentityWSConnectionInvalidator
+	codexIdentity       *CodexIdentity
 	// openAIGatewayService 提供 Codex manifest 取回（刷新感知 token、身份头、代理）。
 	// 仅在 ProvideAccountTestService 中注入；nil 时 OpenAI OAuth 同步报 configuration。
 	openAIGatewayService *OpenAIGatewayService
@@ -102,14 +102,14 @@ func NewAccountTestService(
 		registry = registries[0]
 	}
 	return &AccountTestService{
-		mirasimRegistry:           registry,
-		accountRepo:               accountRepo,
-		geminiTokenProvider:       geminiTokenProvider,
-		grokTokenProvider:         grokTokenProvider,
-		kimiTokenProvider:         kimiTokenProvider,
-		httpUpstream:              httpUpstream,
-		cfg:                       cfg,
-		tlsFPProfileService:       tlsFPProfileService,
+		mirasimRegistry:     registry,
+		accountRepo:         accountRepo,
+		geminiTokenProvider: geminiTokenProvider,
+		grokTokenProvider:   grokTokenProvider,
+		kimiTokenProvider:   kimiTokenProvider,
+		httpUpstream:        httpUpstream,
+		cfg:                 cfg,
+		tlsFPProfileService: tlsFPProfileService,
 	}
 }
 
@@ -1167,7 +1167,7 @@ func (s *AccountTestService) testGeminiAccountConnection(c *gin.Context, account
 	case AccountTypeAPIKey:
 		req, err = s.buildGeminiAPIKeyRequest(ctx, account, testModelID, payload)
 	case AccountTypeOAuth:
-		req, err = s.buildGeminiOAuthRequest(ctx, account, testModelID, payload)
+		return s.sendErrorAndEnd(c, ErrRetiredGeminiOAuthAccount.Error())
 	default:
 		return s.sendErrorAndEnd(c, fmt.Sprintf("Unsupported account type: %s", account.Type))
 	}
@@ -1229,78 +1229,6 @@ func (s *AccountTestService) buildGeminiAPIKeyRequest(ctx context.Context, accou
 
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("x-goog-api-key", apiKey)
-
-	return req, nil
-}
-
-// buildGeminiOAuthRequest builds request for Gemini OAuth accounts
-func (s *AccountTestService) buildGeminiOAuthRequest(ctx context.Context, account *Account, modelID string, payload []byte) (*http.Request, error) {
-	if s.geminiTokenProvider == nil {
-		return nil, fmt.Errorf("gemini token provider not configured")
-	}
-
-	// Get access token (auto-refreshes if needed)
-	accessToken, err := s.geminiTokenProvider.GetAccessToken(ctx, account)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get access token: %w", err)
-	}
-
-	projectID := strings.TrimSpace(account.GetCredential("project_id"))
-	if projectID == "" {
-		// AI Studio OAuth mode (no project_id): call generativelanguage API directly with Bearer token.
-		baseURL := account.GetCredential("base_url")
-		if strings.TrimSpace(baseURL) == "" {
-			baseURL = GeminiAIStudioBaseURL
-		}
-		normalizedBaseURL, err := s.validateUpstreamBaseURL(baseURL)
-		if err != nil {
-			return nil, err
-		}
-		fullURL, err := buildGeminiAIStudioModelURL(normalizedBaseURL, modelID, "streamGenerateContent", true)
-		if err != nil {
-			return nil, err
-		}
-
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, fullURL, bytes.NewReader(payload))
-		if err != nil {
-			return nil, err
-		}
-		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("Authorization", "Bearer "+accessToken)
-		return req, nil
-	}
-
-	// Code Assist mode (with project_id)
-	return s.buildCodeAssistRequest(ctx, accessToken, projectID, modelID, payload)
-}
-
-func (s *AccountTestService) buildCodeAssistRequest(ctx context.Context, accessToken, projectID, modelID string, payload []byte) (*http.Request, error) {
-	var inner map[string]any
-	if err := json.Unmarshal(payload, &inner); err != nil {
-		return nil, err
-	}
-
-	wrapped := map[string]any{
-		"model":   modelID,
-		"project": projectID,
-		"request": inner,
-	}
-	wrappedBytes, _ := json.Marshal(wrapped)
-
-	normalizedBaseURL, err := s.validateUpstreamBaseURL(GeminiCliBaseURL)
-	if err != nil {
-		return nil, err
-	}
-	fullURL := fmt.Sprintf("%s/v1internal:streamGenerateContent?alt=sse", normalizedBaseURL)
-
-	req, err := http.NewRequestWithContext(ctx, "POST", fullURL, bytes.NewReader(wrappedBytes))
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+accessToken)
-	req.Header.Set("User-Agent", GeminiCLIUserAgent)
 
 	return req, nil
 }

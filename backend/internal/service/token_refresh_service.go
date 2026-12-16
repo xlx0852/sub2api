@@ -43,7 +43,6 @@ type TokenRefreshService struct {
 func NewTokenRefreshService(
 	accountRepo AccountRepository,
 	openaiOAuthService *OpenAIOAuthService,
-	geminiOAuthService *GeminiOAuthService,
 	cacheInvalidator TokenCacheInvalidator,
 	schedulerCache SchedulerCache,
 	cfg *config.Config,
@@ -62,7 +61,6 @@ func NewTokenRefreshService(
 
 	openAIRefresher := NewOpenAITokenRefresher(openaiOAuthService, accountRepo)
 
-	geminiRefresher := NewGeminiTokenRefresher(geminiOAuthService)
 	var grokOAuthService *GrokOAuthService
 	if len(grokOAuthServices) > 0 {
 		grokOAuthService = grokOAuthServices[0]
@@ -72,14 +70,12 @@ func NewTokenRefreshService(
 	// 注册平台特定的刷新器（TokenRefresher 接口）
 	s.refreshers = []TokenRefresher{
 		openAIRefresher,
-		geminiRefresher,
 		grokRefresher,
 	}
 
 	// 注册对应的 OAuthRefreshExecutor（带 CacheKey 方法）
 	s.executors = []OAuthRefreshExecutor{
 		openAIRefresher,
-		geminiRefresher,
 		grokRefresher,
 	}
 
@@ -427,7 +423,6 @@ func (s *TokenRefreshService) postRefreshActions(ctx context.Context, account *A
 	s.ensureOpenAIPrivacy(ctx, account)
 }
 
-
 // errRefreshSkipped 表示刷新被跳过（锁竞争或已被其他路径刷新），不计入 failed 或 refreshed
 var errRefreshSkipped = fmt.Errorf("refresh skipped")
 
@@ -508,4 +503,3 @@ func (s *TokenRefreshService) ensureOpenAIPrivacy(ctx context.Context, account *
 		)
 	}
 }
-

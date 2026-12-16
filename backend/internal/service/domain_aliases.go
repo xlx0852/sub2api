@@ -64,6 +64,7 @@ var ErrAccountNotInFallback = domain.ErrAccountNotInFallback
 var ErrAccountNotSchedulable = domain.ErrAccountNotSchedulable
 var ErrRetiredBedrockAccount = domain.ErrRetiredBedrockAccount
 var ErrRetiredVertexServiceAccount = domain.ErrRetiredVertexServiceAccount
+var ErrRetiredGeminiOAuthAccount = domain.ErrRetiredGeminiOAuthAccount
 var ErrRetiredClaudeOAuthAccount = domain.ErrRetiredClaudeOAuthAccount
 
 // ErrVertexServiceAccountOnboardingDisabled is retained as an alias for existing tests and call sites.
@@ -99,7 +100,6 @@ const FallbackModeNone = domain.FallbackModeNone
 const FallbackModeProxy = domain.FallbackModeProxy
 
 type Fingerprint = domain.Fingerprint
-type GeminiTokenResponse = domain.GeminiTokenResponse
 type GeminiUsageTotals = domain.GeminiUsageTotals
 type GitHubRelease = domain.GitHubRelease
 type GroupAccountCapacityRow = domain.GroupAccountCapacityRow
@@ -255,8 +255,6 @@ const StatusAPIKeyActive = domain.StatusAPIKeyActive
 const StatusAPIKeyDisabled = domain.StatusAPIKeyDisabled
 const StatusAPIKeyQuotaExhausted = domain.StatusAPIKeyQuotaExhausted
 const StatusAPIKeyInactive = domain.StatusAPIKeyInactive
-
-
 
 type TempUnschedState = domain.TempUnschedState
 type TotpLoginSession = domain.TotpLoginSession

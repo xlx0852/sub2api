@@ -6,8 +6,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/pkg/modelcatalog"
 )
 
-// Gemini upstream constants kept for residual AI Studio / legacy test paths.
-// Standalone Gemini supplier and Gemini CLI OAuth are retired.
+// Gemini upstream constants kept for residual API-key and legacy compatibility paths.
 const (
 	GeminiAIStudioBaseURL = "https://generativelanguage.googleapis.com"
 	GeminiCliBaseURL      = "https://daily-cloudcode-pa.googleapis.com"

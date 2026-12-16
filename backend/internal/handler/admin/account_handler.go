@@ -34,12 +34,11 @@ import (
 
 // AccountHandler handles admin account management
 type AccountHandler struct {
-	adminService            service.AdminService
-	openaiOAuthService      *service.OpenAIOAuthService
-	geminiOAuthService      *service.GeminiOAuthService
-	rateLimitService        *service.RateLimitService
-	accountUsageService     *service.AccountUsageService
-	accountTestService      *service.AccountTestService
+	adminService        service.AdminService
+	openaiOAuthService  *service.OpenAIOAuthService
+	rateLimitService    *service.RateLimitService
+	accountUsageService *service.AccountUsageService
+	accountTestService  *service.AccountTestService
 	// upstreamModels 只暴露「取上游可用模型清单」一个方法，便于单测注入桩；
 	// 生产值就是 accountTestService（nil 时保持 nil interface，语义同旧字段）。
 	upstreamModels        upstreamModelsFetcher
@@ -55,7 +54,6 @@ type AccountHandler struct {
 func NewAccountHandler(
 	adminService service.AdminService,
 	openaiOAuthService *service.OpenAIOAuthService,
-	geminiOAuthService *service.GeminiOAuthService,
 	rateLimitService *service.RateLimitService,
 	accountUsageService *service.AccountUsageService,
 	accountTestService *service.AccountTestService,
@@ -71,17 +69,16 @@ func NewAccountHandler(
 		upstreamModels = accountTestService
 	}
 	return &AccountHandler{
-		adminService:            adminService,
-		openaiOAuthService:      openaiOAuthService,
-		geminiOAuthService:      geminiOAuthService,
-		rateLimitService:        rateLimitService,
-		accountUsageService:     accountUsageService,
-		accountTestService:      accountTestService,
-		upstreamModels:          upstreamModels,
-		scheduledTestService:    scheduledTestService,
-		concurrencyService:      concurrencyService,
-		crsSyncService:          crsSyncService,
-		tokenCacheInvalidator:   tokenCacheInvalidator,
+		adminService:          adminService,
+		openaiOAuthService:    openaiOAuthService,
+		rateLimitService:      rateLimitService,
+		accountUsageService:   accountUsageService,
+		accountTestService:    accountTestService,
+		upstreamModels:        upstreamModels,
+		scheduledTestService:  scheduledTestService,
+		concurrencyService:    concurrencyService,
+		crsSyncService:        crsSyncService,
+		tokenCacheInvalidator: tokenCacheInvalidator,
 	}
 }
 
@@ -802,17 +799,7 @@ func (h *AccountHandler) refreshSingleAccount(ctx context.Context, account *serv
 		}
 		newCredentials = service.NormalizeOpenAIPersonalAccessTokenCredentials(account, tokenInfo, newCredentials)
 	} else if account.Platform == service.PlatformGemini {
-		tokenInfo, err := h.geminiOAuthService.RefreshAccountToken(ctx, account)
-		if err != nil {
-			return nil, "", fmt.Errorf("failed to refresh credentials: %w", err)
-		}
-
-		newCredentials = h.geminiOAuthService.BuildAccountCredentials(tokenInfo)
-		for k, v := range account.Credentials {
-			if _, exists := newCredentials[k]; !exists {
-				newCredentials[k] = v
-			}
-		}
+		return nil, "", service.ErrRetiredGeminiOAuthAccount
 	} else {
 		// Anthropic OAuth / Setup Token 供给已退役，此处不再有可用的刷新实现。
 		return nil, "", service.ErrRetiredClaudeOAuthAccount
@@ -2166,7 +2153,6 @@ func (h *AccountHandler) RefreshTier(c *gin.Context) {
 		return
 	}
 
-	_ = h.geminiOAuthService.RefreshAccountGoogleOneTier(ctx, account)
 	response.Error(c, http.StatusGone, "gemini platform/OAuth has been retired")
 }
 
@@ -2222,7 +2208,7 @@ func (h *AccountHandler) BatchRefreshTier(c *gin.Context) {
 	}
 
 	const maxConcurrency = 10
-	g, gctx := errgroup.WithContext(ctx)
+	g, _ := errgroup.WithContext(ctx)
 	g.SetLimit(maxConcurrency)
 
 	var mu sync.Mutex
@@ -2232,19 +2218,12 @@ func (h *AccountHandler) BatchRefreshTier(c *gin.Context) {
 	for _, account := range accounts {
 		acc := account // 闭包捕获
 		g.Go(func() error {
-			if err := h.geminiOAuthService.RefreshAccountGoogleOneTier(gctx, acc); err != nil {
-				mu.Lock()
-				failedCount++
-				errors = append(errors, gin.H{
-					"account_id": acc.ID,
-					"error":      err.Error(),
-				})
-				mu.Unlock()
-				return nil
-			}
-			// retired: never succeeds
 			mu.Lock()
 			failedCount++
+			errors = append(errors, gin.H{
+				"account_id": acc.ID,
+				"error":      service.ErrRetiredGeminiOAuthAccount.Error(),
+			})
 			mu.Unlock()
 			return nil
 		})

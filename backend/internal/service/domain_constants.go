@@ -231,10 +231,6 @@ const (
 	SettingKeyOpsRuntimeLogConfig = "ops_runtime_log_config"
 
 	// =========================
-	// Channel Monitor (渠道监控)
-	// =========================
-
-	// =========================
 	// Overload Cooldown (529)
 	// =========================
 

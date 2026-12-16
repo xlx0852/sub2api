@@ -79,7 +79,6 @@ func TestCreateOrderInTx_WritesProviderSnapshot(t *testing.T) {
 			Email:    user.Email,
 			Username: user.Username,
 		},
-		nil,
 		&PaymentConfig{
 			MaxPendingOrders: 3,
 			OrderTimeoutMin:  30,

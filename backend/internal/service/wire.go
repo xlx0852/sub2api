@@ -55,7 +55,6 @@ func ProvideOpenAIOAuthService(
 func ProvideTokenRefreshService(
 	accountRepo AccountRepository,
 	openaiOAuthService *OpenAIOAuthService,
-	geminiOAuthService *GeminiOAuthService,
 	grokOAuthService *GrokOAuthService,
 	kimiOAuthService *KimiOAuthService,
 	cacheInvalidator TokenCacheInvalidator,
@@ -67,7 +66,7 @@ func ProvideTokenRefreshService(
 	refreshAPI *OAuthRefreshAPI,
 	runtimeBlocker AccountRuntimeBlocker,
 ) *TokenRefreshService {
-	svc := NewTokenRefreshService(accountRepo, openaiOAuthService, geminiOAuthService, cacheInvalidator, schedulerCache, cfg, tempUnschedCache, grokOAuthService)
+	svc := NewTokenRefreshService(accountRepo, openaiOAuthService, cacheInvalidator, schedulerCache, cfg, tempUnschedCache, grokOAuthService)
 	// 注入 OpenAI privacy opt-out 依赖
 	svc.SetPrivacyDeps(privacyClientFactory, proxyRepo)
 	// 注入统一 OAuth 刷新 API（消除 TokenRefreshService 与 TokenProvider 之间的竞争条件）
@@ -241,18 +240,12 @@ func ProvideGrokQuotaService(
 	return svc
 }
 
-// ProvideGeminiTokenProvider creates GeminiTokenProvider with OAuthRefreshAPI injection
+// ProvideGeminiTokenProvider creates the legacy-only Gemini token reader.
 func ProvideGeminiTokenProvider(
 	accountRepo AccountRepository,
 	tokenCache GeminiTokenCache,
-	geminiOAuthService *GeminiOAuthService,
-	refreshAPI *OAuthRefreshAPI,
 ) *GeminiTokenProvider {
-	p := NewGeminiTokenProvider(accountRepo, tokenCache, geminiOAuthService)
-	executor := NewGeminiTokenRefresher(geminiOAuthService)
-	p.SetRefreshAPI(refreshAPI, executor)
-	p.SetRefreshPolicy(GeminiProviderRefreshPolicy())
-	return p
+	return NewGeminiTokenProvider(accountRepo, tokenCache)
 }
 
 // ProvideGrokTokenProvider creates GrokTokenProvider with OAuthRefreshAPI injection.
@@ -708,7 +701,6 @@ var ProviderSet = wire.NewSet(
 	ProvideGrokOAuthService,
 	NewKimiOAuthService,
 	NewMirasimOAuthService,
-	NewGeminiOAuthService,
 	NewGeminiQuotaService,
 	NewCompositeTokenCacheInvalidator,
 	wire.Bind(new(TokenCacheInvalidator), new(*CompositeTokenCacheInvalidator)),

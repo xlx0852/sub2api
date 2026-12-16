@@ -27,7 +27,6 @@ func newGatewayBillingCharacterizationService(usageRepo UsageLogRepository) *Gat
 	return &GatewayService{
 		usageLogRepo:        usageRepo,
 		userRepo:            &openAIRecordUsageUserRepoStub{},
-		userSubRepo:         &openAIRecordUsageSubRepoStub{},
 		cfg:                 cfg,
 		billingService:      NewBillingService(cfg, nil),
 		billingCacheService: &BillingCacheService{},

@@ -13,8 +13,8 @@ import (
 //
 // Why this test exists: before we extracted a named PublicSettingsInjectionPayload
 // type, the inline struct was manually kept in sync with dto.PublicSettings and
-// drifted — ChannelMonitorEnabled was missing, which made the frontend read
-// `undefined` on refresh until the async /api/v1/settings/public round-trip finished.
+// drifted, leaving fields missing from the SSR payload until the async
+// /api/v1/settings/public round-trip finished.
 //
 // This test compares the two JSON-tag sets and fails if injection is missing
 // any field that dto.PublicSettings exposes. Adding a new feature flag with
@@ -27,10 +27,7 @@ func TestPublicSettingsInjectionPayload_SchemaDoesNotDrift(t *testing.T) {
 	dtoKeys := jsonTags(reflect.TypeOf(PublicSettings{}))
 
 	// Fields that legitimately live only on the DTO. Keep tiny; document each.
-	dtoOnlyFields := map[string]string{
-		// sora_client_enabled is an upstream-only field the fork does not surface.
-		"sora_client_enabled": "upstream-only field, not used on this fork",
-	}
+	dtoOnlyFields := map[string]string{}
 
 	var missing []string
 	for key := range dtoKeys {
