@@ -281,7 +281,6 @@ func (s *GrokQuotaService) fetchBilling(
 	xai.ApplyGrokCLIBillingHeaders(req, token, userID)
 	// Custom upstream relays may require extra admission headers; apply after defaults.
 	if account != nil {
-		account.ApplyHeaderOverrides(req.Header)
 	}
 
 	resp, err := s.httpUpstream.Do(req, proxyURL, account.ID, maxInt(account.Concurrency, 1))

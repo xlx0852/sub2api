@@ -3,7 +3,6 @@ import {
   ACCOUNT_PLATFORM_REGISTRY,
   createPickerPlatforms,
   isFieldVisible,
-  isHeaderOverridePlatform,
   platformAPIKeyConfig,
   platformCategories,
   platformCategoryPicker,
@@ -47,9 +46,6 @@ describe('account form registry', () => {
     expect(platformSupportsType('kimi', 'apikey')).toBe(true)
     expect(platformSupportsType('openai', 'oauth')).toBe(false)
     expect(platformSupportsType('grok', 'oauth')).toBe(false)
-    expect(isHeaderOverridePlatform('anthropic')).toBe(true)
-    expect(isHeaderOverridePlatform('openai')).toBe(true)
-    expect(isHeaderOverridePlatform('gemini')).toBe(false)
     expect(isFieldVisible('antigravityProjectId', { platform: 'antigravity' })).toBe(true)
     expect(isFieldVisible('antigravityProjectId', { platform: 'openai' })).toBe(false)
   })
@@ -80,12 +76,9 @@ describe('account form registry', () => {
   })
 
   it('requires every selected platform to share a field', () => {
-    expect(platformsShareField(['anthropic', 'openai'], 'headerOverride')).toBe(true)
     // anthropic APIKey 账号（含 Mirasim 中转）仍依赖该开关展示 models 页的模型限制面板
     expect(isFieldVisible('oauthModelRestriction', { platform: 'anthropic' })).toBe(true)
-    expect(platformsShareField(['anthropic', 'gemini'], 'headerOverride')).toBe(false)
     expect(platformsShareField(['antigravity'], 'antigravityProjectId')).toBe(true)
-    expect(platformsShareField([], 'headerOverride')).toBe(false)
   })
 
   it('centralizes platform blocks and API key presentation metadata', () => {

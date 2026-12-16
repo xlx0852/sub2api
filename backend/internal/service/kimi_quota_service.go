@@ -233,7 +233,6 @@ func (s *KimiQuotaService) fetchUsage(ctx context.Context, account *Account, tok
 	req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(token))
 	applyKimiCodingHeaders(req.Header, account)
 	if account != nil {
-		account.ApplyHeaderOverrides(req.Header)
 	}
 
 	resp, err := s.httpUpstream.Do(req, proxyURL, account.ID, kimiQuotaAccountConcurrency(account))

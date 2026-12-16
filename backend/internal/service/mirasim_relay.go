@@ -946,7 +946,7 @@ func (s *GatewayService) mirasimRelayModelThinkingShape(account *Account, model 
 
 // applyMirasimRelayAuth 是网关 4 个请求构造器的统一注入点。
 //
-// 必须在 builder 的最后一步调用（用最终 body、在 ApplyHeaderOverrides 之后），
+// 必须在 builder 的最后一步调用（用最终 body），
 // 否则头/body 不一致会让上游判签名无效。
 func (s *GatewayService) applyMirasimRelayAuth(ctx context.Context, account *Account, req *http.Request, body []byte) error {
 	if !isMirasimRelayAccount(account) {

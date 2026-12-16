@@ -4,7 +4,6 @@ export {
   createPickerPlatforms,
   getPlatformDefinition,
   isFieldVisible,
-  isHeaderOverridePlatform,
   platformCategories,
   platformCategoryPicker,
   platformsShareField,

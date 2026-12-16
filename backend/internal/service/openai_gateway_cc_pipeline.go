@@ -232,7 +232,6 @@ func (s *OpenAIGatewayService) sendCCUpstreamRequest(
 	applyOpenCodeUpstreamHeaders(upstreamReq.Header, account, targetURL, openCodeSessionSeedForClientRequest(c, body))
 
 	// 账号级请求头覆写（OpenAI/Anthropic api_key + Grok api_key/oauth）
-	account.ApplyHeaderOverrides(upstreamReq.Header)
 	if account.Platform == PlatformGrok {
 		applyGrokCacheHeaders(upstreamReq.Header, grokCacheIdentity)
 		applyGrokRequestIdentityHeaders(upstreamReq.Header, c, grokCacheIdentity, gjson.GetBytes(body, "model").String())

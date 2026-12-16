@@ -24,7 +24,6 @@ export interface PlatformDefinition {
   categories: AccountCategory[]
   types: AccountType[]
   fields: {
-    headerOverride: boolean
     modelRestriction: boolean
     antigravityProjectId: boolean
     upstreamCredentials: boolean
@@ -57,7 +56,6 @@ export const ACCOUNT_PLATFORM_REGISTRY: readonly PlatformDefinition[] = [
     categories: ['apikey'],
     types: ['apikey'],
     fields: {
-      headerOverride: true,
       modelRestriction: true,
       antigravityProjectId: false,
       upstreamCredentials: false,
@@ -90,7 +88,6 @@ export const ACCOUNT_PLATFORM_REGISTRY: readonly PlatformDefinition[] = [
     categories: ['apikey'],
     types: ['apikey'],
     fields: {
-      headerOverride: true,
       modelRestriction: true,
       antigravityProjectId: false,
       upstreamCredentials: false,
@@ -122,7 +119,6 @@ export const ACCOUNT_PLATFORM_REGISTRY: readonly PlatformDefinition[] = [
     categories: ['upstream'],
     types: ['upstream'],
     fields: {
-      headerOverride: false,
       modelRestriction: true,
       antigravityProjectId: true,
       upstreamCredentials: true,
@@ -153,7 +149,6 @@ export const ACCOUNT_PLATFORM_REGISTRY: readonly PlatformDefinition[] = [
     categories: ['apikey'],
     types: ['apikey'],
     fields: {
-      headerOverride: false,
       modelRestriction: true,
       antigravityProjectId: false,
       upstreamCredentials: false,
@@ -185,7 +180,6 @@ export const ACCOUNT_PLATFORM_REGISTRY: readonly PlatformDefinition[] = [
     categories: ['apikey'],
     types: ['apikey'],
     fields: {
-      headerOverride: false,
       modelRestriction: true,
       antigravityProjectId: false,
       upstreamCredentials: false,
@@ -216,7 +210,6 @@ export const ACCOUNT_PLATFORM_REGISTRY: readonly PlatformDefinition[] = [
     categories: ['apikey'],
     types: ['apikey'],
     fields: {
-      headerOverride: false,
       modelRestriction: true,
       antigravityProjectId: false,
       upstreamCredentials: false,
@@ -247,7 +240,6 @@ export const ACCOUNT_PLATFORM_REGISTRY: readonly PlatformDefinition[] = [
     categories: ['apikey'],
     types: ['apikey'],
     fields: {
-      headerOverride: false,
       modelRestriction: true,
       antigravityProjectId: false,
       upstreamCredentials: false,
@@ -296,10 +288,6 @@ export function platformAPIKeyConfig(platform: string): PlatformDefinition['apiK
     baseUrlHintKey: 'admin.accounts.baseUrlHint',
     apiKeyHintKey: 'admin.accounts.apiKeyHint'
   }
-}
-
-export function isHeaderOverridePlatform(platform: string): boolean {
-  return getPlatformDefinition(platform)?.fields.headerOverride === true
 }
 
 export function isFieldVisible(

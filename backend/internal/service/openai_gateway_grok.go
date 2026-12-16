@@ -1722,7 +1722,6 @@ func buildGrokResponsesRequest(ctx context.Context, c *gin.Context, account *Acc
 	applyGrokRequestIdentityHeaders(req.Header, c, cacheIdentity, gjson.GetBytes(body, "model").String())
 	// Header overrides must run after built-in defaults so operators can patch
 	// relay-required headers without losing CLI/auth identity headers.
-	account.ApplyHeaderOverrides(req.Header)
 	return req, nil
 }
 
