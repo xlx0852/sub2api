@@ -35,8 +35,6 @@ function createPublicSettings(overrides: Partial<PublicSettings> = {}): PublicSe
     payment_enabled: false,
     table_default_page_size: 20,
     table_page_size_options: [10, 20, 50, 100],
-    custom_menu_items: [],
-    custom_endpoints: [],
     backend_mode_enabled: false,
     version: '1.0.0',
     balance_low_notify_enabled: false,
@@ -448,8 +446,6 @@ describe('useAppStore', () => {
         hide_ccs_import_button: false,
         table_default_page_size: 1000,
         table_page_size_options: [20, 100, 1000],
-        custom_menu_items: [],
-        custom_endpoints: [],
         backend_mode_enabled: false,
         version: '1.0.0'
       })

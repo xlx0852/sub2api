@@ -17,7 +17,7 @@ vi.mock('@/stores/app', () => ({
 }))
 
 vi.mock('@/stores/adminSettings', () => ({
-  useAdminSettingsStore: () => ({ customMenuItems: [] }),
+  useAdminSettingsStore: () => ({}),
 }))
 
 vi.mock('@/stores/adminCompliance', () => ({

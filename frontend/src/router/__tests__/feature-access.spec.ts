@@ -22,7 +22,6 @@ const appStore = vi.hoisted(() => ({
   publicSettingsLoaded: false,
   cachedPublicSettings: null as null | {
     payment_enabled?: boolean
-    custom_menu_items?: []
   },
   fetchPublicSettings: vi.fn(),
 }))
@@ -47,7 +46,7 @@ vi.mock('@/stores/app', () => ({
 }))
 
 vi.mock('@/stores/adminSettings', () => ({
-  useAdminSettingsStore: () => ({ customMenuItems: [] }),
+  useAdminSettingsStore: () => ({}),
 }))
 
 vi.mock('@/stores/adminCompliance', () => ({

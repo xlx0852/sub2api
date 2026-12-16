@@ -301,8 +301,6 @@ const baseSettingsResponse = {
   table_default_page_size: 20,
   table_page_size_options: [10, 20, 50, 100],
   backend_mode_enabled: false,
-  custom_menu_items: [],
-  custom_endpoints: [],
   frontend_url: "",
   smtp_host: "",
   smtp_port: 587,

@@ -116,21 +116,6 @@ export interface SendVerifyCodeResponse {
   countdown: number
 }
 
-export interface CustomMenuItem {
-  id: string
-  label: string
-  icon_svg: string
-  url: string
-  page_slug?: string
-  visibility: 'user' | 'admin'
-  sort_order: number
-}
-
-export interface CustomEndpoint {
-  name: string
-  endpoint: string
-  description: string
-}
 
 export interface LoginAgreementDocument {
   id: string
@@ -162,8 +147,6 @@ export interface PublicSettings {
   payment_enabled: boolean
   table_default_page_size: number
   table_page_size_options: number[]
-  custom_menu_items: CustomMenuItem[]
-  custom_endpoints: CustomEndpoint[]
   backend_mode_enabled: boolean
   version: string
   // 服务器全局时区（IANA 名称与当前 UTC 偏移），高峰时段等服务端本地时间窗口的展示标注用；

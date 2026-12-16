@@ -48,8 +48,6 @@ type SystemSettings struct {
 	HideCcsImportButton  bool
 	TableDefaultPageSize int
 	TablePageSizeOptions []int
-	CustomMenuItems      string // JSON array of custom menu items
-	CustomEndpoints      string // JSON array of custom endpoints
 
 	DefaultConcurrency           int
 	DefaultBalance               float64
@@ -179,8 +177,6 @@ type PublicSettings struct {
 
 	TableDefaultPageSize int
 	TablePageSizeOptions []int
-	CustomMenuItems      string // JSON array of custom menu items
-	CustomEndpoints      string // JSON array of custom endpoints
 
 	BackendModeEnabled bool
 	PaymentEnabled     bool

@@ -22,8 +22,7 @@ vi.mock('@/stores/app', () => ({
 
 vi.mock('@/stores/adminSettings', () => ({
   useAdminSettingsStore: () => ({
-    customMenuItems: [],
-  }),
+    }),
 }))
 
 vi.mock('@/composables/useNavigationLoading', () => ({

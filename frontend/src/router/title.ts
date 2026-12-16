@@ -1,6 +1,5 @@
 import { i18n } from '@/i18n'
 import type { RouteLocationNormalizedLoaded } from 'vue-router'
-import type { CustomMenuItem } from '@/types'
 
 const DEFAULT_SITE_NAME = 'SicTs'
 const LEGACY_SITE_NAMES = new Set(['Sub2API'])
@@ -34,13 +33,6 @@ export function resolveDocumentTitle(routeTitle: unknown, siteName?: string, tit
 export function resolveRouteDocumentTitle(
   route: Pick<RouteLocationNormalizedLoaded, 'name' | 'params' | 'meta'>,
   siteName: string | undefined,
-  customMenuItems: CustomMenuItem[] = [],
 ): string {
-  const id = typeof route.params.id === 'string' ? route.params.id : ''
-  const menuItem = route.name === 'CustomPage' && id
-    ? customMenuItems.find((item) => item.id === id)
-    : undefined
-  const menuTitle = menuItem?.label.trim()
-
-  return resolveDocumentTitle(menuTitle || route.meta.title, siteName, menuTitle ? undefined : route.meta.titleKey as string)
+  return resolveDocumentTitle(route.meta.title, siteName, route.meta.titleKey as string)
 }

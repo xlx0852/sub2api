@@ -1,29 +1,8 @@
 package dto
 
 import (
-	"encoding/json"
-	"strings"
-
 	"github.com/Wei-Shaw/sub2api/internal/service"
 )
-
-// CustomMenuItem represents a user-configured custom menu entry.
-type CustomMenuItem struct {
-	ID         string `json:"id"`
-	Label      string `json:"label"`
-	IconSVG    string `json:"icon_svg"`
-	URL        string `json:"url"`
-	PageSlug   string `json:"page_slug,omitempty"`
-	Visibility string `json:"visibility"` // "user" or "admin"
-	SortOrder  int    `json:"sort_order"`
-}
-
-// CustomEndpoint represents an admin-configured API endpoint for quick copy.
-type CustomEndpoint struct {
-	Name        string `json:"name"`
-	Endpoint    string `json:"endpoint"`
-	Description string `json:"description"`
-}
 
 // SystemSettings represents the admin settings API response payload.
 type SystemSettings struct {
@@ -61,8 +40,6 @@ type SystemSettings struct {
 	HideCcsImportButton  bool             `json:"hide_ccs_import_button"`
 	TableDefaultPageSize int              `json:"table_default_page_size"`
 	TablePageSizeOptions []int            `json:"table_page_size_options"`
-	CustomMenuItems      []CustomMenuItem `json:"custom_menu_items"`
-	CustomEndpoints      []CustomEndpoint `json:"custom_endpoints"`
 
 	DefaultConcurrency           int     `json:"default_concurrency"`
 	DefaultBalance               float64 `json:"default_balance"`
@@ -221,8 +198,6 @@ type PublicSettings struct {
 	HideCcsImportButton              bool                     `json:"hide_ccs_import_button"`
 	TableDefaultPageSize             int                      `json:"table_default_page_size"`
 	TablePageSizeOptions             []int                    `json:"table_page_size_options"`
-	CustomMenuItems                  []CustomMenuItem         `json:"custom_menu_items"`
-	CustomEndpoints                  []CustomEndpoint         `json:"custom_endpoints"`
 	BackendModeEnabled               bool                     `json:"backend_mode_enabled"`
 	PaymentEnabled                   bool                     `json:"payment_enabled"`
 	Version                          string                   `json:"version"`
@@ -372,42 +347,3 @@ type EmailTemplatePreviewResponse struct {
 	HTML    string `json:"html"`
 }
 
-// ParseCustomMenuItems parses a JSON string into a slice of CustomMenuItem.
-// Returns empty slice on empty/invalid input.
-func ParseCustomMenuItems(raw string) []CustomMenuItem {
-	raw = strings.TrimSpace(raw)
-	if raw == "" || raw == "[]" {
-		return []CustomMenuItem{}
-	}
-	var items []CustomMenuItem
-	if err := json.Unmarshal([]byte(raw), &items); err != nil {
-		return []CustomMenuItem{}
-	}
-	return items
-}
-
-// ParseUserVisibleMenuItems parses custom menu items and filters out admin-only entries.
-func ParseUserVisibleMenuItems(raw string) []CustomMenuItem {
-	items := ParseCustomMenuItems(raw)
-	filtered := make([]CustomMenuItem, 0, len(items))
-	for _, item := range items {
-		if item.Visibility != "admin" {
-			filtered = append(filtered, item)
-		}
-	}
-	return filtered
-}
-
-// ParseCustomEndpoints parses a JSON string into a slice of CustomEndpoint.
-// Returns empty slice on empty/invalid input.
-func ParseCustomEndpoints(raw string) []CustomEndpoint {
-	raw = strings.TrimSpace(raw)
-	if raw == "" || raw == "[]" {
-		return []CustomEndpoint{}
-	}
-	var items []CustomEndpoint
-	if err := json.Unmarshal([]byte(raw), &items); err != nil {
-		return []CustomEndpoint{}
-	}
-	return items
-}

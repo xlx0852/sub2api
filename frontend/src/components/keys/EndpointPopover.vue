@@ -2,11 +2,9 @@
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useClipboard } from '@/composables/useClipboard'
-import type { CustomEndpoint } from '@/types'
 
 const props = defineProps<{
   apiBaseUrl: string
-  customEndpoints: CustomEndpoint[]
 }>()
 
 const { t } = useI18n()
@@ -16,19 +14,13 @@ const copiedEndpoint = ref<string | null>(null)
 let copiedResetTimer: number | undefined
 
 const allEndpoints = computed(() => {
-  const items: Array<{ name: string; endpoint: string; description: string; isDefault: boolean }> = []
-  if (props.apiBaseUrl) {
-    items.push({
-      name: t('keys.endpoints.title'),
-      endpoint: props.apiBaseUrl,
-      description: '',
-      isDefault: true,
-    })
-  }
-  for (const ep of props.customEndpoints) {
-    items.push({ ...ep, isDefault: false })
-  }
-  return items
+  if (!props.apiBaseUrl) return []
+  return [{
+    name: t('keys.endpoints.title'),
+    endpoint: props.apiBaseUrl,
+    description: '',
+    isDefault: true,
+  }]
 })
 
 async function copy(url: string) {

@@ -163,11 +163,6 @@
         <div v-show="activeTab === 'general'" class="space-y-6">
           <SettingsGeneralTab
             v-model:form="formModel"
-            :remove-endpoint="removeEndpoint"
-            :add-endpoint="addEndpoint"
-            :move-menu-item="moveMenuItem"
-            :remove-menu-item="removeMenuItem"
-            :add-menu-item="addMenuItem"
             v-model:table-page-size-options-input="tablePageSizeOptionsInput"
           />
         </div>
@@ -698,19 +693,6 @@ const form = reactive<SettingsForm>({
   payment_alipay_force_qrcode: false,
   table_default_page_size: tablePageSizeDefault,
   table_page_size_options: [10, 20, 50, 100],
-  custom_menu_items: [] as Array<{
-    id: string;
-    label: string;
-    icon_svg: string;
-    url: string;
-    visibility: "user" | "admin";
-    sort_order: number;
-  }>,
-  custom_endpoints: [] as Array<{
-    name: string;
-    endpoint: string;
-    description: string;
-  }>,
   frontend_url: "",
   smtp_host: "",
   smtp_port: 587,
@@ -1076,47 +1058,6 @@ const currentOrigin =
   typeof window !== "undefined" ? window.location.origin : "";
 
 
-// Custom menu item management
-function addMenuItem() {
-  form.custom_menu_items.push({
-    id: "",
-    label: "",
-    icon_svg: "",
-    url: "",
-    visibility: "user",
-    sort_order: form.custom_menu_items.length,
-  });
-}
-
-function removeMenuItem(index: number) {
-  form.custom_menu_items.splice(index, 1);
-  // Re-index sort_order
-  form.custom_menu_items.forEach((item, i) => {
-    item.sort_order = i;
-  });
-}
-
-function moveMenuItem(index: number, direction: -1 | 1) {
-  const targetIndex = index + direction;
-  if (targetIndex < 0 || targetIndex >= form.custom_menu_items.length) return;
-  const items = form.custom_menu_items;
-  const temp = items[index];
-  items[index] = items[targetIndex];
-  items[targetIndex] = temp;
-  // Re-index sort_order
-  items.forEach((item, i) => {
-    item.sort_order = i;
-  });
-}
-
-// Custom endpoint management
-function addEndpoint() {
-  form.custom_endpoints.push({ name: "", endpoint: "", description: "" });
-}
-
-function removeEndpoint(index: number) {
-  form.custom_endpoints.splice(index, 1);
-}
 
 function addLoginAgreementDocument() {
   form.login_agreement_documents.push({
@@ -1380,8 +1321,6 @@ async function saveSettings() {
       hide_ccs_import_button: form.hide_ccs_import_button,
       table_default_page_size: form.table_default_page_size,
       table_page_size_options: form.table_page_size_options,
-      custom_menu_items: form.custom_menu_items,
-      custom_endpoints: form.custom_endpoints,
       frontend_url: form.frontend_url,
       smtp_host: form.smtp_host,
       smtp_port: form.smtp_port,

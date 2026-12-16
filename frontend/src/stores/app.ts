@@ -306,8 +306,6 @@ export const useAppStore = defineStore('app', () => {
         payment_enabled: false,
         table_default_page_size: 20,
         table_page_size_options: [10, 20, 50, 100],
-        custom_menu_items: [],
-        custom_endpoints: [],
         backend_mode_enabled: false,
         version: siteVersion.value,
         balance_low_notify_enabled: false,

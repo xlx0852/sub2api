@@ -9,7 +9,7 @@ import Toast from '@/ui/Toast.vue'
 import NavigationProgress from '@/components/common/NavigationProgress.vue'
 import AdminComplianceDialog from '@/components/admin/AdminComplianceDialog.vue'
 import { resolveRouteDocumentTitle } from '@/router/title'
-import { useAppStore, useAuthStore, useAdminComplianceStore, useAdminSettingsStore } from '@/stores'
+import { useAppStore, useAuthStore, useAdminComplianceStore } from '@/stores'
 import { getSetupStatus } from '@/api/setup'
 
 const router = useRouter()
@@ -19,14 +19,9 @@ const appStore = useAppStore()
 const versionSkewWarning = ref('')
 const authStore = useAuthStore()
 const adminComplianceStore = useAdminComplianceStore()
-const adminSettingsStore = useAdminSettingsStore()
 
 function updateDocumentTitle() {
-  const customMenuItems = [
-    ...(appStore.cachedPublicSettings?.custom_menu_items ?? []),
-    ...(authStore.isAdmin ? adminSettingsStore.customMenuItems : []),
-  ]
-  document.title = resolveRouteDocumentTitle(route, appStore.siteName, customMenuItems)
+  document.title = resolveRouteDocumentTitle(route, appStore.siteName)
 }
 
 /**
@@ -62,9 +57,7 @@ watch(
     () => route.meta.title,
     () => route.meta.titleKey,
     () => appStore.siteName,
-    () => appStore.cachedPublicSettings?.custom_menu_items,
     () => authStore.isAdmin,
-    () => adminSettingsStore.customMenuItems,
   ],
   updateDocumentTitle,
   { deep: true }

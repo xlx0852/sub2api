@@ -172,9 +172,6 @@ GET /api/v1/groups/rates
 GET /api/v1/keys
 GET /api/v1/keys/:id
 GET /api/v1/keys/:id/models
-GET /api/v1/pages
-GET /api/v1/pages/:slug
-GET /api/v1/pages/:slug/images/*filename
 GET /api/v1/payment/checkout-info
 GET /api/v1/payment/config
 GET /api/v1/payment/limits
