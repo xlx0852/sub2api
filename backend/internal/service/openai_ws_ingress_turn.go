@@ -59,9 +59,6 @@ func (sess *openAIWSIngressSession) runHTTPBridgeTurnsFromState(
 				return err
 			}
 		}
-		if sess.turnState != "" && c != nil && c.Request != nil {
-			c.Request.Header.Set(openAIWSTurnStateHeader, sess.turnState)
-		}
 		bridgePayloadRaw := currentBridgePayload.payloadRaw
 		bridgePayloadBytes := currentBridgePayload.payloadBytes
 		needsBridgeReplay := currentBridgePayload.previousResponseID != "" || openAIWSRawPayloadHasToolCallOutput(currentBridgePayload.payloadRaw)
@@ -134,12 +131,6 @@ func (sess *openAIWSIngressSession) runHTTPBridgeTurnsFromState(
 		if result.wsReplayInputExists {
 			bridgeReplayInput = append(bridgeReplayInput, cloneOpenAIWSRawMessages(result.wsReplayInput)...)
 			bridgeReplayInputExists = true
-		}
-		if bridgeTurnState := strings.TrimSpace(result.ResponseHeaders.Get(openAIWSTurnStateHeader)); bridgeTurnState != "" {
-			sess.turnState = bridgeTurnState
-			if sess.stateStore != nil && sess.sessionHash != "" {
-				sess.stateStore.BindSessionTurnState(sess.groupID, sess.sessionHash, bridgeTurnState, s.openAIWSSessionStickyTTL())
-			}
 		}
 		responseID := strings.TrimSpace(result.RequestID)
 		if responseID != "" && sess.stateStore != nil {
@@ -403,10 +394,7 @@ func (sess *openAIWSIngressSession) runWSTurns(firstPayload openAIWSClientPayloa
 	token := sess.token
 	hooks := sess.hooks
 	isCodexCLI := sess.isCodexCLI
-	if sess.turnState == "" {
-		sess.turnState = s.fallbackOpenAICodexTurnState(account, "")
-	}
-	wsHeaders, _, buildHdrErr := s.buildOpenAIWSHeaders(ctx, c, account, token, sess.wsDecision, isCodexCLI, sess.turnState, strings.TrimSpace(c.GetHeader(openAIWSTurnMetadataHeader)), firstPayload.promptCacheKey)
+	wsHeaders, _, buildHdrErr := s.buildOpenAIWSHeaders(ctx, c, account, token, sess.wsDecision, isCodexCLI, strings.TrimSpace(c.GetHeader(openAIWSTurnMetadataHeader)), "", firstPayload.promptCacheKey)
 	if buildHdrErr != nil {
 		return fmt.Errorf("build ws headers: %w", buildHdrErr)
 	}
@@ -469,8 +457,6 @@ func (sess *openAIWSIngressSession) runWSTurns(firstPayload openAIWSClientPayloa
 			truncateOpenAIWSLogValue(sess.sessionHash, 12),
 			openAIWSHeaderValueForLog(sess.baseAcquireReq.Headers, "session_id"),
 			openAIWSHeaderValueForLog(sess.baseAcquireReq.Headers, "conversation_id"),
-			sess.turnState != "",
-			len(sess.turnState),
 			firstPayload.promptCacheKey != "",
 			sess.storeDisabled,
 		)
@@ -812,8 +798,6 @@ func (sess *openAIWSIngressSession) runWSTurns(firstPayload openAIWSClientPayloa
 				truncateOpenAIWSLogValue(sess.preferredConnID, openAIWSIDValueMaxLen),
 				openAIWSHeaderValueForLog(sess.baseAcquireReq.Headers, "session_id"),
 				openAIWSHeaderValueForLog(sess.baseAcquireReq.Headers, "conversation_id"),
-				sess.turnState != "",
-				len(sess.turnState),
 				openAIWSPayloadStringFromRaw(sess.currentPayload, "prompt_cache_key") != "",
 				sess.storeDisabled,
 			)
@@ -939,7 +923,7 @@ func (sess *openAIWSIngressSession) runWSTurns(firstPayload openAIWSClientPayloa
 		if nextPayload.promptCacheKey != "" {
 			// ingress 会话在整个客户端 WS 生命周期内复用同一上游连接；
 			// prompt_cache_key 对握手头的更新仅在未来需要重新建连时生效。
-			updatedHeaders, _, updHdrErr := s.buildOpenAIWSHeaders(ctx, c, account, token, sess.wsDecision, isCodexCLI, sess.turnState, strings.TrimSpace(c.GetHeader(openAIWSTurnMetadataHeader)), nextPayload.promptCacheKey)
+			updatedHeaders, _, updHdrErr := s.buildOpenAIWSHeaders(ctx, c, account, token, sess.wsDecision, isCodexCLI, strings.TrimSpace(c.GetHeader(openAIWSTurnMetadataHeader)), "", nextPayload.promptCacheKey)
 			if updHdrErr != nil {
 				logOpenAIWSModeInfo("ingress_ws_update_headers_failed account_id=%d err=%v", account.ID, updHdrErr)
 			} else {

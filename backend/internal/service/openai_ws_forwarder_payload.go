@@ -76,7 +76,6 @@ func (s *OpenAIGatewayService) buildOpenAIWSHeaders(
 	token string,
 	decision OpenAIWSProtocolDecision,
 	isCodexCLI bool,
-	turnState string,
 	turnMetadata string,
 	promptCacheKey string,
 	reqModel ...string,
@@ -137,16 +136,6 @@ func (s *OpenAIGatewayService) buildOpenAIWSHeaders(
 	if headers.Get("x-client-request-id") == "" && conversationID != "" {
 		headers.Set("x-client-request-id", conversationID)
 	}
-	model := ""
-	if len(reqModel) > 0 {
-		model = strings.TrimSpace(reqModel[0])
-	}
-	s.applyOpenAICodexTurnStateReuseForModel(headers, account, model)
-	if headers.Get(openAIWSTurnStateHeader) == "" {
-		if state := strings.TrimSpace(turnState); state != "" {
-			headers.Set(openAIWSTurnStateHeader, state)
-		}
-	}
 	if metadata := strings.TrimSpace(turnMetadata); metadata != "" {
 		headers.Set(openAIWSTurnMetadataHeader, metadata)
 	}
@@ -192,15 +181,10 @@ func (s *OpenAIGatewayService) buildOpenAIWSHeaders(
 			headers.Set("user-agent", ua)
 		}
 	}
-	if s != nil && s.cfg != nil && s.cfg.Gateway.ForceCodexCLI {
-		headers.Set("user-agent", codexCLIUserAgent)
-	}
 	// 终态收口：originator 必须与最终 user-agent 首段配套且为官方身份，非官方 UA 整体回退为
 	// 默认 Codex CLI 身份（承接原「非 Codex UA 兜底」，并修复其把 codex-tui 等官方 UA 改写为
 	// codex_cli_rs 造成的 originator 错配 404），详见 issue #3901。
 	if account != nil && account.Type == AccountTypeOAuth {
-		s.codexIdentity.enforceHeadersWithUA(headers, s.codexIdentityOverrideUA(account))
-		applyCodexFingerprintHeaders(headers, resolveCodexFingerprintIDsFromContext(c, account))
 	}
 
 	// 账号级请求头覆写（仅 openai api_key 账号启用时生效；OAuth 路径 no-op）。

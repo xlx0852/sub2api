@@ -49,23 +49,12 @@ type openAIWSIngressSession struct {
 	wsPath          string
 
 	ingressSessionOriginalModel string
-	fingerprintIDs              *codexFingerprintIDs
-	fingerprintTurn             int
-	// fingerprintAttempt / fingerprintEpoch 记录 fingerprintIDs 快照对应的派生维度。
-	// 上游容量过载会通过 BumpCodexFingerprintAttempt（请求内重试）或
-	// openAICodexOverloadSessionEpoch（跨请求过载 epoch）改变派生值，
-	// 此时快照已过期，必须重新解析，否则同一请求的头（thread-id，走 context
-	// 重新解析）与体（client_metadata，走这里快照）会携带不一致的会话身份。
-	fingerprintAttempt int
-	fingerprintEpoch   int
-
-	turnState             string
-	stateStore            OpenAIWSStateStore
-	groupID               int64
-	storeDisabledConnMode string
-	sessionHash           string
-	preferredConnID       string
-	storeDisabled         bool
+	stateStore                  OpenAIWSStateStore
+	groupID                     int64
+	storeDisabledConnMode       string
+	sessionHash                 string
+	preferredConnID             string
+	storeDisabled               bool
 
 	pool                   *openAIWSConnPool
 	baseAcquireReq         openAIWSAcquireRequest
@@ -103,11 +92,6 @@ type openAIWSIngressSession struct {
 func (sess *openAIWSIngressSession) refreshRouteState(payload openAIWSClientPayload) {
 	s := sess.svc
 	sess.sessionHash = s.GenerateSessionHash(sess.c, payload.rawForHash)
-	if sess.turnState == "" && sess.stateStore != nil && sess.sessionHash != "" {
-		if savedTurnState, ok := sess.stateStore.GetSessionTurnState(sess.groupID, sess.sessionHash); ok {
-			sess.turnState = savedTurnState
-		}
-	}
 
 	sess.preferredConnID = ""
 	if sess.stateStore != nil && payload.previousResponseID != "" {

@@ -42,11 +42,6 @@ const account = {
   status: 'active',
   extra: {},
   credentials: {},
-  codex_ticket: {
-    replay_ttl_seconds: 3600,
-    pools: [{ pool: 'gpt-5.6-luna', model: 'gpt-5.6-luna', shape: 312, age_seconds: 90, fresh: true }],
-    cookies: { count: 3, fresh: true, egress: '5ee7a937' }
-  }
 } as Account
 
 const secondAccount = {
@@ -85,34 +80,14 @@ describe('AccountUsageDrawer', () => {
     await flushPromises()
   }
 
-  it('按额度、统计、性能、打票和诊断展示页签并默认打开额度', () => {
+  it('按额度、统计、性能和诊断展示页签并默认打开额度', () => {
     const wrapper = mountDrawer()
     const tabs = wrapper.findAll('[role="tab"]')
-    expect(tabs).toHaveLength(5)
+    expect(tabs).toHaveLength(4)
     expect(tabs[0]?.attributes('aria-selected')).toBe('true')
     expect(wrapper.find('[data-testid="quota-content"]').exists()).toBe(true)
   })
 
-  it('切到打票页签展示票与 Cookie 状态', async () => {
-    accountsMocks.getById.mockResolvedValue({
-      ...account,
-      codex_ticket: {
-        replay_ttl_seconds: 3600,
-        pools: [{ pool: 'gpt-5.6-luna', model: 'gpt-5.6-luna', shape: 312, age_seconds: 90, fresh: true }],
-        cookies: { count: 3, fresh: true, egress: '5ee7a937' }
-      }
-    } as Account)
-    const wrapper = mountDrawer()
-    await openTab(wrapper, 'ticket')
-
-    const text = wrapper.text()
-    expect(text).toContain('admin.accounts.usageDetails.tickets.title')
-    // 账号上的 codex_ticket 摘要要被渲染出来（形态与池位）。
-    expect(text).toContain('gpt-5.6-luna')
-    expect(text).toContain('312')
-    // 本测试的 i18n mock 不渲染插值参数，只断言 Cookie 区块确实出现。
-    expect(text).toContain('admin.accounts.usageDetails.tickets.cookieCount')
-  })
 
   it('在同一个抽屉中展示统计视图', async () => {
     const wrapper = mountDrawer()

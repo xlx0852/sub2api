@@ -182,7 +182,6 @@ func ProvideAccountUsageService(
 	openAIGatewayService.SetKimiQuotaService(kimiQuotaService)
 	openAIGatewayService.SetGrokQuotaService(grokQuotaService)
 	service.agentIdentityWS = openAIGatewayService
-	service.codexIdentity = openAIGatewayService.codexIdentity
 	return service
 }
 
@@ -208,7 +207,6 @@ func ProvideAccountTestService(
 		mirasimRegistry,
 	)
 	service.agentIdentityWS = openAIGatewayService
-	service.codexIdentity = openAIGatewayService.codexIdentity
 	service.openAIGatewayService = openAIGatewayService
 	service.SetMirasimMetadataService(mirasimMetadataService)
 	service.typesafeGatewayService = typesafeGatewayService
@@ -594,18 +592,6 @@ func ProvideSettingService(settingRepo SettingRepository, groupRepo GroupReposit
 
 // ProvideBillingCacheService wires BillingCacheService with its RPM dependencies.
 
-// ProvideOpenAICodexVersionSyncService creates and starts OpenAICodexVersionSyncService.
-// 出站 Codex 身份的版本号靠它跟随官方发布，无需为了跟版本而发新版本；面板可关闭。
-func ProvideOpenAICodexVersionSyncService(
-	settingRepo SettingRepository,
-	settingService *SettingService,
-	githubClient GitHubReleaseClient,
-) *OpenAICodexVersionSyncService {
-	svc := NewOpenAICodexVersionSyncService(settingRepo, settingService, githubClient, openAICodexVersionSyncInterval)
-	svc.Start()
-	return svc
-}
-
 func ProvideBillingCacheService(
 	cache BillingCache,
 	userRepo UserRepository,
@@ -720,7 +706,6 @@ var ProviderSet = wire.NewSet(
 	NewCRSSyncService,
 	ProvideTokenRefreshService,
 	ProvideAccountExpiryService,
-	ProvideOpenAICodexVersionSyncService,
 	ProvideProxyExpiryService,
 	ProvideTimingWheelService,
 	ProvideDashboardAggregationService,

@@ -269,15 +269,6 @@ func (s *OpenAIGatewayService) forwardOpenAIMessagesTransport(ex *pipeline.Excha
 			upstreamReq.Header.Set("conversation_id", isolatedSessionID)
 		}
 	}
-	if account.Type == AccountTypeOAuth && account.Platform != PlatformGrok {
-		s.codexIdentity.ensureHeaders(upstreamReq.Header)
-		s.codexIdentity.enforceHeaders(upstreamReq.Header)
-		logger.L().Debug("openai messages: upstream identity restored",
-			zap.Int64("account_id", account.ID),
-			zap.String("upstream_model", st.upstreamModel),
-			zap.Bool("compat_identity_restored", true),
-		)
-	}
 	if account.Type == AccountTypeOAuth && st.promptCacheKey != "" && strings.TrimSpace(c.GetHeader("conversation_id")) == "" {
 		upstreamReq.Header.Del("conversation_id")
 	}

@@ -275,18 +275,6 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthrough(
 		// 312 降智信号（HTTP 状态码形态）：票被服务端撤销。
 		// 312 < 400 会落进正常分支，必须在 break 前拦截——
 		// 收到 312 说明当前 turn-state 已失效，废弃票 + failover 换号重试。
-		if resp.StatusCode == openAICodexTurnStateRevokedHTTPStatus {
-			markFirstOutputAttemptFailed(ctx)
-			s.invalidateOpenAICodexTurnState(account)
-			s.scheduleOpenAICodexTurnStateRefresh(account)
-			_ = resp.Body.Close()
-			return nil, &UpstreamFailoverError{
-				StatusCode:             http.StatusBadGateway,
-				ResponseBody:           []byte(`{"error":{"type":"upstream_error","message":"turn-state revoked by upstream (312)"}}`),
-				RetryableOnSameAccount: false,
-				RequestScopedTransient: true,
-			}
-		}
 		if resp.StatusCode < 400 {
 			break
 		}
@@ -425,7 +413,6 @@ func (s *OpenAIGatewayService) buildUpstreamRequestOpenAIPassthrough(
 	token string,
 ) (*http.Request, error) {
 	if account.Type == AccountTypeOAuth && !isOpenAIResponsesCompactPath(c) && !isOpenAIAlphaSearchRequest(c) {
-		body = applyCodexFingerprintJSONBytes(body, resolveCodexFingerprintIDsFromContext(c, account))
 	}
 	targetURL := openaiPlatformAPIURL
 	switch account.Type {
@@ -563,15 +550,6 @@ func (s *OpenAIGatewayService) buildUpstreamRequestOpenAIPassthrough(
 	if customUA != "" {
 		req.Header.Set("user-agent", customUA)
 	}
-	if s.cfg != nil && s.cfg.Gateway.ForceCodexCLI {
-		req.Header.Set("user-agent", codexCLIUserAgent)
-	}
-	// 浏览器型 UA 兜底：仅 OAuth（ChatGPT 内部接口）账号生效，若最终 user-agent 仍为浏览器
-	// （Chrome/Firefox/Safari/Edge 等），替换为后台配置的 Codex UA，避免 Cloudflare 触发 JS 质询。
-	s.overrideBrowserUserAgent(ctx, account, req)
-	if account.Type == AccountTypeOAuth && !isOpenAIResponsesCompactPath(c) {
-		applyCodexFingerprintHeaders(req.Header, resolveCodexFingerprintIDsFromContext(c, account))
-	}
 
 	// 请求体压缩：与 forward 路径一致（官方客户端走 Codex 后端一律 zstd 压缩 /responses 体）。
 	if account.Type == AccountTypeOAuth && !isOpenAIResponsesCompactPath(c) && !isOpenAIAlphaSearchRequest(c) {
@@ -587,14 +565,6 @@ func (s *OpenAIGatewayService) buildUpstreamRequestOpenAIPassthrough(
 	// APIKey 账号大请求体 gzip（白名单 + 阈值）。
 	if account.Type != AccountTypeOAuth {
 		maybeCompressOpenAIUpstreamBody(req, body, account, s.cfg)
-	}
-
-	// 终态收口：originator 必须与最终 User-Agent 首段配套且为官方身份，非官方 UA 整体回退为
-	// 默认 Codex CLI 身份（承接原「非 Codex UA 安全兜底」，并修复其把 codex-tui 等官方 UA 改写为
-	// codex_cli_rs 造成的 originator 错配 404），详见 issue #3901。
-	if account.Type == AccountTypeOAuth {
-		s.codexIdentity.enforceHeadersWithUA(req.Header, s.codexIdentityCandidateUA(c, account))
-		s.applyOpenAICodexTurnStateReuseForModel(req.Header, account, strings.TrimSpace(gjson.GetBytes(body, "model").String()))
 	}
 
 	// OpenCode 官方主机同样可能由 api-key 账号承载（base_url=https://opencode.ai/inference/go），
@@ -1377,12 +1347,6 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthrough(
 		}
 
 		eventType := strings.TrimSpace(gjson.GetBytes(dataBytes, "type").String())
-		// 312 降智信号：服务端主动撤销 turn-state（文章实测 2026-09）。
-		// 在任何事件中检测到都立即废弃票 + 触发重采，不依赖 dump 开关。
-		if isOpenAICodexTurnStateRevokedResponse(0, dataBytes) {
-			s.invalidateOpenAICodexTurnState(account)
-			s.scheduleOpenAICodexTurnStateRefresh(account)
-		}
 		forceFlushFailedEvent := false
 		if eventType == "response.failed" || eventType == "error" {
 			failedMessage = extractOpenAISSEErrorMessage(dataBytes)
@@ -1417,12 +1381,6 @@ func (s *OpenAIGatewayService) handleStreamingResponsePassthrough(
 				if openAIStreamFailedEventShouldFailover(dataBytes, failedMessage) {
 					return s.newOpenAIStreamFailoverError(c, account, true, upstreamRequestID, dataBytes, failedMessage)
 				}
-			}
-			// 容量降载但无法重放（已向客户端输出可见内容，或闸门判定不可重试）：
-			// 本次按既有边界原样终态，但过载必须让「下一次请求」重抽——立即丢弃被
-			// 钉住的票 + 记入爆发窗口。
-			if isOpenAIUpstreamCapacityShedEvent(dataBytes) {
-				s.HandleOpenAICodexOverload(account, OverloadPathStreamFailed, extractClientSessionID(c.Request.Header))
 			}
 			s.markOpenAIStreamTerminalError(c, account, true, upstreamRequestID, dataBytes, failedMessage)
 			forceFlushFailedEvent = true
@@ -1591,12 +1549,6 @@ func (s *OpenAIGatewayService) handleNonStreamingResponsePassthrough(
 	body, err := ReadUpstreamResponseBody(resp.Body, s.cfg, c, openAITooLargeError)
 	if err != nil {
 		return nil, err
-	}
-
-	// 312 降智信号：非流式 body 里也可能携带降级 marker（少见，防御性检测）。
-	if isOpenAICodexTurnStateRevokedResponse(resp.StatusCode, body) {
-		s.invalidateOpenAICodexTurnState(account)
-		s.scheduleOpenAICodexTurnStateRefresh(account)
 	}
 
 	// Detect SSE responses from upstream and convert to JSON.

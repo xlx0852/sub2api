@@ -717,11 +717,6 @@ const form = reactive<SettingsForm>({
   openai_advanced_scheduler_weight_previous_response: "",
   openai_advanced_scheduler_weight_session_sticky: "",
   scheduler_scoring_rollout: '{"default":"off"}',
-  // OpenAI Codex identity
-  openai_codex_user_agent: "",
-  openai_codex_client_version: "",
-  openai_codex_client_version_synced: "",
-  openai_codex_version_auto_sync_enabled: true,
   // 余额、订阅到期与账号限额通知
   balance_low_notify_enabled: false,
   balance_low_notify_threshold: 0,
@@ -1128,12 +1123,6 @@ async function saveSettings() {
       min_claude_code_version: form.min_claude_code_version,
       max_claude_code_version: form.max_claude_code_version,
       allow_ungrouped_key_scheduling: form.allow_ungrouped_key_scheduling,
-      openai_codex_user_agent:
-        form.openai_codex_user_agent?.trim() || "",
-      openai_codex_client_version:
-        form.openai_codex_client_version?.trim() || "",
-      openai_codex_version_auto_sync_enabled:
-        !!form.openai_codex_version_auto_sync_enabled,
       // Payment configuration
       payment_enabled: form.payment_enabled,
       payment_min_amount: Number(form.payment_min_amount) || 0,

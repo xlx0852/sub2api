@@ -324,11 +324,6 @@ export interface SystemSettings {
   // 分组隔离
   allow_ungrouped_key_scheduling: boolean;
 
-  // OpenAI Codex identity
-  openai_codex_user_agent: string;
-  openai_codex_client_version: string;
-  openai_codex_client_version_synced: string;
-  openai_codex_version_auto_sync_enabled: boolean;
 
   // Payment configuration
   payment_enabled: boolean;
@@ -460,9 +455,6 @@ export interface UpdateSettingsRequest {
   min_claude_code_version?: string;
   max_claude_code_version?: string;
   allow_ungrouped_key_scheduling?: boolean;
-  openai_codex_user_agent?: string;
-  openai_codex_client_version?: string;
-  openai_codex_version_auto_sync_enabled?: boolean;
   // Payment configuration
   payment_enabled?: boolean;
 

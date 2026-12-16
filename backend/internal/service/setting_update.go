@@ -193,12 +193,6 @@ func (s *SettingService) buildSystemSettingsUpdates(ctx context.Context, setting
 	// Backend Mode
 	updates[SettingKeyBackendModeEnabled] = strconv.FormatBool(settings.BackendModeEnabled)
 
-	// OpenAI Codex identity
-	updates[SettingKeyOpenAICodexUserAgent] = strings.TrimSpace(settings.OpenAICodexUserAgent)
-	updates[SettingKeyOpenAICodexClientVersion] = NormalizeCodexClientVersion(settings.OpenAICodexClientVersion)
-	updates[SettingKeyOpenAICodexVersionAutoSyncEnabled] = strconv.FormatBool(settings.OpenAICodexVersionAutoSyncEnabled)
-	// SettingKeyOpenAICodexClientVersionSynced 由自动同步任务独占写入，此处不得覆盖
-	// codex_cli_only 加固
 	updates[SettingPaymentVisibleMethodAlipaySource] = settings.PaymentVisibleMethodAlipaySource
 	updates[SettingPaymentVisibleMethodWxpaySource] = settings.PaymentVisibleMethodWxpaySource
 	updates[SettingPaymentVisibleMethodAlipayEnabled] = strconv.FormatBool(settings.PaymentVisibleMethodAlipayEnabled)
@@ -303,18 +297,6 @@ func (s *SettingService) refreshCachedSettings(settings *SystemSettings) {
 		value:     settings.BackendModeEnabled,
 		expiresAt: time.Now().Add(backendModeCacheTTL).UnixNano(),
 	})
-	s.openAICodexUASF.Forget("openai_codex_user_agent")
-	codexUA := strings.TrimSpace(settings.OpenAICodexUserAgent)
-	if codexUA == "" {
-		codexUA = DefaultOpenAICodexUserAgent
-	}
-	s.openAICodexUACache.Store(&cachedOpenAICodexUserAgent{
-		value:     codexUA,
-		expiresAt: time.Now().Add(openAICodexUserAgentCacheTTL).UnixNano(),
-	})
-	// 版本号缓存独立失效：同步任务可能刚写过 synced 值，
-	// 这里没有它的最新值，重算会把同步结果覆盖成陈旧值。
-	s.InvalidateOpenAICodexClientVersionCache()
 
 	s.schedulerScoringRolloutSF.Forget(schedulerScoringRolloutCacheKey)
 	s.schedulerScoringRolloutCache.Store(&cachedSchedulerScoringRollout{

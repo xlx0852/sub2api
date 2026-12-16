@@ -150,10 +150,6 @@
                 </div>
               </section>
 
-              <section v-show="activeTab === 'ticket'" role="tabpanel" class="space-y-5">
-                <CodexTicketPanel :account="account" :active="activeTab === 'ticket'" />
-              </section>
-
               <section v-show="activeTab === 'diagnostics'" role="tabpanel" class="flex min-h-0 flex-1 flex-col space-y-3">
                 <div v-if="usageState.error" class="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-300">
                   {{ usageState.error }}
@@ -494,7 +490,6 @@ import { useExecutionCountdown } from '@/composables/useExecutionCountdown'
 import Icon from '@/components/icons/Icon.vue'
 import PlatformTypeBadge from '@/components/common/PlatformTypeBadge.vue'
 import AccountUsageCell from './AccountUsageCell.vue'
-import CodexTicketPanel from './CodexTicketPanel.vue'
 import OpenCodeGoUsagePanel from './OpenCodeGoUsagePanel.vue'
 import MetricItem from './MetricItem.vue'
 import AccountStatsPanel from '@/components/admin/account/AccountStatsModal.vue'
@@ -504,7 +499,7 @@ type ScheduledTestEntry = {
   results: ScheduledTestResult[]
 }
 
-type UsageTab = 'quota' | 'statistics' | 'performance' | 'ticket' | 'diagnostics'
+type UsageTab = 'quota' | 'statistics' | 'performance' | 'diagnostics'
 type IconName = InstanceType<typeof Icon>['$props']['name']
 
 const props = withDefaults(defineProps<{
@@ -600,7 +595,6 @@ const tabs = computed<Array<{ key: UsageTab; label: string; icon: IconName }>>((
   { key: 'quota', label: t('admin.accounts.usageDetails.tabs.quota'), icon: 'chart' },
   { key: 'statistics', label: t('admin.accounts.usageDetails.tabs.statistics'), icon: 'bolt' },
   { key: 'performance', label: t('admin.accounts.usageDetails.tabs.performance'), icon: 'clock' },
-  { key: 'ticket', label: t('admin.accounts.usageDetails.tabs.ticket'), icon: 'key' },
   { key: 'diagnostics', label: t('admin.accounts.usageDetails.tabs.diagnostics'), icon: 'beaker' }
 ])
 

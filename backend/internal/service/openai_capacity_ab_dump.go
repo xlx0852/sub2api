@@ -188,7 +188,6 @@ func (s *OpenAIGatewayService) maybeDumpOpenAICapacityAB(in openAICapacityABDump
 		Headers:        pickOpenAICapacityABHeaders(in.Headers),
 		CodexSnapshot:  openAICapacityABCodexSnapshot(in.Headers),
 		AccountQuota:   openAICapacityABAccountQuota(in.Account),
-		TicketState:    openAICapacityABTicketState(in.Account, in.Model),
 		BodyExcerpt:    truncateString(openAICapacityABBodyExcerpt(in.Body, msg), openAICapacityABDumpBodyMaxBytes),
 	}
 	if in.Account != nil {
@@ -338,35 +337,6 @@ func openAICapacityABAccountQuota(account *Account) map[string]any {
 	return out
 }
 
-// openAICapacityABTicketState 记录 overload 发生时的 turn-state 缓存状态：
-// 有没有票 / 票龄 / 票签发的 model 是否与本次请求一致（桶不匹配时粘性无效）。
-// 回答「带票还 overloaded 是哪种情况」。
-func openAICapacityABTicketState(account *Account, reqModel string) map[string]any {
-	if account == nil || account.Extra == nil {
-		return nil
-	}
-	token, _ := account.Extra[openAICodexTurnStateExtraToken].(string)
-	token = strings.TrimSpace(token)
-	model, _ := account.Extra[openAICodexTurnStateExtraModel].(string)
-	model = strings.TrimSpace(model)
-	out := map[string]any{
-		"has_ticket": token != "",
-	}
-	if token != "" {
-		out["ticket_len"] = len(token)
-		if m := strings.TrimSpace(model); m != "" {
-			out["ticket_model"] = m
-			if reqModel != "" {
-				out["ticket_model_match"] = m == reqModel
-			}
-		}
-		if captured := parseOpenAICodexTurnStateCapturedAt(account); !captured.IsZero() {
-			out["ticket_age_seconds"] = int64(time.Since(captured).Seconds())
-		}
-	}
-	return out
-}
-
 func openAICapacityABBodyExcerpt(body []byte, message string) string {
 	if len(body) == 0 {
 		return message
@@ -430,14 +400,6 @@ func (s *OpenAIGatewayService) dumpOpenAICapacityABHTTP(
 	}
 	if okSample {
 		in.Label = "ok"
-		s.captureOpenAICodexTurnState(account, resp.Header, model, true)
-	} else if classifyOpenAICapacityABLabel(resp.StatusCode, message, body) == "capacity" {
-		s.scheduleOpenAICodexTurnStateRefresh(account)
-	}
-	// 312 降智信号：票被服务端撤销，废弃所有池槽位票 + 重采。
-	if isOpenAICodexTurnStateRevokedResponse(resp.StatusCode, body) {
-		s.invalidateOpenAICodexTurnState(account)
-		s.scheduleOpenAICodexTurnStateRefresh(account)
 	}
 	s.maybeDumpOpenAICapacityAB(in)
 }
@@ -452,14 +414,6 @@ func (s *OpenAIGatewayService) dumpOpenAICapacityABStream(
 	message string,
 	model string,
 ) {
-	if classifyOpenAICapacityABLabel(httpStatus, message, payload) == "capacity" {
-		s.scheduleOpenAICodexTurnStateRefresh(account)
-	}
-	// 312 降智信号：票被服务端撤销，废弃所有池槽位票 + 重采。
-	if isOpenAICodexTurnStateRevokedResponse(httpStatus, payload) {
-		s.invalidateOpenAICodexTurnState(account)
-		s.scheduleOpenAICodexTurnStateRefresh(account)
-	}
 	s.maybeDumpOpenAICapacityAB(openAICapacityABDumpInput{
 		Entry:      entry,
 		HTTPStatus: httpStatus,

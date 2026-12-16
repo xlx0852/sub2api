@@ -194,9 +194,6 @@ type Account struct {
 	Credentials       map[string]any  `json:"credentials"`
 	CredentialsStatus map[string]bool `json:"credentials_status,omitempty"`
 	Extra             map[string]any  `json:"extra"`
-	// CodexTicket 是打票状态的**派生摘要**（票长/票龄/池位/cookie 数量）。
-	// 票与 cookie 本体不下发前端，见 dto 层对 extra 的剥离。
-	CodexTicket *domain.CodexTicketSummary `json:"codex_ticket,omitempty"`
 	// MirasimModelMappingMissing 是**派生只读**告警位：mirasim relay 账号的
 	// model_mapping 为空时为 true。空映射等价于「认领所有模型」，会把上游
 	// 不支持的模型调度到该账号（上游 422 → 网关 502）。

@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -19,7 +18,6 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/app/scheduling"
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/domain"
-	"github.com/Wei-Shaw/sub2api/internal/pkg/openai"
 	"github.com/Wei-Shaw/sub2api/internal/ports"
 	"github.com/Wei-Shaw/sub2api/internal/util/responseheaders"
 	"github.com/gin-gonic/gin"
@@ -406,7 +404,6 @@ var ErrNoAvailableCompactAccounts = errors.New("no available OpenAI accounts sup
 
 // OpenAIGatewayService handles OpenAI API gateway operations
 type OpenAIGatewayService struct {
-	codexProbeWatch  codexTurnStateProbeWatch
 	accountRepo      AccountRepository
 	usageLogRepo     UsageLogRepository
 	usageBillingRepo UsageBillingRepository
@@ -437,7 +434,6 @@ type OpenAIGatewayService struct {
 	settingService        *SettingService
 	userPlatformQuotaRepo UserPlatformQuotaRepository
 	usageSettlement       ports.UsageSettlementCoordinator
-	codexIdentity         *CodexIdentity
 	accountSelector       *scheduling.Engine
 
 	openaiWSPoolOnce              sync.Once
@@ -459,15 +455,7 @@ type OpenAIGatewayService struct {
 	openaiWSRetryMetrics                openAIWSRetryMetrics
 	responseHeaderFilter                *responseheaders.CompiledHeaderFilter
 	codexSnapshotThrottle               *accountWriteThrottle
-	codexTurnStateSeedOnce              sync.Once
 	openCodeGoUsageRefreshOnce          sync.Once
-	codexTurnStateRefresh               chan int64
-	codexTurnStateWorkMu                sync.Mutex
-	codexTurnStateWork                  map[int64]codexTurnStateRefreshState
-	codexTurnStatePersistMu             sync.Mutex
-	codexTurnStateFailureMu             sync.Mutex
-	codexTurnStateInvalidatedAt         map[int64]time.Time
-	codexTurnStateUpstream5xx           sync.Map // key: accountID(int64), value: int 连续上游 5xx 次数
 	openaiCompatSessionResponses        sync.Map
 	openaiCompatAnthropicDigestSessions sync.Map
 	codexManifestCache                  sync.Map // key: int64(groupID), value: codexManifestCacheEntry
@@ -555,7 +543,6 @@ func NewOpenAIGatewayService(
 		balanceNotifyService:  balanceNotifyService,
 		settingService:        settingService,
 		userPlatformQuotaRepo: userPlatformQuotaRepo,
-		codexIdentity:         newCodexIdentityFromConfig(cfg, settingService),
 		responseHeaderFilter:  compileResponseHeaderFilter(cfg),
 		codexSnapshotThrottle: newAccountWriteThrottle(openAICodexSnapshotPersistMinInterval),
 	}
@@ -567,7 +554,6 @@ func NewOpenAIGatewayService(
 	}
 	svc.accountSelector = NewOpenAIAccountSelector(svc)
 	svc.logOpenAIWSModeBootstrap()
-	svc.startOpenAICodexTurnStateSeeder()
 	svc.startOpenCodeGoUsageRefresher()
 	if svc.cfg != nil {
 		slog.Info("gateway_upstream_gzip_config",
@@ -1183,92 +1169,4 @@ func (s *OpenAIGatewayService) GetAccessToken(ctx context.Context, account *Acco
 	default:
 		return "", "", fmt.Errorf("unsupported account type: %s", account.Type)
 	}
-}
-
-// codexIdentityOverrideUA 返回账号级出站 User-Agent。
-// 管理员显式配置优先（仅贡献客户端名与 OS/架构/终端指纹；版本段由
-// enforceCodexIdentityHeadersWithUA 用生效版本重建）。
-// 未配置时按账号确定性派生一个 OS/架构/终端组合：每个账号固定一个 UA，
-// 跨账号多样，避免所有账号共用同一「机器指纹」暴露网关聚合特征。
-// 派生值仍是官方 Codex 形态（codex_cli_rs/{version} (...); ... 终端），
-// 经 resolveOutboundIdentity 保证 originator/UA 配套（issue #3901）。
-// codexIdentityCandidateUA 选择出站身份的候选 UA，实现「按入站客户端类型镜像」。
-//
-// 为什么需要镜像：App 与 CLI 的 turn-metadata 内容不同（App 独有
-// turn_trigger=composer / workspace_kind=projectless 等），而 turn-metadata 由客户端原样带出。
-// 若网关固定发某一种身份，另一类流量必然出现「头说 CLI、元数据说 Desktop」的自相矛盾，
-// 而这类矛盾比统一成任意一种都更易被识别（2026-09-22 实测确认）。
-//
-// 优先级：
-//  1. 账号级显式 UA（管理员配置）—— 显式配置优先于自动镜像；
-//  2. 入站 UA 属于官方 Codex 家族 → 用它自己作为候选，使 originator / 平台 /
-//     终端指纹与客户端一致（版本段仍由规范版本重建，避免被钉在陈旧版本）；
-//  3. 回退到账号派生 UA（现状）。
-func (s *OpenAIGatewayService) codexIdentityCandidateUA(c *gin.Context, account *Account) string {
-	if account == nil {
-		return ""
-	}
-	if ua := strings.TrimSpace(account.GetOpenAIUserAgent()); ua != "" {
-		return ua
-	}
-	if c != nil && c.Request != nil {
-		inbound := strings.TrimSpace(c.Request.Header.Get("User-Agent"))
-		if _, _, ok := openai.PairCodexClientIdentity(inbound); ok && isCompleteCodexClientUA(inbound) {
-			return inbound
-		}
-	}
-	return derivedAccountCodexUserAgent(account.ID)
-}
-
-// isCompleteCodexClientUA 判断入站 UA 是否为**完整形态**的 Codex 客户端 UA。
-//
-// 完整形态 = `{client}/{version} (<OS>; <arch>) <终端或 unknown> [(name; version)]`，
-// 即至少带一个 OS 组。只有完整形态才适合镜像：残缺 UA（如裸 `codex_cli_rs/0.1.0`）
-// 镜像后会产生现实中不存在的 UA 形态（没有 OS / 终端段），比统一到账号派生身份更糟，
-// 反而更易被识别。缺失量因此回退到带完整 OS profile 的账号派生 UA。
-func isCompleteCodexClientUA(ua string) bool {
-	ua = strings.TrimSpace(ua)
-	if ua == "" || !strings.ContainsRune(ua, '(') || !strings.ContainsRune(ua, ')') {
-		return false
-	}
-	return strings.TrimSpace(openai.CodexUserAgentVersion(ua)) != ""
-}
-
-func (s *OpenAIGatewayService) codexIdentityOverrideUA(account *Account) string {
-	if account == nil {
-		return ""
-	}
-	if ua := account.GetOpenAIUserAgent(); ua != "" {
-		return ua
-	}
-	return derivedAccountCodexUserAgent(account.ID)
-}
-
-// codexUAOSProfiles 是官方 Codex 客户端常见的 OS/架构/终端组合池。
-// 按账号确定性选择一个，模拟不同用户的不同机器。
-var codexUAOSProfiles = []string{
-	" (Ubuntu 22.4.0; x86_64) xterm-256color",
-	" (Ubuntu 24.4.0; x86_64) xterm-256color",
-	" (Ubuntu 22.4.0; aarch64) xterm-256color",
-	" (Debian 12.5.0; x86_64) xterm-256color",
-	" (macOS 14.5.0; aarch64) xterm-256color",
-	" (macOS 15.3.0; aarch64) xterm-256color",
-	" (Windows 10.0.26100; x86_64) xterm-256color",
-	" (Windows 10.0.22631; x86_64) xterm-256color",
-	" (Linux 6.8.0-45-generic; x86_64) xterm-256color",
-	" (Fedora Linux 40.0.0; x86_64) xterm-256color",
-}
-
-// derivedAccountCodexUserAgent 按 accountID 确定性派生 Codex UA。
-// 同账号跨请求稳定；不同账号不同；版本段占位由 resolveOutboundIdentity 重建。
-func derivedAccountCodexUserAgent(accountID int64) string {
-	if accountID <= 0 {
-		return codexCLIUserAgent
-	}
-	// 稳定散列到 profile 池
-	h := sha256.Sum256([]byte(fmt.Sprintf("codex-ua-profile:v1:%d", accountID)))
-	idx := binary.BigEndian.Uint32(h[:4]) % uint32(len(codexUAOSProfiles))
-	// 尾段与首段版本必须一致：EnsureCodexUserAgentTrailer 依赖该一致性来识别
-	// 「尾段是版本号」还是「尾段是构建号」。
-	return "codex_cli_rs/" + codexCLIVersion + codexUAOSProfiles[idx] + codexUserAgentTrailer
 }

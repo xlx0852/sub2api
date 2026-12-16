@@ -28,10 +28,6 @@ type SettingService struct {
 	backendModeSF                singleflight.Group
 	schedulerScoringRolloutCache atomic.Value // *cachedSchedulerScoringRollout
 	schedulerScoringRolloutSF    singleflight.Group
-	openAICodexUACache           atomic.Value // *cachedOpenAICodexUserAgent
-	openAICodexUASF              singleflight.Group
-	openAICodexVersionCache      atomic.Value // *cachedOpenAICodexClientVersion
-	openAICodexVersionSF         singleflight.Group
 
 	// modelConcurrencyLimitsCache 缓存模型级全局并发预算（canonical model → 并发上限）。
 	// GetModelConcurrencyLimits 在网关请求热路径上被调用，进程内缓存避免每次访问 DB；

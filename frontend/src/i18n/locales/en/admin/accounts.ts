@@ -459,12 +459,6 @@ export default {
         codexCLIOnlyAppServer: 'Allow Codex app-server clients',
         codexCLIOnlyAppServerDesc:
           "Effective only when the switch above is on. When enabled, this account also allows third-party clients that embed the Codex engine over the app-server protocol (e.g. Claude Code's codex plugin); they still pass the global engine-fingerprint gate. OR-combined with the global app-server toggle.",
-        codexFingerprintMode: 'Codex fingerprint convergence',
-        codexFingerprintModeDesc: 'Converges upstream-visible device, session, and thread identifiers for shared OAuth accounts. Existing accounts remain off when unset; full convergence is aggressive and should be used carefully.',
-        codexFingerprintOff: 'Off (passthrough)',
-        codexFingerprintDevice: 'Device only',
-        codexFingerprintSession: 'Device + Session (new account default)',
-        codexFingerprintFull: 'Full convergence (aggressive)',
         codexImageTool: 'Codex image tool',
         codexImageToolDesc:
           'One policy for the image_generation tool on Codex /responses text requests: whether it is auto-injected, and whether client-provided tools pass through. Account policy takes precedence over channel and global settings; standalone image-generation endpoints are unaffected.',
@@ -1345,30 +1339,6 @@ export default {
           statistics: 'Statistics',
           performance: 'Performance',
           diagnostics: 'Diagnostics',
-          ticket: 'Tickets'
-        },
-        tickets: {
-          title: 'Ticket status',
-          hint: 'Collection and replay state of the upstream x-codex-turn-state ticket. Only the shape and age are shown, never the ticket itself.',
-          poolsTitle: 'Supply pool slots',
-          replayWindow: '{minutes} min replay window',
-          shapeHint: 'Shape is the ticket length in characters. Measured on one account in one period: astra landings carry 292, luna / sol / terra carry 312. It does not correspond across accounts.',
-          replayable: 'Replayable',
-          expired: 'Expired',
-          cleared: 'Cleared',
-          clearedHint: 'This pool slot holds no valid ticket right now: it was cleared by invalidation (overload, repeated 5xx, or upstream revocation) and a re-harvest is pending.',
-          servedModel: 'Served by {model}',
-          servedModelUnknown: 'Served model unknown',
-          ageUnknown: 'Capture time unknown',
-          cookiesTitle: 'Session cookies',
-          cookieCount: '{count} valid',
-          cookieRefreshed: 'Refreshed {time}',
-          egress: 'Egress fingerprint {fingerprint}',
-          egressHint: 'Hash prefix of the egress at capture time (protocol, host, port). Contains no proxy address or credentials.',
-          cookiesLive: 'Live',
-          cookiesExpired: 'Expired',
-          empty: 'No ticket or cookie recorded for this account, and no cleared pool slots either.',
-          loadFailed: 'Could not read this account\'s ticket state (detail request failed).'
         }
       },
       openaiQuotaReset: {

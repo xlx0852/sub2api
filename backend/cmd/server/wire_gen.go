@@ -218,9 +218,7 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	paymentOrderExpiryService := service.ProvidePaymentOrderExpiryService(paymentService, leaderLockCache, db)
 	userPlatformQuotaUsageFlusher := service.ProvideUserPlatformQuotaUsageFlusher(configConfig, billingCache, portsUserPlatformQuotaRepository, timingWheelService)
 	quotaWindowSweepService := service.ProvideQuotaWindowSweepService(accountRepository, openAIQuotaService, kimiQuotaService, grokQuotaService, settingRepository)
-	gitHubReleaseClient := repository.ProvideGitHubReleaseClient(configConfig)
-	openAICodexVersionSyncService := service.ProvideOpenAICodexVersionSyncService(settingRepository, settingService, gitHubReleaseClient)
-	v := provideCleanup(client, redisClient, opsMetricsCollector, opsAggregationService, opsAlertEvaluatorService, opsCleanupService, opsScheduledReportService, opsSystemLogSink, schedulerSnapshotService, tokenRefreshService, accountExpiryService, proxyExpiryService, usageCleanupService, idempotencyCleanupService, pricingService, emailQueueService, billingCacheService, usageRecordWorkerPool, mainUsageSettlementBindings, openAIGatewayService, scheduledTestRunnerService, paymentOrderExpiryService, userPlatformQuotaUsageFlusher, upstreamBillingProbeService, quotaWindowSweepService, openAICodexVersionSyncService)
+	v := provideCleanup(client, redisClient, opsMetricsCollector, opsAggregationService, opsAlertEvaluatorService, opsCleanupService, opsScheduledReportService, opsSystemLogSink, schedulerSnapshotService, tokenRefreshService, accountExpiryService, proxyExpiryService, usageCleanupService, idempotencyCleanupService, pricingService, emailQueueService, billingCacheService, usageRecordWorkerPool, mainUsageSettlementBindings, openAIGatewayService, scheduledTestRunnerService, paymentOrderExpiryService, userPlatformQuotaUsageFlusher, upstreamBillingProbeService, quotaWindowSweepService)
 	application := &Application{
 		Server:  httpServer,
 		Cleanup: v,

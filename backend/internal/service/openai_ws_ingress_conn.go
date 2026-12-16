@@ -128,18 +128,6 @@ func (sess *openAIWSIngressSession) acquireTurnLease(turn int, preferred string,
 		return nil, acquireErr
 	}
 	connID := strings.TrimSpace(lease.ConnID())
-	if handshakeTurnState := strings.TrimSpace(lease.HandshakeHeader(openAIWSTurnStateHeader)); handshakeTurnState != "" {
-		sess.turnState = handshakeTurnState
-		if sess.stateStore != nil && sess.sessionHash != "" {
-			sess.stateStore.BindSessionTurnState(sess.groupID, sess.sessionHash, handshakeTurnState, s.openAIWSSessionStickyTTL())
-		}
-		updatedHeaders := cloneHeader(sess.baseAcquireReq.Headers)
-		if updatedHeaders == nil {
-			updatedHeaders = make(http.Header)
-		}
-		updatedHeaders.Set(openAIWSTurnStateHeader, handshakeTurnState)
-		sess.baseAcquireReq.Headers = updatedHeaders
-	}
 	logOpenAIWSModeInfo(
 		"ingress_ws_upstream_connected account_id=%d turn=%d conn_id=%s conn_reused=%v conn_age_ms=%d request_count=%d pristine=%v session_owned=%v conn_pick_ms=%d queue_wait_ms=%d preferred_conn_id=%s",
 		account.ID,

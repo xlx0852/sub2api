@@ -75,7 +75,6 @@ type AccountTestService struct {
 	cfg                 *config.Config
 	agentIdentityTaskMu sync.Mutex
 	agentIdentityWS     agentIdentityWSConnectionInvalidator
-	codexIdentity       *CodexIdentity
 	// openAIGatewayService 提供 Codex manifest 取回（刷新感知 token、身份头、代理）。
 	// 仅在 ProvideAccountTestService 中注入；nil 时 OpenAI OAuth 同步报 configuration。
 	openAIGatewayService *OpenAIGatewayService
@@ -661,7 +660,6 @@ func (s *AccountTestService) testOpenAIAccountConnection(c *gin.Context, account
 		}
 		setOpenAIChatGPTAccountHeaders(req.Header, credentialAccount)
 		// 与真实转发一致：账号级自定义 UA 同样作为管理员显式配置传入。
-		s.codexIdentity.enforceHeadersWithUA(req.Header, credentialAccount.GetOpenAIUserAgent())
 	}
 
 	// 账号级请求头覆写：测试请求与真实转发保持一致的最终头
@@ -1896,7 +1894,6 @@ func (s *AccountTestService) testOpenAIImageOAuth(c *gin.Context, ctx context.Co
 	}
 	setOpenAIChatGPTAccountHeaders(req.Header, credentialAccount)
 	// 与真实转发一致：originator 与最终 User-Agent 首段配套（原 opencode 与 Codex UA 错配会 404，issue #3901）。
-	s.codexIdentity.enforceHeadersWithUA(req.Header, credentialAccount.GetOpenAIUserAgent())
 
 	proxyURL := ""
 	if account.ProxyID != nil && account.Proxy != nil {

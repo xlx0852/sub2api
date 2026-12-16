@@ -115,26 +115,6 @@ func (sess *openAIWSIngressSession) parseClientPayload(raw []byte) (openAIWSClie
 		}
 		normalized = next
 	}
-	if sess.fingerprintIDs != nil {
-		// 派生维度（请求内轮次 / 跨请求过载 epoch）变化时刷新快照，保证头（从 context
-		// 重新解析）/ 体 / 后续 turn 使用同一套会话身份。
-		attempt := CodexFingerprintAttempt(c)
-		epoch := openAICodexOverloadSessionEpoch(account.ID, requestClientSessionID(c))
-		if attempt != sess.fingerprintAttempt || epoch != sess.fingerprintEpoch {
-			sess.fingerprintIDs = resolveCodexFingerprintIDsFromContext(c, account)
-			sess.fingerprintAttempt = attempt
-			sess.fingerprintEpoch = epoch
-			sess.fingerprintTurn = 0
-		}
-	}
-	if sess.fingerprintIDs != nil {
-		turnIDs := sess.fingerprintIDs
-		if sess.fingerprintTurn > 0 {
-			turnIDs = nextCodexFingerprintTurnIDs(sess.fingerprintIDs)
-		}
-		normalized = applyCodexFingerprintJSONBytes(normalized, turnIDs)
-		sess.fingerprintTurn++
-	}
 	apiKey := getAPIKeyFromContext(c)
 	imageGenerationAllowed := GroupAllowsImageGeneration(apiKeyGroup(apiKey))
 	codexImageGenerationExplicitToolPolicy := codexImageGenerationExplicitToolPolicyAllow
@@ -370,11 +350,9 @@ func (s *OpenAIGatewayService) newOpenAIWSIngressSession(
 		wsURL:                 wsURL,
 		wsHost:                wsHost,
 		wsPath:                wsPath,
-		fingerprintIDs:        resolveCodexFingerprintIDsFromContext(c, account),
 		stateStore:            s.getOpenAIWSStateStore(),
 		groupID:               getOpenAIGroupIDFromContext(c),
 		storeDisabledConnMode: s.openAIWSStoreDisabledConnMode(),
-		turnState:             "",
 	}
 }
 

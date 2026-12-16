@@ -208,8 +208,7 @@ func AccountFromServiceShallow(a *service.Account) *Account {
 		Type:              a.Type,
 		Credentials:       redactedCreds,
 		CredentialsStatus: credsStatus,
-		Extra:             service.RedactCodexTicketExtra(a.Extra),
-		CodexTicket:       service.BuildCodexTicketSummary(a, time.Now()),
+		Extra:             a.Extra,
 		// mirasim relay 账号的「空映射」风险位（参照 service 层唯一权威识别规则；
 		// 基于凭据原文计算，不额外下发任何凭据内容）。
 		MirasimModelMappingMissing: service.MirasimRelayAccountNeedsModelMapping(a),

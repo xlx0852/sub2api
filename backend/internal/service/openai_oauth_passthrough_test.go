@@ -400,7 +400,7 @@ func TestOpenAIGatewayService_OAuthPassthrough_StreamKeepsToolNameAndBodyNormali
 	upstream := &httpUpstreamRecorder{resp: resp}
 
 	svc := &OpenAIGatewayService{
-		cfg:          &config.Config{Gateway: config.GatewayConfig{ForceCodexCLI: false}},
+		cfg:          &config.Config{Gateway: config.GatewayConfig{}},
 		httpUpstream: upstream,
 		openAITokenProvider: &OpenAITokenProvider{ // minimal: will be bypassed by nil cache/service, but GetAccessToken uses provider only if non-nil
 			accountRepo: nil,
@@ -438,7 +438,6 @@ func TestOpenAIGatewayService_OAuthPassthrough_StreamKeepsToolNameAndBodyNormali
 
 	// 2) only auth is replaced; inbound auth/cookie are not forwarded
 	require.Equal(t, "Bearer oauth-token", upstream.lastReq.Header.Get("Authorization"))
-	require.Equal(t, derivedAccountCodexUserAgent(account.ID), upstream.lastReq.Header.Get("User-Agent"))
 	require.Empty(t, upstream.lastReq.Header.Get("Cookie"))
 	require.Empty(t, upstream.lastReq.Header.Get("X-Api-Key"))
 	require.Empty(t, upstream.lastReq.Header.Get("X-Goog-Api-Key"))
@@ -664,7 +663,7 @@ func TestOpenAIGatewayService_OAuthPassthrough_CompactUsesJSONAndKeepsNonStreami
 	upstream := &httpUpstreamRecorder{resp: resp}
 
 	svc := &OpenAIGatewayService{
-		cfg:          &config.Config{Gateway: config.GatewayConfig{ForceCodexCLI: false}},
+		cfg:          &config.Config{Gateway: config.GatewayConfig{}},
 		httpUpstream: upstream,
 	}
 
@@ -722,7 +721,7 @@ func TestOpenAIGatewayService_OAuthPassthrough_UpstreamRequestIgnoresClientCance
 	}}
 
 	svc := &OpenAIGatewayService{
-		cfg:          &config.Config{Gateway: config.GatewayConfig{ForceCodexCLI: false}},
+		cfg:          &config.Config{Gateway: config.GatewayConfig{}},
 		httpUpstream: upstream,
 	}
 	account := &Account{
@@ -769,7 +768,7 @@ func TestOpenAIGatewayService_OAuthPassthrough_CodexMissingInstructionsRejectedB
 	}
 
 	svc := &OpenAIGatewayService{
-		cfg:          &config.Config{Gateway: config.GatewayConfig{ForceCodexCLI: false}},
+		cfg:          &config.Config{Gateway: config.GatewayConfig{}},
 		httpUpstream: upstream,
 	}
 
@@ -817,7 +816,7 @@ func TestOpenAIGatewayService_OAuthPassthrough_DisabledUsesLegacyTransform(t *te
 	upstream := &httpUpstreamRecorder{resp: resp}
 
 	svc := &OpenAIGatewayService{
-		cfg:          &config.Config{Gateway: config.GatewayConfig{ForceCodexCLI: false}},
+		cfg:          &config.Config{Gateway: config.GatewayConfig{}},
 		httpUpstream: upstream,
 	}
 
@@ -866,7 +865,7 @@ func TestOpenAIGatewayService_OAuthLegacy_UpstreamRequestIgnoresClientCancel(t *
 	}}
 
 	svc := &OpenAIGatewayService{
-		cfg:          &config.Config{Gateway: config.GatewayConfig{ForceCodexCLI: false}},
+		cfg:          &config.Config{Gateway: config.GatewayConfig{}},
 		httpUpstream: upstream,
 	}
 	account := &Account{
@@ -908,7 +907,7 @@ func TestOpenAIGatewayService_OAuthLegacy_CompositeCodexUAUsesCodexOriginator(t 
 	upstream := &httpUpstreamRecorder{resp: resp}
 
 	svc := &OpenAIGatewayService{
-		cfg:          &config.Config{Gateway: config.GatewayConfig{ForceCodexCLI: false}},
+		cfg:          &config.Config{Gateway: config.GatewayConfig{}},
 		httpUpstream: upstream,
 	}
 
@@ -928,12 +927,9 @@ func TestOpenAIGatewayService_OAuthLegacy_CompositeCodexUAUsesCodexOriginator(t 
 	_, err := svc.Forward(context.Background(), c, account, inputBody)
 	require.NoError(t, err)
 	require.NotNil(t, upstream.lastReq)
-	// 浏览器型复合 UA 被替换为账号级派生 Codex UA（CLI 形态，避开上游降载桶），
-	// originator 随最终 UA 配套（issue #3901）。
-	require.Equal(t, derivedAccountCodexUserAgent(123), upstream.lastReq.Header.Get("User-Agent"))
-	require.True(t, strings.HasPrefix(upstream.lastReq.Header.Get("User-Agent"), "codex_cli_rs/"), "UA 应为 Codex CLI 形态")
-	require.Equal(t, "codex_cli_rs", upstream.lastReq.Header.Get("originator"))
-	require.NotEqual(t, "opencode", upstream.lastReq.Header.Get("originator"))
+	// 不再改写客户端 UA / originator 伪装为 Codex CLI。
+	require.Contains(t, upstream.lastReq.Header.Get("User-Agent"), "Mozilla/5.0")
+	require.Equal(t, "opencode", upstream.lastReq.Header.Get("originator"))
 }
 
 func TestOpenAIGatewayService_OAuthPassthrough_ResponseHeadersAllowXCodex(t *testing.T) {
@@ -970,7 +966,7 @@ func TestOpenAIGatewayService_OAuthPassthrough_ResponseHeadersAllowXCodex(t *tes
 	upstream := &httpUpstreamRecorder{resp: resp}
 
 	svc := &OpenAIGatewayService{
-		cfg:          &config.Config{Gateway: config.GatewayConfig{ForceCodexCLI: false}},
+		cfg:          &config.Config{Gateway: config.GatewayConfig{}},
 		httpUpstream: upstream,
 	}
 
@@ -1012,7 +1008,7 @@ func TestOpenAIGatewayService_OAuthPassthrough_UpstreamErrorIncludesPassthroughF
 	upstream := &httpUpstreamRecorder{resp: resp}
 
 	svc := &OpenAIGatewayService{
-		cfg:          &config.Config{Gateway: config.GatewayConfig{ForceCodexCLI: false}},
+		cfg:          &config.Config{Gateway: config.GatewayConfig{}},
 		httpUpstream: upstream,
 	}
 
@@ -1191,7 +1187,7 @@ func TestOpenAIGatewayService_OpenAIPassthrough_RetryableStatusesTriggerFailover
 			}
 
 			svc := &OpenAIGatewayService{
-				cfg:              &config.Config{Gateway: config.GatewayConfig{ForceCodexCLI: false}},
+				cfg:              &config.Config{Gateway: config.GatewayConfig{}},
 				httpUpstream:     upstream,
 				rateLimitService: rateSvc,
 			}
@@ -1264,7 +1260,7 @@ func TestOpenAIGatewayService_OpenAIPassthrough_CompactNetworkErrorsTriggerFailo
 
 			upstream := &httpUpstreamRecorder{resp: tt.resp, err: tt.err}
 			svc := &OpenAIGatewayService{
-				cfg:          &config.Config{Gateway: config.GatewayConfig{ForceCodexCLI: false}},
+				cfg:          &config.Config{Gateway: config.GatewayConfig{}},
 				httpUpstream: upstream,
 			}
 			account := &Account{
@@ -1316,7 +1312,7 @@ func TestOpenAIGatewayService_OAuthPassthrough_NonCodexUAFallbackToCodexUA(t *te
 	upstream := &httpUpstreamRecorder{resp: resp}
 
 	svc := &OpenAIGatewayService{
-		cfg:          &config.Config{Gateway: config.GatewayConfig{ForceCodexCLI: false}},
+		cfg:          &config.Config{Gateway: config.GatewayConfig{}},
 		httpUpstream: upstream,
 	}
 
@@ -1337,7 +1333,7 @@ func TestOpenAIGatewayService_OAuthPassthrough_NonCodexUAFallbackToCodexUA(t *te
 	require.NoError(t, err)
 	require.Equal(t, false, gjson.GetBytes(upstream.lastBody, "store").Bool())
 	require.Equal(t, true, gjson.GetBytes(upstream.lastBody, "stream").Bool())
-	require.Equal(t, derivedAccountCodexUserAgent(123), upstream.lastReq.Header.Get("User-Agent"))
+	require.Equal(t, "curl/8.0", upstream.lastReq.Header.Get("User-Agent"))
 }
 
 // 回归（issue #3901）：codex-tui 等官方 UA 在透传模式下必须逐字保留，且 originator
@@ -1365,7 +1361,7 @@ func TestOpenAIGatewayService_OAuthPassthrough_CodexTuiIdentityUnified(t *testin
 	upstream := &httpUpstreamRecorder{resp: resp}
 
 	svc := &OpenAIGatewayService{
-		cfg:          &config.Config{Gateway: config.GatewayConfig{ForceCodexCLI: false}},
+		cfg:          &config.Config{Gateway: config.GatewayConfig{}},
 		httpUpstream: upstream,
 	}
 
@@ -1385,12 +1381,10 @@ func TestOpenAIGatewayService_OAuthPassthrough_CodexTuiIdentityUnified(t *testin
 	_, err := svc.Forward(context.Background(), c, account, inputBody)
 	require.NoError(t, err)
 	require.NotNil(t, upstream.lastReq)
-	// 出站身份按入站客户端镜像：官方 codex-tui UA 的**形状/平台/终端指纹**逐字保留，
-	// 只把版本段（首段与尾段）换成规范版本，避免被钉在陈旧版本。
-	// 该用例守护的不变量不变：originator 必须与最终 UA 首段配套（issue #3901）。
-	require.Equal(t, "codex-tui/"+codexCLIVersion+" (Mac OS X 14.0; arm64) iTerm (codex-tui; "+codexCLIVersion+")",
+	// 不再改写客户端 UA / originator：透传模式原样保留入站身份。
+	require.Equal(t, "codex-tui/0.140.2 (Mac OS X 14.0; arm64) iTerm (codex-tui; 0.140.2)",
 		upstream.lastReq.Header.Get("User-Agent"))
-	require.Equal(t, "codex-tui", upstream.lastReq.Header.Get("originator"))
+	require.Equal(t, "codex_cli_rs", upstream.lastReq.Header.Get("originator"))
 	require.Empty(t, upstream.lastReq.Header.Get("version"), "真实客户端不发 version 头")
 }
 
@@ -1433,7 +1427,7 @@ func TestOpenAIGatewayService_CodexCLIOnly_AllowOfficialClientFamilies(t *testin
 			upstream := &httpUpstreamRecorder{resp: resp}
 
 			svc := &OpenAIGatewayService{
-				cfg:          &config.Config{Gateway: config.GatewayConfig{ForceCodexCLI: false}},
+				cfg:          &config.Config{Gateway: config.GatewayConfig{}},
 				httpUpstream: upstream,
 			}
 
@@ -1481,7 +1475,7 @@ func TestOpenAIGatewayService_OAuthPassthrough_StreamingSetsFirstTokenMs(t *test
 	upstream := &httpUpstreamRecorder{resp: resp}
 
 	svc := &OpenAIGatewayService{
-		cfg:          &config.Config{Gateway: config.GatewayConfig{ForceCodexCLI: false}},
+		cfg:          &config.Config{Gateway: config.GatewayConfig{}},
 		httpUpstream: upstream,
 	}
 
@@ -1537,7 +1531,7 @@ func TestOpenAIGatewayService_OAuthPassthrough_StreamClientDisconnectStillCollec
 	upstream := &httpUpstreamRecorder{resp: resp}
 
 	svc := &OpenAIGatewayService{
-		cfg:          &config.Config{Gateway: config.GatewayConfig{ForceCodexCLI: false}},
+		cfg:          &config.Config{Gateway: config.GatewayConfig{}},
 		httpUpstream: upstream,
 	}
 
@@ -1583,7 +1577,7 @@ func TestOpenAIGatewayService_APIKeyPassthrough_PreservesBodyAndUsesResponsesEnd
 	upstream := &httpUpstreamRecorder{resp: resp}
 
 	svc := &OpenAIGatewayService{
-		cfg:          &config.Config{Gateway: config.GatewayConfig{ForceCodexCLI: false}},
+		cfg:          &config.Config{Gateway: config.GatewayConfig{}},
 		httpUpstream: upstream,
 	}
 
@@ -1643,7 +1637,7 @@ func TestOpenAIGatewayService_APIKeyPassthrough_NormalizesGLMDeepSeekV4Reasoning
 				Body:       io.NopCloser(strings.NewReader(`{"output":[],"usage":{"input_tokens":1,"output_tokens":1}}`)),
 			}}
 			svc := &OpenAIGatewayService{
-				cfg:          &config.Config{Gateway: config.GatewayConfig{ForceCodexCLI: false}},
+				cfg:          &config.Config{Gateway: config.GatewayConfig{}},
 				httpUpstream: upstream,
 			}
 			account := &Account{
@@ -1696,7 +1690,7 @@ func TestOpenAIGatewayService_OAuthPassthrough_WarnOnTimeoutHeadersForStream(t *
 	}
 	upstream := &httpUpstreamRecorder{resp: resp}
 	svc := &OpenAIGatewayService{
-		cfg:          &config.Config{Gateway: config.GatewayConfig{ForceCodexCLI: false}},
+		cfg:          &config.Config{Gateway: config.GatewayConfig{}},
 		httpUpstream: upstream,
 	}
 	account := &Account{
@@ -1737,7 +1731,7 @@ func TestOpenAIGatewayService_OAuthPassthrough_InfoWhenStreamEndsWithoutDone(t *
 	}
 	upstream := &httpUpstreamRecorder{resp: resp}
 	svc := &OpenAIGatewayService{
-		cfg:          &config.Config{Gateway: config.GatewayConfig{ForceCodexCLI: false}},
+		cfg:          &config.Config{Gateway: config.GatewayConfig{}},
 		httpUpstream: upstream,
 	}
 	account := &Account{
@@ -1783,7 +1777,7 @@ func TestOpenAIGatewayService_OAuthPassthrough_DefaultFiltersTimeoutHeaders(t *t
 	}
 	upstream := &httpUpstreamRecorder{resp: resp}
 	svc := &OpenAIGatewayService{
-		cfg:          &config.Config{Gateway: config.GatewayConfig{ForceCodexCLI: false}},
+		cfg:          &config.Config{Gateway: config.GatewayConfig{}},
 		httpUpstream: upstream,
 	}
 	account := &Account{
@@ -1830,7 +1824,6 @@ func TestOpenAIGatewayService_OAuthPassthrough_AllowTimeoutHeadersWhenConfigured
 	upstream := &httpUpstreamRecorder{resp: resp}
 	svc := &OpenAIGatewayService{
 		cfg: &config.Config{Gateway: config.GatewayConfig{
-			ForceCodexCLI:                        false,
 			OpenAIPassthroughAllowTimeoutHeaders: true,
 		}},
 		httpUpstream: upstream,

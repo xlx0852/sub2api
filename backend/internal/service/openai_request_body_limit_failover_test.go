@@ -41,7 +41,7 @@ func TestOpenAIRequestBodyLimitFailover_HTTP413SwitchesAccountsBeforeWrite(t *te
 				Body: body,
 			}}
 			svc := &OpenAIGatewayService{
-				cfg:          &config.Config{Gateway: config.GatewayConfig{ForceCodexCLI: false}},
+				cfg:          &config.Config{Gateway: config.GatewayConfig{}},
 				httpUpstream: upstream,
 			}
 			account := &Account{
@@ -104,7 +104,7 @@ func TestOpenAIRequestBodyLimitFailover_ContextWindow413DoesNotSwitchAccounts(t 
 			const upstreamBody = `{"error":{"message":"Your input exceeds the context window of this model. Please adjust your input and try again.","type":"invalid_request_error"}}`
 			body := &passthroughCloseTrackingReadCloser{Reader: strings.NewReader(upstreamBody)}
 			svc := &OpenAIGatewayService{
-				cfg: &config.Config{Gateway: config.GatewayConfig{ForceCodexCLI: false}},
+				cfg: &config.Config{Gateway: config.GatewayConfig{}},
 				httpUpstream: &httpUpstreamRecorder{resp: &http.Response{
 					StatusCode: http.StatusRequestEntityTooLarge,
 					Header:     http.Header{"Content-Type": []string{"application/json"}},

@@ -702,15 +702,15 @@ func TestOpenAIGatewayService_Forward_WSv2_OAuthOriginatorCompatibility(t *testi
 		wantOriginator string
 		wantUA         string
 	}{
-		{name: "client ua is masked to account identity", userAgent: "Codex Desktop/1.2.3", wantOriginator: "codex_cli_rs", wantUA: derivedAccountCodexUserAgent(129)},
+		{name: "client ua passes through unchanged", userAgent: "Codex Desktop/1.2.3", wantOriginator: "codex_cli_rs", wantUA: "Codex Desktop/1.2.3"},
 		{
-			name:           "mismatched originator repaired from ua",
+			name:           "tui identity passes through unchanged",
 			userAgent:      "codex-tui/0.140.2 (Mac OS X 14.0; arm64) iTerm (codex-tui; 0.140.2)",
 			originator:     "codex_cli_rs",
 			wantOriginator: "codex_cli_rs",
-			wantUA:         derivedAccountCodexUserAgent(129),
+			wantUA:         "codex-tui/0.140.2 (Mac OS X 14.0; arm64) iTerm (codex-tui; 0.140.2)",
 		},
-		{name: "official originator without ua falls back to account identity", originator: "codex_vscode", wantOriginator: "codex_cli_rs", wantUA: derivedAccountCodexUserAgent(129)},
+		{name: "client originator passes through unchanged", originator: "codex_vscode", wantOriginator: "codex_vscode", wantUA: ""},
 	}
 
 	for _, tt := range tests {

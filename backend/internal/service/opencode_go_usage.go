@@ -318,7 +318,12 @@ func (s *OpenAIGatewayService) persistOpenCodeGoUsage(account *Account, usage *O
 	if s == nil || s.accountRepo == nil {
 		return persistOpenCodeGoUsageSnapshot(account, usage, nil)
 	}
+	if s == nil || s.accountRepo == nil {
+		return persistOpenCodeGoUsageSnapshot(account, usage, nil)
+	}
 	return persistOpenCodeGoUsageSnapshot(account, usage, func(id int64, updates map[string]any) {
-		s.persistOpenAICodexTurnStateUpdates(id, updates)
+		if err := s.accountRepo.UpdateExtra(context.Background(), id, updates); err != nil {
+			logger.LegacyPrintf("service.opencode_go_usage", "[OpenCodeGoUsage] persist failed account=%d err=%v", id, err)
+		}
 	})
 }

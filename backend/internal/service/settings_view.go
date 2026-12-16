@@ -81,12 +81,6 @@ type SystemSettings struct {
 	// Backend 模式：禁用用户注册和自助服务，仅管理员可登录
 	BackendModeEnabled bool
 
-	// OpenAI Codex identity settings
-	OpenAICodexUserAgent              string // OpenAI Codex 上游完整 User-Agent；空值由 Codex 客户端版本号拼出标准 CLI UA
-	OpenAICodexClientVersion          string // 出站声明的 Codex 客户端版本号（管理员覆写）；空值跟随自动同步值
-	OpenAICodexClientVersionSynced    string // 自动同步到的官方最新稳定版版本号（只读展示）
-	OpenAICodexVersionAutoSyncEnabled bool   // 是否启用 Codex 客户端版本号自动同步（默认 true）
-
 	// Web Search Emulation
 
 	// Payment visible method routing

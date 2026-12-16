@@ -233,15 +233,7 @@ func (s *AccountTestService) fetchOpenAIOAuthUpstreamModels(ctx context.Context,
 		return nil, newUpstreamModelSyncConfigError("OpenAI gateway service is not configured", nil)
 	}
 
-	// 用**实际对外声明**的 Codex 版本查询：上游按 client_version 过滤模型清单，
-	// 陈旧版本拿不到新模型，版本与网关对外身份不一致会让同步结果与真实可用性分叉。
-	// 空值由 manifest 层回退到编译常量。
-	clientVersion := ""
-	if settingService := s.openAIGatewayService.settingService; settingService != nil {
-		clientVersion = settingService.GetOpenAICodexClientVersion(ctx)
-	}
-
-	manifest, err := s.openAIGatewayService.FetchCodexModelsManifest(ctx, account, clientVersion, "")
+	manifest, err := s.openAIGatewayService.FetchCodexModelsManifest(ctx, account, "", "")
 	if err != nil {
 		// 凭据/代理不可用是运维可修的配置问题，和上游故障（5xx、非 JSON）分开报，
 		// 否则「同步失败」会指向错误的方向。

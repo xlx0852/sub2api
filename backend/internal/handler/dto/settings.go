@@ -71,14 +71,6 @@ type SystemSettings struct {
 	// Backend Mode
 	BackendModeEnabled bool `json:"backend_mode_enabled"`
 
-	// OpenAI Codex identity settings
-	OpenAICodexUserAgent              string `json:"openai_codex_user_agent"`
-	OpenAICodexClientVersion          string `json:"openai_codex_client_version"`
-	OpenAICodexClientVersionSynced    string `json:"openai_codex_client_version_synced"`
-	OpenAICodexVersionAutoSyncEnabled bool   `json:"openai_codex_version_auto_sync_enabled"`
-
-	// codex_cli_only 加固
-
 	// Payment visible method routing
 	PaymentVisibleMethodAlipaySource  string `json:"payment_visible_method_alipay_source"`
 	PaymentVisibleMethodWxpaySource   string `json:"payment_visible_method_wxpay_source"`

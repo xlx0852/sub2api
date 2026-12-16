@@ -80,15 +80,11 @@ func (s *OpenAIGatewayService) forwardOpenAIWSV2(
 	if raw, ok := payload["stream"]; ok {
 		streamValue = normalizeOpenAIWSLogValue(strings.TrimSpace(fmt.Sprintf("%v", raw)))
 	}
-	turnState := ""
 	turnMetadata := ""
 	if c != nil && c.Request != nil {
 		turnMetadata = strings.TrimSpace(c.GetHeader(openAIWSTurnMetadataHeader))
 	}
 	setOpenAIWSTurnMetadata(payload, turnMetadata)
-	if account.Type == AccountTypeOAuth {
-		applyCodexFingerprintClientMetadata(payload, resolveCodexFingerprintIDsFromContext(c, account))
-	}
 	payloadEventType := openAIWSPayloadString(payload, "type")
 	if payloadEventType == "" {
 		payloadEventType = "response.create"
@@ -120,14 +116,6 @@ func (s *OpenAIGatewayService) forwardOpenAIWSV2(
 		sessionHash, legacySessionHash = openAIWSSessionHashesFromID(promptCacheKey)
 		attachOpenAILegacySessionHashToGin(c, legacySessionHash)
 	}
-	if turnState == "" && stateStore != nil && sessionHash != "" {
-		if savedTurnState, ok := stateStore.GetSessionTurnState(groupID, sessionHash); ok {
-			turnState = savedTurnState
-		}
-	}
-	if turnState == "" {
-		turnState = s.fallbackOpenAICodexTurnState(account, "")
-	}
 	preferredConnID := ""
 	if stateStore != nil && previousResponseID != "" {
 		if connID, ok := stateStore.GetResponseConn(previousResponseID); ok {
@@ -143,7 +131,7 @@ func (s *OpenAIGatewayService) forwardOpenAIWSV2(
 	storeDisabledConnMode := s.openAIWSStoreDisabledConnMode()
 	forceNewConnByPolicy := shouldForceNewConnOnStoreDisabled(storeDisabledConnMode, lastFailureReason)
 	forceNewConn := forceNewConnByPolicy && storeDisabled && previousResponseID == "" && sessionHash != "" && preferredConnID == ""
-	wsHeaders, sessionResolution, buildHdrErr := s.buildOpenAIWSHeaders(ctx, c, account, token, decision, isCodexCLI, turnState, turnMetadata, promptCacheKey, firstNonEmpty(mappedModel, originalModel))
+	wsHeaders, sessionResolution, buildHdrErr := s.buildOpenAIWSHeaders(ctx, c, account, token, decision, isCodexCLI, turnMetadata, promptCacheKey, firstNonEmpty(mappedModel, originalModel))
 	if buildHdrErr != nil {
 		return nil, fmt.Errorf("build ws headers: %w", buildHdrErr)
 	}
@@ -155,8 +143,6 @@ func (s *OpenAIGatewayService) forwardOpenAIWSV2(
 		truncateOpenAIWSLogValue(preferredConnID, openAIWSIDValueMaxLen),
 		previousResponseID != "",
 		truncateOpenAIWSLogValue(sessionHash, 12),
-		turnState != "",
-		len(turnState),
 		turnMetadata != "",
 		len(turnMetadata),
 		storeDisabled,
@@ -275,8 +261,6 @@ func (s *OpenAIGatewayService) forwardOpenAIWSV2(
 			openAIWSHeaderValueForLog(wsHeaders, "conversation_id"),
 			normalizeOpenAIWSLogValue(sessionResolution.SessionSource),
 			normalizeOpenAIWSLogValue(sessionResolution.ConversationSource),
-			turnState != "",
-			len(turnState),
 			promptCacheKey != "",
 		)
 	}
@@ -286,23 +270,6 @@ func (s *OpenAIGatewayService) forwardOpenAIWSV2(
 		c.Set(OpsOpenAIWSConnReusedKey, lease.Reused())
 		if connID != "" {
 			c.Set(OpsOpenAIWSConnIDKey, connID)
-		}
-	}
-
-	handshakeTurnState := strings.TrimSpace(lease.HandshakeHeader(openAIWSTurnStateHeader))
-	logOpenAIWSModeDebug(
-		"handshake account_id=%d conn_id=%s has_turn_state=%v turn_state_len=%d",
-		account.ID,
-		connID,
-		handshakeTurnState != "",
-		len(handshakeTurnState),
-	)
-	if handshakeTurnState != "" {
-		if stateStore != nil && sessionHash != "" {
-			stateStore.BindSessionTurnState(groupID, sessionHash, handshakeTurnState, s.openAIWSSessionStickyTTL())
-		}
-		if c != nil {
-			c.Header(http.CanonicalHeaderKey(openAIWSTurnStateHeader), handshakeTurnState)
 		}
 	}
 
@@ -545,12 +512,6 @@ func (s *OpenAIGatewayService) forwardOpenAIWSV2(
 		}
 		imageCounter.AddSSEData(message)
 
-		// 312 降智信号：WS 流内事件也可能携带降级 marker。
-		if isOpenAICodexTurnStateRevokedResponse(0, message) {
-			s.invalidateOpenAICodexTurnState(account)
-			s.scheduleOpenAICodexTurnStateRefresh(account)
-		}
-
 		if eventType == "response.failed" {
 			if hit, code, msg := detectOpenAICyberPolicy(message); hit {
 				MarkOpsCyberPolicy(c, CyberPolicyMark{
@@ -604,8 +565,6 @@ func (s *OpenAIGatewayService) forwardOpenAIWSV2(
 					openAIWSHeaderValueForLog(wsHeaders, "conversation_id"),
 					normalizeOpenAIWSLogValue(sessionResolution.SessionSource),
 					normalizeOpenAIWSLogValue(sessionResolution.ConversationSource),
-					turnState != "",
-					len(turnState),
 					promptCacheKey != "",
 					errCode,
 					errType,
@@ -674,7 +633,6 @@ func (s *OpenAIGatewayService) forwardOpenAIWSV2(
 				if respModel == "" {
 					respModel = originalModel
 				}
-				s.captureOpenAICodexTurnState(account, lease.HandshakeHeaders(), respModel, true)
 				// 这里 requested 与 served 都在作用域内，是唯一能无歧义记录
 				// 「请求模型 → 实际落池」的业务调用点（capture 的 model 参数在两个
 				// 业务路径上语义不一致：WS 传落点、HTTP 传请求模型）。

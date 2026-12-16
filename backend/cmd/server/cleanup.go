@@ -36,7 +36,6 @@ func provideCleanup(
 	quotaFlusher *service.UserPlatformQuotaUsageFlusher,
 	upstreamBillingProbe *service.UpstreamBillingProbeService,
 	quotaWindowSweep *service.QuotaWindowSweepService,
-	openAICodexVersionSync *service.OpenAICodexVersionSyncService,
 ) func() {
 	return func() {
 		reg := lifecycle.New()
@@ -46,12 +45,6 @@ func provideCleanup(
 			name string
 			fn   func() error
 		}{
-			{"OpenAICodexVersionSyncService", func() error {
-				if openAICodexVersionSync != nil {
-					openAICodexVersionSync.Stop()
-				}
-				return nil
-			}},
 			{"QuotaWindowSweepService", func() error {
 				if quotaWindowSweep != nil {
 					quotaWindowSweep.Stop()

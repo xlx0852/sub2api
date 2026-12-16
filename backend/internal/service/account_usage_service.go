@@ -314,7 +314,6 @@ type AccountUsageService struct {
 	agentIdentityTaskMu    sync.Mutex
 	grokSnapshotMu         sync.Mutex
 	agentIdentityWS        agentIdentityWSConnectionInvalidator
-	codexIdentity          *CodexIdentity
 }
 
 func (s *AccountUsageService) SetQuotaWindowLedger(ledger *QuotaWindowLedger) {
@@ -850,7 +849,6 @@ func (s *AccountUsageService) probeOpenAICodexSnapshot(ctx context.Context, acco
 	req.Header.Set("User-Agent", codexCLIUserAgent)
 	// 与真实转发一致：originator 与最终 User-Agent（可能来自指纹缓存，如 codex-tui）首段配套，
 	// 否则探针被上游 404（issue #3901）。
-	s.codexIdentity.enforceHeadersWithUA(req.Header, account.GetOpenAIUserAgent())
 	setOpenAIChatGPTAccountHeaders(req.Header, account)
 
 	proxyURL := ""

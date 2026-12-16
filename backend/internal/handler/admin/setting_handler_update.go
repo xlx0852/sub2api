@@ -91,12 +91,6 @@ type UpdateSettingsRequest struct {
 	// Backend Mode
 	BackendModeEnabled bool `json:"backend_mode_enabled"`
 
-	OpenAICodexUserAgent              *string `json:"openai_codex_user_agent"`
-	OpenAICodexClientVersion          *string `json:"openai_codex_client_version"`
-	OpenAICodexVersionAutoSyncEnabled *bool   `json:"openai_codex_version_auto_sync_enabled"`
-
-	// codex_cli_only 加固（global-only）
-
 	// Payment visible method routing
 	PaymentVisibleMethodAlipaySource  *string `json:"payment_visible_method_alipay_source"`
 	PaymentVisibleMethodWxpaySource   *string `json:"payment_visible_method_wxpay_source"`
@@ -357,19 +351,6 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 			return
 		}
 	}
-	if req.OpenAICodexUserAgent != nil {
-		normalized := strings.TrimSpace(*req.OpenAICodexUserAgent)
-		req.OpenAICodexUserAgent = &normalized
-		// 仅做长度上限保护，不限制具体格式（运维需要可自由调整 codex 版本号）
-		if len(normalized) > 512 {
-			response.Error(c, http.StatusBadRequest, "openai_codex_user_agent must be at most 512 characters")
-			return
-		}
-		if req.OpenAICodexClientVersion != nil {
-			normalized := service.NormalizeCodexClientVersion(*req.OpenAICodexClientVersion)
-			req.OpenAICodexClientVersion = &normalized
-		}
-	}
 
 	// 交叉验证：如果同时设置了最低和最高版本号，最高版本号必须 >= 最低版本号
 	if req.MinClaudeCodeVersion != "" && req.MaxClaudeCodeVersion != "" {
@@ -466,25 +447,6 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 				return *req.OpsMetricsIntervalSeconds
 			}
 			return previousSettings.OpsMetricsIntervalSeconds
-		}(),
-		OpenAICodexUserAgent: func() string {
-			if req.OpenAICodexUserAgent != nil {
-				return *req.OpenAICodexUserAgent
-			}
-			return previousSettings.OpenAICodexUserAgent
-		}(),
-		OpenAICodexClientVersion: func() string {
-			if req.OpenAICodexClientVersion != nil {
-				return *req.OpenAICodexClientVersion
-			}
-			return previousSettings.OpenAICodexClientVersion
-		}(),
-		OpenAICodexClientVersionSynced: previousSettings.OpenAICodexClientVersionSynced,
-		OpenAICodexVersionAutoSyncEnabled: func() bool {
-			if req.OpenAICodexVersionAutoSyncEnabled != nil {
-				return *req.OpenAICodexVersionAutoSyncEnabled
-			}
-			return previousSettings.OpenAICodexVersionAutoSyncEnabled
 		}(),
 		PaymentVisibleMethodAlipaySource: func() string {
 			if req.PaymentVisibleMethodAlipaySource != nil {
@@ -716,10 +678,6 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		MaxClaudeCodeVersion:                         updatedSettings.MaxClaudeCodeVersion,
 		AllowUngroupedKeyScheduling:                  updatedSettings.AllowUngroupedKeyScheduling,
 		BackendModeEnabled:                           updatedSettings.BackendModeEnabled,
-		OpenAICodexUserAgent:                         updatedSettings.OpenAICodexUserAgent,
-		OpenAICodexClientVersion:                     updatedSettings.OpenAICodexClientVersion,
-		OpenAICodexClientVersionSynced:               updatedSettings.OpenAICodexClientVersionSynced,
-		OpenAICodexVersionAutoSyncEnabled:            updatedSettings.OpenAICodexVersionAutoSyncEnabled,
 		PaymentVisibleMethodAlipaySource:             updatedSettings.PaymentVisibleMethodAlipaySource,
 		PaymentVisibleMethodWxpaySource:              updatedSettings.PaymentVisibleMethodWxpaySource,
 		PaymentVisibleMethodAlipayEnabled:            updatedSettings.PaymentVisibleMethodAlipayEnabled,

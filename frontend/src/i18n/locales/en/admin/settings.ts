@@ -191,53 +191,6 @@ export default {
         allowUngroupedKey: 'Allow Ungrouped Key Scheduling',
         allowUngroupedKeyHint: 'When disabled, API Keys not assigned to any group cannot make requests (403 Forbidden). Keep disabled to ensure all Keys belong to a specific group.'
       },
-      gatewayForwarding: {
-        title: 'Request Forwarding',
-        description: 'Control how requests are forwarded to upstream OAuth accounts',
-        openaiCodexUserAgent: 'OpenAI Codex UA',
-        openaiCodexUserAgentPlaceholder: 'codex-tui/0.125.0 (Ubuntu 22.4.0; x86_64) xterm-256color (codex-tui; 0.125.0)',
-        openaiCodexUserAgentHint: 'Used to bypass Cloudflare browser-UA challenges on the OpenAI upstream. Only applies when the client User-Agent is detected as a browser (Mozilla/...). Leave empty to use the built-in default.',
-        openaiCodexClientVersion: 'Codex client version',
-        openaiCodexClientVersionHint: 'Empty follows auto-sync/builtin. Also rebuilds admin UA version segment.',
-        openaiCodexClientVersionSynced: 'Synced official version',
-        openaiCodexVersionAutoSync: 'Auto-sync Codex version',
-        openaiCodexVersionAutoSyncHint: 'Polls openai/codex latest stable every 6h with startup debounce.',
-        codexHardeningTitle: "Codex Settings",
-        codexClientRestrictionTitle: "Codex client restriction",
-        codexHardeningDesc:
-          "Only affects OpenAI OAuth accounts with 'Codex official clients only' enabled (global). Beyond User-Agent/Originator, harden the decision with a version range, an engine-fingerprint gate, and black/whitelists.",
-        minCodexVersion: "Min Codex Version",
-        minCodexVersionPlaceholder: "e.g. 0.142.0",
-        maxCodexVersion: "Max Codex Version",
-        maxCodexVersionPlaceholder: "e.g. 0.200.0",
-        codexVersionHint:
-          "Official clients only: checks their version against the [min, max] range. Leave a side empty to not limit it.",
-        codexFingerprintSignals: "Codex engine fingerprint signals",
-        codexFingerprintSignalsDesc:
-          "Define engine-fingerprint signals: every Required signal must match (AND); within a row, '/'-separated variants are OR'd. None checked = not enforced. Default checks only the x-codex- prefix. Types: header exact / header prefix / body path.",
-        codexFpTypeHeaderExact: "Header exact",
-        codexFpTypeHeaderPrefix: "Header prefix",
-        codexFpTypeBodyPath: "Body path",
-        codexFpMatchPlaceholder: "match; '/'-separate variants (e.g. session-id / session_id or x-codex-)",
-        codexFpRequired: "Required",
-        codexFingerprintNoRequiredWarn: "No signal is marked Required — the engine-fingerprint gate is inactive, allowing every candidate that passes identity/version. Check at least one signal to enable it.",
-        codexAllowAppServer: "Codex app-server",
-        codexAllowAppServerDesc:
-          "Allow third-party clients that embed the Codex engine and connect over the app-server protocol (e.g. Claude Code's codex plugin). Off by default; when on, such clients are allowed once they pass the engine-fingerprint gate (the signal list below); off = only official clients and the whitelist are allowed.",
-        codexBlacklist: "User-Agent/Originator Blacklist",
-        codexBlacklistDesc:
-          "Deny if any field matches; takes precedence over any allow. originator is exact; User-Agent is a 'contains' match (comma-separated).",
-        codexWhitelist: "User-Agent/Originator Whitelist",
-        codexWhitelistDesc:
-          "Allow clients outside the official set: requires exact originator and every User-Agent marker present. Still subject to the fingerprint gate unless 'Skip engine fingerprint' is checked.",
-        codexWhitelistSkipFingerprint: "Skip engine fingerprint",
-        codexWhitelistSkipFingerprintTooltip:
-          "Risk: when checked this entry is allowed on originator + User-Agent alone (both forgeable), with no engine-fingerprint backstop. Use only for trusted third-party clients that genuinely do not send a codex engine fingerprint.",
-        codexOriginatorPlaceholder: "originator (exact, e.g. opencode)",
-        codexUaContainsPlaceholder: "User-Agent contains markers, comma-separated (e.g. opencode/)",
-        codexAddRow: "Add entry",
-        codexRemoveRow: "Remove",
-      },
       site: {
         title: 'Site Settings',
         description: 'Customize site branding',

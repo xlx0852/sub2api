@@ -476,30 +476,6 @@ export default {
           statistics: '统计',
           performance: '性能',
           diagnostics: '诊断',
-          ticket: '打票'
-        },
-        tickets: {
-          title: '打票状态',
-          hint: '上游 x-codex-turn-state 票的采集与回放状态。票长即形态，只给形态与票龄，不下发票本身。',
-          poolsTitle: '供应池票位',
-          replayWindow: '回放窗口 {minutes} 分钟',
-          shapeHint: '形态 = 票的字符长度。实测同账号同期：astra 落点 292，luna / sol / terra 落点 312；跨账号并非一一对应。',
-          replayable: '可回放',
-          expired: '已过期',
-          cleared: '已清理',
-          clearedHint: '该池槽位当前没有有效票：票已被失效清理（过载 / 连续 5xx / 上游撤销），等待重采。',
-          servedModel: '落点模型 {model}',
-          servedModelUnknown: '落点模型未知',
-          ageUnknown: '采集时间未知',
-          cookiesTitle: '会话 Cookie',
-          cookieCount: '{count} 个有效',
-          cookieRefreshed: '最新刷新 {time}',
-          egress: '出口指纹 {fingerprint}',
-          egressHint: '采集时的出口指纹（协议/主机/端口的哈希前缀），不含代理地址与凭据。',
-          cookiesLive: '可用',
-          cookiesExpired: '已过期',
-          empty: '该账号尚无票与 Cookie 记录（从未采到，也没有已清理的池槽位）。',
-          loadFailed: '未能读取该账号的票状态（详情请求失败）。'
         }
       },
       openaiQuotaReset: {
@@ -711,12 +687,6 @@ export default {
         codexCLIOnlyDesc: '仅对 OpenAI OAuth 生效。开启后仅允许 Codex 官方客户端家族访问；关闭后完全绕过并保持原逻辑。',
         codexCLIOnlyAppServer: '允许 Codex app-server 客户端',
         codexCLIOnlyAppServerDesc: '仅在上方开关开启时生效。开启后本账号额外放行内嵌 Codex 引擎、经 app-server 协议接入的第三方客户端（如 Claude Code 的 codex 插件），仍需通过全局引擎指纹门；与全局 app-server 开关取 OR（任一开即放行）。',
-        codexFingerprintMode: 'Codex 指纹收敛',
-        codexFingerprintModeDesc: '多人共享 OAuth 账号时，收敛上游可见的设备、会话和线程标识。历史账号未配置时保持关闭；完全收敛最激进，请谨慎使用。',
-        codexFingerprintOff: '关闭（原样透传）',
-        codexFingerprintDevice: '仅设备',
-        codexFingerprintSession: '设备 + 会话（新账号推荐）',
-        codexFingerprintFull: '完全收敛（激进）',
         codexImageTool: 'Codex 图片工具',
         codexImageToolDesc:
           '统一控制 Codex /responses 文本请求的 image_generation 图片工具：是否自动注入，以及客户端自带该工具时是否放行。账号级策略优先于渠道和全局配置，不影响独立图片生成接口。',
