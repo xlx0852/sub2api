@@ -16,7 +16,6 @@ import antigravityAPI from './antigravity'
 import grokAPI from './grok'
 import kimiAPI from './kimi'
 import opsAPI from './ops'
-import errorPassthroughAPI from './errorPassthrough'
 import apiKeysAPI from './apiKeys'
 import scheduledTestsAPI from './scheduledTests'
 import tlsFingerprintProfileAPI from './tlsFingerprintProfile'
@@ -47,7 +46,6 @@ export const adminAPI = {
   grok: grokAPI,
   kimi: kimiAPI,
   ops: opsAPI,
-  errorPassthrough: errorPassthroughAPI,
   apiKeys: apiKeysAPI,
   scheduledTests: scheduledTestsAPI,
   tlsFingerprintProfiles: tlsFingerprintProfileAPI,
@@ -72,7 +70,6 @@ export {
   grokAPI,
   kimiAPI,
   opsAPI,
-  errorPassthroughAPI,
   apiKeysAPI,
   scheduledTestsAPI,
   tlsFingerprintProfileAPI,
@@ -87,7 +84,6 @@ export default adminAPI
 
 // Re-export types used by components
 export type { BalanceHistoryItem } from './users'
-export type { ErrorPassthroughRule, CreateRuleRequest, UpdateRuleRequest } from './errorPassthrough'
 export type { TLSFingerprintProfile, CreateProfileRequest, UpdateProfileRequest } from './tlsFingerprintProfile'
 export type {
   DeviceAuthorization,

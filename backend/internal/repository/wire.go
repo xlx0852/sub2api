@@ -67,7 +67,6 @@ var ProviderSet = wire.NewSet(
 	NewSettingRepository,
 	NewOpsRepository,
 	NewUserGroupRateRepository,
-	NewErrorPassthroughRepository,
 	NewTLSFingerprintProfileRepository,
 	NewChannelRepository,
 	NewAccountQuotaWindowRepository,
@@ -99,7 +98,6 @@ var ProviderSet = wire.NewSet(
 	NewRefreshTokenCache,
 	NewReqClientPool,
 	NewKimiOAuthClient,
-	NewErrorPassthroughCache,
 	NewTLSFingerprintProfileCache,
 
 	// HTTP service ports (DI Strategy A: return interface directly)

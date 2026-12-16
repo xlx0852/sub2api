@@ -19,7 +19,6 @@ import (
 	"github.com/Wei-Shaw/sub2api/ent/accountgroup"
 	"github.com/Wei-Shaw/sub2api/ent/apikey"
 	"github.com/Wei-Shaw/sub2api/ent/authidentity"
-	"github.com/Wei-Shaw/sub2api/ent/errorpassthroughrule"
 	"github.com/Wei-Shaw/sub2api/ent/group"
 	"github.com/Wei-Shaw/sub2api/ent/idempotencyrecord"
 	"github.com/Wei-Shaw/sub2api/ent/paymentauditlog"
@@ -52,8 +51,6 @@ type Client struct {
 	AccountGroup *AccountGroupClient
 	// AuthIdentity is the client for interacting with the AuthIdentity builders.
 	AuthIdentity *AuthIdentityClient
-	// ErrorPassthroughRule is the client for interacting with the ErrorPassthroughRule builders.
-	ErrorPassthroughRule *ErrorPassthroughRuleClient
 	// Group is the client for interacting with the Group builders.
 	Group *GroupClient
 	// IdempotencyRecord is the client for interacting with the IdempotencyRecord builders.
@@ -99,7 +96,6 @@ func (c *Client) init() {
 	c.Account = NewAccountClient(c.config)
 	c.AccountGroup = NewAccountGroupClient(c.config)
 	c.AuthIdentity = NewAuthIdentityClient(c.config)
-	c.ErrorPassthroughRule = NewErrorPassthroughRuleClient(c.config)
 	c.Group = NewGroupClient(c.config)
 	c.IdempotencyRecord = NewIdempotencyRecordClient(c.config)
 	c.PaymentAuditLog = NewPaymentAuditLogClient(c.config)
@@ -211,7 +207,6 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		Account:                 NewAccountClient(cfg),
 		AccountGroup:            NewAccountGroupClient(cfg),
 		AuthIdentity:            NewAuthIdentityClient(cfg),
-		ErrorPassthroughRule:    NewErrorPassthroughRuleClient(cfg),
 		Group:                   NewGroupClient(cfg),
 		IdempotencyRecord:       NewIdempotencyRecordClient(cfg),
 		PaymentAuditLog:         NewPaymentAuditLogClient(cfg),
@@ -250,7 +245,6 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		Account:                 NewAccountClient(cfg),
 		AccountGroup:            NewAccountGroupClient(cfg),
 		AuthIdentity:            NewAuthIdentityClient(cfg),
-		ErrorPassthroughRule:    NewErrorPassthroughRuleClient(cfg),
 		Group:                   NewGroupClient(cfg),
 		IdempotencyRecord:       NewIdempotencyRecordClient(cfg),
 		PaymentAuditLog:         NewPaymentAuditLogClient(cfg),
@@ -295,8 +289,8 @@ func (c *Client) Close() error {
 // In order to add hooks to a specific client, call: `client.Node.Use(...)`.
 func (c *Client) Use(hooks ...Hook) {
 	for _, n := range []interface{ Use(...Hook) }{
-		c.APIKey, c.Account, c.AccountGroup, c.AuthIdentity, c.ErrorPassthroughRule,
-		c.Group, c.IdempotencyRecord, c.PaymentAuditLog, c.PaymentOrder,
+		c.APIKey, c.Account, c.AccountGroup, c.AuthIdentity, c.Group,
+		c.IdempotencyRecord, c.PaymentAuditLog, c.PaymentOrder,
 		c.PaymentProviderInstance, c.Proxy, c.RedeemCode, c.SecuritySecret, c.Setting,
 		c.TLSFingerprintProfile, c.UsageCleanupTask, c.UsageLog, c.User,
 		c.UserAllowedGroup, c.UserPlatformQuota,
@@ -309,8 +303,8 @@ func (c *Client) Use(hooks ...Hook) {
 // In order to add interceptors to a specific client, call: `client.Node.Intercept(...)`.
 func (c *Client) Intercept(interceptors ...Interceptor) {
 	for _, n := range []interface{ Intercept(...Interceptor) }{
-		c.APIKey, c.Account, c.AccountGroup, c.AuthIdentity, c.ErrorPassthroughRule,
-		c.Group, c.IdempotencyRecord, c.PaymentAuditLog, c.PaymentOrder,
+		c.APIKey, c.Account, c.AccountGroup, c.AuthIdentity, c.Group,
+		c.IdempotencyRecord, c.PaymentAuditLog, c.PaymentOrder,
 		c.PaymentProviderInstance, c.Proxy, c.RedeemCode, c.SecuritySecret, c.Setting,
 		c.TLSFingerprintProfile, c.UsageCleanupTask, c.UsageLog, c.User,
 		c.UserAllowedGroup, c.UserPlatformQuota,
@@ -330,8 +324,6 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.AccountGroup.mutate(ctx, m)
 	case *AuthIdentityMutation:
 		return c.AuthIdentity.mutate(ctx, m)
-	case *ErrorPassthroughRuleMutation:
-		return c.ErrorPassthroughRule.mutate(ctx, m)
 	case *GroupMutation:
 		return c.Group.mutate(ctx, m)
 	case *IdempotencyRecordMutation:
@@ -1043,139 +1035,6 @@ func (c *AuthIdentityClient) mutate(ctx context.Context, m *AuthIdentityMutation
 		return (&AuthIdentityDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
 	default:
 		return nil, fmt.Errorf("ent: unknown AuthIdentity mutation op: %q", m.Op())
-	}
-}
-
-// ErrorPassthroughRuleClient is a client for the ErrorPassthroughRule schema.
-type ErrorPassthroughRuleClient struct {
-	config
-}
-
-// NewErrorPassthroughRuleClient returns a client for the ErrorPassthroughRule from the given config.
-func NewErrorPassthroughRuleClient(c config) *ErrorPassthroughRuleClient {
-	return &ErrorPassthroughRuleClient{config: c}
-}
-
-// Use adds a list of mutation hooks to the hooks stack.
-// A call to `Use(f, g, h)` equals to `errorpassthroughrule.Hooks(f(g(h())))`.
-func (c *ErrorPassthroughRuleClient) Use(hooks ...Hook) {
-	c.hooks.ErrorPassthroughRule = append(c.hooks.ErrorPassthroughRule, hooks...)
-}
-
-// Intercept adds a list of query interceptors to the interceptors stack.
-// A call to `Intercept(f, g, h)` equals to `errorpassthroughrule.Intercept(f(g(h())))`.
-func (c *ErrorPassthroughRuleClient) Intercept(interceptors ...Interceptor) {
-	c.inters.ErrorPassthroughRule = append(c.inters.ErrorPassthroughRule, interceptors...)
-}
-
-// Create returns a builder for creating a ErrorPassthroughRule entity.
-func (c *ErrorPassthroughRuleClient) Create() *ErrorPassthroughRuleCreate {
-	mutation := newErrorPassthroughRuleMutation(c.config, OpCreate)
-	return &ErrorPassthroughRuleCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
-}
-
-// CreateBulk returns a builder for creating a bulk of ErrorPassthroughRule entities.
-func (c *ErrorPassthroughRuleClient) CreateBulk(builders ...*ErrorPassthroughRuleCreate) *ErrorPassthroughRuleCreateBulk {
-	return &ErrorPassthroughRuleCreateBulk{config: c.config, builders: builders}
-}
-
-// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
-// a builder and applies setFunc on it.
-func (c *ErrorPassthroughRuleClient) MapCreateBulk(slice any, setFunc func(*ErrorPassthroughRuleCreate, int)) *ErrorPassthroughRuleCreateBulk {
-	rv := reflect.ValueOf(slice)
-	if rv.Kind() != reflect.Slice {
-		return &ErrorPassthroughRuleCreateBulk{err: fmt.Errorf("calling to ErrorPassthroughRuleClient.MapCreateBulk with wrong type %T, need slice", slice)}
-	}
-	builders := make([]*ErrorPassthroughRuleCreate, rv.Len())
-	for i := 0; i < rv.Len(); i++ {
-		builders[i] = c.Create()
-		setFunc(builders[i], i)
-	}
-	return &ErrorPassthroughRuleCreateBulk{config: c.config, builders: builders}
-}
-
-// Update returns an update builder for ErrorPassthroughRule.
-func (c *ErrorPassthroughRuleClient) Update() *ErrorPassthroughRuleUpdate {
-	mutation := newErrorPassthroughRuleMutation(c.config, OpUpdate)
-	return &ErrorPassthroughRuleUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
-}
-
-// UpdateOne returns an update builder for the given entity.
-func (c *ErrorPassthroughRuleClient) UpdateOne(_m *ErrorPassthroughRule) *ErrorPassthroughRuleUpdateOne {
-	mutation := newErrorPassthroughRuleMutation(c.config, OpUpdateOne, withErrorPassthroughRule(_m))
-	return &ErrorPassthroughRuleUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
-}
-
-// UpdateOneID returns an update builder for the given id.
-func (c *ErrorPassthroughRuleClient) UpdateOneID(id int64) *ErrorPassthroughRuleUpdateOne {
-	mutation := newErrorPassthroughRuleMutation(c.config, OpUpdateOne, withErrorPassthroughRuleID(id))
-	return &ErrorPassthroughRuleUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
-}
-
-// Delete returns a delete builder for ErrorPassthroughRule.
-func (c *ErrorPassthroughRuleClient) Delete() *ErrorPassthroughRuleDelete {
-	mutation := newErrorPassthroughRuleMutation(c.config, OpDelete)
-	return &ErrorPassthroughRuleDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
-}
-
-// DeleteOne returns a builder for deleting the given entity.
-func (c *ErrorPassthroughRuleClient) DeleteOne(_m *ErrorPassthroughRule) *ErrorPassthroughRuleDeleteOne {
-	return c.DeleteOneID(_m.ID)
-}
-
-// DeleteOneID returns a builder for deleting the given entity by its id.
-func (c *ErrorPassthroughRuleClient) DeleteOneID(id int64) *ErrorPassthroughRuleDeleteOne {
-	builder := c.Delete().Where(errorpassthroughrule.ID(id))
-	builder.mutation.id = &id
-	builder.mutation.op = OpDeleteOne
-	return &ErrorPassthroughRuleDeleteOne{builder}
-}
-
-// Query returns a query builder for ErrorPassthroughRule.
-func (c *ErrorPassthroughRuleClient) Query() *ErrorPassthroughRuleQuery {
-	return &ErrorPassthroughRuleQuery{
-		config: c.config,
-		ctx:    &QueryContext{Type: TypeErrorPassthroughRule},
-		inters: c.Interceptors(),
-	}
-}
-
-// Get returns a ErrorPassthroughRule entity by its id.
-func (c *ErrorPassthroughRuleClient) Get(ctx context.Context, id int64) (*ErrorPassthroughRule, error) {
-	return c.Query().Where(errorpassthroughrule.ID(id)).Only(ctx)
-}
-
-// GetX is like Get, but panics if an error occurs.
-func (c *ErrorPassthroughRuleClient) GetX(ctx context.Context, id int64) *ErrorPassthroughRule {
-	obj, err := c.Get(ctx, id)
-	if err != nil {
-		panic(err)
-	}
-	return obj
-}
-
-// Hooks returns the client hooks.
-func (c *ErrorPassthroughRuleClient) Hooks() []Hook {
-	return c.hooks.ErrorPassthroughRule
-}
-
-// Interceptors returns the client interceptors.
-func (c *ErrorPassthroughRuleClient) Interceptors() []Interceptor {
-	return c.inters.ErrorPassthroughRule
-}
-
-func (c *ErrorPassthroughRuleClient) mutate(ctx context.Context, m *ErrorPassthroughRuleMutation) (Value, error) {
-	switch m.Op() {
-	case OpCreate:
-		return (&ErrorPassthroughRuleCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
-	case OpUpdate:
-		return (&ErrorPassthroughRuleUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
-	case OpUpdateOne:
-		return (&ErrorPassthroughRuleUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
-	case OpDelete, OpDeleteOne:
-		return (&ErrorPassthroughRuleDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
-	default:
-		return nil, fmt.Errorf("ent: unknown ErrorPassthroughRule mutation op: %q", m.Op())
 	}
 }
 
@@ -3568,18 +3427,16 @@ func (c *UserPlatformQuotaClient) mutate(ctx context.Context, m *UserPlatformQuo
 // hooks and interceptors per client, for fast access.
 type (
 	hooks struct {
-		APIKey, Account, AccountGroup, AuthIdentity, ErrorPassthroughRule, Group,
-		IdempotencyRecord, PaymentAuditLog, PaymentOrder, PaymentProviderInstance,
-		Proxy, RedeemCode, SecuritySecret, Setting, TLSFingerprintProfile,
-		UsageCleanupTask, UsageLog, User, UserAllowedGroup,
-		UserPlatformQuota []ent.Hook
+		APIKey, Account, AccountGroup, AuthIdentity, Group, IdempotencyRecord,
+		PaymentAuditLog, PaymentOrder, PaymentProviderInstance, Proxy, RedeemCode,
+		SecuritySecret, Setting, TLSFingerprintProfile, UsageCleanupTask, UsageLog,
+		User, UserAllowedGroup, UserPlatformQuota []ent.Hook
 	}
 	inters struct {
-		APIKey, Account, AccountGroup, AuthIdentity, ErrorPassthroughRule, Group,
-		IdempotencyRecord, PaymentAuditLog, PaymentOrder, PaymentProviderInstance,
-		Proxy, RedeemCode, SecuritySecret, Setting, TLSFingerprintProfile,
-		UsageCleanupTask, UsageLog, User, UserAllowedGroup,
-		UserPlatformQuota []ent.Interceptor
+		APIKey, Account, AccountGroup, AuthIdentity, Group, IdempotencyRecord,
+		PaymentAuditLog, PaymentOrder, PaymentProviderInstance, Proxy, RedeemCode,
+		SecuritySecret, Setting, TLSFingerprintProfile, UsageCleanupTask, UsageLog,
+		User, UserAllowedGroup, UserPlatformQuota []ent.Interceptor
 	}
 )
 

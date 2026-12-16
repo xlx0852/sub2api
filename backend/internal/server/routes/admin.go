@@ -74,8 +74,6 @@ func RegisterAdminRoutes(
 		admin.GET("/dashboard/availability", h.Admin.Dashboard.GetTrafficAvailability)
 
 
-		// 错误透传规则管理
-		registerErrorPassthroughRoutes(admin, h)
 
 		// TLS 指纹模板管理
 		registerTLSFingerprintProfileRoutes(admin, h)
@@ -513,16 +511,6 @@ func registerScheduledTestRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 	admin.POST("/accounts/:id/scheduled-test-plans/ensure-default", h.Admin.ScheduledTest.EnsureDefault)
 }
 
-func registerErrorPassthroughRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
-	rules := admin.Group("/error-passthrough-rules")
-	{
-		rules.GET("", h.Admin.ErrorPassthrough.List)
-		rules.GET("/:id", h.Admin.ErrorPassthrough.GetByID)
-		rules.POST("", h.Admin.ErrorPassthrough.Create)
-		rules.PUT("/:id", h.Admin.ErrorPassthrough.Update)
-		rules.DELETE("/:id", h.Admin.ErrorPassthrough.Delete)
-	}
-}
 
 func registerTLSFingerprintProfileRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 	profiles := admin.Group("/tls-fingerprint-profiles")
