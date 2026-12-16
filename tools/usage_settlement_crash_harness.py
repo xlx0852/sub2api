@@ -989,11 +989,7 @@ def seed_fixture_instance(base_url: str, admin_email: str, admin_password: str, 
                 "openai",
                 "apikey",
                 {"api_key": "fixture-openai", "base_url": fixture_root + "/fault/openai/v1"},
-                {
-                    **account_quota,
-                    "openai_apikey_responses_websockets_v2_enabled": True,
-                    "openai_apikey_responses_websockets_v2_mode": "passthrough",
-                },
+                dict(account_quota),
                 None,
             ),
             ("antigravity", "antigravity", "apikey", {"api_key": "fixture-antigravity", "base_url": fixture_root}, dict(account_quota), None),
@@ -1077,11 +1073,7 @@ def seed_fixture_instance(base_url: str, admin_email: str, admin_password: str, 
                 "platform": "openai",
                 "type": "apikey",
                 "credentials": {"api_key": "fixture-openai-fallback", "base_url": fixture_root + "/openai/v1"},
-                "extra": {
-                    **account_quota,
-                    "openai_apikey_responses_websockets_v2_enabled": True,
-                    "openai_apikey_responses_websockets_v2_mode": "passthrough",
-                },
+                "extra": dict(account_quota),
                 "concurrency": 3,
                 "priority": 2,
                 "rate_multiplier": 2.0,
@@ -2591,8 +2583,6 @@ def main() -> int:
     diff.add_argument("--old-url", required=True)
     diff.add_argument("--new-url", required=True)
     diff.add_argument("--output", required=True)
-    diff.add_argument("--include-ws", action="store_true")
-    diff.add_argument("--ws-turns", type=int, default=1)
     disconnect = sub.add_parser("run-disconnect-diff")
     disconnect.add_argument("--old-url", required=True)
     disconnect.add_argument("--new-url", required=True)
@@ -2671,9 +2661,6 @@ def main() -> int:
         return fixture_smoke(pathlib.Path(args.output) if args.output else None)
     if args.command == "run-diff":
         command = [sys.executable, str(DIFF_TOOL), "--old-url", args.old_url, "--new-url", args.new_url, "--output", args.output]
-        if args.include_ws:
-            command.append("--include-ws")
-            command.extend(["--ws-turns", str(args.ws_turns)])
         return run_checked(command)
     if args.command == "run-disconnect-diff":
         return run_disconnect_diff(

@@ -10,7 +10,6 @@ separate database query keyed by the emitted User-Agent marker.
 from __future__ import annotations
 
 import argparse
-import asyncio
 import concurrent.futures
 import datetime as dt
 import hashlib
@@ -421,107 +420,6 @@ def request_one(base_url: str, case: dict[str, Any], run_id: str) -> dict[str, A
     }
 
 
-async def request_ws_one(base_url: str, run_id: str, turns: int = 1) -> dict[str, Any]:
-    try:
-        import websockets
-    except ImportError as error:
-        return {
-            "started_at": utc_now(),
-            "finished_at": utc_now(),
-            "marker": f"sub2api-dual-diff/{run_id}/openai_ws",
-            "status": 0,
-            "content_type": "",
-            "format": "transport_error",
-            "event_count": 0,
-            "schema": [],
-            "normalized_sha256": "",
-            "semantic": {"event_types": [], "models": [], "usage": None},
-            "error": f"ImportError: {error}",
-        }
-
-    marker = f"sub2api-dual-diff/{run_id}/openai_ws"
-    ws_url = base_url.rstrip("/").replace("https://", "wss://", 1).replace("http://", "ws://", 1)
-    events: list[Any] = []
-    completed_ids: list[str] = []
-    started = utc_now()
-    try:
-        async with websockets.connect(
-            ws_url + "/v1/responses",
-            extra_headers={
-                "Authorization": "Bearer " + os.environ[KEY_ENV["openai"]],
-                "OpenAI-Beta": "responses_websockets_v2",
-            },
-            user_agent_header=marker,
-            open_timeout=20,
-            close_timeout=5,
-            max_size=2**20,
-        ) as socket:
-            previous_response_id = ""
-            for turn in range(turns):
-                payload = {
-                    "type": "response.create",
-                    "model": "gpt-4o-mini",
-                    "input": f"Reply only OK turn {turn + 1}",
-                    "max_output_tokens": 16,
-                }
-                if previous_response_id:
-                    payload["previous_response_id"] = previous_response_id
-                await socket.send(json.dumps(payload, separators=(",", ":")))
-                terminal = ""
-                for _ in range(200):
-                    raw = await asyncio.wait_for(socket.recv(), timeout=60)
-                    event = json.loads(raw)
-                    events.append(event)
-                    terminal = str(event.get("type", ""))
-                    if terminal in {"response.completed", "response.failed", "error"}:
-                        break
-                if terminal != "response.completed":
-                    break
-                response = event.get("response") if isinstance(event.get("response"), dict) else {}
-                previous_response_id = str(response.get("id", ""))
-                completed_ids.append(previous_response_id)
-    except Exception as error:  # noqa: BLE001 - transport errors belong in the report
-        return {
-            "started_at": started,
-            "finished_at": utc_now(),
-            "marker": marker,
-            "status": getattr(error, "status_code", 0) or 0,
-            "content_type": "application/websocket",
-            "format": "ws_error",
-            "event_count": len(events),
-            "schema": sorted(schema_paths(events)),
-            "normalized_sha256": normalized_digest(events),
-            "semantic": semantic_summary(events),
-            "error": f"{type(error).__name__}: {str(error)[:300]}",
-        }
-
-    terminal = events[-1].get("type") if events and isinstance(events[-1], dict) else ""
-    return {
-        "started_at": started,
-        "finished_at": utc_now(),
-        "marker": marker,
-        "status": 101,
-        "content_type": "application/websocket",
-        "format": "ws",
-        "event_count": len(events),
-        "schema": sorted(schema_paths(events)),
-        "normalized_sha256": normalized_digest(events),
-        "semantic": semantic_summary(events),
-        "turns_requested": turns,
-        "turns_completed": len(completed_ids),
-        "completed_response_ids": completed_ids,
-        "error": "" if terminal == "response.completed" else f"terminal event: {terminal or 'missing'}",
-    }
-
-
-async def request_ws_pair(old_url: str, new_url: str, run_id: str, turns: int = 1) -> tuple[dict[str, Any], dict[str, Any]]:
-    old_result, new_result = await asyncio.gather(
-        request_ws_one(old_url, run_id, turns),
-        request_ws_one(new_url, run_id, turns),
-    )
-    return old_result, new_result
-
-
 def compare(old: dict[str, Any], new: dict[str, Any]) -> dict[str, Any]:
     old_schema = set(old["schema"])
     new_schema = set(new["schema"])
@@ -544,28 +442,17 @@ def main() -> int:
     parser.add_argument("--new-url", required=True)
     parser.add_argument("--output", required=True)
     parser.add_argument("--run-id", default="dual-" + uuid.uuid4().hex[:12])
-    parser.add_argument("--include-ws", action="store_true")
-    parser.add_argument("--only-ws", action="store_true")
     parser.add_argument("--include-short-paths", action="store_true")
     parser.add_argument("--only-short-paths", action="store_true")
-    parser.add_argument("--ws-turns", type=int, default=1)
     args = parser.parse_args()
 
-    if args.only_ws and not args.include_ws:
-        parser.error("--only-ws requires --include-ws")
     if args.only_short_paths and not args.include_short_paths:
         parser.error("--only-short-paths requires --include-short-paths")
-    if args.only_ws and args.only_short_paths:
-        parser.error("--only-ws and --only-short-paths are mutually exclusive")
-    if args.ws_turns < 1:
-        parser.error("--ws-turns must be positive")
 
-    selected_cases = [] if args.only_ws or args.only_short_paths else list(CASES)
+    selected_cases = [] if args.only_short_paths else list(CASES)
     if args.include_short_paths:
         selected_cases.extend(SHORT_PATH_CASES)
     required_platforms = {str(case["platform"]) for case in selected_cases}
-    if args.include_ws:
-        required_platforms.add("openai")
     missing = [KEY_ENV[platform] for platform in sorted(required_platforms) if not os.environ.get(KEY_ENV[platform])]
     if missing:
         parser.error("missing API key environment variables: " + ", ".join(missing))
@@ -597,30 +484,6 @@ def main() -> int:
         flags = [name for name, value in comparison.items() if name.endswith("_equal") and not value]
         print(
             f"{case['name']}: old={old_result['status']} new={new_result['status']} "
-            f"diff={','.join(flags) if flags else 'none'}"
-        )
-
-    if args.include_ws:
-        old_result, new_result = asyncio.run(request_ws_pair(args.old_url, args.new_url, args.run_id, args.ws_turns))
-        comparison = compare(old_result, new_result)
-        report["cases"].append(
-            {
-                "name": "openai_ws",
-                "platform": "openai",
-                "request": {
-                    "type": "response.create",
-                    "model": "gpt-4o-mini",
-                    "input": "Reply only OK",
-                    "max_output_tokens": 16,
-                },
-                "old": old_result,
-                "new": new_result,
-                "comparison": comparison,
-            }
-        )
-        flags = [name for name, value in comparison.items() if name.endswith("_equal") and not value]
-        print(
-            f"openai_ws: old={old_result['status']} new={new_result['status']} "
             f"diff={','.join(flags) if flags else 'none'}"
         )
 

@@ -22,7 +22,6 @@ from usage_settlement_fake_upstream import (  # noqa: E402
     provider_from_path,
     remember_fixture_server_name,
 )
-from websockets.sync.client import connect  # noqa: E402
 
 
 class FixtureStateTest(unittest.TestCase):
@@ -107,27 +106,6 @@ class FixtureStateTest(unittest.TestCase):
 class FixtureSmokeTest(unittest.TestCase):
     def test_provider_fixture_smoke(self) -> None:
         self.assertEqual(0, harness.fixture_smoke())
-
-    def test_openai_websocket_two_turns(self) -> None:
-        server = make_server()
-        worker = threading.Thread(target=server.serve_forever, daemon=True)
-        worker.start()
-        try:
-            with connect(f"ws://127.0.0.1:{server.server_port}/openai/v1/responses") as socket:
-                for turn in (1, 2):
-                    socket.send('{"type":"response.create","model":"gpt-fixture","input":"hi"}')
-                    events = []
-                    while True:
-                        event = json.loads(socket.recv())
-                        events.append(event)
-                        if event.get("type") == "response.completed":
-                            break
-                    self.assertEqual(f"resp_fixture_ws_{turn}", events[-1]["response"]["id"])
-                    self.assertEqual(20, events[-1]["response"]["usage"]["input_tokens"])
-        finally:
-            server.shutdown()
-            server.server_close()
-            worker.join(timeout=2)
 
     def test_openai_responses_capability_probe_returns_function_call(self) -> None:
         server = make_server()

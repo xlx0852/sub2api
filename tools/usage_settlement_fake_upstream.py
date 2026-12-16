@@ -9,14 +9,11 @@ terminal responses without changing production configuration keys.
 from __future__ import annotations
 
 import argparse
-import base64
-import hashlib
 import json
 import select
 import socket
 import socketserver
 import ssl
-import struct
 import threading
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -331,130 +328,8 @@ class FixtureHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def read_websocket_frame(self) -> tuple[int, bytes] | None:
-        first = self.rfile.read(2)
-        if len(first) != 2:
-            return None
-        first_byte, second_byte = first
-        opcode = first_byte & 0x0F
-        masked = bool(second_byte & 0x80)
-        length = second_byte & 0x7F
-        if length == 126:
-            raw = self.rfile.read(2)
-            if len(raw) != 2:
-                return None
-            length = struct.unpack("!H", raw)[0]
-        elif length == 127:
-            raw = self.rfile.read(8)
-            if len(raw) != 8:
-                return None
-            length = struct.unpack("!Q", raw)[0]
-        mask = self.rfile.read(4) if masked else b""
-        payload = self.rfile.read(length)
-        if len(payload) != length:
-            return None
-        if masked:
-            payload = bytes(value ^ mask[index % 4] for index, value in enumerate(payload))
-        return opcode, payload
-
-    def send_websocket_frame(self, opcode: int, payload: bytes = b"") -> None:
-        header = bytearray([0x80 | (opcode & 0x0F)])
-        length = len(payload)
-        if length < 126:
-            header.append(length)
-        elif length <= 0xFFFF:
-            header.append(126)
-            header.extend(struct.pack("!H", length))
-        else:
-            header.append(127)
-            header.extend(struct.pack("!Q", length))
-        self.wfile.write(bytes(header) + payload)
-        self.wfile.flush()
-
-    def send_websocket_json(self, value: dict[str, Any]) -> None:
-        self.send_websocket_frame(1, compact(value))
-
-    def handle_websocket(self, path: str) -> None:
-        key = self.headers.get("Sec-WebSocket-Key", "").strip()
-        if not key:
-            self.send_error(400, "missing Sec-WebSocket-Key")
-            return
-        accept = base64.b64encode(hashlib.sha1((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode()).digest()).decode()
-        self.send_response(101, "Switching Protocols")
-        self.send_header("Upgrade", "websocket")
-        self.send_header("Connection", "Upgrade")
-        self.send_header("Sec-WebSocket-Accept", accept)
-        self.end_headers()
-        self.wfile.flush()
-        self.close_connection = True
-        turn = 0
-        while True:
-            frame = self.read_websocket_frame()
-            if frame is None:
-                return
-            opcode, payload = frame
-            if opcode == 8:
-                self.send_websocket_frame(8, payload[:125])
-                return
-            if opcode == 9:
-                self.send_websocket_frame(10, payload[:125])
-                continue
-            if opcode != 1:
-                continue
-            try:
-                request = json.loads(payload)
-            except json.JSONDecodeError:
-                self.send_websocket_json({"type": "error", "error": {"type": "invalid_request_error", "message": "invalid JSON"}})
-                continue
-            if not isinstance(request, dict):
-                continue
-            event_type = str(request.get("type", "response.create"))
-            if event_type != "response.create":
-                self.send_websocket_json({"type": "error", "error": {"type": "invalid_request_error", "message": f"unsupported event: {event_type}"}})
-                continue
-            turn += 1
-            self.state.record("WS", path, request)
-            model = str(request.get("model", "gpt-fixture"))
-            response_id = f"resp_fixture_ws_{turn}"
-            usage = usage_for("openai")
-            response = {
-                "id": response_id,
-                "object": "response",
-                "status": "completed",
-                "model": model,
-                "output": [{
-                    "id": f"msg_fixture_ws_{turn}",
-                    "type": "message",
-                    "status": "completed",
-                    "role": "assistant",
-                    "content": [{"type": "output_text", "text": "OK", "annotations": []}],
-                }],
-                "usage": usage,
-            }
-            self.state.store_response(response)
-            self.send_websocket_json({
-                "type": "response.created",
-                "sequence_number": 0,
-                "response": {**response, "status": "in_progress", "output": [], "usage": None},
-            })
-            self.send_websocket_json({
-                "type": "response.output_text.delta",
-                "sequence_number": 1,
-                "item_id": f"msg_fixture_ws_{turn}",
-                "output_index": 0,
-                "content_index": 0,
-                "delta": "OK",
-            })
-            if self.state.scenario == "missing_terminal":
-                continue
-            self.send_websocket_json({"type": "response.completed", "sequence_number": 2, "response": response})
-            self.state.reach_terminal_barrier()
-
     def do_GET(self) -> None:  # noqa: N802
         path = urlparse(self.path).path
-        if self.headers.get("Upgrade", "").lower() == "websocket":
-            self.handle_websocket(path)
-            return
         if path == "/health":
             self.send_json({"status": "ok", **self.state.snapshot()})
             return
