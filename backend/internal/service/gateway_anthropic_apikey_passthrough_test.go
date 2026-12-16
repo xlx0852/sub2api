@@ -170,13 +170,13 @@ func TestGatewayService_AnthropicAPIKeyPassthrough_ForwardStreamPreservesBodyAnd
 
 	require.Equal(t, "claude-3-haiku-20240307", gjson.GetBytes(upstream.lastBody, "model").String(), "透传模式应应用账号级模型映射")
 
-	require.Equal(t, "upstream-anthropic-key", getHeaderRaw(upstream.lastReq.Header, "x-api-key"))
-	require.Empty(t, getHeaderRaw(upstream.lastReq.Header, "authorization"))
-	require.Empty(t, getHeaderRaw(upstream.lastReq.Header, "x-goog-api-key"))
-	require.Empty(t, getHeaderRaw(upstream.lastReq.Header, "cookie"))
-	require.Equal(t, "2023-06-01", getHeaderRaw(upstream.lastReq.Header, "anthropic-version"))
-	require.Equal(t, "interleaved-thinking-2025-05-14", getHeaderRaw(upstream.lastReq.Header, "anthropic-beta"))
-	require.Empty(t, getHeaderRaw(upstream.lastReq.Header, "x-stainless-lang"), "API Key 透传不应注入 OAuth 指纹头")
+	require.Equal(t, "upstream-anthropic-key", upstream.lastReq.Header.Get("x-api-key"))
+	require.Empty(t, upstream.lastReq.Header.Get("authorization"))
+	require.Empty(t, upstream.lastReq.Header.Get("x-goog-api-key"))
+	require.Empty(t, upstream.lastReq.Header.Get("cookie"))
+	require.Equal(t, "2023-06-01", upstream.lastReq.Header.Get("anthropic-version"))
+	require.Equal(t, "interleaved-thinking-2025-05-14", upstream.lastReq.Header.Get("anthropic-beta"))
+	require.Empty(t, upstream.lastReq.Header.Get("x-stainless-lang"), "API Key 透传不应注入 OAuth 指纹头")
 
 	require.Contains(t, rec.Body.String(), `"cached_tokens":7`)
 	require.NotContains(t, rec.Body.String(), `"cache_read_input_tokens":7`, "透传输出不应被网关改写")
@@ -247,9 +247,9 @@ func TestGatewayService_AnthropicAPIKeyPassthrough_ForwardCountTokensPreservesBo
 	require.NoError(t, err)
 
 	require.Equal(t, "claude-3-opus-20240229", gjson.GetBytes(upstream.lastBody, "model").String(), "count_tokens 透传模式应应用账号级模型映射")
-	require.Equal(t, "upstream-anthropic-key", getHeaderRaw(upstream.lastReq.Header, "x-api-key"))
-	require.Empty(t, getHeaderRaw(upstream.lastReq.Header, "authorization"))
-	require.Empty(t, getHeaderRaw(upstream.lastReq.Header, "cookie"))
+	require.Equal(t, "upstream-anthropic-key", upstream.lastReq.Header.Get("x-api-key"))
+	require.Empty(t, upstream.lastReq.Header.Get("authorization"))
+	require.Empty(t, upstream.lastReq.Header.Get("cookie"))
 	require.Equal(t, http.StatusOK, rec.Code)
 	require.JSONEq(t, upstreamRespBody, rec.Body.String())
 	require.Empty(t, rec.Header().Get("Set-Cookie"))
@@ -291,18 +291,18 @@ func TestGatewayService_AnthropicAPIKeyPassthrough_BearerAuthScheme(t *testing.T
 	require.NoError(t, err)
 	require.Equal(t, "https://ollama.com/v1/messages?beta=true", msgReq.URL.String())
 	require.JSONEq(t, `{"model":"gpt-oss:20b","messages":[]}`, string(wireBody))
-	require.Equal(t, "Bearer ollama-key", getHeaderRaw(msgReq.Header, "authorization"))
-	require.Empty(t, getHeaderRaw(msgReq.Header, "x-api-key"))
-	require.Empty(t, getHeaderRaw(msgReq.Header, "cookie"))
+	require.Equal(t, "Bearer ollama-key", msgReq.Header.Get("authorization"))
+	require.Empty(t, msgReq.Header.Get("x-api-key"))
+	require.Empty(t, msgReq.Header.Get("cookie"))
 
 	countReq, err := svc.buildCountTokensRequestAnthropicAPIKeyPassthrough(
 		context.Background(), c, account, []byte(`{"model":"gpt-oss:20b","messages":[]}`), "ollama-key",
 	)
 	require.NoError(t, err)
 	require.Equal(t, "https://ollama.com/v1/messages/count_tokens?beta=true", countReq.URL.String())
-	require.Equal(t, "Bearer ollama-key", getHeaderRaw(countReq.Header, "authorization"))
-	require.Empty(t, getHeaderRaw(countReq.Header, "x-api-key"))
-	require.Empty(t, getHeaderRaw(countReq.Header, "cookie"))
+	require.Equal(t, "Bearer ollama-key", countReq.Header.Get("authorization"))
+	require.Empty(t, countReq.Header.Get("x-api-key"))
+	require.Empty(t, countReq.Header.Get("cookie"))
 }
 
 // TestGatewayService_AnthropicAPIKeyPassthrough_ModelMappingEdgeCases 覆盖透传模式下模型映射的各种边界情况
@@ -872,7 +872,6 @@ func TestGatewayService_AnthropicAPIKey_SystemPromptIsNeverInjected(t *testing.T
 	require.NotContains(t, string(upstream.lastBody), "x-anthropic-billing-header:")
 	require.NotContains(t, string(upstream.lastBody), "[System Instructions]")
 	// 彻底移除提示词注入的守门断言：Claude Code 身份不得出现在出站 body 的任何位置。
-	require.NotContains(t, string(upstream.lastBody), claudeCodeSystemPrompt)
 	require.NotContains(t, string(upstream.lastBody), "Claude Code")
 	require.NotContains(t, string(upstream.lastBody), "interactive agent that helps users")
 }

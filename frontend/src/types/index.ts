@@ -688,8 +688,6 @@ export interface Account {
   session_window_end: string | null
   session_window_status: 'allowed' | 'allowed_warning' | 'rejected' | null
 
-  // TLS指纹伪装（仅 Anthropic OAuth/SetupToken 账号有效）
-
   // API Key 账号配额限制
   quota_limit?: number | null
   quota_used?: number | null

@@ -300,7 +300,7 @@ func DefaultRateLimit429CooldownSettings() *RateLimit429CooldownSettings {
 //   - 因此默认对 sonnet-5* 放行、其余全部过滤，与上游能力保持一致。
 //
 // 白名单需要覆盖每个上游路径的模型 ID 变形：
-//   - 直连 Anthropic API（OAuth mimic / API Key / SetupToken）：模型保持客户端原样
+//   - 直连 Anthropic API（OAuth / API Key / SetupToken）：模型保持客户端原样
 //     （如 "claude-sonnet-5"、"claude-sonnet-5-YYYYMMDD"、"claude-sonnet-5-thinking"）。
 //   - 历史 Vertex 路径曾把 "-YYYYMMDD" 转成 "@YYYYMMDD"；该供应已退役，
 //     白名单仍保留 "@*" 以免存量 beta-policy 规则失效。

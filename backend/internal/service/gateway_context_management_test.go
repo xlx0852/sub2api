@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
@@ -129,79 +128,50 @@ func TestSanitizeAnthropicBodyForBetaTokens_HaikuRealCCClientPreservesField(t *t
 // computeFinalAnthropicBeta — 关键路径
 // ============================================================================
 
-func newTestGatewayServiceForBeta(injectBetaForAPIKey bool) *GatewayService {
-	cfg := &config.Config{}
-	cfg.Gateway.InjectBetaForAPIKey = injectBetaForAPIKey
-	return &GatewayService{cfg: cfg}
+func newTestGatewayServiceForBeta() *GatewayService {
+	return &GatewayService{cfg: &config.Config{}}
 }
 
-func TestComputeFinalAnthropicBeta_OAuthMimic_NonHaiku_IncludesContextManagement(t *testing.T) {
-	s := newTestGatewayServiceForBeta(false)
-	final, ok := s.computeFinalAnthropicBeta("oauth", true, "claude-sonnet-4-6", http.Header{}, []byte(`{}`), nil)
-	require.True(t, ok)
-	require.True(t, anthropicBetaTokensContains(final, claude.BetaContextManagement),
-		"OAuth mimic non-haiku 必须注入完整 CC mimicry beta，含 context-management-2025-06-27")
-	require.True(t, anthropicBetaTokensContains(final, claude.BetaOAuth))
-	require.True(t, anthropicBetaTokensContains(final, claude.BetaClaudeCode))
+func TestComputeFinalAnthropicBeta_NoClientBeta_DoesNotInject(t *testing.T) {
+	s := newTestGatewayServiceForBeta()
+	final, ok := s.computeFinalAnthropicBeta("oauth", http.Header{}, nil)
+	require.False(t, ok, "客户端未传 anthropic-beta 时不再主动注入 Claude Code betas")
+	require.Equal(t, "", final)
 }
 
-func TestComputeFinalAnthropicBeta_OAuthMimic_Haiku_ExcludesContextManagement(t *testing.T) {
-	s := newTestGatewayServiceForBeta(false)
-	final, ok := s.computeFinalAnthropicBeta("oauth", true, "claude-haiku-4-5", http.Header{}, []byte(`{}`), nil)
-	require.True(t, ok)
-	require.False(t, anthropicBetaTokensContains(final, claude.BetaContextManagement),
-		"OAuth mimic haiku 仅注入 oauth + interleaved-thinking，不含 context-management")
-	require.True(t, anthropicBetaTokensContains(final, claude.BetaOAuth))
-	require.True(t, anthropicBetaTokensContains(final, claude.BetaInterleavedThinking))
-}
-
-func TestComputeFinalAnthropicBeta_OAuthMimic_IgnoresClientBeta(t *testing.T) {
-	// mimic 路径下原代码白名单透传被跳过，client beta 应被忽略
-	s := newTestGatewayServiceForBeta(false)
-	hdr := http.Header{}
-	hdr.Set("anthropic-beta", "custom-experimental-beta")
-	final, ok := s.computeFinalAnthropicBeta("oauth", true, "claude-sonnet-4-6", hdr, []byte(`{}`), nil)
-	require.True(t, ok)
-	require.False(t, strings.Contains(final, "custom-experimental-beta"),
-		"mimic 路径必须忽略客户端 anthropic-beta header")
-}
-
-func TestComputeFinalAnthropicBeta_OAuthTransparent_NonHaiku_PreservesClientContextManagement(t *testing.T) {
-	// 真 CC 客户端透传：客户端 header 中的 context-management beta 必须保留
-	s := newTestGatewayServiceForBeta(false)
+func TestComputeFinalAnthropicBeta_PreservesClientContextManagement(t *testing.T) {
+	s := newTestGatewayServiceForBeta()
 	hdr := http.Header{}
 	hdr.Set("anthropic-beta", "claude-code-20250219,oauth-2025-04-20,context-management-2025-06-27")
-	final, ok := s.computeFinalAnthropicBeta("oauth", false, "claude-sonnet-4-6", hdr, []byte(`{}`), nil)
+	final, ok := s.computeFinalAnthropicBeta("oauth", hdr, nil)
 	require.True(t, ok)
 	require.True(t, anthropicBetaTokensContains(final, claude.BetaContextManagement))
 }
 
-func TestComputeFinalAnthropicBeta_OAuthTransparent_Haiku_RealCCPreservesContextManagement(t *testing.T) {
-	// haiku 透传 + 客户端带 context-management beta → 必须保留
-	// （能力维度核心场景：避免 model-name 误删客户端透传的功能 beta）
-	s := newTestGatewayServiceForBeta(false)
+func TestComputeFinalAnthropicBeta_Haiku_PreservesClientContextManagement(t *testing.T) {
+	s := newTestGatewayServiceForBeta()
 	hdr := http.Header{}
 	hdr.Set("anthropic-beta", "claude-code-20250219,oauth-2025-04-20,context-management-2025-06-27,interleaved-thinking-2025-05-14")
-	final, ok := s.computeFinalAnthropicBeta("oauth", false, "claude-haiku-4-5", hdr, []byte(`{}`), nil)
+	final, ok := s.computeFinalAnthropicBeta("oauth", hdr, nil)
 	require.True(t, ok)
 	require.True(t, anthropicBetaTokensContains(final, claude.BetaContextManagement),
-		"真 CC + haiku + 客户端带 context-management beta → 透传必须保留")
+		"客户端带 context-management beta → 透传必须保留")
 }
 
 func TestComputeFinalAnthropicBeta_APIKey_PassesClientBetaThroughDropSet(t *testing.T) {
-	s := newTestGatewayServiceForBeta(false)
+	s := newTestGatewayServiceForBeta()
 	hdr := http.Header{}
 	hdr.Set("anthropic-beta", "oauth-2025-04-20,custom-beta")
-	final, ok := s.computeFinalAnthropicBeta("apikey", false, "claude-sonnet-4-6", hdr, []byte(`{}`), nil)
+	final, ok := s.computeFinalAnthropicBeta("apikey", hdr, nil)
 	require.True(t, ok)
 	require.True(t, anthropicBetaTokensContains(final, "oauth-2025-04-20"))
 	require.True(t, anthropicBetaTokensContains(final, "custom-beta"))
 }
 
-func TestComputeFinalAnthropicBeta_APIKey_NoClientBetaInjectOff_ShouldNotSet(t *testing.T) {
-	s := newTestGatewayServiceForBeta(false)
-	final, ok := s.computeFinalAnthropicBeta("apikey", false, "claude-sonnet-4-6", http.Header{}, []byte(`{}`), nil)
-	require.False(t, ok, "API-key + 客户端未传 + InjectBetaForAPIKey 关 → 不应主动设置 anthropic-beta")
+func TestComputeFinalAnthropicBeta_APIKey_NoClientBeta_ShouldNotSet(t *testing.T) {
+	s := newTestGatewayServiceForBeta()
+	final, ok := s.computeFinalAnthropicBeta("apikey", http.Header{}, nil)
+	require.False(t, ok, "客户端未传 anthropic-beta → 不应主动设置 anthropic-beta")
 	require.Equal(t, "", final)
 }
 
@@ -209,71 +179,22 @@ func TestComputeFinalAnthropicBeta_APIKey_NoClientBetaInjectOff_ShouldNotSet(t *
 // computeFinalCountTokensAnthropicBeta
 // ============================================================================
 
-func TestComputeFinalCountTokensAnthropicBeta_OAuthMimic_AlwaysIncludesContextManagement(t *testing.T) {
-	// count_tokens 路径下 mimic 不按 haiku 排除：始终注入完整 mimicry beta
-	s := newTestGatewayServiceForBeta(false)
-	final, ok := s.computeFinalCountTokensAnthropicBeta("oauth", true, "claude-haiku-4-5", http.Header{}, []byte(`{}`), nil)
-	require.True(t, ok)
-	require.True(t, anthropicBetaTokensContains(final, claude.BetaContextManagement),
-		"count_tokens + mimic 即使 haiku 也注入 context-management beta（与 messages 不同）")
-	require.True(t, anthropicBetaTokensContains(final, claude.BetaTokenCounting),
-		"count_tokens 路径必须含 token-counting beta")
+func TestComputeFinalCountTokensAnthropicBeta_NoClientBeta_ShouldNotSet(t *testing.T) {
+	s := newTestGatewayServiceForBeta()
+	final, ok := s.computeFinalCountTokensAnthropicBeta("oauth", http.Header{}, nil)
+	require.False(t, ok, "count_tokens 客户端未传 anthropic-beta 时不再注入默认 betas")
+	require.Equal(t, "", final)
 }
 
-// 重构等价性回归：
-// 原 main buildCountTokensRequest 在 count_tokens mimic 分支上不跳过白名单透传
-// （与 messages mimic 不同），incomingBeta 取自客户端透传。重构后必须从 clientHeaders
-// 拿同一个值并 merge，否则会丢失客户端 beta。
-func TestComputeFinalCountTokensAnthropicBeta_OAuthMimic_PreservesClientBeta(t *testing.T) {
-	s := newTestGatewayServiceForBeta(false)
+func TestComputeFinalCountTokensAnthropicBeta_PreservesClientBeta(t *testing.T) {
+	s := newTestGatewayServiceForBeta()
 	hdr := http.Header{}
-	hdr.Set("anthropic-beta", "custom-experimental-beta,context-1m-2025-08-07")
-	final, ok := s.computeFinalCountTokensAnthropicBeta("oauth", true, "claude-haiku-4-5", hdr, []byte(`{}`), nil)
+	hdr.Set("anthropic-beta", "custom-experimental-beta,context-1m-2025-08-07,context-management-2025-06-27")
+	final, ok := s.computeFinalCountTokensAnthropicBeta("oauth", hdr, nil)
 	require.True(t, ok)
-	require.True(t, anthropicBetaTokensContains(final, "custom-experimental-beta"),
-		"count_tokens mimic 不同于 messages mimic：原代码会保留客户端透传的 beta")
-	require.True(t, anthropicBetaTokensContains(final, "context-1m-2025-08-07"),
-		"客户端透传的其他 beta token 同样需要保留")
-	require.True(t, anthropicBetaTokensContains(final, claude.BetaContextManagement),
-		"同时 FullClaudeCodeMimicryBetas 不打折扣")
-	require.True(t, anthropicBetaTokensContains(final, claude.BetaTokenCounting),
-		"同时补齐 token-counting beta")
-}
-
-// messages mimic 路径反向验证：原代码会跳过白名单透传，
-// 客户端 beta 不会进入 mimic 计算。重构后 messages computeFinalAnthropicBeta
-// mimic 分支依然不该使用 clientBeta。
-func TestComputeFinalAnthropicBeta_OAuthMimic_IgnoresClientBetaExplicit(t *testing.T) {
-	s := newTestGatewayServiceForBeta(false)
-	hdr := http.Header{}
-	hdr.Set("anthropic-beta", "custom-experimental-beta")
-	final, ok := s.computeFinalAnthropicBeta("oauth", true, "claude-sonnet-4-6", hdr, []byte(`{}`), nil)
-	require.True(t, ok)
-	require.False(t, anthropicBetaTokensContains(final, "custom-experimental-beta"),
-		"messages mimic 原代码跳过白名单透传 → 客户端 beta 不进入计算。"+
-			"与 count_tokens mimic 是不同的设计，不能合并为同一函数。")
-}
-
-func TestComputeFinalCountTokensAnthropicBeta_OAuthTransparent_NoClientBetaInjectsDefault(t *testing.T) {
-	// 真 CC 客户端透传 + 客户端未传 anthropic-beta → 用 CountTokensBetaHeader 兜底
-	s := newTestGatewayServiceForBeta(false)
-	final, ok := s.computeFinalCountTokensAnthropicBeta("oauth", false, "claude-haiku-4-5", http.Header{}, []byte(`{}`), nil)
-	require.True(t, ok)
-	require.Equal(t, claude.CountTokensBetaHeader, final)
-	// CountTokensBetaHeader 不含 context-management beta
-	require.False(t, anthropicBetaTokensContains(final, claude.BetaContextManagement))
-}
-
-func TestComputeFinalCountTokensAnthropicBeta_OAuthTransparent_AppendsBetaTokenCounting(t *testing.T) {
-	s := newTestGatewayServiceForBeta(false)
-	hdr := http.Header{}
-	hdr.Set("anthropic-beta", "oauth-2025-04-20,context-management-2025-06-27")
-	final, ok := s.computeFinalCountTokensAnthropicBeta("oauth", false, "claude-sonnet-4-6", hdr, []byte(`{}`), nil)
-	require.True(t, ok)
-	require.True(t, anthropicBetaTokensContains(final, claude.BetaTokenCounting),
-		"客户端未带 token-counting beta 时必须补齐")
-	require.True(t, anthropicBetaTokensContains(final, claude.BetaContextManagement),
-		"客户端带的 context-management beta 必须保留")
+	require.True(t, anthropicBetaTokensContains(final, "custom-experimental-beta"))
+	require.True(t, anthropicBetaTokensContains(final, "context-1m-2025-08-07"))
+	require.True(t, anthropicBetaTokensContains(final, claude.BetaContextManagement))
 }
 
 // ============================================================================
@@ -373,7 +294,7 @@ func TestBuildCountTokensRequestAnthropicAPIKeyPassthrough_StripsContextManageme
 // 这个测试能挡住未来某人忘调 sanitize / 将 sanitize 挪到 CCH 之后 等 regression。
 // ============================================================================
 
-func TestBuildUpstreamRequest_OAuthMimicHaiku_StripsContextManagementEndToEnd(t *testing.T) {
+func TestBuildUpstreamRequest_OAuthNoClientBeta_NoInjectedBetaAndStripsContextManagementEndToEnd(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	rec := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(rec)
@@ -384,53 +305,21 @@ func TestBuildUpstreamRequest_OAuthMimicHaiku_StripsContextManagementEndToEnd(t 
 		Status:      StatusActive,
 		Schedulable: true,
 	}
-	// haiku + mimic CC → final beta = HaikuBetaHeader（不含 context-management）→
-	// body 必须 strip。
 	body := []byte(`{"model":"claude-haiku-4-5","context_management":{"edits":[{"type":"clear_thinking_20251015"}]},"messages":[]}`)
 	svc := &GatewayService{cfg: &config.Config{}}
 	req, _, err := svc.buildUpstreamRequest(
 		context.Background(), c, account, body,
-		"oauth-tok", "oauth", "claude-haiku-4-5", false, true, // mimicClaudeCode=true
+		"oauth-tok", "oauth", "claude-haiku-4-5", false,
 	)
 	require.NoError(t, err)
 
 	outBody := readUpstreamBodyForTest(t, req)
-	outBeta := getHeaderRaw(req.Header, "anthropic-beta")
+	outBeta := req.Header.Get("anthropic-beta")
 
 	require.False(t, gjson.GetBytes(outBody, "context_management").Exists(),
-		"OAuth mimic + haiku 端到端：outgoing body 不应含 context_management")
+		"OAuth 无客户端 beta 端到端：outgoing body 不应含 context_management")
 	require.False(t, anthropicBetaTokensContains(outBeta, claude.BetaContextManagement),
 		"对称约束：outgoing anthropic-beta header 也不带 context-management beta")
-}
-
-func TestBuildUpstreamRequest_OAuthMimicNonHaiku_PreservesContextManagementEndToEnd(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	rec := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(rec)
-	c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", nil)
-
-	account := &Account{ID: 402, Platform: PlatformAnthropic, Type: AccountTypeOAuth,
-		Credentials: map[string]any{"access_token": "oauth-tok"},
-		Status:      StatusActive,
-		Schedulable: true,
-	}
-	// sonnet + mimic CC → final beta = FullClaudeCodeMimicryBetas（含 context-management）→
-	// body 保留。
-	body := []byte(`{"model":"claude-sonnet-4-6","context_management":{"edits":[{"type":"clear_thinking_20251015"}]},"messages":[]}`)
-	svc := &GatewayService{cfg: &config.Config{}}
-	req, _, err := svc.buildUpstreamRequest(
-		context.Background(), c, account, body,
-		"oauth-tok", "oauth", "claude-sonnet-4-6", false, true,
-	)
-	require.NoError(t, err)
-
-	outBody := readUpstreamBodyForTest(t, req)
-	outBeta := getHeaderRaw(req.Header, "anthropic-beta")
-
-	require.True(t, gjson.GetBytes(outBody, "context_management").Exists(),
-		"OAuth mimic + non-haiku：outgoing body 必须保留 context_management。")
-	require.True(t, anthropicBetaTokensContains(outBeta, claude.BetaContextManagement),
-		"对称约束：outgoing anthropic-beta header 同时含 context-management beta")
 }
 
 func TestBuildUpstreamRequest_OAuthTransparentHaikuWithRealCCBeta_PreservesField(t *testing.T) {
@@ -451,12 +340,12 @@ func TestBuildUpstreamRequest_OAuthTransparentHaikuWithRealCCBeta_PreservesField
 	svc := &GatewayService{cfg: &config.Config{}}
 	req, _, err := svc.buildUpstreamRequest(
 		context.Background(), c, account, body,
-		"oauth-tok", "oauth", "claude-haiku-4-5", false, false, // mimicClaudeCode=false（真 CC）
+		"oauth-tok", "oauth", "claude-haiku-4-5", false,
 	)
 	require.NoError(t, err)
 
 	outBody := readUpstreamBodyForTest(t, req)
-	outBeta := getHeaderRaw(req.Header, "anthropic-beta")
+	outBeta := req.Header.Get("anthropic-beta")
 
 	require.True(t, anthropicBetaTokensContains(outBeta, claude.BetaContextManagement),
 		"真 CC 透传路径：客户端 header 中的 context-management beta 必须保留")
@@ -465,13 +354,12 @@ func TestBuildUpstreamRequest_OAuthTransparentHaikuWithRealCCBeta_PreservesField
 }
 
 // count_tokens 主路径 E2E 集成测试
-func TestBuildCountTokensRequest_OAuthMimicHaiku_PreservesContextManagementEndToEnd(t *testing.T) {
-	// count_tokens 路径下 mimic 不按 haiku 排除，始终注入 BetaContextManagement
-	// → sanitize 看到最终 beta header 含 context-management beta → 字段保留。
+func TestBuildCountTokensRequest_OAuthClientBeta_PreservesContextManagementEndToEnd(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	rec := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(rec)
 	c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages/count_tokens", nil)
+	c.Request.Header.Set("Anthropic-Beta", "context-management-2025-06-27,token-counting-2024-11-01")
 
 	account := &Account{ID: 411, Platform: PlatformAnthropic, Type: AccountTypeOAuth,
 		Credentials: map[string]any{"access_token": "oauth-tok"},
@@ -481,19 +369,18 @@ func TestBuildCountTokensRequest_OAuthMimicHaiku_PreservesContextManagementEndTo
 	svc := &GatewayService{cfg: &config.Config{}}
 	req, _, err := svc.buildCountTokensRequest(
 		context.Background(), c, account, body,
-		"oauth-tok", "oauth", "claude-haiku-4-5", true, // mimicClaudeCode=true
+		"oauth-tok", "oauth", "claude-haiku-4-5",
 	)
 	require.NoError(t, err)
 
 	outBody := readUpstreamBodyForTest(t, req)
-	outBeta := getHeaderRaw(req.Header, "anthropic-beta")
+	outBeta := req.Header.Get("anthropic-beta")
 
 	require.True(t, anthropicBetaTokensContains(outBeta, claude.BetaContextManagement),
-		"count_tokens mimic 始终注入 context-management beta")
+		"客户端传入 context-management beta 时必须透传")
 	require.True(t, gjson.GetBytes(outBody, "context_management").Exists(),
 		"对称约束：final beta 含 token 时 body 字段保留")
-	require.True(t, anthropicBetaTokensContains(outBeta, claude.BetaTokenCounting),
-		"count_tokens 路径必须含 token-counting beta")
+	require.True(t, anthropicBetaTokensContains(outBeta, claude.BetaTokenCounting))
 }
 
 func TestBuildCountTokensRequest_APIKeyHaiku_StripsContextManagementEndToEnd(t *testing.T) {
@@ -512,7 +399,7 @@ func TestBuildCountTokensRequest_APIKeyHaiku_StripsContextManagementEndToEnd(t *
 	svc := &GatewayService{cfg: &config.Config{}}
 	req, _, err := svc.buildCountTokensRequest(
 		context.Background(), c, account, body,
-		"sk-ant-xxx", "apikey", "claude-haiku-4-5", false,
+		"sk-ant-xxx", "apikey", "claude-haiku-4-5",
 	)
 	require.NoError(t, err)
 
@@ -556,7 +443,7 @@ func TestBuildUpstreamRequest_APIKeyHaikuWithContextManagement_StripsField(t *te
 	svc := &GatewayService{cfg: &config.Config{}}
 	req, _, err := svc.buildUpstreamRequest(
 		context.Background(), c, account, body,
-		"sk-ant-xxx", "apikey", "claude-haiku-4-5", false, false,
+		"sk-ant-xxx", "apikey", "claude-haiku-4-5", false,
 	)
 	require.NoError(t, err)
 

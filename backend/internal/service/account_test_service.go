@@ -4,8 +4,6 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -26,7 +24,6 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/pkg/openai_compat"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/xai"
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 )
 
 // sseDataPrefix matches SSE data lines with optional whitespace after colon.
@@ -121,20 +118,6 @@ func (s *AccountTestService) SetMirasimMetadataService(service MirasimMetadataQu
 	}
 }
 
-// generateSessionString generates a Claude Code style session string.
-// The output format is determined by the UA version in claude.DefaultHeaders,
-// ensuring consistency between the user_id format and the UA sent to upstream.
-func generateSessionString() (string, error) {
-	b := make([]byte, 32)
-	if _, err := rand.Read(b); err != nil {
-		return "", err
-	}
-	hex64 := hex.EncodeToString(b)
-	sessionUUID := uuid.New().String()
-	uaVersion := ExtractCLIVersion(claude.DefaultHeaders["User-Agent"])
-	return FormatMetadataUserID(hex64, "", sessionUUID, uaVersion), nil
-}
-
 // accountTestMaxTokens 是账号测试报文的输出预算。
 //
 // 推理模型会先把预算花在 thinking 上再产出答案正文，预算过小会得到
@@ -148,17 +131,8 @@ const accountTestMaxTokens = 1024
 // 改字会作废该测量，故保留原样。
 const accountTestNeutralSystemPrompt = "You are a helpful assistant. Answer the user's question directly."
 
-// createTestPayload creates a test request payload.
-//
-// 请求体形态对齐 Claude Code（因为 Anthropic 协议账号的主体就是 Claude 上游），
-// 但 **system 身份按模型区分**：给非 Claude 模型发 "You are Claude Code" 是在测试里
-// 伪造身份，会让「连通性 / 降智」判定测到的不是真实模型行为（见 testPayloadSystemPrompt）。
+// createTestPayload creates a neutral test request payload.
 func createTestPayload(modelID string) (map[string]any, error) {
-	sessionID, err := generateSessionString()
-	if err != nil {
-		return nil, err
-	}
-
 	return map[string]any{
 		"model": modelID,
 		"messages": []map[string]any{
@@ -178,14 +152,11 @@ func createTestPayload(modelID string) (map[string]any, error) {
 		"system": []map[string]any{
 			{
 				"type": "text",
-				"text": testPayloadSystemPrompt(modelID),
+				"text": accountTestNeutralSystemPrompt,
 				"cache_control": map[string]string{
 					"type": "ephemeral",
 				},
 			},
-		},
-		"metadata": map[string]string{
-			"user_id": sessionID,
 		},
 		"max_tokens":  accountTestMaxTokens,
 		"temperature": 1,
@@ -193,35 +164,7 @@ func createTestPayload(modelID string) (map[string]any, error) {
 	}, nil
 }
 
-// testPayloadSystemPrompt 返回测试请求体里的 system 提示词。
-//
-// 只有 Claude 模型才注入 Claude Code 身份。理由：账号测试的用途是判断
-// 「上游是否真的在服务它声称的模型 / 是否降智」，把一个不属于该模型的
-// 身份提示词塞进去，测到的就不是真实模型行为。
-//
-// 已实测（deepseek-v4.1-flash，max_tokens=2048，每组 5 次）：
-// cc 5/5 截断、neutral 4/5 截断 +1/5 答对、无 system 5/5 截断。
-// 即该提示词**不是**截断的主因（预算被推理吃光才是，见 accountTestMaxTokens），
-// 所以这里只按"身份是否分对"来区分，不把它当性能开关。
-func testPayloadSystemPrompt(modelID string) string {
-	if isClaudeTestModel(modelID) {
-		return claudeCodeSystemPrompt
-	}
-	return accountTestNeutralSystemPrompt
-}
-
-// isClaudeTestModel 判断测试模型是否是 Claude 家族。
-// 兼容 "anthropic/claude-sonnet-4" 这类带 vendor 前缀的写法。
-func isClaudeTestModel(modelID string) bool {
-	name := strings.ToLower(strings.TrimSpace(modelID))
-	if idx := strings.LastIndex(name, "/"); idx >= 0 {
-		name = name[idx+1:]
-	}
-	return strings.HasPrefix(name, "claude")
-}
-
 // TestAccountConnection tests an account's connection by sending a test request
-// All account types use full Claude Code client characteristics, only auth header differs
 // modelID is optional - if empty, defaults to claude.CurrentDefaultTestModel()
 // mode is optional - "compact" routes OpenAI accounts to the /responses/compact probe path
 // TestAccountConnection streams a connectivity test and, for text answers, appends the
@@ -419,7 +362,7 @@ func (s *AccountTestService) testClaudeAccountConnection(c *gin.Context, account
 	c.Writer.Header().Set("X-Accel-Buffering", "no")
 	c.Writer.Flush()
 
-	// Create Claude Code style payload (same for all account types)
+	// Create neutral test payload (same for all account types)
 	payload, err := createTestPayload(testModelID)
 	if err != nil {
 		return s.sendErrorAndEnd(c, "Failed to create test payload")
@@ -438,17 +381,10 @@ func (s *AccountTestService) testClaudeAccountConnection(c *gin.Context, account
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("anthropic-version", "2023-06-01")
 
-	// Apply Claude Code client headers
-	for key, value := range claude.DefaultHeaders {
-		req.Header.Set(key, value)
-	}
-
 	// Set authentication header
 	if account.IsOAuth() {
-		req.Header.Set("anthropic-beta", claude.DefaultBetaHeader)
 		req.Header.Set("Authorization", "Bearer "+authToken)
 	} else if !isMirasimRelay {
-		req.Header.Set("anthropic-beta", claude.APIKeyBetaHeader)
 		setAnthropicAPIKeyAuthHeader(req.Header, account, authToken)
 	}
 

@@ -28,7 +28,6 @@ type claudeAsResponsesState struct {
 	reasoningEffort *string
 	anthropicReq    *apicompat.AnthropicRequest
 	anthropicBody   []byte
-	shouldMimic     bool
 	token           string
 	tokenType       string
 	proxyURL        string
@@ -58,7 +57,6 @@ type claudeAsChatState struct {
 	reasoningEffort *string
 	anthropicReq    *apicompat.AnthropicRequest
 	anthropicBody   []byte
-	shouldMimic     bool
 	token           string
 	tokenType       string
 	proxyURL        string

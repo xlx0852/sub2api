@@ -12,24 +12,23 @@ import (
 const claudeForwardStateKey = "claude.forward_state"
 
 type claudeForwardState struct {
-	c                     *gin.Context
-	parsed                *ParsedRequest
-	startTime             time.Time
-	body                  []byte
-	reqModel              string
-	reqStream             bool
-	originalModel         string
-	mappedModel           string
-	shouldMimicClaudeCode bool
-	token                 string
-	tokenType             string
-	proxyURL              string
-	resp                  *http.Response
-	lastWireBody          []byte
-	usage                 *ClaudeUsage
-	firstTokenMs          *int
-	clientDisconnect      bool
-	result                *ForwardResult
+	c                *gin.Context
+	parsed           *ParsedRequest
+	startTime        time.Time
+	body             []byte
+	reqModel         string
+	reqStream        bool
+	originalModel    string
+	mappedModel      string
+	token            string
+	tokenType        string
+	proxyURL         string
+	resp             *http.Response
+	lastWireBody     []byte
+	usage            *ClaudeUsage
+	firstTokenMs     *int
+	clientDisconnect bool
+	result           *ForwardResult
 }
 
 func claudeForwardStateFrom(ex *pipeline.Exchange) *claudeForwardState {

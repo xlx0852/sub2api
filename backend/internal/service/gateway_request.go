@@ -868,10 +868,7 @@ const anthropicBetaContextManagementToken = "context-management-2025-06-27"
 //
 // 本函数按最终发送的 anthropic-beta header 决定是否保留 body 中的
 // context_management 字段：缺 beta token → strip。这将限制完全建立在
-// "能力维度" 上，与 model 名 / token type / mimicry 子路径无关。
-//
-// 调用约束：必须在 CCH 签名之前调用，否则签名 hash 与最终 body
-// 不一致，上游会以 third-party 拒收。
+// "能力维度" 上，与 model 名 / token type / 子路径无关。
 //
 // 返回 (sanitized, changed)：changed 表示是否发生实际删除，供调用方决定
 // 是否重用原 body 引用。

@@ -16,18 +16,17 @@ import (
 const claudeCountTokensStateKey = "claude.count_tokens_state"
 
 type claudeCountTokensState struct {
-	c                     *gin.Context
-	parsed                *ParsedRequest
-	body                  []byte
-	reqModel              string
-	shouldMimicClaudeCode bool
-	token                 string
-	tokenType             string
-	proxyURL              string
-	acceptedWireBody      []byte
-	respStatus            int
-	respBody              []byte
-	skipRemaining         bool
+	c                *gin.Context
+	parsed           *ParsedRequest
+	body             []byte
+	reqModel         string
+	token            string
+	tokenType        string
+	proxyURL         string
+	acceptedWireBody []byte
+	respStatus       int
+	respBody         []byte
+	skipRemaining    bool
 }
 
 func claudeCountTokensStateFrom(ex *pipeline.Exchange) *claudeCountTokensState {
@@ -91,8 +90,6 @@ func (s *GatewayService) forwardClaudeCountTokensRewrite(ex *pipeline.Exchange) 
 		return err
 	}
 
-	st.shouldMimicClaudeCode = false
-
 	// Antigravity 账户不支持 count_tokens，返回 404 让客户端 fallback 到本地估算。
 	// 返回 nil 避免 handler 层记录为错误，也不设置 ops 上游错误上下文。
 	if account.Platform == PlatformAntigravity {
@@ -153,7 +150,7 @@ func (s *GatewayService) forwardClaudeCountTokensTransport(ex *pipeline.Exchange
 	st.token = token
 	st.tokenType = tokenType
 
-	upstreamReq, wireBody, err := s.buildCountTokensRequest(ctx, c, account, st.body, token, tokenType, st.reqModel, st.shouldMimicClaudeCode)
+	upstreamReq, wireBody, err := s.buildCountTokensRequest(ctx, c, account, st.body, token, tokenType, st.reqModel)
 	if err != nil {
 		s.countTokensError(c, http.StatusInternalServerError, "api_error", "Failed to build request")
 		return err
@@ -189,7 +186,7 @@ func (s *GatewayService) forwardClaudeCountTokensTransport(ex *pipeline.Exchange
 		logger.LegacyPrintf("service.gateway", "Account %d: detected thinking block signature error on count_tokens, retrying with filtered thinking blocks", account.ID)
 
 		filteredBody := FilterThinkingBlocksForRetry(st.body, st.reqModel)
-		retryReq, retryWireBody, buildErr := s.buildCountTokensRequest(ctx, c, account, filteredBody, token, tokenType, st.reqModel, st.shouldMimicClaudeCode)
+		retryReq, retryWireBody, buildErr := s.buildCountTokensRequest(ctx, c, account, filteredBody, token, tokenType, st.reqModel)
 		if buildErr == nil {
 			retryResp, retryErr := s.httpUpstream.Do(retryReq, st.proxyURL, account.ID, account.Concurrency)
 			if retryErr == nil {

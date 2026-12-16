@@ -1023,7 +1023,7 @@ func applyMirasimRelayAuthToRequest(
 	} else {
 		req.Header.Del(mirasimHeaderEnc)
 	}
-	if getHeaderRaw(req.Header, "content-type") == "" {
+	if req.Header.Get("content-type") == "" {
 		req.Header.Set("Content-Type", "application/json")
 	}
 	return nil

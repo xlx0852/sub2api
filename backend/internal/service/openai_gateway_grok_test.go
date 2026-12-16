@@ -592,7 +592,7 @@ func TestBuildGrokResponsesRequestAppliesHeaderOverridesAfterDefaults(t *testing
 	require.Equal(t, "Bearer access-token", req.Header.Get("Authorization"))
 	require.Equal(t, "relay-agent/9.9", req.Header.Get("User-Agent"))
 	// Unknown headers keep lowercase wire keys after ApplyHeaderOverrides.
-	require.Equal(t, "relay-secret", getHeaderRaw(req.Header, "x-relay-token"))
+	require.Equal(t, "relay-secret", req.Header.Get("x-relay-token"))
 	// Session isolation header remains per-request, not operator-pinned.
 	require.Equal(t, "per-request-conv", req.Header.Get(grokConversationIDHeader))
 }

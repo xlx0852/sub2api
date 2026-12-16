@@ -38,7 +38,6 @@ func TestGatewayService_BuildAnthropicVertexServiceAccountRequestIsRetired(t *te
 		"service_account",
 		"claude-sonnet-4-5@20250929",
 		false,
-		false,
 	)
 	require.ErrorIs(t, err, ErrRetiredVertexServiceAccount)
 }

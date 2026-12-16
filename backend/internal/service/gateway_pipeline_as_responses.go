@@ -62,7 +62,6 @@ func (s *GatewayService) forwardClaudeAsResponsesRewrite(ex *pipeline.Exchange) 
 		return fmt.Errorf("marshal anthropic request: %w", err)
 	}
 
-	st.shouldMimic = false
 	st.anthropicBody = enforceCacheControlLimit(anthropicBody)
 	ex.Outbound = st.anthropicBody
 	return nil
@@ -88,7 +87,7 @@ func (s *GatewayService) forwardClaudeAsResponsesTransport(ex *pipeline.Exchange
 	}
 
 	upstreamCtx, releaseUpstreamCtx := detachStreamUpstreamContext(ctx, st.reqStream)
-	upstreamReq, _, err := s.buildUpstreamRequest(upstreamCtx, c, account, st.anthropicBody, st.token, st.tokenType, st.mappedModel, st.reqStream, st.shouldMimic)
+	upstreamReq, _, err := s.buildUpstreamRequest(upstreamCtx, c, account, st.anthropicBody, st.token, st.tokenType, st.mappedModel, st.reqStream)
 	releaseUpstreamCtx()
 	if err != nil {
 		return fmt.Errorf("build upstream request: %w", err)

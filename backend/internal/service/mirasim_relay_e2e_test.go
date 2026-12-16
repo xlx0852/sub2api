@@ -345,7 +345,7 @@ func TestMirasimBuildersRewriteToRelay(t *testing.T) {
 	client.mu.Unlock()
 
 	body := []byte(`{"model":"kimi-k3","messages":[{"role":"user","content":"ping"}]}`)
-	req, _, err := svc.buildUpstreamRequest(context.Background(), nil, account, body, "e2e-placeholder-ticket", AccountTypeAPIKey, "kimi-k3", false, false)
+	req, _, err := svc.buildUpstreamRequest(context.Background(), nil, account, body, "e2e-placeholder-ticket", AccountTypeAPIKey, "kimi-k3", false)
 	if err != nil {
 		t.Fatalf("buildUpstreamRequest 失败: %v", err)
 	}
@@ -360,7 +360,7 @@ func TestMirasimBuildersRewriteToRelay(t *testing.T) {
 	}
 	t.Logf("buildUpstreamRequest -> %s encLen=%d", req.URL.String(), len(req.Header.Get(mirasimHeaderEnc)))
 
-	ctReq, _, err := svc.buildCountTokensRequest(context.Background(), nil, account, body, "e2e-placeholder-ticket", AccountTypeAPIKey, "kimi-k3", false)
+	ctReq, _, err := svc.buildCountTokensRequest(context.Background(), nil, account, body, "e2e-placeholder-ticket", AccountTypeAPIKey, "kimi-k3")
 	if err != nil {
 		t.Fatalf("buildCountTokensRequest 失败: %v", err)
 	}

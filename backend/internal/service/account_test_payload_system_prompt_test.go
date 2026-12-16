@@ -8,36 +8,29 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// 账号测试的 system 提示词必须按模型区分：只给 Claude 模型注入 Claude Code 身份。
-// 给非 Claude 模型发 "You are Claude Code" 是在测试里伪造身份，
-// 会让「连通性 / 降智」判定测到的不是真实模型行为。
-func TestTestPayloadSystemPrompt_OnlyClaudeModelsGetClaudeCodeIdentity(t *testing.T) {
-	claudeModels := []string{
+// 账号测试使用中性 system 提示词，不再伪装成 Claude Code 客户端。
+func TestTestPayloadSystemPrompt_AllModelsUseNeutralPrompt(t *testing.T) {
+	models := []string{
 		"claude-sonnet-4-5",
 		"claude-3-5-haiku-20241022",
 		"claude-opus-4-1",
 		"anthropic/claude-sonnet-4",
-		"  Claude-Sonnet-4  ",
-	}
-	for _, model := range claudeModels {
-		require.Equal(t, claudeCodeSystemPrompt, testPayloadSystemPrompt(model),
-			"Claude 模型必须保留 Claude Code 身份（真实 Claude 上游与校验依赖它）: %s", model)
-	}
-
-	nonClaudeModels := []string{
 		"deepseek-v4.1-flash",
 		"minimax-m3",
 		"kimi-k3",
 		"qwen3.8-flash",
 		"gpt-5.6-luna",
 		"glm-5.3",
-		// 名字里含 claude 但不以 claude 开头，不应被误判
-		"notclaude-ish",
-		"vendor/notclaude",
 	}
-	for _, model := range nonClaudeModels {
-		require.Equal(t, accountTestNeutralSystemPrompt, testPayloadSystemPrompt(model),
-			"非 Claude 模型不应拿到 Claude Code 身份: %s", model)
+	for _, model := range models {
+		payload, err := createTestPayload(model)
+		require.NoError(t, err)
+		raw, err := json.Marshal(payload)
+		require.NoError(t, err)
+		body := string(raw)
+		require.Contains(t, body, accountTestNeutralSystemPrompt)
+		require.NotContains(t, body, "Claude Code")
+		require.NotContains(t, body, "Anthropic's official CLI")
 	}
 }
 
@@ -55,20 +48,6 @@ func TestCreateTestPayload_NonClaudePayloadHasNoClaudeIdentity(t *testing.T) {
 	require.NotContains(t, body, "Anthropic's official CLI")
 	require.Contains(t, body, accountTestNeutralSystemPrompt)
 	// 探针题目与非 Claude 身份判定是两件事，题目必须照发。
-	require.Contains(t, body, "3, 7, 15, 31")
-}
-
-// Claude 模型的请求体保持既有形态，不应被这次改动影响。
-func TestCreateTestPayload_ClaudePayloadKeepsClaudeCodeIdentity(t *testing.T) {
-	payload, err := createTestPayload("claude-sonnet-4-5")
-	require.NoError(t, err)
-
-	raw, err := json.Marshal(payload)
-	require.NoError(t, err)
-
-	body := string(raw)
-	require.Contains(t, body, claudeCodeSystemPrompt)
-	require.NotContains(t, body, accountTestNeutralSystemPrompt)
 	require.Contains(t, body, "3, 7, 15, 31")
 }
 

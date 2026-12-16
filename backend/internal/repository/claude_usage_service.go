@@ -16,8 +16,8 @@ import (
 
 const defaultClaudeUsageURL = "https://api.anthropic.com/api/oauth/usage"
 
-// 默认 User-Agent，与用户抓包的请求一致
-const defaultUsageUserAgent = "claude-code/2.1.7"
+// 使用自有 User-Agent，不以 Claude Code 客户端身份请求
+const defaultUsageUserAgent = "sub2api"
 
 type claudeUsageService struct {
 	usageURL          string

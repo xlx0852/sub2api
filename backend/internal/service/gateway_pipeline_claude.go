@@ -186,7 +186,7 @@ func (s *GatewayService) forwardClaudeTransport(ex *pipeline.Exchange) error {
 	retryStart := time.Now()
 	for attempt := 1; attempt <= maxRetryAttempts; attempt++ {
 		upstreamCtx, releaseUpstreamCtx := detachStreamUpstreamContext(ctx, st.reqStream)
-		upstreamReq, wireBody, buildErr := s.buildUpstreamRequest(upstreamCtx, c, account, st.body, st.token, st.tokenType, st.reqModel, st.reqStream, st.shouldMimicClaudeCode)
+		upstreamReq, wireBody, buildErr := s.buildUpstreamRequest(upstreamCtx, c, account, st.body, st.token, st.tokenType, st.reqModel, st.reqStream)
 		releaseUpstreamCtx()
 		if buildErr != nil {
 			return buildErr
@@ -263,7 +263,7 @@ func (s *GatewayService) forwardClaudeTransport(ex *pipeline.Exchange) error {
 
 					filteredBody := FilterThinkingBlocksForRetry(st.body, st.reqModel)
 					retryCtx, releaseRetryCtx := detachStreamUpstreamContext(ctx, st.reqStream)
-					retryReq, retryWireBody, buildErr := s.buildUpstreamRequest(retryCtx, c, account, filteredBody, st.token, st.tokenType, st.reqModel, st.reqStream, st.shouldMimicClaudeCode)
+					retryReq, retryWireBody, buildErr := s.buildUpstreamRequest(retryCtx, c, account, filteredBody, st.token, st.tokenType, st.reqModel, st.reqStream)
 					releaseRetryCtx()
 					if buildErr == nil {
 						retryResp, retryErr := s.httpUpstream.Do(retryReq, st.proxyURL, account.ID, account.Concurrency)
@@ -303,7 +303,7 @@ func (s *GatewayService) forwardClaudeTransport(ex *pipeline.Exchange) error {
 									logger.LegacyPrintf("service.gateway", "Account %d: signature retry still failing and looks tool-related, retrying with tool blocks downgraded", account.ID)
 									filteredBody2 := FilterSignatureSensitiveBlocksForRetry(st.body, st.reqModel)
 									retryCtx2, releaseRetryCtx2 := detachStreamUpstreamContext(ctx, st.reqStream)
-									retryReq2, retryWireBody2, buildErr2 := s.buildUpstreamRequest(retryCtx2, c, account, filteredBody2, st.token, st.tokenType, st.reqModel, st.reqStream, st.shouldMimicClaudeCode)
+									retryReq2, retryWireBody2, buildErr2 := s.buildUpstreamRequest(retryCtx2, c, account, filteredBody2, st.token, st.tokenType, st.reqModel, st.reqStream)
 									releaseRetryCtx2()
 									if buildErr2 == nil {
 										retryResp2, retryErr2 := s.httpUpstream.Do(retryReq2, st.proxyURL, account.ID, account.Concurrency)
@@ -378,7 +378,7 @@ func (s *GatewayService) forwardClaudeTransport(ex *pipeline.Exchange) error {
 					if applied && time.Since(retryStart) < maxRetryElapsed {
 						logger.LegacyPrintf("service.gateway", "Account %d: detected budget_tokens constraint error, retrying with rectified budget (budget_tokens=%d, max_tokens=%d)", account.ID, BudgetRectifyBudgetTokens, BudgetRectifyMaxTokens)
 						budgetRetryCtx, releaseBudgetRetryCtx := detachStreamUpstreamContext(ctx, st.reqStream)
-						budgetRetryReq, budgetWireBody, buildErr := s.buildUpstreamRequest(budgetRetryCtx, c, account, rectifiedBody, st.token, st.tokenType, st.reqModel, st.reqStream, st.shouldMimicClaudeCode)
+						budgetRetryReq, budgetWireBody, buildErr := s.buildUpstreamRequest(budgetRetryCtx, c, account, rectifiedBody, st.token, st.tokenType, st.reqModel, st.reqStream)
 						releaseBudgetRetryCtx()
 						if buildErr == nil {
 							budgetRetryResp, retryErr := s.httpUpstream.Do(budgetRetryReq, st.proxyURL, account.ID, account.Concurrency)
@@ -602,7 +602,7 @@ func (s *GatewayService) forwardClaudeRelay(ex *pipeline.Exchange) error {
 	}
 
 	if st.reqStream {
-		streamResult, err := s.handleStreamingResponse(ctx, st.resp, c, account, st.startTime, st.originalModel, st.reqModel, st.shouldMimicClaudeCode)
+		streamResult, err := s.handleStreamingResponse(ctx, st.resp, c, account, st.startTime, st.originalModel, st.reqModel)
 		if err != nil {
 			var sseErr *sseStreamErrorEventError
 			if errors.As(err, &sseErr) {
