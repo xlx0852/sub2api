@@ -28,27 +28,15 @@ describe('AccountCategoryPicker', () => {
     expect(wrapper.find('[data-tour="account-form-type"]').classes()).toContain('cursor-default')
   })
 
-  it('kimi 的单一类别同样走静态卡片', () => {
+  it('openai 仅剩 API Key 时渲染静态卡片', () => {
+    const options = platformCategoryPicker('openai')!.options
+    expect(options.map((o) => o.id)).toEqual(['apikey'])
+
     const wrapper = mount(AccountCategoryPicker, {
-      props: { platform: 'kimi', modelValue: 'oauth-based' }
+      props: { platform: 'openai', modelValue: 'apikey' }
     })
 
     expect(wrapper.findAll('button')).toHaveLength(0)
     expect(wrapper.find('[data-tour="account-form-type"]').exists()).toBe(true)
-  })
-
-  it('多类别平台（openai）保留可点击按钮并照常派发选择', async () => {
-    const options = platformCategoryPicker('openai')!.options
-    expect(options.length).toBeGreaterThan(1)
-
-    const wrapper = mount(AccountCategoryPicker, {
-      props: { platform: 'openai', modelValue: 'oauth-based' }
-    })
-
-    const buttons = wrapper.findAll('button')
-    expect(buttons).toHaveLength(options.length)
-
-    await buttons[1].trigger('click')
-    expect(wrapper.emitted('update:modelValue')?.[0]).toEqual([options[1].id])
   })
 })

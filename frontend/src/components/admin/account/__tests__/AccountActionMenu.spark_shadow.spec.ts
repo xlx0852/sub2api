@@ -99,7 +99,8 @@ describe('AccountActionMenu — spark shadow 按钮可见性', () => {
       attachTo: document.body,
     })
     const body = getBodyText()
-    expect(body).toContain('admin.accounts.reAuthorize')
+    expect(body).not.toContain('admin.accounts.reAuthorize')
+    expect(body).not.toContain('admin.accounts.refreshToken')
     expect(body).toContain('admin.accounts.setPrivacy')
     wrapper.unmount()
   })
@@ -118,7 +119,7 @@ describe('AccountActionMenu — spark shadow 按钮可见性', () => {
     sparkBtn!.click()
     await wrapper.vm.$nextTick()
 
-    const emitted = wrapper.emitted('create-spark-shadow')
+    const emitted = wrapper.findComponent(AccountActionMenu).emitted('create-spark-shadow') ?? wrapper.emitted('create-spark-shadow')
     expect(emitted).toBeTruthy()
     expect(emitted![0][0]).toMatchObject({ id: account.id, platform: 'openai' })
 

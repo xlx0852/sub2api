@@ -13,7 +13,6 @@ import settingsAPI from './settings'
 import systemAPI from './system'
 import usageAPI from './usage'
 import grokAPI from './grok'
-import kimiAPI from './kimi'
 import opsAPI from './ops'
 import apiKeysAPI from './apiKeys'
 import scheduledTestsAPI from './scheduledTests'
@@ -21,7 +20,6 @@ import channelsAPI from './channels'
 import adminPaymentAPI from './payment'
 import affiliatesAPI from './affiliates'
 import adminComplianceAPI from './compliance'
-import deviceOAuthAPI from './deviceOAuth'
 import modelRegistryAPI from './modelRegistry'
 import pricingDiagnosticsAPI from './pricingDiagnostics'
 
@@ -41,15 +39,13 @@ export const adminAPI = {
   system: systemAPI,
   usage: usageAPI,
   grok: grokAPI,
-  kimi: kimiAPI,
   ops: opsAPI,
   apiKeys: apiKeysAPI,
   scheduledTests: scheduledTestsAPI,
   channels: channelsAPI,
   payment: adminPaymentAPI,
   affiliates: affiliatesAPI,
-  compliance: adminComplianceAPI,
-  deviceOAuth: deviceOAuthAPI
+  compliance: adminComplianceAPI
 }
 
 export {
@@ -63,24 +59,16 @@ export {
   systemAPI,
   usageAPI,
   grokAPI,
-  kimiAPI,
   opsAPI,
   apiKeysAPI,
   scheduledTestsAPI,
   channelsAPI,
   adminPaymentAPI,
   affiliatesAPI,
-  adminComplianceAPI,
-  deviceOAuthAPI
+  adminComplianceAPI
 }
 
 export default adminAPI
 
 // Re-export types used by components
 export type { BalanceHistoryItem } from './users'
-export type {
-  DeviceAuthorization,
-  DeviceAuthorizationStatus,
-  DeviceCreateAccountRequest,
-  DeviceOAuthProvider
-} from './deviceOAuth'

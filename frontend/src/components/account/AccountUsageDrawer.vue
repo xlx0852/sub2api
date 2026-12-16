@@ -158,17 +158,6 @@
                 <div v-if="usageState.error" class="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-300">
                   {{ usageState.error }}
                 </div>
-                <div v-if="usageState.presentation.needsReauth" class="flex justify-end">
-                  <button
-                    type="button"
-                    class="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary-600 px-3 text-xs font-medium text-white transition-colors hover:bg-primary-700 dark:bg-primary-500 dark:hover:bg-primary-600"
-                    @click="emit('reauthorize', account)"
-                  >
-                    <Icon name="link" size="xs" />
-                    {{ t('admin.accounts.reAuthorize') }}
-                  </button>
-                </div>
-
                 <div class="rounded-lg border border-gray-200 bg-gray-50/50 p-2.5 dark:border-dark-600 dark:bg-dark-800/40">
                   <ScheduledTestsPanel
                     :key="`scheduled-panel-${account?.id || 'none'}`"
@@ -538,7 +527,6 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
   close: []
-  reauthorize: [account: Account]
 }>()
 
 const { t } = useI18n()

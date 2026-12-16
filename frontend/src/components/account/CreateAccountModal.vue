@@ -5,42 +5,8 @@
     width="wide"
     @close="handleClose"
   >
-    <!-- Step Indicator for OAuth accounts -->
-    <div v-if="isOAuthFlow" class="mb-6 flex items-center justify-center">
-      <div class="flex items-center space-x-4">
-        <div class="flex items-center">
-          <div
-            :class="[
-              'flex h-8 w-8 items-center justify-center rounded-full text-sm font-semibold',
-              step >= 1 ? 'bg-primary-500 text-white' : 'bg-gray-200 text-gray-500 dark:bg-dark-600'
-            ]"
-          >
-            1
-          </div>
-          <span class="ml-2 text-sm font-medium text-gray-700 dark:text-gray-300">{{
-            t('admin.accounts.oauth.authMethod')
-          }}</span>
-        </div>
-        <div class="h-0.5 w-8 bg-gray-300 dark:bg-dark-600" />
-        <div class="flex items-center">
-          <div
-            :class="[
-              'flex h-8 w-8 items-center justify-center rounded-full text-sm font-semibold',
-              step >= 2 ? 'bg-primary-500 text-white' : 'bg-gray-200 text-gray-500 dark:bg-dark-600'
-            ]"
-          >
-            2
-          </div>
-          <span class="ml-2 text-sm font-medium text-gray-700 dark:text-gray-300">{{
-            oauthStepTitle
-          }}</span>
-        </div>
-      </div>
-    </div>
 
-    <!-- Step 1: Basic Info -->
     <form
-      v-if="step === 1"
       id="create-account-form"
       novalidate @submit.prevent="handleSubmit"
       class="space-y-5"
@@ -1273,13 +1239,6 @@
             {{ t('admin.accounts.mirasimRelay.enabledHint') }}
           </p>
 
-          <MirasimOAuthOnboarding
-            testid-prefix="create-mirasim-oauth"
-            :auth-url="mirasimAuthUrl"
-            :proxy-id="form.proxy_id"
-            @apply="handleMirasimOAuthCredential"
-          />
-
           <div>
             <label class="input-label">{{ t('admin.accounts.mirasimRelay.refreshToken') }}</label>
             <input
@@ -1554,98 +1513,8 @@
 
     </form>
 
-      <!-- Step 2: OAuth Authorization -->
-    <div v-else class="space-y-5">
-      <div
-        v-if="isFieldVisible('openAIAdvanced', { platform: form.platform }) || isFieldVisible('grokAdvanced', { platform: form.platform })"
-        class="rounded-lg border border-gray-200 bg-gray-50 p-3 dark:border-dark-600 dark:bg-dark-700"
-      >
-        <p class="mb-2 text-sm font-medium text-gray-700 dark:text-gray-200">
-          {{ t('admin.accounts.oauth.deviceModeTitle') }}
-        </p>
-        <div class="flex flex-wrap gap-2">
-          <button
-            type="button"
-            class="rounded-md border px-3 py-2 text-sm transition-colors"
-            :class="deviceAuthMode === 'browser'
-              ? 'border-primary-500 bg-primary-50 text-primary-700 dark:bg-primary-900/30 dark:text-primary-300'
-              : 'border-gray-300 bg-white text-gray-600 hover:border-primary-300 dark:border-dark-500 dark:bg-dark-800 dark:text-gray-300'"
-            @click="deviceAuthMode = 'browser'"
-          >
-            {{ t('admin.accounts.oauth.browserMode') }}
-          </button>
-          <button
-            type="button"
-            class="rounded-md border px-3 py-2 text-sm transition-colors"
-            :class="deviceAuthMode === 'device'
-              ? 'border-primary-500 bg-primary-50 text-primary-700 dark:bg-primary-900/30 dark:text-primary-300'
-              : 'border-gray-300 bg-white text-gray-600 hover:border-primary-300 dark:border-dark-500 dark:bg-dark-800 dark:text-gray-300'"
-            @click="deviceAuthMode = 'device'"
-          >
-            {{ t('admin.accounts.oauth.deviceMode') }}
-          </button>
-        </div>
-      </div>
-      <DeviceAuthorizationFlow
-        v-if="isFieldVisible('kimiAdvanced', { platform: form.platform })"
-        :session="kimiOAuth.session.value"
-        :loading="kimiOAuth.loading.value || submitting"
-        :error="kimiOAuth.error.value"
-        :remaining-seconds="kimiOAuth.remainingSeconds.value"
-        @start="handleStartKimiAuthorization"
-        @cancel="handleCancelKimiAuthorization"
-        @complete="handleCreateKimiAccount"
-      />
-      <DeviceAuthorizationFlow
-        v-else-if="isFieldVisible('openAIAdvanced', { platform: form.platform }) && deviceAuthMode === 'device'"
-        provider="openai"
-        :session="openaiDeviceOAuth.session.value"
-        :loading="openaiDeviceOAuth.loading.value || submitting"
-        :error="openaiDeviceOAuth.error.value"
-        :remaining-seconds="openaiDeviceOAuth.remainingSeconds.value"
-        @start="handleStartOpenAIDeviceAuthorization"
-        @cancel="handleCancelOpenAIDeviceAuthorization"
-        @complete="handleCreateOpenAIDeviceAccount"
-      />
-      <DeviceAuthorizationFlow
-        v-else-if="isFieldVisible('grokAdvanced', { platform: form.platform }) && deviceAuthMode === 'device'"
-        provider="grok"
-        :session="grokDeviceOAuth.session.value"
-        :loading="grokDeviceOAuth.loading.value || submitting"
-        :error="grokDeviceOAuth.error.value"
-        :remaining-seconds="grokDeviceOAuth.remainingSeconds.value"
-        @start="handleStartGrokDeviceAuthorization"
-        @cancel="handleCancelGrokDeviceAuthorization"
-        @complete="handleCreateGrokDeviceAccount"
-      />
-      <OAuthAuthorizationFlow
-        v-else
-        ref="oauthFlowRef"
-        :auth-url="currentAuthUrl"
-        :session-id="currentSessionId"
-        :loading="currentOAuthLoading"
-        :error="currentOAuthError"
-        :show-proxy-warning="form.platform !== 'openai' && form.platform !== 'grok' && !!form.proxy_id"
-        :show-refresh-token-option="form.platform === 'openai' || form.platform === 'antigravity' || form.platform === 'grok'"
-        :show-mobile-refresh-token-option="form.platform === 'openai'"
-        :show-session-token-option="false"
-        :show-access-token-option="false"
-        :show-codex-session-import-option="form.platform === 'openai'"
-        :show-codex-pat-option="form.platform === 'openai'"
-        :platform="form.platform"
-        @generate-url="handleGenerateUrl"
-        @validate-refresh-token="handleValidateRefreshToken"
-        @validate-mobile-refresh-token="handleOpenAIValidateMobileRT"
-        @validate-session-token="handleValidateSessionToken"
-        @import-codex-session="handleOpenAIImportCodexSession"
-        @import-codex-pat="handleOpenAIImportCodexPAT"
-      />
-
-    </div>
-
-
     <template #footer>
-      <div v-if="step === 1" class="flex justify-end gap-3">
+      <div class="flex justify-end gap-3">
         <button @click="handleClose" type="button" class="btn btn-secondary">
           {{ t('common.cancel') }}
         </button>
@@ -1677,49 +1546,9 @@
             ></path>
           </svg>
           {{
-            isOAuthFlow
-              ? t('common.next')
-              : submitting
-                ? t('admin.accounts.creating')
-                : t('common.create')
-          }}
-        </button>
-      </div>
-      <div v-else class="flex justify-between gap-3">
-        <button type="button" class="btn btn-secondary" @click="goBackToBasicInfo">
-          {{ t('common.back') }}
-        </button>
-        <button
-          v-if="isManualInputMethod && form.platform !== 'kimi' && !isDeviceAuthMode"
-          type="button"
-          :disabled="!canExchangeCode"
-          class="btn btn-primary"
-          @click="handleExchangeCode"
-        >
-          <svg
-            v-if="currentOAuthLoading"
-            class="-ml-1 mr-2 h-4 w-4 animate-spin"
-            fill="none"
-            viewBox="0 0 24 24"
-          >
-            <circle
-              class="opacity-25"
-              cx="12"
-              cy="12"
-              r="10"
-              stroke="currentColor"
-              stroke-width="4"
-            ></circle>
-            <path
-              class="opacity-75"
-              fill="currentColor"
-              d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-            ></path>
-          </svg>
-          {{
-            currentOAuthLoading
-              ? t('admin.accounts.oauth.verifying')
-              : t('admin.accounts.oauth.completeAuth')
+            submitting
+              ? t('admin.accounts.creating')
+              : t('common.create')
           }}
         </button>
       </div>
@@ -1974,11 +1803,6 @@ import {
 import { adminAPI } from '@/api/admin'
 import { apiErrorMessage } from '@/api/client'
 import { useQuotaNotifyState } from '@/composables/useQuotaNotifyState'
-import { useOpenAIOAuth } from '@/composables/useOpenAIOAuth'
-import { useGrokOAuth } from '@/composables/useGrokOAuth'
-import { useKimiOAuth } from '@/composables/useKimiOAuth'
-import { useOpenAIDeviceOAuth } from '@/composables/useOpenAIDeviceOAuth'
-import { useGrokDeviceOAuth } from '@/composables/useGrokDeviceOAuth'
 import type {
   Proxy,
   Account,
@@ -1987,11 +1811,9 @@ import type {
   AccountType,
   CheckMixedChannelResponse,
   CreateAccountRequest,
-  CodexSessionImportMessage,
   OpenAICompactMode,
   OpenAIResponsesMode,
   OpenAIEndpointCapability,
-  OAuthInputMethod
 } from '@/types'
 import BaseDialog from '@/ui/BaseDialog.vue'
 import ConfirmDialog from '@/ui/ConfirmDialog.vue'
@@ -2041,33 +1863,8 @@ import {
   resolveOpenAIWSModeConcurrencyHintKey,
   type OpenAIWSMode
 } from '@/utils/openaiWsMode'
-import OAuthAuthorizationFlow from './OAuthAuthorizationFlow.vue'
-import DeviceAuthorizationFlow from './DeviceAuthorizationFlow.vue'
-import MirasimOAuthOnboarding from './MirasimOAuthOnboarding.vue'
-import type { MirasimOAuthIdentity } from '@/api/admin/mirasim'
-
-// Type for exposed OAuthAuthorizationFlow component
-// Note: defineExpose automatically unwraps refs, so we use the unwrapped types
-interface OAuthFlowExposed {
-  authCode: string
-  oauthState: string
-  refreshToken: string
-  sessionToken: string
-  codexSession: string
-  codexPAT: string
-  inputMethod: OAuthInputMethod
-  reset: () => void
-}
 
 const { t } = useI18n()
-
-const oauthStepTitle = computed(() => {
-  if (form.platform === 'openai') return t('admin.accounts.oauth.openai.title')
-  if (form.platform === 'antigravity') return t('admin.accounts.oauth.antigravity.title')
-  if (form.platform === 'grok') return t('admin.accounts.oauth.grok.title')
-  if (form.platform === 'kimi') return t('admin.accounts.oauth.kimi.title')
-  return t('admin.accounts.oauth.title')
-})
 
 // Platform-specific hints for API Key type
 const baseUrlHint = computed(() => t(platformAPIKeyConfig(form.platform).baseUrlHintKey))
@@ -2088,52 +1885,7 @@ const emit = defineEmits<{
 
 const appStore = useAppStore()
 
-// OAuth composables
-const openaiOAuth = useOpenAIOAuth() // For OpenAI OAuth
-const grokOAuth = useGrokOAuth() // For Grok OAuth
-const kimiOAuth = useKimiOAuth()
-const openaiDeviceOAuth = useOpenAIDeviceOAuth()
-const grokDeviceOAuth = useGrokDeviceOAuth()
-
-type DeviceAuthMode = 'browser' | 'device'
-const deviceAuthMode = ref<DeviceAuthMode>('browser')
-const isDeviceAuthMode = computed(
-  () => (form.platform === 'openai' || form.platform === 'grok') && deviceAuthMode.value === 'device'
-)
-
-watch(deviceAuthMode, (mode, previousMode) => {
-  if (mode === previousMode || mode === 'device') return
-  if (openaiDeviceOAuth.session.value) void openaiDeviceOAuth.cancel()
-  if (grokDeviceOAuth.session.value) void grokDeviceOAuth.cancel()
-})
-
-// Computed: current OAuth state for template binding
-const currentAuthUrl = computed(() => {
-  if (form.platform === 'openai') return openaiOAuth.authUrl.value
-  if (form.platform === 'grok') return grokOAuth.authUrl.value
-  return ''
-})
-
-const currentSessionId = computed(() => {
-  if (form.platform === 'openai') return openaiOAuth.sessionId.value
-  if (form.platform === 'grok') return grokOAuth.sessionId.value
-  return ''
-})
-
-const currentOAuthLoading = computed(() => {
-  if (form.platform === 'openai') return openaiOAuth.loading.value
-  if (form.platform === 'grok') return grokOAuth.loading.value
-  return false
-})
-
-const currentOAuthError = computed(() => {
-  if (form.platform === 'openai') return openaiOAuth.error.value
-  if (form.platform === 'grok') return grokOAuth.error.value
-  return ''
-})
-
 // Refs
-const oauthFlowRef = ref<OAuthFlowExposed | null>(null)
 
 // Model mapping type
 
@@ -2145,7 +1897,6 @@ interface TempUnschedRuleForm {
 }
 
 // State
-const step = ref(1)
 const submitting = ref(false)
 const accountCategory = ref<'oauth-based' | 'apikey'>('apikey') // UI selection for account category
 const apiKeyBaseUrl = ref('https://api.anthropic.com')
@@ -2271,14 +2022,6 @@ const mirasimSealPubkey = ref('')
 const showMirasimOverrides = ref(false)
 // Mirasim 授权登录回填：拿到 refresh token 即写入敏感字段；账号名为空时用上游邮箱/名称
 // 兜底（仅本地 JWT claims，不写日志）。
-function handleMirasimOAuthCredential(payload: { refresh_token: string; identity?: MirasimOAuthIdentity }) {
-  mirasimRefreshToken.value = payload.refresh_token
-  if (!mirasimRelayEnabled.value) mirasimRelayEnabled.value = true
-  const identity = payload.identity
-  const suggested = identity?.name || identity?.email
-  if (!form.name?.trim() && suggested) form.name = suggested
-}
-
 const mirasimRelayInput = computed<MirasimRelayInput>(() => ({
   enabled: mirasimRelayEnabled.value,
   refreshToken: mirasimRefreshToken.value,
@@ -2502,7 +2245,7 @@ const form = reactive({
   name: '',
   notes: '',
   platform: 'anthropic' as AccountPlatform,
-  type: 'oauth' as AccountType, // Will be 'oauth', 'setup-token', or 'apikey'
+  type: 'apikey' as AccountType,
   credentials: {} as Record<string, unknown>,
   proxy_id: null as number | null,
   concurrency: 10,
@@ -2510,31 +2253,6 @@ const form = reactive({
   priority: 1,
   rate_multiplier: 1,
   group_ids: [] as number[]
-})
-
-// Helper to check if current type needs OAuth flow
-const isOAuthFlow = computed(() => {
-  // Antigravity upstream 类型不需要 OAuth 流程
-  if (form.platform === 'antigravity' && antigravityAccountType.value === 'upstream') {
-    return false
-  }
-  return accountCategory.value === 'oauth-based'
-})
-
-const isManualInputMethod = computed(() => {
-  if (form.platform === 'kimi') return false
-  return oauthFlowRef.value?.inputMethod === 'manual'
-})
-
-const canExchangeCode = computed(() => {
-  const authCode = oauthFlowRef.value?.authCode || ''
-  if (form.platform === 'openai') {
-    return authCode.trim() && openaiOAuth.sessionId.value && !openaiOAuth.loading.value
-  }
-  if (form.platform === 'grok') {
-    return authCode.trim() && grokOAuth.sessionId.value && !grokOAuth.loading.value
-  }
-  return false
 })
 
 // Watchers
@@ -2596,8 +2314,7 @@ watch(
         antigravityModelMappings.value = [...mappings]
       })
       antigravityWhitelistModels.value = []
-      accountCategory.value = 'oauth-based'
-      antigravityAccountType.value = 'oauth'
+      accountCategory.value = 'apikey'
     } else {
       allowOverages.value = false
       antigravityProjectId.value = ''
@@ -2606,22 +2323,11 @@ watch(
       antigravityModelRestrictionMode.value = 'mapping'
     }
     if (newPlatform === 'grok') {
-      accountCategory.value = 'oauth-based'
       modelRestrictionMode.value = 'mapping'
       form.concurrency = 1
       form.load_factor = null
     }
-    if (newPlatform === 'kimi') {
-      accountCategory.value = 'oauth-based'
-      modelRestrictionMode.value = 'mapping'
-      form.concurrency = 1
-      form.load_factor = null
-    }
-    // 默认类别按平台实际支持的能力决定：只有同时支持 OAuth 与 API Key 的平台才默认 OAuth。
-    // gemini / typesafe 仅支持 API Key（OAuth 已退役），必须默认 apikey，否则 API Key 输入框不渲染。
-    const picker = platformCategoryPicker(newPlatform)
-    const hasOAuthCategory = picker?.options.some((o) => o.id === 'oauth-based') ?? false
-    accountCategory.value = hasOAuthCategory ? 'oauth-based' : 'apikey'
+    accountCategory.value = 'apikey'
     // Reset Anthropic/Antigravity-specific settings when switching to other platforms
     if (newPlatform !== 'anthropic' && newPlatform !== 'antigravity') {
       interceptWarmupRequests.value = false
@@ -2643,14 +2349,6 @@ watch(
     // 避免上一平台的模板行被提交到新平台账号
     headerOverrideEnabled.value = false
     headerOverrideRows.value = []
-    // Reset OAuth states
-    openaiOAuth.resetState()
-
-    grokOAuth.resetState()
-    kimiOAuth.resetState()
-    openaiDeviceOAuth.resetState()
-    grokDeviceOAuth.resetState()
-    deviceAuthMode.value = newPlatform === 'openai' || newPlatform === 'grok' ? 'device' : 'browser'
   }
 )
 
@@ -2952,7 +2650,6 @@ watch(accountCategory, category => {
 
 // Methods
 const resetForm = () => {
-  step.value = 1
   form.name = ''
   form.notes = ''
   form.platform = 'anthropic'
@@ -3014,20 +2711,11 @@ const resetForm = () => {
   tempUnschedEnabled.value = false
   tempUnschedRules.value = []
   geminiTierAIStudio.value = 'aistudio_free'
-  openaiOAuth.resetState()
-  grokOAuth.resetState()
-  kimiOAuth.resetState()
-  openaiDeviceOAuth.resetState()
-  grokDeviceOAuth.resetState()
-  oauthFlowRef.value?.reset()
   antigravityMixedChannelConfirmed.value = false
   clearMixedChannelDialog()
 }
 
 const handleClose = () => {
-  if (openaiDeviceOAuth.session.value) void openaiDeviceOAuth.cancel()
-  if (grokDeviceOAuth.session.value) void grokDeviceOAuth.cancel()
-  if (kimiOAuth.session.value) void kimiOAuth.cancel()
   antigravityMixedChannelConfirmed.value = false
   clearMixedChannelDialog()
   emit('close')
@@ -3134,25 +2822,6 @@ const handleSubmit = async () => {
     appStore.showError(t('admin.accounts.openai.externalBridgeKindRequired'))
     return
   }
-  // For OAuth-based type, handle OAuth flow (goes to step 2)
-  if (isOAuthFlow.value) {
-    if (!form.name.trim()) {
-      appStore.showError(t('admin.accounts.pleaseEnterAccountName'))
-      return
-    }
-    const canContinue = await ensureAntigravityMixedChannelConfirmed(async () => {
-      step.value = 2
-    })
-    if (!canContinue) {
-      return
-    }
-    step.value = 2
-    if (form.platform === 'kimi') {
-      await kimiOAuth.start(form.proxy_id)
-    }
-    return
-  }
-
   // For Antigravity upstream type, create directly
   if (form.platform === 'antigravity' && antigravityAccountType.value === 'upstream') {
     if (!form.name.trim()) {
@@ -3277,144 +2946,6 @@ const handleSubmit = async () => {
   })
 }
 
-const goBackToBasicInfo = () => {
-  step.value = 1
-  openaiOAuth.resetState()
-  grokOAuth.resetState()
-  kimiOAuth.resetState()
-  openaiDeviceOAuth.resetState()
-  grokDeviceOAuth.resetState()
-  deviceAuthMode.value = 'browser'
-  oauthFlowRef.value?.reset()
-}
-
-const handleGenerateUrl = async () => {
-  if (form.platform === 'openai') {
-    await openaiOAuth.generateAuthUrl(form.proxy_id)
-  } else if (form.platform === 'grok') {
-    await grokOAuth.generateAuthUrl(form.proxy_id)
-  }
-}
-
-const handleStartKimiAuthorization = async () => {
-  await kimiOAuth.cancel()
-  await kimiOAuth.start(form.proxy_id)
-}
-
-const handleCancelKimiAuthorization = async () => {
-  await kimiOAuth.cancel()
-}
-
-const handleStartOpenAIDeviceAuthorization = async () => {
-  await openaiDeviceOAuth.cancel()
-  await openaiDeviceOAuth.start(form.proxy_id)
-}
-
-const handleCancelOpenAIDeviceAuthorization = async () => {
-  await openaiDeviceOAuth.cancel()
-}
-
-const handleCreateOpenAIDeviceAccount = async () => {
-  submitting.value = true
-  try {
-    await openaiDeviceOAuth.createAccount({
-      name: form.name,
-      notes: form.notes || undefined,
-      proxy_id: form.proxy_id,
-      concurrency: form.concurrency,
-      priority: form.priority,
-      group_ids: form.group_ids
-    })
-    appStore.showSuccess(t('admin.accounts.accountCreated'))
-    finishCreateSuccess(null)
-  } catch (error: any) {
-    const message =
-      error?.response?.data?.message ||
-      error?.response?.data?.detail ||
-      error?.message ||
-      t('admin.accounts.failedToCreate')
-    openaiDeviceOAuth.error.value = message
-    appStore.showError(message)
-  } finally {
-    submitting.value = false
-  }
-}
-
-const handleStartGrokDeviceAuthorization = async () => {
-  await grokDeviceOAuth.cancel()
-  await grokDeviceOAuth.start(form.proxy_id)
-}
-
-const handleCancelGrokDeviceAuthorization = async () => {
-  await grokDeviceOAuth.cancel()
-}
-
-const handleCreateGrokDeviceAccount = async () => {
-  submitting.value = true
-  try {
-    await grokDeviceOAuth.createAccount({
-      name: form.name,
-      notes: form.notes || undefined,
-      proxy_id: form.proxy_id,
-      concurrency: form.concurrency,
-      priority: form.priority,
-      group_ids: form.group_ids
-    })
-    appStore.showSuccess(t('admin.accounts.accountCreated'))
-    finishCreateSuccess(null)
-  } catch (error: any) {
-    const message =
-      error?.response?.data?.message ||
-      error?.response?.data?.detail ||
-      error?.message ||
-      t('admin.accounts.failedToCreate')
-    grokDeviceOAuth.error.value = message
-    appStore.showError(message)
-  } finally {
-    submitting.value = false
-  }
-}
-
-const handleCreateKimiAccount = async () => {
-  submitting.value = true
-  try {
-    const modelMapping = buildModelMappingObject(
-      modelRestrictionMode.value,
-      allowedModels.value,
-      modelMappings.value
-    )
-    await kimiOAuth.createAccount({
-      name: form.name,
-      notes: form.notes || undefined,
-      proxy_id: form.proxy_id,
-      concurrency: form.concurrency,
-      priority: form.priority,
-      group_ids: form.group_ids,
-      ...(modelMapping ? { model_mapping: modelMapping } : {})
-    })
-    appStore.showSuccess(t('admin.accounts.accountCreated'))
-    finishCreateSuccess(null)
-  } catch (error: any) {
-    const message = apiErrorMessage(error, t('admin.accounts.failedToCreate'))
-    kimiOAuth.error.value = message
-    appStore.showError(message)
-  } finally {
-    submitting.value = false
-  }
-}
-
-const handleValidateRefreshToken = (rt: string) => {
-  if (form.platform === 'openai') {
-    handleOpenAIValidateRT(rt)
-  } else if (form.platform === 'grok') {
-    handleGrokValidateRT(rt)
-  }
-}
-
-const handleValidateSessionToken = (_sessionToken: string) => {
-  // Session token validation removed
-}
-
 // Create account and handle success/failure
 const createAccountAndFinish = async (
   platform: AccountPlatform,
@@ -3516,484 +3047,4 @@ const createAccountAndFinish = async (
   })
 }
 
-// Grok 手动 RT 批量验证和创建
-const handleGrokValidateRT = async (refreshTokenInput: string) => {
-  if (!refreshTokenInput.trim()) return
-
-  const refreshTokens = refreshTokenInput
-    .split('\n')
-    .map((rt) => rt.trim())
-    .filter((rt) => rt)
-
-  if (refreshTokens.length === 0) {
-    grokOAuth.error.value = t('admin.accounts.oauth.grok.pleaseEnterRefreshToken')
-    return
-  }
-
-  grokOAuth.loading.value = true
-  grokOAuth.error.value = ''
-
-  let successCount = 0
-  let failedCount = 0
-  let lastCreatedAccount: Account | null = null
-  const errors: string[] = []
-
-  try {
-    for (let i = 0; i < refreshTokens.length; i++) {
-      try {
-        const tokenInfo = await grokOAuth.validateRefreshToken(refreshTokens[i], form.proxy_id)
-        if (!tokenInfo) {
-          failedCount++
-          errors.push(`#${i + 1}: ${grokOAuth.error.value || 'Validation failed'}`)
-          grokOAuth.error.value = ''
-          continue
-        }
-
-        const credentials = grokOAuth.buildCredentials(tokenInfo)
-        const extra = grokOAuth.buildExtraInfo(tokenInfo)
-        const accountName = refreshTokens.length > 1 ? `${form.name || tokenInfo.email || 'Grok OAuth Account'} #${i + 1}` : (form.name || tokenInfo.email || 'Grok OAuth Account')
-
-        const modelMapping = buildModelMappingObject(modelRestrictionMode.value, allowedModels.value, modelMappings.value)
-        if (modelMapping) {
-          credentials.model_mapping = modelMapping
-        }
-        if (!applyTempUnschedConfig(credentials)) {
-          return
-        }
-
-        const created = await adminAPI.accounts.create({
-          name: accountName,
-          notes: form.notes,
-          platform: 'grok',
-          type: 'oauth',
-          credentials,
-          extra,
-          proxy_id: form.proxy_id,
-          concurrency: form.concurrency,
-          load_factor: form.load_factor ?? undefined,
-          priority: form.priority,
-          rate_multiplier: form.rate_multiplier,
-          group_ids: form.group_ids,
-        })
-        lastCreatedAccount = created
-        successCount++
-      } catch (error: any) {
-        failedCount++
-        const errMsg = apiErrorMessage(error, 'Unknown error')
-        errors.push(`#${i + 1}: ${errMsg}`)
-      }
-    }
-
-    if (successCount > 0 && failedCount === 0) {
-      appStore.showSuccess(
-        refreshTokens.length > 1
-          ? t('admin.accounts.oauth.batchSuccess', { count: successCount })
-          : t('admin.accounts.accountCreated')
-      )
-      if (refreshTokens.length === 1 && lastCreatedAccount) {
-        finishCreateSuccess(lastCreatedAccount)
-      } else {
-        finishCreateSuccess(null)
-      }
-    } else if (successCount > 0) {
-      appStore.showWarning(t('admin.accounts.oauth.batchPartialSuccess', { success: successCount, failed: failedCount }))
-      grokOAuth.error.value = errors.join('\n')
-      emit('created', undefined)
-    } else {
-      grokOAuth.error.value = errors.join('\n')
-      appStore.showError(t('admin.accounts.oauth.batchFailed'))
-    }
-  } finally {
-    grokOAuth.loading.value = false
-  }
-}
-
-// OpenAI OAuth 授权码兑换
-const handleOpenAIExchange = async (authCode: string) => {
-  const oauthClient = openaiOAuth
-  if (!authCode.trim() || !oauthClient.sessionId.value) return
-
-  oauthClient.loading.value = true
-  oauthClient.error.value = ''
-
-  try {
-    const stateToUse = (oauthFlowRef.value?.oauthState || oauthClient.oauthState.value || '').trim()
-    if (!stateToUse) {
-      oauthClient.error.value = t('admin.accounts.oauth.authFailed')
-      appStore.showError(oauthClient.error.value)
-      return
-    }
-
-    const tokenInfo = await oauthClient.exchangeAuthCode(
-      authCode.trim(),
-      oauthClient.sessionId.value,
-      stateToUse,
-      form.proxy_id
-    )
-    if (!tokenInfo) return
-
-    const credentials = oauthClient.buildCredentials(tokenInfo)
-    const oauthExtra = oauthClient.buildExtraInfo(tokenInfo) as Record<string, unknown> | undefined
-    const extra = buildOpenAIExtra(oauthExtra)
-    const shouldCreateOpenAI = form.platform === 'openai'
-
-    // Add model mapping for OpenAI OAuth accounts（透传模式下不应用）
-    if (shouldCreateOpenAI && !isOpenAIModelRestrictionDisabled.value) {
-      const modelMapping = buildModelMappingObject(modelRestrictionMode.value, allowedModels.value, modelMappings.value)
-      if (modelMapping) {
-        credentials.model_mapping = modelMapping
-      }
-    }
-    if (shouldCreateOpenAI) {
-      const compactModelMapping = buildOpenAICompactModelMapping()
-      if (compactModelMapping) {
-        credentials.compact_model_mapping = compactModelMapping
-      }
-    }
-
-    // 应用临时不可调度配置
-    if (!applyTempUnschedConfig(credentials)) {
-      return
-    }
-
-    if (shouldCreateOpenAI) {
-      await adminAPI.accounts.create({
-        name: form.name,
-        notes: form.notes,
-        platform: 'openai',
-        type: 'oauth',
-        credentials,
-        extra,
-        proxy_id: form.proxy_id,
-        concurrency: form.concurrency,
-        load_factor: form.load_factor ?? undefined,
-        priority: form.priority,
-        rate_multiplier: form.rate_multiplier,
-        group_ids: form.group_ids,
-      })
-      appStore.showSuccess(t('admin.accounts.accountCreated'))
-    }
-
-    finishCreateSuccess(null)
-  } catch (error: any) {
-    oauthClient.error.value = apiErrorMessage(error, t('admin.accounts.oauth.authFailed'))
-    appStore.showError(oauthClient.error.value)
-  } finally {
-    oauthClient.loading.value = false
-  }
-}
-
-// OpenAI 手动 RT 批量验证和创建
-// OpenAI Mobile RT client_id
-const OPENAI_MOBILE_RT_CLIENT_ID = 'app_LlGpXReQgckcGGUo2JrYvtJK'
-
-const buildOpenAICodexImportCredentialExtras = (): Record<string, unknown> | null => {
-  const credentials: Record<string, unknown> = {}
-  if (!isOpenAIModelRestrictionDisabled.value) {
-    const modelMapping = buildModelMappingObject(modelRestrictionMode.value, allowedModels.value, modelMappings.value)
-    if (modelMapping) {
-      credentials.model_mapping = modelMapping
-    }
-  }
-
-  const compactModelMapping = buildOpenAICompactModelMapping()
-  if (compactModelMapping) {
-    credentials.compact_model_mapping = compactModelMapping
-  }
-
-  if (!applyTempUnschedConfig(credentials)) {
-    return null
-  }
-  return credentials
-}
-
-const formatCodexImportMessages = (messages?: CodexSessionImportMessage[]) => {
-  return (messages || [])
-    .map((item) => {
-      const name = item.name ? ` ${item.name}` : ''
-      return `#${item.index}${name}: ${item.message}`
-    })
-    .join('\n')
-}
-
-const handleOpenAIImportCodexSession = async (content: string) => {
-  const oauthClient = openaiOAuth
-  const trimmed = content.trim()
-  if (!trimmed) {
-    oauthClient.error.value = t('admin.accounts.oauth.openai.codexSessionEmpty')
-    return
-  }
-
-  const credentialExtras = buildOpenAICodexImportCredentialExtras()
-  if (credentialExtras === null) {
-    return
-  }
-
-  oauthClient.loading.value = true
-  oauthClient.error.value = ''
-
-  try {
-    const extra = buildOpenAIExtra()
-    const result = await adminAPI.accounts.importCodexSession({
-      content: trimmed,
-      name: form.name,
-      notes: form.notes || null,
-      proxy_id: form.proxy_id,
-      concurrency: form.concurrency,
-      load_factor: form.load_factor ?? undefined,
-      priority: form.priority,
-      rate_multiplier: form.rate_multiplier,
-      group_ids: form.group_ids,
-      credential_extras: Object.keys(credentialExtras).length > 0 ? credentialExtras : undefined,
-      extra,
-      update_existing: true
-    })
-
-    const successCount = result.created + result.updated
-    const params = {
-      created: result.created,
-      updated: result.updated,
-      skipped: result.skipped,
-      failed: result.failed
-    }
-
-    if (successCount > 0 && result.failed === 0) {
-      appStore.showSuccess(t('admin.accounts.oauth.openai.codexSessionImportSuccess', params))
-      finishCreateSuccess(null)
-      return
-    }
-
-    const errorText = formatCodexImportMessages(result.errors)
-    const warningText = formatCodexImportMessages(result.warnings)
-    oauthClient.error.value = [errorText, warningText].filter(Boolean).join('\n')
-
-    if (result.failed === 0) {
-      appStore.showWarning(t('admin.accounts.oauth.openai.codexSessionImportSuccess', params))
-      return
-    }
-
-    if (successCount > 0) {
-      appStore.showWarning(t('admin.accounts.oauth.openai.codexSessionImportPartial', params))
-      emit('created', undefined)
-      return
-    }
-
-    appStore.showError(t('admin.accounts.oauth.openai.codexSessionImportFailed'))
-  } catch (error: any) {
-    oauthClient.error.value =
-      apiErrorMessage(error, t('admin.accounts.oauth.openai.codexSessionImportFailed'))
-    appStore.showError(oauthClient.error.value)
-  } finally {
-    oauthClient.loading.value = false
-  }
-}
-
-const handleOpenAIImportCodexPAT = async (accessToken: string) => {
-  const oauthClient = openaiOAuth
-  const trimmed = accessToken.trim()
-  if (!trimmed) {
-    oauthClient.error.value = t('admin.accounts.oauth.openai.codexPatEmpty')
-    return
-  }
-
-  const credentialExtras = buildOpenAICodexImportCredentialExtras()
-  if (credentialExtras === null) {
-    return
-  }
-
-  oauthClient.loading.value = true
-  oauthClient.error.value = ''
-
-  try {
-    const extra = buildOpenAIExtra()
-    await adminAPI.accounts.createOpenAICodexPAT({
-      access_token: trimmed,
-      name: form.name,
-      notes: form.notes || null,
-      proxy_id: form.proxy_id,
-      concurrency: form.concurrency,
-      load_factor: form.load_factor ?? undefined,
-      priority: form.priority,
-      rate_multiplier: form.rate_multiplier,
-      group_ids: form.group_ids,
-      credential_extras: Object.keys(credentialExtras).length > 0 ? credentialExtras : undefined,
-      extra
-    })
-
-    appStore.showSuccess(t('admin.accounts.messages.accountCreated'))
-    finishCreateSuccess(null)
-  } catch (error: any) {
-    oauthClient.error.value =
-      apiErrorMessage(error, t('admin.accounts.oauth.openai.codexPatImportFailed'))
-    appStore.showError(oauthClient.error.value)
-  } finally {
-    oauthClient.loading.value = false
-  }
-}
-
-// OpenAI RT 批量验证和创建（共享逻辑）
-const handleOpenAIBatchRT = async (refreshTokenInput: string, clientId?: string) => {
-  const oauthClient = openaiOAuth
-  if (!refreshTokenInput.trim()) return
-
-  const refreshTokens = refreshTokenInput
-    .split('\n')
-    .map((rt) => rt.trim())
-    .filter((rt) => rt)
-
-  if (refreshTokens.length === 0) {
-    oauthClient.error.value = t('admin.accounts.oauth.openai.pleaseEnterRefreshToken')
-    return
-  }
-
-  oauthClient.loading.value = true
-  oauthClient.error.value = ''
-
-  let successCount = 0
-  let failedCount = 0
-  const errors: string[] = []
-  const shouldCreateOpenAI = form.platform === 'openai'
-
-  try {
-    for (let i = 0; i < refreshTokens.length; i++) {
-      try {
-        const tokenInfo = await oauthClient.validateRefreshToken(
-          refreshTokens[i],
-          form.proxy_id,
-          clientId
-        )
-        if (!tokenInfo) {
-          failedCount++
-          errors.push(`#${i + 1}: ${oauthClient.error.value || 'Validation failed'}`)
-          oauthClient.error.value = ''
-          continue
-        }
-
-        const credentials = oauthClient.buildCredentials(tokenInfo)
-        if (clientId) {
-          credentials.client_id = clientId
-        }
-        const oauthExtra = oauthClient.buildExtraInfo(tokenInfo) as Record<string, unknown> | undefined
-        const extra = buildOpenAIExtra(oauthExtra)
-
-        // Add model mapping for OpenAI OAuth accounts（透传模式下不应用）
-        if (shouldCreateOpenAI && !isOpenAIModelRestrictionDisabled.value) {
-          const modelMapping = buildModelMappingObject(modelRestrictionMode.value, allowedModels.value, modelMappings.value)
-          if (modelMapping) {
-            credentials.model_mapping = modelMapping
-          }
-        }
-        if (shouldCreateOpenAI) {
-          const compactModelMapping = buildOpenAICompactModelMapping()
-          if (compactModelMapping) {
-            credentials.compact_model_mapping = compactModelMapping
-          }
-        }
-
-        // Generate account name; fallback to email if name is empty (ent schema requires NotEmpty)
-        const baseName = form.name || tokenInfo.email || 'OpenAI OAuth Account'
-        const accountName = refreshTokens.length > 1 ? `${baseName} #${i + 1}` : baseName
-
-        if (shouldCreateOpenAI) {
-          await adminAPI.accounts.create({
-            name: accountName,
-            notes: form.notes,
-            platform: 'openai',
-            type: 'oauth',
-            credentials,
-            extra,
-            proxy_id: form.proxy_id,
-            concurrency: form.concurrency,
-            load_factor: form.load_factor ?? undefined,
-            priority: form.priority,
-            rate_multiplier: form.rate_multiplier,
-            group_ids: form.group_ids,
-          })
-        }
-
-        successCount++
-      } catch (error: any) {
-        failedCount++
-        const errMsg = apiErrorMessage(error, 'Unknown error')
-        errors.push(`#${i + 1}: ${errMsg}`)
-      }
-    }
-
-    // Show results
-    if (successCount > 0 && failedCount === 0) {
-      appStore.showSuccess(
-        refreshTokens.length > 1
-          ? t('admin.accounts.oauth.batchSuccess', { count: successCount })
-          : t('admin.accounts.accountCreated')
-      )
-      finishCreateSuccess(null)
-    } else if (successCount > 0 && failedCount > 0) {
-      appStore.showWarning(
-        t('admin.accounts.oauth.batchPartialSuccess', { success: successCount, failed: failedCount })
-      )
-      oauthClient.error.value = errors.join('\n')
-      emit('created', undefined)
-    } else {
-      oauthClient.error.value = errors.join('\n')
-      appStore.showError(t('admin.accounts.oauth.batchFailed'))
-    }
-  } finally {
-    oauthClient.loading.value = false
-  }
-}
-
-// 手动输入 RT（Codex CLI client_id，默认）
-const handleOpenAIValidateRT = (rt: string) => handleOpenAIBatchRT(rt)
-
-// 手动输入 Mobile RT
-const handleOpenAIValidateMobileRT = (rt: string) => handleOpenAIBatchRT(rt, OPENAI_MOBILE_RT_CLIENT_ID)
-
-
-// Grok OAuth 授权码兑换
-const handleGrokExchange = async (authCode: string) => {
-  if (!authCode.trim() || !grokOAuth.sessionId.value) return
-
-  grokOAuth.loading.value = true
-  grokOAuth.error.value = ''
-
-  try {
-    const stateFromInput = oauthFlowRef.value?.oauthState || ''
-    const stateToUse = stateFromInput || grokOAuth.state.value
-    if (!stateToUse) {
-      grokOAuth.error.value = t('admin.accounts.oauth.authFailed')
-      appStore.showError(grokOAuth.error.value)
-      return
-    }
-
-    const tokenInfo = await grokOAuth.exchangeAuthCode({
-      code: authCode.trim(),
-      sessionId: grokOAuth.sessionId.value,
-      state: stateToUse,
-      proxyId: form.proxy_id
-    })
-    if (!tokenInfo) return
-
-    const credentials = grokOAuth.buildCredentials(tokenInfo)
-    const extra = grokOAuth.buildExtraInfo(tokenInfo)
-    await createAccountAndFinish('grok', 'oauth', credentials, extra)
-  } catch (error: any) {
-    grokOAuth.error.value = apiErrorMessage(error, t('admin.accounts.oauth.authFailed'))
-    appStore.showError(grokOAuth.error.value)
-  } finally {
-    grokOAuth.loading.value = false
-  }
-}
-// 主入口：根据平台路由到对应处理函数
-const handleExchangeCode = async () => {
-  const authCode = oauthFlowRef.value?.authCode || ''
-
-  switch (form.platform) {
-    case 'openai':
-      return handleOpenAIExchange(authCode)
-    case 'grok':
-      return handleGrokExchange(authCode)
-    default:
-      return
-  }
-}
 </script>

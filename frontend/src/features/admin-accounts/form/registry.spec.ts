@@ -30,7 +30,6 @@ describe('account form registry', () => {
       'anthropic',
       'openai',
       'grok',
-      'kimi',
       'gemini',
       'typesafe'
     ])
@@ -44,7 +43,10 @@ describe('account form registry', () => {
     expect(platformSupportsType('anthropic', 'apikey')).toBe(true)
     expect(platformSupportsType('anthropic', 'bedrock')).toBe(false)
     expect(platformSupportsType('openai', 'apikey')).toBe(true)
-    expect(platformSupportsType('kimi', 'apikey')).toBe(false)
+    expect(platformSupportsType('kimi', 'oauth')).toBe(false)
+    expect(platformSupportsType('kimi', 'apikey')).toBe(true)
+    expect(platformSupportsType('openai', 'oauth')).toBe(false)
+    expect(platformSupportsType('grok', 'oauth')).toBe(false)
     expect(isHeaderOverridePlatform('anthropic')).toBe(true)
     expect(isHeaderOverridePlatform('openai')).toBe(true)
     expect(isHeaderOverridePlatform('gemini')).toBe(false)
@@ -58,9 +60,12 @@ describe('account form registry', () => {
     ])
     // 只剩单一类别时不应再出现可点击的选择器
     expect(platformCategoryPicker('anthropic')?.model).toBe('none')
-    expect(platformCategoryPicker('openai')?.model).toBe('accountCategory')
-    expect(platformCategoryPicker('grok')?.hintKey).toBe('admin.accounts.grok.accountTypeHint')
+    expect(platformCategoryPicker('openai')?.model).toBe('none')
+    expect(platformCategoryPicker('openai')?.options.map((item) => item.id)).toEqual(['apikey'])
+    expect(platformCategoryPicker('grok')?.model).toBe('none')
+    expect(platformCategoryPicker('grok')?.options.map((item) => item.id)).toEqual(['apikey'])
     expect(platformCategoryPicker('kimi')?.model).toBe('none')
+    expect(platformCategoryPicker('kimi')?.options).toEqual([])
     expect(platformCategoryPicker('antigravity')?.model).toBe('antigravityAccountType')
     // Gemini OAuth/Code Assist 已退役，只剩 API Key 原生协议供给。
     expect(platformCategoryPicker('gemini')?.options.map((item) => item.id)).toEqual([

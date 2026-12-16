@@ -1391,12 +1391,6 @@
             </button>
           </div>
 
-          <MirasimOAuthOnboarding
-            testid-prefix="edit-mirasim-oauth"
-            :auth-url="mirasimAuthUrl"
-            :proxy-id="form.proxy_id"
-            @apply="handleMirasimOAuthCredential"
-          />
 
           <div>
             <label class="input-label">{{ t('admin.accounts.mirasimRelay.refreshToken') }}</label>
@@ -1766,8 +1760,6 @@ import ConfirmDialog from '@/ui/ConfirmDialog.vue'
 import Select from '@/ui/Select.vue'
 import Icon from '@/components/icons/Icon.vue'
 import ProxySelector from '@/components/common/ProxySelector.vue'
-import MirasimOAuthOnboarding from './MirasimOAuthOnboarding.vue'
-import type { MirasimOAuthIdentity } from '@/api/admin/mirasim'
 import GroupSelector from '@/components/common/GroupSelector.vue'
 import ModelWhitelistSelector from '@/components/account/ModelWhitelistSelector.vue'
 import {
@@ -2034,15 +2026,6 @@ const mirasimClientVersion = ref('')
 const mirasimSealPubkey = ref('')
 const showMirasimOverrides = ref(false)
 const mirasimRelayInitiallyEnabled = ref(false)
-// Mirasim 授权登录回填：覆写 refresh token 输入框（留空即保留原值的语义由用户可见的输入决定）。
-function handleMirasimOAuthCredential(payload: {
-  refresh_token: string
-  identity?: MirasimOAuthIdentity
-}) {
-  mirasimRefreshToken.value = payload.refresh_token
-  if (!mirasimRelayEnabled.value) mirasimRelayEnabled.value = true
-}
-
 const mirasimRelayInput = computed<MirasimRelayInput>(() => ({
   enabled: mirasimRelayEnabled.value,
   refreshToken: mirasimRefreshToken.value,

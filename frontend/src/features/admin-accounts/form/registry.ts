@@ -87,8 +87,8 @@ export const ACCOUNT_PLATFORM_REGISTRY: readonly PlatformDefinition[] = [
     icon: 'bolt',
     activeClass: 'bg-white text-green-600  dark:bg-dark-600 dark:text-green-400',
     showInCreatePicker: true,
-    categories: ['oauth-based', 'apikey'],
-    types: ['oauth', 'setup-token', 'apikey'],
+    categories: ['apikey'],
+    types: ['apikey'],
     fields: {
       headerOverride: true,
       modelRestriction: true,
@@ -119,8 +119,8 @@ export const ACCOUNT_PLATFORM_REGISTRY: readonly PlatformDefinition[] = [
     activeClass: 'bg-white text-purple-600  dark:bg-dark-600 dark:text-purple-400',
     // 平台已下线
     showInCreatePicker: false,
-    categories: ['oauth', 'upstream'],
-    types: ['oauth', 'upstream'],
+    categories: ['upstream'],
+    types: ['upstream'],
     fields: {
       headerOverride: false,
       modelRestriction: true,
@@ -150,8 +150,8 @@ export const ACCOUNT_PLATFORM_REGISTRY: readonly PlatformDefinition[] = [
     icon: 'grok',
     activeClass: 'bg-white text-zinc-900  dark:bg-dark-600 dark:text-zinc-100',
     showInCreatePicker: true,
-    categories: ['oauth-based', 'apikey'],
-    types: ['oauth', 'setup-token', 'apikey'],
+    categories: ['apikey'],
+    types: ['apikey'],
     fields: {
       headerOverride: false,
       modelRestriction: true,
@@ -180,9 +180,10 @@ export const ACCOUNT_PLATFORM_REGISTRY: readonly PlatformDefinition[] = [
     label: 'Kimi',
     icon: 'kimi',
     activeClass: 'bg-white text-amber-700 dark:bg-dark-600 dark:text-amber-300',
-    showInCreatePicker: true,
-    categories: ['oauth-based'],
-    types: ['oauth'],
+    // Kimi OAuth 登录已下线，不再提供新建入口
+    showInCreatePicker: false,
+    categories: ['apikey'],
+    types: ['apikey'],
     fields: {
       headerOverride: false,
       modelRestriction: true,
@@ -340,18 +341,6 @@ const purple = {
   selectedIconBg: 'bg-purple-500 text-white',
   hoverBorder: 'border-gray-200 hover:border-purple-300 dark:border-dark-600 dark:hover:border-purple-700'
 }
-const green = {
-  selectedBorder: 'border-green-500 bg-green-50 dark:bg-green-900/20',
-  selectedBg: 'bg-green-500 text-white',
-  selectedIconBg: 'bg-green-500 text-white',
-  hoverBorder: 'border-gray-200 hover:border-green-300 dark:border-dark-600 dark:hover:border-green-700'
-}
-const zinc = {
-  selectedBorder: 'border-zinc-800 bg-zinc-50 dark:bg-zinc-900/30',
-  selectedBg: 'bg-zinc-900 text-white',
-  selectedIconBg: 'bg-zinc-900 text-white',
-  hoverBorder: 'border-gray-200 hover:border-zinc-400 dark:border-dark-600 dark:hover:border-zinc-600'
-}
 export const ACCOUNT_CATEGORY_PICKERS: Record<string, CategoryPickerConfig> = {
   anthropic: {
     // Claude OAuth / setup-token 已退役，仅剩 API Key 一种类别：静态展示，不提供无意义的选择。
@@ -368,16 +357,9 @@ export const ACCOUNT_CATEGORY_PICKERS: Record<string, CategoryPickerConfig> = {
     ]
   },
   openai: {
-    model: 'accountCategory',
-    layoutClass: 'grid-cols-2',
+    model: 'none',
+    layoutClass: 'grid-cols-1',
     options: [
-      {
-        id: 'oauth-based',
-        title: 'OAuth',
-        subtitleKey: 'admin.accounts.types.chatgptOauth',
-        icon: 'key',
-        ...green
-      },
       {
         id: 'apikey',
         title: 'API Key',
@@ -388,17 +370,9 @@ export const ACCOUNT_CATEGORY_PICKERS: Record<string, CategoryPickerConfig> = {
     ]
   },
   grok: {
-    model: 'accountCategory',
-    layoutClass: 'grid-cols-1 sm:grid-cols-2',
-    hintKey: 'admin.accounts.grok.accountTypeHint',
+    model: 'none',
+    layoutClass: 'grid-cols-1',
     options: [
-      {
-        id: 'oauth-based',
-        title: 'OAuth',
-        subtitleKey: 'admin.accounts.types.grokOauth',
-        icon: 'platform',
-        ...zinc
-      },
       {
         id: 'apikey',
         title: 'API Key',
@@ -411,18 +385,7 @@ export const ACCOUNT_CATEGORY_PICKERS: Record<string, CategoryPickerConfig> = {
   kimi: {
     model: 'none',
     layoutClass: '',
-    options: [
-      {
-        id: 'oauth-based',
-        title: 'OAuth Device Code',
-        subtitle: 'Kimi Coding Subscription',
-        icon: 'platform',
-        selectedBorder: 'border-amber-400 bg-amber-50 dark:bg-amber-950/20',
-        selectedBg: 'bg-amber-500 text-white',
-        selectedIconBg: 'bg-amber-500 text-white',
-        hoverBorder: 'border-amber-400'
-      }
-    ]
+    options: []
   },
   antigravity: {
     model: 'antigravityAccountType',
