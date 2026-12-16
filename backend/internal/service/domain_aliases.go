@@ -94,7 +94,6 @@ const FallbackModeDirect = domain.FallbackModeDirect
 const FallbackModeNone = domain.FallbackModeNone
 const FallbackModeProxy = domain.FallbackModeProxy
 
-type Fingerprint = domain.Fingerprint
 type GeminiUsageTotals = domain.GeminiUsageTotals
 type GitHubRelease = domain.GitHubRelease
 type GroupAccountCapacityRow = domain.GroupAccountCapacityRow

@@ -19,7 +19,6 @@ type GatewayCache = ports.GatewayCache
 type GeminiTokenCache = ports.GeminiTokenCache
 type GitHubReleaseClient = ports.GitHubReleaseClient
 type IdempotencyRepository = ports.IdempotencyRepository
-type IdentityCache = ports.IdentityCache
 type Internal500CounterCache = ports.Internal500CounterCache
 type KimiDeviceSessionStore = ports.KimiDeviceSessionStore
 type LeaderLockCache = ports.LeaderLockCache

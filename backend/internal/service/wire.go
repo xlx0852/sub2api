@@ -152,7 +152,6 @@ func ProvideAccountUsageService(
 	kimiQuotaService *KimiQuotaService,
 	mirasimMetadataService *MirasimMetadataService,
 	cache *UsageCache,
-	identityCache IdentityCache,
 	openAIGatewayService *OpenAIGatewayService,
 	quotaWindowLedger *QuotaWindowLedger,
 ) *AccountUsageService {
@@ -164,7 +163,6 @@ func ProvideAccountUsageService(
 		grokQuotaFetcher,
 		openAIQuotaService,
 		cache,
-		identityCache,
 	)
 	service.SetKimiQuotaService(kimiQuotaService)
 	service.SetGrokQuotaService(grokQuotaService)
@@ -645,7 +643,7 @@ func ProvideGatewayService(
 	userGroupRateRepo UserGroupRateRepository, cache GatewayCache, cfg *config.Config,
 	schedulerSnapshot *SchedulerSnapshotService, concurrencyService *ConcurrencyService,
 	billingService *BillingService, rateLimitService *RateLimitService, billingCacheService *BillingCacheService,
-	identityService *IdentityService, httpUpstream HTTPUpstream, deferredService *DeferredService,
+	httpUpstream HTTPUpstream, deferredService *DeferredService,
 	digestStore *DigestSessionStore, settingService *SettingService,
 	channelService *ChannelService,
 	resolver *ModelPricingResolver, balanceNotifyService *BalanceNotifyService,
@@ -653,7 +651,7 @@ func ProvideGatewayService(
 ) *GatewayService {
 	return NewGatewayService(accountRepo, groupRepo, usageLogRepo, usageBillingRepo, userRepo,
 		userGroupRateRepo, cache, cfg, schedulerSnapshot, concurrencyService, billingService, rateLimitService,
-		billingCacheService, identityService, httpUpstream, deferredService, digestStore, settingService,
+		billingCacheService, httpUpstream, deferredService, digestStore, settingService,
 		channelService, resolver, balanceNotifyService, userPlatformQuotaRepo, ttftTracker, mirasimRegistry)
 }
 
@@ -719,7 +717,6 @@ var ProviderSet = wire.NewSet(
 	ProvideConcurrencyService,
 	NewUsageRecordWorkerPool,
 	ProvideSchedulerSnapshotService,
-	NewIdentityService,
 	NewCRSSyncService,
 	ProvideTokenRefreshService,
 	ProvideAccountExpiryService,

@@ -64,18 +64,6 @@ func (s *GatewayService) forwardClaudeRewrite(ex *pipeline.Exchange) error {
 	}
 
 	// Claude OAuth CLI 拟态已退役：不再为第三方客户端伪造 Claude Code system/billing block。
-	// API Key 透传、模型映射、cache_control 上限和 dateline 归一化仍然生效。
-	st.shouldMimicClaudeCode = false
-
-	// 客户端 dateline 归一化：仅对 Anthropic OAuth/SetupToken 账号生效。
-	// 抹除 "Today's date is …" 语句里可能被注入的隐写指纹（4 种撇号 × 2 种日期
-	// 分隔符），还原为 ASCII 撇号 + "-" 分隔符。运行在 mimicry 分支之外，
-	// 保证真实 Claude Code 客户端注入的指纹同样被清洗。
-	if next, ok := s.normalizeClientDatelineIfEnabled(ex.Ctx, account, st.body); ok {
-		if err := st.replaceBody(next); err != nil {
-			return err
-		}
-	}
 
 	// 强制执行 cache_control 块数量限制（最多 4 个）
 	if err := st.replaceBody(enforceCacheControlLimit(st.body)); err != nil {
@@ -107,12 +95,6 @@ func (s *GatewayService) forwardClaudeRewrite(ex *pipeline.Exchange) error {
 		st.reqModel = st.mappedModel
 		st.parsed.Model = st.mappedModel
 		logger.LegacyPrintf("service.gateway", "Model mapping applied: %s -> %s (account: %s, source=%s)", st.originalModel, st.mappedModel, account.Name, mappingSource)
-	}
-
-	if s.shouldInjectAnthropicCacheTTL1h(ex.Ctx, account) {
-		if err := st.replaceBody(injectAnthropicCacheControlTTL1h(st.body)); err != nil {
-			return err
-		}
 	}
 
 	// Pre-filter: strip empty text blocks (including nested in tool_result) to prevent upstream 400.

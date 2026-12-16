@@ -311,7 +311,6 @@ type AccountUsageService struct {
 	mirasimMetadataService MirasimMetadataQuerier
 	quotaWindowLedger      *QuotaWindowLedger
 	cache                  *UsageCache
-	identityCache          IdentityCache
 	agentIdentityTaskMu    sync.Mutex
 	grokSnapshotMu         sync.Mutex
 	agentIdentityWS        agentIdentityWSConnectionInvalidator
@@ -333,7 +332,6 @@ func NewAccountUsageService(
 	grokQuotaFetcher *GrokQuotaFetcher,
 	openAIQuotaService *OpenAIQuotaService,
 	cache *UsageCache,
-	identityCache IdentityCache,
 ) *AccountUsageService {
 	return &AccountUsageService{
 		accountRepo:        accountRepo,
@@ -343,7 +341,6 @@ func NewAccountUsageService(
 		grokQuotaFetcher:   grokQuotaFetcher,
 		openAIQuotaService: openAIQuotaService,
 		cache:              cache,
-		identityCache:      identityCache,
 	}
 }
 
@@ -851,11 +848,6 @@ func (s *AccountUsageService) probeOpenAICodexSnapshot(ctx context.Context, acco
 	req.Header.Set("Originator", "codex_cli_rs")
 	// 不发 version 头：实测真实客户端（App/TUI/exec）在所有 Codex 端点上都不发它。
 	req.Header.Set("User-Agent", codexCLIUserAgent)
-	if s.identityCache != nil {
-		if fp, fpErr := s.identityCache.GetFingerprint(reqCtx, account.ID); fpErr == nil && fp != nil && strings.TrimSpace(fp.UserAgent) != "" {
-			req.Header.Set("User-Agent", strings.TrimSpace(fp.UserAgent))
-		}
-	}
 	// 与真实转发一致：originator 与最终 User-Agent（可能来自指纹缓存，如 codex-tui）首段配套，
 	// 否则探针被上游 404（issue #3901）。
 	s.codexIdentity.enforceHeadersWithUA(req.Header, account.GetOpenAIUserAgent())
@@ -1993,13 +1985,6 @@ func (s *AccountUsageService) fetchOAuthUsageRaw(ctx context.Context, account *A
 		AccessToken: accessToken,
 		ProxyURL:    proxyURL,
 		AccountID:   account.ID,
-	}
-
-	// 尝试获取缓存的 Fingerprint（包含 User-Agent 等信息）
-	if s.identityCache != nil {
-		if fp, err := s.identityCache.GetFingerprint(ctx, account.ID); err == nil && fp != nil {
-			opts.Fingerprint = fp
-		}
 	}
 
 	return s.usageFetcher.FetchUsageWithOptions(ctx, opts)

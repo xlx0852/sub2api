@@ -32,7 +32,6 @@ func newGatewayRecordUsageServiceForTest(usageRepo UsageLogRepository, userRepo 
 		nil,
 		&BillingCacheService{},
 		nil,
-		nil,
 		&DeferredService{},
 		nil,
 		nil,
