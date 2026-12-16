@@ -135,8 +135,7 @@ func TestRouteInventoryDoesNotExposeGitHubUpdateEndpoints(t *testing.T) {
 // 路由级回归护栏：这 6 条 Anthropic
 // OAuth / setup-token 授权接入端点必须彻底消失，且不得被任何后续改动重新注册。
 //
-// 注意区分：/api/v1/admin/openai/*、
-// /api/v1/admin/grok/oauth/* 等非 Anthropic 平台的 OAuth 端点必须继续保留。
+// 号池 OAuth 登录能力整体下线后，OpenAI/Grok/Kimi/Mirasim 的授权端点也一并移除。
 func TestRouteInventoryDoesNotExposeClaudeOAuthEndpoints(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
@@ -159,15 +158,41 @@ func TestRouteInventoryDoesNotExposeClaudeOAuthEndpoints(t *testing.T) {
 		}
 	}
 
-	// 逆向护栏：非 Anthropic 平台的 OAuth 入口必须健在，避免“误删一片”。
-	requirePresent := []string{
+	// 号池 OAuth 登录能力整体下线：所有平台的授权/设备登录/重授权端点都必须消失。
+	requireAbsentOAuth := []string{
 		"POST /api/v1/admin/openai/generate-auth-url",
 		"POST /api/v1/admin/openai/exchange-code",
+		"POST /api/v1/admin/openai/refresh-token",
+		"POST /api/v1/admin/openai/create-from-oauth",
+		"POST /api/v1/admin/openai/oauth/device/start",
+		"GET /api/v1/admin/openai/oauth/device/status",
+		"DELETE /api/v1/admin/openai/oauth/device/session",
+		"POST /api/v1/admin/openai/oauth/create-from-device",
+		"POST /api/v1/admin/openai/accounts/:id/reauth-from-device",
+		"POST /api/v1/admin/openai/create-from-codex-pat",
+		"POST /api/v1/admin/grok/oauth/auth-url",
 		"POST /api/v1/admin/grok/oauth/exchange-code",
+		"POST /api/v1/admin/grok/oauth/refresh-token",
+		"POST /api/v1/admin/grok/oauth/create-from-oauth",
+		"POST /api/v1/admin/grok/oauth/device/start",
+		"GET /api/v1/admin/grok/oauth/device/status",
+		"DELETE /api/v1/admin/grok/oauth/device/session",
+		"POST /api/v1/admin/grok/oauth/create-from-device",
+		"POST /api/v1/admin/grok/accounts/:id/reauth-from-device",
+		"POST /api/v1/admin/kimi/oauth/device/start",
+		"GET /api/v1/admin/kimi/oauth/device/status",
+		"DELETE /api/v1/admin/kimi/oauth/device/session",
+		"POST /api/v1/admin/kimi/oauth/create-from-device",
+		"POST /api/v1/admin/kimi/accounts/:id/reauth-from-device",
+		"GET /api/v1/admin/mirasim/oauth/providers",
+		"POST /api/v1/admin/mirasim/oauth/auth-url",
+		"POST /api/v1/admin/mirasim/oauth/complete",
+		"POST /api/v1/admin/mirasim/oauth/email/code",
+		"POST /api/v1/admin/mirasim/oauth/email/verify",
 	}
-	for _, path := range requirePresent {
-		if !routes[path] {
-			t.Errorf("非 Anthropic 平台的 OAuth 入口被误删: %s", path)
+	for _, path := range requireAbsentOAuth {
+		if routes[path] {
+			t.Errorf("已下线的号池 OAuth 入口仍被注册: %s", path)
 		}
 	}
 }

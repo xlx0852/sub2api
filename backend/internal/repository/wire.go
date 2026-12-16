@@ -88,8 +88,6 @@ var ProviderSet = wire.NewSet(
 	NewIdentityCache,
 	NewRedeemCache,
 	NewGeminiTokenCache,
-	NewProviderOAuthSessionStore,
-	NewKimiDeviceSessionStore,
 	NewLeaderLockCache,
 	ProvideSchedulerCache,
 	NewSchedulerOutboxRepository,

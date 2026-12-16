@@ -2,9 +2,7 @@ package service
 
 import (
 	"context"
-	"crypto/rand"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"os"
@@ -19,196 +17,44 @@ import (
 )
 
 const (
-	kimiDeviceSessionPrefix = "kmi_"
-	kimiTokenRefreshSkew    = 5 * time.Minute
-	// The Kimi HTTP client allows requests to run for up to 60 seconds. Keep
-	// the poll lease longer than that so a slow token request cannot outlive
-	// its lease and be duplicated by another status request.
-	kimiDevicePollLeaseTTL = 90 * time.Second
+	kimiTokenRefreshSkew = 5 * time.Minute
 )
 
 type KimiOAuthClient = ports.KimiOAuthClient
 
-type KimiDeviceAuthorizationResult struct {
-	SessionID               string `json:"session_id"`
-	Status                  string `json:"status"`
-	VerificationURI         string `json:"verification_uri"`
-	VerificationURIComplete string `json:"verification_uri_complete,omitempty"`
-	UserCode                string `json:"user_code"`
-	ExpiresIn               int64  `json:"expires_in"`
-	Interval                int64  `json:"interval"`
-	RetryAfter              int64  `json:"retry_after,omitempty"`
-	Error                   string `json:"error,omitempty"`
-}
-
 type KimiOAuthService struct {
-	proxyRepo    ProxyRepository
-	oauthClient  KimiOAuthClient
-	sessionStore KimiDeviceSessionStore
-	now          func() time.Time
+	proxyRepo   ProxyRepository
+	oauthClient KimiOAuthClient
+	now         func() time.Time
 }
 
-func NewKimiOAuthService(proxyRepo ProxyRepository, oauthClient KimiOAuthClient, sessionStore KimiDeviceSessionStore) *KimiOAuthService {
-	return &KimiOAuthService{proxyRepo: proxyRepo, oauthClient: oauthClient, sessionStore: sessionStore, now: time.Now}
+func NewKimiOAuthService(proxyRepo ProxyRepository, oauthClient KimiOAuthClient) *KimiOAuthService {
+	return &KimiOAuthService{proxyRepo: proxyRepo, oauthClient: oauthClient, now: time.Now}
 }
 
-func (s *KimiOAuthService) StartDeviceAuthorization(ctx context.Context, proxyID *int64) (*KimiDeviceAuthorizationResult, error) {
-	if s == nil || s.oauthClient == nil || s.sessionStore == nil {
-		return nil, infraerrors.New(http.StatusServiceUnavailable, "KIMI_OAUTH_NOT_CONFIGURED", "Kimi OAuth is not configured")
+func defaultKimiDeviceHeaders(deviceID string) kimi.DeviceHeaders {
+	hostname, _ := os.Hostname()
+	if strings.TrimSpace(hostname) == "" {
+		hostname = "cli-proxy"
 	}
-	proxyURL, err := s.proxyURL(ctx, proxyID)
-	if err != nil {
-		return nil, err
+	osName := runtime.GOOS
+	switch osName {
+	case "darwin":
+		osName = "macOS"
+	case "windows":
+		osName = "Windows"
+	case "linux":
+		osName = "Linux"
 	}
-	sessionID, err := randomKimiID(kimiDeviceSessionPrefix, 24)
-	if err != nil {
-		return nil, infraerrors.Newf(http.StatusInternalServerError, "KIMI_OAUTH_SESSION_FAILED", "generate session: %v", err)
-	}
-	deviceID, err := randomKimiDeviceID()
-	if err != nil {
-		return nil, infraerrors.Newf(http.StatusInternalServerError, "KIMI_OAUTH_DEVICE_FAILED", "generate device identity: %v", err)
-	}
-	headers := defaultKimiDeviceHeaders(deviceID)
-	device, err := s.oauthClient.StartDeviceFlow(ctx, proxyURL, headers)
-	if err != nil {
-		return nil, err
-	}
-	if device == nil || strings.TrimSpace(device.DeviceCode) == "" || strings.TrimSpace(device.UserCode) == "" || strings.TrimSpace(device.VerificationURI) == "" {
-		return nil, infraerrors.New(http.StatusBadGateway, "KIMI_OAUTH_INVALID_DEVICE_RESPONSE", "Kimi returned an invalid device authorization response")
-	}
-	interval := device.Interval
-	if interval < kimi.DefaultDevicePollInterval {
-		interval = kimi.DefaultDevicePollInterval
-	}
-	expiresIn := device.ExpiresIn
-	if expiresIn <= 0 {
-		expiresIn = kimi.DefaultDeviceCodeExpiresIn
-	}
-	now := s.now()
-	session := &KimiDeviceSession{
-		ID: sessionID, Status: "pending", DeviceCode: device.DeviceCode, UserCode: device.UserCode,
-		VerificationURI: device.VerificationURI, VerificationURIComplete: device.VerificationURIComplete,
-		ProxyURL: proxyURL, ProxyID: proxyID, DeviceID: deviceID, DeviceName: headers.DeviceName, DeviceModel: headers.DeviceModel,
-		IntervalSeconds: interval,
-		// Enforce Kimi's minimum polling interval server-side as well as in the
-		// frontend. An immediate status request must not hit the token endpoint.
-		NextPollAt: now.Add(time.Duration(interval) * time.Second),
-		ExpiresAt:  now.Add(time.Duration(expiresIn) * time.Second),
-	}
-	if err := s.sessionStore.Create(ctx, session, time.Duration(expiresIn)*time.Second); err != nil {
-		return nil, infraerrors.Newf(http.StatusServiceUnavailable, "KIMI_OAUTH_SESSION_STORE_FAILED", "store device session: %v", err)
-	}
-	return kimiDeviceResult(session, now), nil
+	return kimi.DeviceHeaders{DeviceID: deviceID, DeviceName: hostname, DeviceModel: osName + " " + runtime.GOARCH}
 }
 
-func (s *KimiOAuthService) GetDeviceAuthorizationStatus(ctx context.Context, sessionID string) (*KimiDeviceAuthorizationResult, error) {
-	if strings.TrimSpace(sessionID) == "" {
-		return nil, infraerrors.New(http.StatusBadRequest, "KIMI_OAUTH_SESSION_REQUIRED", "session_id is required")
-	}
-	if s == nil || s.sessionStore == nil {
-		return nil, infraerrors.New(http.StatusServiceUnavailable, "KIMI_OAUTH_NOT_CONFIGURED", "Kimi OAuth is not configured")
-	}
-	now := s.now()
-	lease, err := s.sessionStore.AcquirePollLease(ctx, sessionID, now, kimiDevicePollLeaseTTL)
+func randomKimiDeviceID() (string, error) {
+	deviceID, err := uuid.NewRandom()
 	if err != nil {
-		return nil, infraerrors.Newf(http.StatusServiceUnavailable, "KIMI_OAUTH_SESSION_STORE_FAILED", "acquire poll lease: %v", err)
+		return "", err
 	}
-	if lease == nil || lease.Session == nil {
-		return nil, infraerrors.New(http.StatusNotFound, "KIMI_OAUTH_SESSION_NOT_FOUND", "Kimi authorization session not found or expired")
-	}
-	session := lease.Session
-	if session.Status == ProviderOAuthSessionCancelled {
-		return nil, infraerrors.New(http.StatusGone, "KIMI_OAUTH_SESSION_CANCELLED", "Kimi device authorization was cancelled")
-	}
-	if !now.Before(session.ExpiresAt) {
-		_, _ = s.sessionStore.Cancel(ctx, session.ID, 5*time.Minute)
-		return nil, infraerrors.New(http.StatusGone, "KIMI_OAUTH_SESSION_EXPIRED", "Kimi device authorization expired")
-	}
-	if session.Status != "pending" {
-		return kimiDeviceResult(session, now), nil
-	}
-	if !lease.Held {
-		if !now.Before(session.NextPollAt) {
-			session.NextPollAt = now.Add(time.Second)
-		}
-		return kimiDeviceResult(session, now), nil
-	}
-
-	headers := kimi.DeviceHeaders{DeviceID: session.DeviceID, DeviceName: session.DeviceName, DeviceModel: session.DeviceModel}
-	token, err := s.oauthClient.PollDeviceToken(ctx, session.DeviceCode, session.ProxyURL, headers)
-	if err != nil {
-		session.NextPollAt = now.Add(time.Duration(session.IntervalSeconds) * time.Second)
-		_, _ = s.sessionStore.CommitPoll(ctx, lease, session)
-		return nil, err
-	}
-	if token == nil {
-		return nil, infraerrors.New(http.StatusBadGateway, "KIMI_OAUTH_INVALID_TOKEN_RESPONSE", "Kimi returned an empty token response")
-	}
-	session.NextPollAt = now.Add(time.Duration(session.IntervalSeconds) * time.Second)
-	switch strings.TrimSpace(token.Error) {
-	case "authorization_pending":
-	case "slow_down":
-		session.IntervalSeconds += 5
-		session.NextPollAt = now.Add(time.Duration(session.IntervalSeconds) * time.Second)
-	case "expired_token":
-		_, _ = s.sessionStore.Cancel(ctx, session.ID, 5*time.Minute)
-		return nil, infraerrors.New(http.StatusGone, "KIMI_OAUTH_DEVICE_CODE_EXPIRED", "Kimi device code expired")
-	case "access_denied":
-		session.Status = "denied"
-		session.Error = "authorization denied"
-	case "":
-		if strings.TrimSpace(token.AccessToken) == "" {
-			return nil, infraerrors.New(http.StatusBadGateway, "KIMI_OAUTH_INVALID_TOKEN_RESPONSE", "Kimi returned an empty access token")
-		}
-		session.Status = "authorized"
-		session.Token = s.tokenInfo(token, headers)
-		session.Token.ProxyID = session.ProxyID
-	default:
-		return nil, infraerrors.Newf(http.StatusBadGateway, "KIMI_OAUTH_UPSTREAM_ERROR", "Kimi authorization failed: %s", token.Error)
-	}
-	committed, err := s.sessionStore.CommitPoll(ctx, lease, session)
-	if err != nil {
-		return nil, infraerrors.Newf(http.StatusServiceUnavailable, "KIMI_OAUTH_SESSION_STORE_FAILED", "update device session: %v", err)
-	}
-	if !committed {
-		return nil, infraerrors.New(http.StatusGone, "KIMI_OAUTH_SESSION_CHANGED", "Kimi device authorization was cancelled or superseded")
-	}
-	return kimiDeviceResult(session, now), nil
-}
-
-func (s *KimiOAuthService) ConsumeAuthorizedSession(ctx context.Context, sessionID string) (*KimiOAuthTokenInfo, error) {
-	if strings.TrimSpace(sessionID) == "" {
-		return nil, infraerrors.New(http.StatusBadRequest, "KIMI_OAUTH_SESSION_REQUIRED", "session_id is required")
-	}
-	if s == nil || s.sessionStore == nil {
-		return nil, infraerrors.New(http.StatusServiceUnavailable, "KIMI_OAUTH_NOT_CONFIGURED", "Kimi OAuth is not configured")
-	}
-	session, err := s.sessionStore.ConsumeAuthorized(ctx, sessionID)
-	if err != nil {
-		// Do not turn a Redis/storage outage into a misleading "not found"
-		// response. The message contains no session/token data.
-		return nil, infraerrors.Newf(http.StatusServiceUnavailable, "KIMI_OAUTH_SESSION_STORE_FAILED", "consume device session: %v", err)
-	}
-	if session == nil {
-		return nil, infraerrors.New(http.StatusBadRequest, "KIMI_OAUTH_SESSION_NOT_FOUND", "Kimi authorization session not found, expired, or already consumed")
-	}
-	if session.Status != "authorized" || session.Token == nil || strings.TrimSpace(session.Token.AccessToken) == "" {
-		return nil, infraerrors.New(http.StatusConflict, "KIMI_OAUTH_NOT_AUTHORIZED", "Kimi authorization is not complete")
-	}
-	return session.Token, nil
-}
-
-func (s *KimiOAuthService) CancelDeviceAuthorization(ctx context.Context, sessionID string) error {
-	if strings.TrimSpace(sessionID) == "" {
-		return infraerrors.New(http.StatusBadRequest, "KIMI_OAUTH_SESSION_REQUIRED", "session_id is required")
-	}
-	if s == nil || s.sessionStore == nil {
-		return infraerrors.New(http.StatusServiceUnavailable, "KIMI_OAUTH_NOT_CONFIGURED", "Kimi OAuth is not configured")
-	}
-	if _, err := s.sessionStore.Cancel(ctx, sessionID, 5*time.Minute); err != nil {
-		return infraerrors.Newf(http.StatusServiceUnavailable, "KIMI_OAUTH_SESSION_STORE_FAILED", "cancel device session: %v", err)
-	}
-	return nil
+	return deviceID.String(), nil
 }
 
 func (s *KimiOAuthService) RefreshAccountToken(ctx context.Context, account *Account) (*KimiOAuthTokenInfo, error) {
@@ -350,49 +196,4 @@ func (s *KimiOAuthService) proxyURL(ctx context.Context, proxyID *int64) (string
 		return "", infraerrors.New(http.StatusBadRequest, "KIMI_OAUTH_PROXY_NOT_FOUND", "proxy not found")
 	}
 	return proxy.URL(), nil
-}
-
-func defaultKimiDeviceHeaders(deviceID string) kimi.DeviceHeaders {
-	hostname, _ := os.Hostname()
-	if strings.TrimSpace(hostname) == "" {
-		hostname = "cli-proxy"
-	}
-	osName := runtime.GOOS
-	switch osName {
-	case "darwin":
-		osName = "macOS"
-	case "windows":
-		osName = "Windows"
-	case "linux":
-		osName = "Linux"
-	}
-	return kimi.DeviceHeaders{DeviceID: deviceID, DeviceName: hostname, DeviceModel: osName + " " + runtime.GOARCH}
-}
-
-func randomKimiID(prefix string, size int) (string, error) {
-	b := make([]byte, size)
-	if _, err := rand.Read(b); err != nil {
-		return "", err
-	}
-	return prefix + hex.EncodeToString(b), nil
-}
-
-func randomKimiDeviceID() (string, error) {
-	deviceID, err := uuid.NewRandom()
-	if err != nil {
-		return "", err
-	}
-	return deviceID.String(), nil
-}
-
-func kimiDeviceResult(session *KimiDeviceSession, now time.Time) *KimiDeviceAuthorizationResult {
-	result := &KimiDeviceAuthorizationResult{SessionID: session.ID, Status: session.Status, VerificationURI: session.VerificationURI,
-		VerificationURIComplete: session.VerificationURIComplete, UserCode: session.UserCode, Interval: session.IntervalSeconds, Error: session.Error}
-	if remaining := int64(session.ExpiresAt.Sub(now).Seconds()); remaining > 0 {
-		result.ExpiresIn = remaining
-	}
-	if now.Before(session.NextPollAt) {
-		result.RetryAfter = int64(session.NextPollAt.Sub(now).Seconds()) + 1
-	}
-	return result
 }

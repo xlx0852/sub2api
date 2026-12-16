@@ -30,8 +30,6 @@ func provideCleanup(
 	billingCache *service.BillingCacheService,
 	usageRecordWorkerPool *service.UsageRecordWorkerPool,
 	usageSettlementBindings *usageSettlementBindings,
-	openaiOAuth *service.OpenAIOAuthService,
-	grokOAuth *service.GrokOAuthService,
 	openAIGateway *service.OpenAIGatewayService,
 	scheduledTestRunner *service.ScheduledTestRunnerService,
 	paymentOrderExpiry *service.PaymentOrderExpiryService,
@@ -151,16 +149,6 @@ func provideCleanup(
 				ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 				defer cancel()
 				return usageSettlementBindings.worker.StopAndWait(ctx)
-			}},
-			{"OpenAIOAuthService", func() error {
-				openaiOAuth.Stop()
-				return nil
-			}},
-			{"GrokOAuthService", func() error {
-				if grokOAuth != nil {
-					grokOAuth.Stop()
-				}
-				return nil
 			}},
 			{"OpenAIWSPool", func() error {
 				if openAIGateway != nil {

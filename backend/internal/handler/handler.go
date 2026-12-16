@@ -6,26 +6,22 @@ import (
 
 // AdminHandlers contains all admin-related HTTP handlers
 type AdminHandlers struct {
-	Dashboard             *admin.DashboardHandler
-	User                  *admin.UserHandler
-	Group                 *admin.GroupHandler
-	Account               *admin.AccountHandler
-	OpenAIOAuth           *admin.OpenAIOAuthHandler
-	GrokOAuth             *admin.GrokOAuthHandler
-	KimiOAuth             *admin.KimiOAuthHandler
-	MirasimOAuth          *admin.MirasimOAuthHandler
-	Proxy                 *admin.ProxyHandler
-	Redeem                *admin.RedeemHandler
-	Setting               *admin.SettingHandler
-	Ops                   *admin.OpsHandler
-	System                *admin.SystemHandler
-	Usage                 *admin.UsageHandler
-	APIKey                *admin.AdminAPIKeyHandler
-	ScheduledTest         *admin.ScheduledTestHandler
-	Channel               *admin.ChannelHandler
-	Payment               *admin.PaymentHandler
-	Affiliate             *admin.AffiliateHandler
-	Compliance            *admin.ComplianceHandler
+	Dashboard     *admin.DashboardHandler
+	User          *admin.UserHandler
+	Group         *admin.GroupHandler
+	Account       *admin.AccountHandler
+	Proxy         *admin.ProxyHandler
+	Redeem        *admin.RedeemHandler
+	Setting       *admin.SettingHandler
+	Ops           *admin.OpsHandler
+	System        *admin.SystemHandler
+	Usage         *admin.UsageHandler
+	APIKey        *admin.AdminAPIKeyHandler
+	ScheduledTest *admin.ScheduledTestHandler
+	Channel       *admin.ChannelHandler
+	Payment       *admin.PaymentHandler
+	Affiliate     *admin.AffiliateHandler
+	Compliance    *admin.ComplianceHandler
 }
 
 // Handlers contains all HTTP handlers

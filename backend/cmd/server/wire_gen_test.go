@@ -25,11 +25,9 @@ func TestProvideServiceBuildInfo(t *testing.T) {
 func TestProvideCleanup_WithMinimalDependencies_NoPanic(t *testing.T) {
 	cfg := &config.Config{}
 
-	openAIOAuthSvc := service.NewOpenAIOAuthService(nil, nil)
-
 	tokenRefreshSvc := service.NewTokenRefreshService(
 		nil,
-		openAIOAuthSvc,
+		nil,
 		nil,
 		nil,
 		cfg,
@@ -64,8 +62,6 @@ func TestProvideCleanup_WithMinimalDependencies_NoPanic(t *testing.T) {
 		billingCacheSvc,
 		&service.UsageRecordWorkerPool{},
 		(*usageSettlementBindings)(nil),
-		openAIOAuthSvc,
-		nil, // grokOAuth
 		nil, // openAIGateway
 		nil, // scheduledTestRunner
 		nil, // paymentOrderExpiry

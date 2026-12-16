@@ -2,7 +2,6 @@
 package routes
 
 import (
-
 	"github.com/Wei-Shaw/sub2api/internal/handler"
 	"github.com/Wei-Shaw/sub2api/internal/server/middleware"
 	"github.com/Wei-Shaw/sub2api/internal/service"
@@ -37,20 +36,6 @@ func RegisterAdminRoutes(
 		// 账号管理
 		registerAccountRoutes(admin, h)
 
-		// OpenAI OAuth
-		registerOpenAIOAuthRoutes(admin, h)
-
-		// Antigravity OAuth
-
-		// Grok OAuth
-		registerGrokOAuthRoutes(admin, h)
-
-		// Kimi OAuth device authorization
-		registerKimiOAuthRoutes(admin, h)
-
-		// Mirasim OAuth onboarding（取 refresh token）
-		registerMirasimOAuthRoutes(admin, h)
-
 		// 代理管理
 		registerProxyRoutes(admin, h)
 
@@ -59,7 +44,6 @@ func RegisterAdminRoutes(
 
 		// 系统设置
 		registerSettingsRoutes(admin, h)
-
 
 		// 运维监控（Ops）
 		registerOpsRoutes(admin, h)
@@ -70,9 +54,6 @@ func RegisterAdminRoutes(
 		// 使用记录管理
 		registerUsageRoutes(admin, h)
 		admin.GET("/dashboard/availability", h.Admin.Dashboard.GetTrafficAvailability)
-
-
-
 
 		// API Key 管理
 		registerAdminAPIKeyRoutes(admin, h)
@@ -320,70 +301,6 @@ func registerAccountRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 		// Antigravity 默认模型映射
 		accounts.GET("/antigravity/default-model-mapping", h.Admin.Account.GetAntigravityDefaultModelMapping)
 
-		// Spark 影子账号
-		accounts.POST("/:id/shadow", h.Admin.OpenAIOAuth.CreateShadow)
-
-	}
-}
-
-func registerOpenAIOAuthRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
-	openai := admin.Group("/openai")
-	{
-		openai.POST("/generate-auth-url", h.Admin.OpenAIOAuth.GenerateAuthURL)
-		openai.POST("/exchange-code", h.Admin.OpenAIOAuth.ExchangeCode)
-		openai.POST("/refresh-token", h.Admin.OpenAIOAuth.RefreshToken)
-		openai.POST("/accounts/:id/refresh", h.Admin.OpenAIOAuth.RefreshAccountToken)
-		openai.POST("/create-from-oauth", h.Admin.OpenAIOAuth.CreateAccountFromOAuth)
-		openai.POST("/oauth/device/start", h.Admin.OpenAIOAuth.StartDeviceAuthorization)
-		openai.GET("/oauth/device/status", h.Admin.OpenAIOAuth.DeviceAuthorizationStatus)
-		openai.DELETE("/oauth/device/session", h.Admin.OpenAIOAuth.CancelDeviceAuthorization)
-		openai.POST("/oauth/create-from-device", h.Admin.OpenAIOAuth.CreateAccountFromDevice)
-		openai.POST("/accounts/:id/reauth-from-device", h.Admin.OpenAIOAuth.ReauthorizeAccountFromDevice)
-		openai.POST("/create-from-codex-pat", h.Admin.OpenAIOAuth.CreateAccountFromCodexPAT)
-		openai.GET("/accounts/:id/quota", h.Admin.OpenAIOAuth.QueryQuota)
-		openai.POST("/accounts/:id/reset-quota", h.Admin.OpenAIOAuth.ResetQuota)
-	}
-}
-
-func registerGrokOAuthRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
-	grok := admin.Group("/grok")
-	{
-		grok.POST("/oauth/auth-url", h.Admin.GrokOAuth.GenerateAuthURL)
-		grok.POST("/oauth/exchange-code", h.Admin.GrokOAuth.ExchangeCode)
-		grok.POST("/oauth/refresh-token", h.Admin.GrokOAuth.RefreshToken)
-		grok.POST("/oauth/create-from-oauth", h.Admin.GrokOAuth.CreateAccountFromOAuth)
-		grok.POST("/oauth/device/start", h.Admin.GrokOAuth.StartDeviceAuthorization)
-		grok.GET("/oauth/device/status", h.Admin.GrokOAuth.DeviceAuthorizationStatus)
-		grok.DELETE("/oauth/device/session", h.Admin.GrokOAuth.CancelDeviceAuthorization)
-		grok.POST("/oauth/create-from-device", h.Admin.GrokOAuth.CreateAccountFromDevice)
-		grok.POST("/accounts/:id/reauth-from-device", h.Admin.GrokOAuth.ReauthorizeAccountFromDevice)
-		grok.POST("/accounts/:id/refresh", h.Admin.GrokOAuth.RefreshAccountToken)
-		grok.GET("/accounts/:id/quota", h.Admin.GrokOAuth.QueryQuota)
-		grok.POST("/accounts/:id/reset-quota", h.Admin.GrokOAuth.ResetQuota)
-		grok.GET("/runtime-sanity", h.Admin.GrokOAuth.RuntimeSanity)
-	}
-}
-
-func registerKimiOAuthRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
-	kimi := admin.Group("/kimi")
-	{
-		kimi.POST("/oauth/device/start", h.Admin.KimiOAuth.StartDeviceAuthorization)
-		kimi.GET("/oauth/device/status", h.Admin.KimiOAuth.DeviceAuthorizationStatus)
-		kimi.DELETE("/oauth/device/session", h.Admin.KimiOAuth.CancelDeviceAuthorization)
-		kimi.POST("/oauth/create-from-device", h.Admin.KimiOAuth.CreateAccountFromDevice)
-		kimi.POST("/accounts/:id/reauth-from-device", h.Admin.KimiOAuth.ReauthorizeAccountFromDevice)
-		kimi.POST("/accounts/:id/refresh", h.Admin.KimiOAuth.RefreshAccountToken)
-	}
-}
-
-func registerMirasimOAuthRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
-	mirasim := admin.Group("/mirasim")
-	{
-		mirasim.GET("/oauth/providers", h.Admin.MirasimOAuth.ListProviders)
-		mirasim.POST("/oauth/auth-url", h.Admin.MirasimOAuth.GenerateAuthURL)
-		mirasim.POST("/oauth/complete", h.Admin.MirasimOAuth.Complete)
-		mirasim.POST("/oauth/email/code", h.Admin.MirasimOAuth.StartEmailCode)
-		mirasim.POST("/oauth/email/verify", h.Admin.MirasimOAuth.CompleteEmailCode)
 	}
 }
 
@@ -464,7 +381,6 @@ func registerSettingsRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 	}
 }
 
-
 func registerSystemRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 	system := admin.Group("/system")
 	{
@@ -488,7 +404,6 @@ func registerUsageRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 	}
 }
 
-
 func registerScheduledTestRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 	plans := admin.Group("/scheduled-test-plans")
 	{
@@ -501,8 +416,6 @@ func registerScheduledTestRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 	admin.GET("/accounts/:id/scheduled-test-plans", h.Admin.ScheduledTest.ListByAccount)
 	admin.POST("/accounts/:id/scheduled-test-plans/ensure-default", h.Admin.ScheduledTest.EnsureDefault)
 }
-
-
 
 func registerChannelRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 	// P4.1 product path (preferred).
@@ -540,7 +453,6 @@ func registerSellPricePolicyRoutes(g *gin.RouterGroup, h *handler.Handlers) {
 	g.PUT("/:id", h.Admin.Channel.Update)
 	g.DELETE("/:id", h.Admin.Channel.Delete)
 }
-
 
 // registerAffiliateRoutes 注册邀请返利的管理端路由（专属用户配置）
 func registerAffiliateRoutes(admin *gin.RouterGroup, h *handler.Handlers) {

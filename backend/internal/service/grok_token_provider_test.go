@@ -74,7 +74,6 @@ func TestGrokTokenProviderRefreshesExpiredTokenOnRequestPath(t *testing.T) {
 			ExpiresIn:   3600,
 		},
 	})
-	defer oauthSvc.Stop()
 
 	provider := NewGrokTokenProvider(repo, cache)
 	provider.SetRefreshAPI(NewOAuthRefreshAPI(repo, cache), NewGrokTokenRefresher(oauthSvc))
@@ -180,7 +179,6 @@ func TestGrokTokenProviderManualTestRefreshesExpiredToken(t *testing.T) {
 			ExpiresIn:   3600,
 		},
 	})
-	defer oauthSvc.Stop()
 
 	provider := NewGrokTokenProvider(repo, cache)
 	provider.SetRefreshAPI(NewOAuthRefreshAPI(repo, cache), NewGrokTokenRefresher(oauthSvc))
