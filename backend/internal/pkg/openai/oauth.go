@@ -294,26 +294,7 @@ type OrganizationClaim struct {
 	IsDefault bool   `json:"is_default"`
 }
 
-// ToFormData converts TokenRequest to URL-encoded form data
-func (r *TokenRequest) ToFormData() string {
-	params := url.Values{}
-	params.Set("grant_type", r.GrantType)
-	params.Set("client_id", r.ClientID)
-	params.Set("code", r.Code)
-	params.Set("redirect_uri", r.RedirectURI)
-	params.Set("code_verifier", r.CodeVerifier)
-	return params.Encode()
-}
 
-// ToFormData converts RefreshTokenRequest to URL-encoded form data
-func (r *RefreshTokenRequest) ToFormData() string {
-	params := url.Values{}
-	params.Set("grant_type", r.GrantType)
-	params.Set("client_id", r.ClientID)
-	params.Set("refresh_token", r.RefreshToken)
-	params.Set("scope", r.Scope)
-	return params.Encode()
-}
 
 // DecodeIDToken decodes the ID Token JWT payload without validating expiration.
 // Use this for best-effort extraction (e.g., during data import) where the token may be expired.

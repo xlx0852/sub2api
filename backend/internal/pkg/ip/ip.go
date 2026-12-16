@@ -153,32 +153,6 @@ func isPrivateIP(ipStr string) bool {
 	return false
 }
 
-// MatchesPattern 检查 IP 是否匹配指定的模式（支持单个 IP 或 CIDR）。
-// pattern 可以是：
-// - 单个 IP: "192.168.1.100"
-// - CIDR 范围: "192.168.1.0/24"
-func MatchesPattern(clientIP, pattern string) bool {
-	ip := net.ParseIP(clientIP)
-	if ip == nil {
-		return false
-	}
-
-	// 尝试解析为 CIDR
-	if strings.Contains(pattern, "/") {
-		_, cidr, err := net.ParseCIDR(pattern)
-		if err != nil {
-			return false
-		}
-		return cidr.Contains(ip)
-	}
-
-	// 作为单个 IP 处理
-	patternIP := net.ParseIP(pattern)
-	if patternIP == nil {
-		return false
-	}
-	return ip.Equal(patternIP)
-}
 
 // CheckIPRestrictionWithCompiledRules 使用预编译规则检查 IP 是否允许访问。
 func CheckIPRestrictionWithCompiledRules(clientIP string, whitelist, blacklist *CompiledIPRules) (bool, string) {

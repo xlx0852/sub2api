@@ -62,7 +62,3 @@ func ServiceUnavailable(reason, message string) *ApplicationError {
 	return New(http.StatusServiceUnavailable, reason, message)
 }
 
-// GatewayTimeout new GatewayTimeout error that is mapped to an HTTP 504 response.
-func GatewayTimeout(reason, message string) *ApplicationError {
-	return New(http.StatusGatewayTimeout, reason, message)
-}
