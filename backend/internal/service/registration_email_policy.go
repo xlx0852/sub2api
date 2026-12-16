@@ -11,14 +11,6 @@ var registrationEmailDomainPattern = regexp.MustCompile(
 	`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$`,
 )
 
-// RegistrationEmailSuffix extracts normalized suffix in "@domain" form.
-func RegistrationEmailSuffix(email string) string {
-	_, domain, ok := splitEmailForPolicy(email)
-	if !ok {
-		return ""
-	}
-	return "@" + domain
-}
 
 // IsRegistrationEmailSuffixAllowed checks whether an email is allowed by suffix whitelist.
 // Empty whitelist means allow all.

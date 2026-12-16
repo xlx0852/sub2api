@@ -983,9 +983,6 @@ type OpenAIAccountSchedulerScoreSnapshot struct {
 func (s *RateLimitService) BuildOpenAIAccountSchedulerScoreSnapshot(ctx context.Context, accounts []*Account, loadMap map[int64]*AccountLoadInfo) map[int64]OpenAIAccountSchedulerScoreSnapshot {
 	return nil
 }
-func BuildOpenAIAccountSchedulerScoreSnapshot(accounts []*Account, loadMap map[int64]*AccountLoadInfo) map[int64]OpenAIAccountSchedulerScoreSnapshot {
-	return nil
-}
 
 func openAIQuotaHeadroomSnapshotStale(extra map[string]any, now time.Time) bool {
 	updatedRaw, ok := extra["codex_usage_updated_at"]

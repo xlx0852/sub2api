@@ -97,17 +97,6 @@ func recordOpenAIUpstreamOutcome(class UpstreamOutcomeClass) {
 	}
 }
 
-// OpenAIUpstreamOutcomeMetricsSnapshot exposes non-PII counters for ops.
-func OpenAIUpstreamOutcomeMetricsSnapshot() map[string]int64 {
-	return map[string]int64{
-		"success":    openAIOutcomeSuccessTotal.Load(),
-		"caller":     openAIOutcomeCallerTotal.Load(),
-		"credential": openAIOutcomeCredentialTotal.Load(),
-		"quota":      openAIOutcomeQuotaTotal.Load(),
-		"transient":  openAIOutcomeTransientTotal.Load(),
-		"unknown":    openAIOutcomeUnknownTotal.Load(),
-	}
-}
 
 // ParseRetryAfterDuration parses Retry-After as delta-seconds or HTTP-date.
 func ParseRetryAfterDuration(value string, now time.Time) (time.Duration, bool) {

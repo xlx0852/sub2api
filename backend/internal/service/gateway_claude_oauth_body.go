@@ -283,10 +283,6 @@ func sessionContextDiscriminator(sc *SessionContext) string {
 	return sc.ClientIP + ":" + NormalizeSessionUserAgent(sc.UserAgent) + ":" + strconv.FormatInt(sc.APIKeyID, 10)
 }
 
-// GenerateSessionUUID creates a deterministic UUID4 from a seed string.
-func GenerateSessionUUID(seed string) string {
-	return generateSessionUUID(seed)
-}
 
 func generateSessionUUID(seed string) string {
 	if seed == "" {

@@ -119,10 +119,6 @@ func normalizeGeminiAIStudioGETPath(path string) (string, error) {
 	return buildGeminiAIStudioGetModelPath(modelPart)
 }
 
-// SanitizeGeminiModelPathSegment is the exported form of sanitizeGeminiModelPathSegment.
-func SanitizeGeminiModelPathSegment(model string) (string, error) {
-	return sanitizeGeminiModelPathSegment(model)
-}
 
 // BuildGeminiAIStudioGetModelPath is the exported form of buildGeminiAIStudioGetModelPath.
 func BuildGeminiAIStudioGetModelPath(model string) (string, error) {
