@@ -300,20 +300,7 @@ func (r *usageLogRepository) createSingle(ctx context.Context, sqlq sqlExecutor,
 		return false, domain.MarkUsageLogCreateNotPersisted(ctx.Err())
 	}
 
-	query := `
-		INSERT INTO usage_logs (__SUB2API_USAGE_LOG_COLUMNS__) VALUES (
-			$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12,
-			$13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24,
-			$25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36,
-			$37, $38, $39, $40, $41, $42, $43, $44, $45, $46, $47, $48,
-			$49, $50, $51, $52, $53, $54, $55, $56, $57, $58, $59, $60,
-			$61, $62, $63, $64, $65, $66
-		)
-		ON CONFLICT (request_id, api_key_id) DO NOTHING
-		RETURNING id, created_at
-	`
-
-	query = expandUsageLogInsertColumns(query)
+	query := buildUsageLogSingleRowInsertQuery(true)
 	if err := scanSingleRow(ctx, sqlq, query, prepared.args, &log.ID, &log.CreatedAt); err != nil {
 		if errors.Is(err, sql.ErrNoRows) && prepared.requestID != "" {
 			selectQuery := "SELECT id, created_at FROM usage_logs WHERE request_id = $1 AND api_key_id = $2"
@@ -1070,18 +1057,27 @@ func buildUsageLogBestEffortInsertQuery(preparedList []usageLogInsertPrepared) (
 	return expandUsageLogInsertColumns(query.String()), args
 }
 
-func execUsageLogInsertNoResult(ctx context.Context, sqlq sqlExecutor, prepared usageLogInsertPrepared) error {
-	query := expandUsageLogInsertColumns(`
+const usageLogSingleRowInsertSQL = `
 		INSERT INTO usage_logs (__SUB2API_USAGE_LOG_COLUMNS__) VALUES (
 			$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12,
 			$13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24,
 			$25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36,
 			$37, $38, $39, $40, $41, $42, $43, $44, $45, $46, $47, $48,
 			$49, $50, $51, $52, $53, $54, $55, $56, $57, $58, $59, $60,
-			$61, $62, $63, $64, $65, $66
+			$61, $62, $63, $64, $65
 		)
-		ON CONFLICT (request_id, api_key_id) DO NOTHING
-	`)
+		ON CONFLICT (request_id, api_key_id) DO NOTHING`
+
+func buildUsageLogSingleRowInsertQuery(withReturning bool) string {
+	query := usageLogSingleRowInsertSQL
+	if withReturning {
+		query += "\n\t\tRETURNING id, created_at"
+	}
+	return expandUsageLogInsertColumns(query)
+}
+
+func execUsageLogInsertNoResult(ctx context.Context, sqlq sqlExecutor, prepared usageLogInsertPrepared) error {
+	query := buildUsageLogSingleRowInsertQuery(false)
 	_, err := sqlq.ExecContext(ctx, query, prepared.args...)
 	return err
 }
