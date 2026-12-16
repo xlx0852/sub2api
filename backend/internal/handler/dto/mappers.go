@@ -243,11 +243,6 @@ func AccountFromServiceShallow(a *service.Account) *Account {
 
 	// 提取 OAuth/SetupToken 专有调度配置（仅 Anthropic 账号有效）
 	if a.IsAnthropicOAuthOrSetupToken() {
-		// 会话ID伪装开关
-		if a.IsSessionIDMaskingEnabled() {
-			enabled := true
-			out.EnableSessionIDMasking = &enabled
-		}
 		// 缓存 TTL 强制替换
 		if a.IsCacheTTLOverrideEnabled() {
 			enabled := true

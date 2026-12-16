@@ -63,8 +63,6 @@ func (s *GatewayService) forwardClaudeRewrite(ex *pipeline.Exchange) error {
 		})
 	}
 
-	// Claude OAuth CLI 拟态已退役：不再为第三方客户端伪造 Claude Code system/billing block。
-
 	// 强制执行 cache_control 块数量限制（最多 4 个）
 	if err := st.replaceBody(enforceCacheControlLimit(st.body)); err != nil {
 		return err

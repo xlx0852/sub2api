@@ -26,7 +26,6 @@ type claudeUsageService struct {
 }
 
 // NewClaudeUsageFetcher 创建 Claude 用量获取服务
-// httpUpstream: 可选，如果提供则支持 TLS 指纹伪装
 func NewClaudeUsageFetcher(httpUpstream ports.HTTPUpstream) ports.ClaudeUsageFetcher {
 	return &claudeUsageService{
 		usageURL:     defaultClaudeUsageURL,
@@ -34,7 +33,7 @@ func NewClaudeUsageFetcher(httpUpstream ports.HTTPUpstream) ports.ClaudeUsageFet
 	}
 }
 
-// FetchUsage 简单版本，不支持 TLS 指纹（向后兼容）
+// FetchUsage 简单版本（向后兼容）
 func (s *claudeUsageService) FetchUsage(ctx context.Context, accessToken, proxyURL string) (*domain.ClaudeUsageResponse, error) {
 	return s.FetchUsageWithOptions(ctx, &domain.ClaudeUsageFetchOptions{
 		AccessToken: accessToken,
@@ -42,7 +41,7 @@ func (s *claudeUsageService) FetchUsage(ctx context.Context, accessToken, proxyU
 	})
 }
 
-// FetchUsageWithOptions 完整版本，支持 TLS 指纹和自定义 User-Agent
+// FetchUsageWithOptions 完整版本
 func (s *claudeUsageService) FetchUsageWithOptions(ctx context.Context, opts *domain.ClaudeUsageFetchOptions) (*domain.ClaudeUsageResponse, error) {
 	if opts == nil {
 		return nil, fmt.Errorf("options is nil")
@@ -54,7 +53,7 @@ func (s *claudeUsageService) FetchUsageWithOptions(ctx context.Context, opts *do
 		return nil, fmt.Errorf("create request failed: %w", err)
 	}
 
-	// 设置请求头（与抓包一致，但不设置 Accept-Encoding，让 Go 自动处理压缩）
+	// 设置请求头（不设置 Accept-Encoding，让 Go 自动处理压缩）
 	req.Header.Set("Accept", "application/json, text/plain, */*")
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+opts.AccessToken)

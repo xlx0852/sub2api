@@ -84,5 +84,5 @@ func TestBuildUpstreamTransport_OpenAIH2_WithHTTPProxy_EnablesKeepAlive(t *testi
 	require.NotNil(t, tr.Proxy, "HTTP 代理仍须通过 Transport.Proxy 生效")
 }
 
-// TLS 指纹 Transport 默认不挂 h2 keepalive（Claude 等 ALPN=http/1.1）。
-// OpenAI 指纹路径由调用方在 protocolMode=openai_h2 时再 enableOpenAIHTTP2KeepAlive。
+// 上游 Transport 默认不挂 h2 keepalive（Claude 等 ALPN=http/1.1）。
+// OpenAI 路径由调用方在 protocolMode=openai_h2 时再 enableOpenAIHTTP2KeepAlive。

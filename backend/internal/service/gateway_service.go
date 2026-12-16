@@ -197,8 +197,7 @@ func safeHeaderValueForLog(key string, v string) string {
 // sseDataRe matches SSE data lines with optional whitespace after colon.
 // Some upstream APIs return non-standard "data:" without space (should be "data: ").
 var (
-	sseDataRe            = regexp.MustCompile(`^data:\s*`)
-	claudeCliUserAgentRe = regexp.MustCompile(`(?i)^claude-cli/\d+\.\d+\.\d+`)
+	sseDataRe = regexp.MustCompile(`^data:\s*`)
 )
 
 // ErrNoAvailableAccounts 表示没有可用的账号

@@ -6,10 +6,6 @@ import (
 	"strings"
 )
 
-// NewMetadataFormatMinVersion is the minimum Claude Code version that uses
-// JSON-formatted metadata.user_id instead of the legacy concatenated string.
-const NewMetadataFormatMinVersion = "2.1.78"
-
 // ParsedUserID represents the components extracted from a metadata.user_id value.
 type ParsedUserID struct {
 	DeviceID    string // 64-char hex (or arbitrary client id)
@@ -66,31 +62,6 @@ func ParseMetadataUserID(raw string) *ParsedUserID {
 		SessionID:   matches[3],
 		IsNewFormat: false,
 	}
-}
-
-// FormatMetadataUserID builds a metadata.user_id string in the format
-// appropriate for the given CLI version. Components are the rewritten values
-// (not necessarily the originals).
-func FormatMetadataUserID(deviceID, accountUUID, sessionID, uaVersion string) string {
-	if IsNewMetadataFormatVersion(uaVersion) {
-		b, _ := json.Marshal(jsonUserID{
-			DeviceID:    deviceID,
-			AccountUUID: accountUUID,
-			SessionID:   sessionID,
-		})
-		return string(b)
-	}
-	// Legacy format
-	return "user_" + deviceID + "_account_" + accountUUID + "_session_" + sessionID
-}
-
-// IsNewMetadataFormatVersion returns true if the given CLI version uses the
-// new JSON metadata.user_id format (>= 2.1.78).
-func IsNewMetadataFormatVersion(version string) bool {
-	if version == "" {
-		return false
-	}
-	return CompareVersions(version, NewMetadataFormatMinVersion) >= 0
 }
 
 // ExtractCLIVersion extracts the Claude Code version from a User-Agent string.

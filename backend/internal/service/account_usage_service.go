@@ -450,8 +450,8 @@ func (s *AccountUsageService) GetUsage(ctx context.Context, accountID int64, for
 
 		// 2. 如果没有有效缓存，通过 singleflight 从 API 获取（防止并发击穿）
 		if apiResp == nil {
-			// 随机延迟：打散多账号并发请求，避免同一时刻大量相同 TLS 指纹请求
-			// 触发上游反滥用检测。延迟范围 0~800ms，仅在缓存未命中时生效。
+			// 随机延迟：打散多账号并发请求，避免同一时刻大量相同请求触发上游反滥用检测。
+			// 延迟范围 0~800ms，仅在缓存未命中时生效。
 			jitter := time.Duration(rand.Int64N(int64(apiQueryMaxJitter)))
 			select {
 			case <-time.After(jitter):
@@ -1965,8 +1965,6 @@ func (s *AccountUsageService) GetAccountUsageStats(ctx context.Context, accountI
 }
 
 // fetchOAuthUsageRaw 从 Anthropic API 获取原始响应（不构建 UsageInfo）
-// 如果账号开启了 TLS 指纹，则使用 TLS 指纹伪装
-// 如果有缓存的 Fingerprint，则使用缓存的 User-Agent 等信息
 func (s *AccountUsageService) fetchOAuthUsageRaw(ctx context.Context, account *Account) (*ClaudeUsageResponse, error) {
 	accessToken := account.GetCredential("access_token")
 	if accessToken == "" {

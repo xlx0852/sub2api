@@ -500,7 +500,6 @@ func (s *OpenAIGatewayService) buildUpstreamRequestOpenAIPassthrough(
 		req.Header.Del("conversation_id")
 		req.Header.Del("thread-id")
 		req.Header.Del("thread_id")
-		// 官方 openai provider 固定带 version=CARGO_PKG_VERSION；客户端未带时补默认伪装版本。
 		// 同上：真实客户端不发 version 头，网关也不补。
 		if isOpenAIResponsesCompactPath(c) {
 			req.Header.Set("accept", "application/json")
