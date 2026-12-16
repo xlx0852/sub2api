@@ -774,12 +774,6 @@ export default {
         apiKeyAuthSchemeDesc: '选择转发到 Anthropic-compatible 上游时使用的 API Key 认证头。Ollama Cloud 使用 Authorization: Bearer。',
         apiKeyAuthSchemeXApiKey: 'x-api-key',
         apiKeyAuthSchemeBearer: 'Authorization: Bearer',
-        webSearchEmulation: 'Web Search 模拟',
-        webSearchEmulationDesc:
-          '为该 API Key 账号启用 web search 模拟。客户端发送纯 web_search 请求时，由网关调用第三方搜索 API 并构造响应返回。默认跟随渠道配置。',
-        webSearchDefault: '默认',
-        webSearchEnabled: '开启',
-        webSearchDisabled: '关闭',
       },
       // Mirasim relay：Anthropic API Key 账号的第三方中继上游（见 credentialsBuilder.applyMirasimRelay）
       mirasimRelay: {

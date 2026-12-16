@@ -154,7 +154,6 @@ func (h *SettingHandler) GetSettings(c *gin.Context) {
 		OpenAICodexClientVersion:                     settings.OpenAICodexClientVersion,
 		OpenAICodexClientVersionSynced:               settings.OpenAICodexClientVersionSynced,
 		OpenAICodexVersionAutoSyncEnabled:            settings.OpenAICodexVersionAutoSyncEnabled,
-		WebSearchEmulationEnabled:                    settings.WebSearchEmulationEnabled,
 		PaymentVisibleMethodAlipaySource:             settings.PaymentVisibleMethodAlipaySource,
 		PaymentVisibleMethodWxpaySource:              settings.PaymentVisibleMethodWxpaySource,
 		PaymentVisibleMethodAlipayEnabled:            settings.PaymentVisibleMethodAlipayEnabled,

@@ -143,7 +143,6 @@ GET /api/v1/admin/settings/pricing-pipeline
 GET /api/v1/admin/settings/rate-limit-429-cooldown
 GET /api/v1/admin/settings/rectifier
 GET /api/v1/admin/settings/stream-timeout
-GET /api/v1/admin/settings/web-search-emulation
 GET /api/v1/admin/system/model-catalog/status
 GET /api/v1/admin/system/version
 GET /api/v1/admin/usage
@@ -306,8 +305,6 @@ POST /api/v1/admin/settings/email-templates/:event/:locale/restore-official
 POST /api/v1/admin/settings/price-costs
 POST /api/v1/admin/settings/send-test-email
 POST /api/v1/admin/settings/test-smtp
-POST /api/v1/admin/settings/web-search-emulation/reset-usage
-POST /api/v1/admin/settings/web-search-emulation/test
 POST /api/v1/admin/system/model-catalog/refresh
 POST /api/v1/admin/system/restart
 POST /api/v1/admin/usage/cleanup-tasks
@@ -407,7 +404,6 @@ PUT /api/v1/admin/settings/pricing-pipeline
 PUT /api/v1/admin/settings/rate-limit-429-cooldown
 PUT /api/v1/admin/settings/rectifier
 PUT /api/v1/admin/settings/stream-timeout
-PUT /api/v1/admin/settings/web-search-emulation
 PUT /api/v1/admin/users/:id
 PUT /api/v1/admin/users/:id/platform-quotas
 PUT /api/v1/keys/:id

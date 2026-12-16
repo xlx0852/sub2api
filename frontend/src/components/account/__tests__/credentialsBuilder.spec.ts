@@ -58,10 +58,9 @@ describe('applyAnthropicExtra', () => {
     const extra: Record<string, unknown> = {
       anthropic_passthrough: true,
       anthropic_apikey_auth_scheme: 'authorization_bearer',
-      web_search_emulation: 'default'
     }
-    applyAnthropicExtra(extra, false, 'api_key', 'native')
-    expect(extra).toEqual({ web_search_emulation: 'native' })
+    applyAnthropicExtra(extra, false, 'api_key')
+    expect(extra).toEqual({})
   })
 })
 

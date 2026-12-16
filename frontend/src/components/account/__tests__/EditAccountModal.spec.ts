@@ -37,7 +37,6 @@ vi.mock('@/api/admin', () => ({
       applyMirasimModelMapping: applyMirasimMappingMock
     },
     settings: {
-      getWebSearchEmulationConfig: vi.fn().mockResolvedValue({ enabled: false, providers: [] }),
       getSettings: vi.fn().mockResolvedValue({})
     },
   }

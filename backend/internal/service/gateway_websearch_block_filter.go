@@ -11,6 +11,7 @@ import (
 )
 
 const (
+	webSearchToolUseIDPrefix     = "srvtoolu_ws_"
 	blockTypeServerToolUse       = "server_tool_use"
 	blockTypeWebSearchToolResult = "web_search_tool_result"
 )

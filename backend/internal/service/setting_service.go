@@ -9,7 +9,6 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/domain"
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
-	"github.com/Wei-Shaw/sub2api/internal/pkg/websearch"
 	"golang.org/x/sync/singleflight"
 )
 
@@ -17,27 +16,19 @@ var (
 	ErrRegistrationDisabled = infraerrors.Forbidden("REGISTRATION_DISABLED", "registration is currently disabled")
 )
 
-// WebSearchManagerBuilder creates a websearch.Manager from config (injected by infra layer).
-// proxyURLs maps proxy ID to resolved URL for provider-level proxy support.
-type WebSearchManagerBuilder func(cfg *WebSearchEmulationConfig, proxyURLs map[int64]string)
 
 // SettingService 系统设置服务
 type SettingService struct {
 	settingRepo                  SettingRepository
-	proxyRepo                    ProxyRepository // for resolving websearch provider proxy URLs
 	cfg                          *config.Config
 	onUpdate                     func() // Callback when settings are updated (for cache invalidation)
 	version                      string // Application version
-	webSearchManagerBuilder      WebSearchManagerBuilder
-	webSearchManager             atomic.Pointer[websearch.Manager]
 	versionBoundsCache           atomic.Value // *cachedVersionBounds
 	versionBoundsSF              singleflight.Group
 	backendModeCache             atomic.Value // *cachedBackendMode
 	backendModeSF                singleflight.Group
 	gatewayForwardingCache       atomic.Value // *cachedGatewayForwardingSettings
 	gatewayForwardingSF          singleflight.Group
-	webSearchEmulationCache      atomic.Value // *cachedWebSearchEmulationConfig
-	webSearchEmulationSF         singleflight.Group
 	schedulerScoringRolloutCache atomic.Value // *cachedSchedulerScoringRollout
 	schedulerScoringRolloutSF    singleflight.Group
 	antigravityUAVersionCache    atomic.Value // *cachedAntigravityUserAgentVersion
@@ -110,10 +101,6 @@ func NewSettingService(settingRepo SettingRepository, cfg *config.Config) *Setti
 	}
 }
 
-// SetProxyRepository injects a proxy repo for resolving websearch provider proxy URLs.
-func (s *SettingService) SetProxyRepository(repo ProxyRepository) {
-	s.proxyRepo = repo
-}
 
 func (s *SettingService) LoadAPIKeyACLTrustForwardedIPSetting(ctx context.Context) error {
 	if s == nil || s.cfg == nil || s.settingRepo == nil {

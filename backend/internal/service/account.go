@@ -11,9 +11,6 @@ const (
 	OpenAIEndpointCapabilityEmbeddings      = domain.OpenAIEndpointCapabilityEmbeddings
 	OpenAIEndpointCapabilityAlphaSearch     = domain.OpenAIEndpointCapabilityAlphaSearch
 	OpenAIAuthModePersonalAccessToken       = domain.OpenAIAuthModePersonalAccessToken
-	WebSearchModeDefault                    = domain.WebSearchModeDefault
-	WebSearchModeEnabled                    = domain.WebSearchModeEnabled
-	WebSearchModeDisabled                   = domain.WebSearchModeDisabled
 )
 
 func IsGroupContextValid(group *Group) bool {

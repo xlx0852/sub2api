@@ -1377,25 +1377,6 @@
         </div>
       </div>
 
-      <!-- Anthropic API Key: Web Search Emulation (hidden when global disabled) -->
-      <div
-        v-if="isFieldVisible('anthropicAdvanced', { platform: form.platform }) && accountCategory === 'apikey' && webSearchGlobalEnabled"
-        class="border-t border-gray-200 pt-4 dark:border-dark-600"
-      >
-        <div class="flex items-center justify-between">
-          <div>
-            <label class="input-label mb-0">{{ t('admin.accounts.anthropic.webSearchEmulation') }}</label>
-            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-              {{ t('admin.accounts.anthropic.webSearchEmulationDesc') }}
-            </p>
-          </div>
-          <select v-model="webSearchEmulationMode" class="input w-24 text-sm">
-            <option value="default">{{ t('admin.accounts.anthropic.webSearchDefault') }}</option>
-            <option value="enabled">{{ t('admin.accounts.anthropic.webSearchEnabled') }}</option>
-            <option value="disabled">{{ t('admin.accounts.anthropic.webSearchDisabled') }}</option>
-          </select>
-        </div>
-      </div>
 
       <!-- Codex 指纹收敛模式（仅 OpenAI OAuth） -->
       <div
@@ -2279,7 +2260,6 @@ const codexFingerprintModeOptions = computed(() => [
 type AnthropicAPIKeyAuthScheme = 'x_api_key' | 'authorization_bearer'
 const anthropicPassthroughEnabled = ref(false)
 const anthropicAPIKeyAuthScheme = ref<AnthropicAPIKeyAuthScheme>('x_api_key')
-const webSearchEmulationMode = ref('default')
 
 // Mirasim relay：Anthropic API Key 账号的第三方中继上游（走 mirasim 签名协议，非原生 Anthropic）。
 // 关键约束（改动前请先读）：
@@ -2331,16 +2311,10 @@ const resetMirasimRelayForm = () => {
   mirasimSealPubkey.value = ''
   showMirasimOverrides.value = false
 }
-const webSearchGlobalEnabled = ref(false)
 const {
   loadGlobalState: loadQuotaNotifyGlobal,
   writeToExtra: writeQuotaNotifyToExtra,
 } = useQuotaNotifyState()
-
-// Load global feature states once
-adminAPI.settings.getWebSearchEmulationConfig().then(cfg => {
-  webSearchGlobalEnabled.value = cfg?.enabled === true && (cfg?.providers?.length ?? 0) > 0
-}).catch(() => { webSearchGlobalEnabled.value = false })
 
 loadQuotaNotifyGlobal()
 const mixedScheduling = ref(false) // For antigravity accounts: enable mixed scheduling
@@ -2673,7 +2647,6 @@ watch(
     if (newPlatform !== 'anthropic') {
       anthropicPassthroughEnabled.value = false
       anthropicAPIKeyAuthScheme.value = 'x_api_key'
-      webSearchEmulationMode.value = 'default'
       resetMirasimRelayForm()
     }
     // 请求头覆写为平台相关配置（模板/常用头集合不同），切换平台时清空，
@@ -3043,7 +3016,6 @@ const resetForm = () => {
   codexFingerprintMode.value = 'session'
   anthropicPassthroughEnabled.value = false
   anthropicAPIKeyAuthScheme.value = 'x_api_key'
-  webSearchEmulationMode.value = 'default'
   resetMirasimRelayForm()
   allowOverages.value = false
   antigravityAccountType.value = 'oauth'
@@ -3113,7 +3085,7 @@ const buildAnthropicExtra = (base?: Record<string, unknown>): Record<string, unk
   }
 
   const extra: Record<string, unknown> = { ...(base || {}) }
-  applyAnthropicExtra(extra, anthropicPassthroughEnabled.value, anthropicAPIKeyAuthScheme.value, webSearchEmulationMode.value)
+  applyAnthropicExtra(extra, anthropicPassthroughEnabled.value, anthropicAPIKeyAuthScheme.value)
   // Mirasim relay 会改写 credentials.base_url 并在无 api_key 时删除该键，所以必须传入
   // credentials（handleSubmit 在调用本函数前已执行 form.credentials = credentials）。
   applyMirasimRelay(form.credentials as Record<string, unknown>, extra, mirasimRelayInput.value, 'create', {

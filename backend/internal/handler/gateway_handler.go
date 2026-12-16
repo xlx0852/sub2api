@@ -219,7 +219,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 		return
 	}
 
-	// 设置请求所属分组 ID（用于渠道级功能判断，如 WebSearch 模拟）
+	// 设置请求所属分组 ID（用于渠道级功能判断）
 	parsedReq.GroupID = apiKey.GroupID
 
 	// 计算粘性会话hash

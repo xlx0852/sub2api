@@ -99,7 +99,6 @@ type SystemSettings struct {
 	OpenAICodexVersionAutoSyncEnabled  bool   // 是否启用 Codex 客户端版本号自动同步（默认 true）
 
 	// Web Search Emulation
-	WebSearchEmulationEnabled bool // 是否启用 web search 模拟
 
 	// Payment visible method routing
 	PaymentVisibleMethodAlipaySource  string

@@ -90,8 +90,6 @@ type SystemSettings struct {
 
 	// codex_cli_only 加固
 
-	// Web Search Emulation
-	WebSearchEmulationEnabled bool `json:"web_search_emulation_enabled"`
 
 	// Payment visible method routing
 	PaymentVisibleMethodAlipaySource  string `json:"payment_visible_method_alipay_source"`
