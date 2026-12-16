@@ -1546,29 +1546,6 @@ func HasAuthIdentitiesWith(preds ...predicate.AuthIdentity) predicate.User {
 	})
 }
 
-// HasPendingAuthSessions applies the HasEdge predicate on the "pending_auth_sessions" edge.
-func HasPendingAuthSessions() predicate.User {
-	return predicate.User(func(s *sql.Selector) {
-		step := sqlgraph.NewStep(
-			sqlgraph.From(Table, FieldID),
-			sqlgraph.Edge(sqlgraph.O2M, false, PendingAuthSessionsTable, PendingAuthSessionsColumn),
-		)
-		sqlgraph.HasNeighbors(s, step)
-	})
-}
-
-// HasPendingAuthSessionsWith applies the HasEdge predicate on the "pending_auth_sessions" edge with a given conditions (other predicates).
-func HasPendingAuthSessionsWith(preds ...predicate.PendingAuthSession) predicate.User {
-	return predicate.User(func(s *sql.Selector) {
-		step := newPendingAuthSessionsStep()
-		sqlgraph.HasNeighborsWith(s, step, func(s *sql.Selector) {
-			for _, p := range preds {
-				p(s)
-			}
-		})
-	})
-}
-
 // HasPlatformQuotas applies the HasEdge predicate on the "platform_quotas" edge.
 func HasPlatformQuotas() predicate.User {
 	return predicate.User(func(s *sql.Selector) {

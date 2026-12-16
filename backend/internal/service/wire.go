@@ -787,8 +787,15 @@ func ProvideUserPlatformQuotaUsageFlusher(cfg *config.Config, cache BillingCache
 
 // ProvidePaymentConfigService wraps NewPaymentConfigService to accept the named
 // payment.EncryptionKey type instead of raw []byte, avoiding Wire ambiguity.
-func ProvidePaymentConfigService(entClient *dbent.Client, settingRepo SettingRepository, key payment.EncryptionKey) *PaymentConfigService {
-	return NewPaymentConfigService(entClient, settingRepo, []byte(key))
+func ProvidePaymentConfigService(entClient *dbent.Client, settingRepo SettingRepository, key payment.EncryptionKey, cfg *config.Config) *PaymentConfigService {
+	svc := NewPaymentConfigService(entClient, settingRepo, []byte(key))
+	if cfg != nil && cfg.WeChatPaymentOAuth.Enabled {
+		svc.SetWeChatPaymentOAuthConfig(WeChatPaymentOAuthConfig{
+			MPAppID:     cfg.WeChatPaymentOAuth.MPAppID,
+			MPAppSecret: cfg.WeChatPaymentOAuth.MPAppSecret,
+		})
+	}
+	return svc
 }
 
 // ProvideBalanceNotifyService creates BalanceNotifyService

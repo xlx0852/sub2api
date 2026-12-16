@@ -2,7 +2,6 @@ package handler
 
 import (
 	"context"
-	"strings"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/handler/dto"
@@ -85,20 +84,8 @@ type UpdateProfileRequest struct {
 
 type userProfileResponse struct {
 	dto.User
-	AvatarURL         string                                 `json:"avatar_url,omitempty"`
-	AvatarSource      *userProfileSourceContext              `json:"avatar_source,omitempty"`
-	UsernameSource    *userProfileSourceContext              `json:"username_source,omitempty"`
-	DisplayNameSource *userProfileSourceContext              `json:"display_name_source,omitempty"`
-	NicknameSource    *userProfileSourceContext              `json:"nickname_source,omitempty"`
-	ProfileSources    map[string]*userProfileSourceContext   `json:"profile_sources,omitempty"`
-	Identities        service.UserIdentitySummarySet         `json:"identities"`
-	AuthBindings      map[string]service.UserIdentitySummary `json:"auth_bindings"`
-	IdentityBindings  map[string]service.UserIdentitySummary `json:"identity_bindings"`
-	EmailBound        bool                                   `json:"email_bound"`
-	LinuxDoBound      bool                                   `json:"linuxdo_bound"`
-	OIDCBound         bool                                   `json:"oidc_bound"`
-	WeChatBound       bool                                   `json:"wechat_bound"`
-	DingTalkBound     bool                                   `json:"dingtalk_bound"`
+	AvatarURL  string `json:"avatar_url,omitempty"`
+	EmailBound bool   `json:"email_bound"`
 }
 
 type userProfileSourceContext struct {
@@ -232,11 +219,6 @@ func (h *UserHandler) TransferAffiliateQuota(c *gin.Context) {
 	})
 }
 
-type StartIdentityBindingRequest struct {
-	Provider   string `json:"provider" binding:"required"`
-	RedirectTo string `json:"redirect_to"`
-}
-
 type BindEmailIdentityRequest struct {
 	Email      string `json:"email" binding:"required,email"`
 	VerifyCode string `json:"verify_code" binding:"required"`
@@ -245,32 +227,6 @@ type BindEmailIdentityRequest struct {
 
 type SendEmailBindingCodeRequest struct {
 	Email string `json:"email" binding:"required,email"`
-}
-
-// StartIdentityBinding returns the backend authorize URL for starting a third-party identity bind flow.
-// POST /api/v1/user/auth-identities/bind/start
-func (h *UserHandler) StartIdentityBinding(c *gin.Context) {
-	if _, ok := middleware2.GetAuthSubjectFromContext(c); !ok {
-		response.Unauthorized(c, "User not authenticated")
-		return
-	}
-
-	var req StartIdentityBindingRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
-		return
-	}
-
-	result, err := h.userService.PrepareIdentityBindingStart(c.Request.Context(), service.StartUserIdentityBindingRequest{
-		Provider:   req.Provider,
-		RedirectTo: req.RedirectTo,
-	})
-	if err != nil {
-		response.ErrorFrom(c, err)
-		return
-	}
-
-	response.Success(c, result)
 }
 
 // BindEmailIdentity verifies and binds a local email identity for the current user.
@@ -302,40 +258,6 @@ func (h *UserHandler) BindEmailIdentity(c *gin.Context) {
 	if err != nil {
 		response.ErrorFrom(c, err)
 		return
-	}
-
-	profileResp, err := h.buildUserProfileResponse(c.Request.Context(), subject.UserID, updatedUser)
-	if err != nil {
-		response.ErrorFrom(c, err)
-		return
-	}
-
-	response.Success(c, profileResp)
-}
-
-// UnbindIdentity removes a third-party sign-in provider from the current user.
-// DELETE /api/v1/user/account-bindings/:provider
-func (h *UserHandler) UnbindIdentity(c *gin.Context) {
-	subject, ok := middleware2.GetAuthSubjectFromContext(c)
-	if !ok {
-		response.Unauthorized(c, "User not authenticated")
-		return
-	}
-
-	updatedUser, unbound, err := h.userService.UnbindUserAuthProviderWithResult(
-		c.Request.Context(),
-		subject.UserID,
-		c.Param("provider"),
-	)
-	if err != nil {
-		response.ErrorFrom(c, err)
-		return
-	}
-	if unbound && h.authService != nil {
-		if err := h.authService.RevokeAllUserTokens(c.Request.Context(), subject.UserID); err != nil {
-			response.ErrorFrom(c, err)
-			return
-		}
 	}
 
 	profileResp, err := h.buildUserProfileResponse(c.Request.Context(), subject.UserID, updatedUser)
@@ -543,97 +465,9 @@ func userProfileResponseFromService(user *service.User, identities service.UserI
 	if base == nil {
 		return userProfileResponse{}
 	}
-	bindings := userProfileBindingMap(identities)
-	profileSources, avatarSource, usernameSource := inferUserProfileSources(user, identities)
 	return userProfileResponse{
-		User:              *base,
-		AvatarURL:         user.AvatarURL,
-		AvatarSource:      avatarSource,
-		UsernameSource:    usernameSource,
-		DisplayNameSource: usernameSource,
-		NicknameSource:    usernameSource,
-		ProfileSources:    profileSources,
-		Identities:        identities,
-		AuthBindings:      bindings,
-		IdentityBindings:  bindings,
-		EmailBound:        identities.Email.Bound,
-		LinuxDoBound:      identities.LinuxDo.Bound,
-		OIDCBound:         identities.OIDC.Bound,
-		WeChatBound:       identities.WeChat.Bound,
-		DingTalkBound:     identities.DingTalk.Bound,
-	}
-}
-
-func userProfileBindingMap(identities service.UserIdentitySummarySet) map[string]service.UserIdentitySummary {
-	return map[string]service.UserIdentitySummary{
-		"email":    identities.Email,
-		"linuxdo":  identities.LinuxDo,
-		"oidc":     identities.OIDC,
-		"wechat":   identities.WeChat,
-		"dingtalk": identities.DingTalk,
-	}
-}
-
-func inferUserProfileSources(user *service.User, identities service.UserIdentitySummarySet) (
-	map[string]*userProfileSourceContext,
-	*userProfileSourceContext,
-	*userProfileSourceContext,
-) {
-	if user == nil {
-		return nil, nil, nil
-	}
-
-	thirdParty := thirdPartyIdentityProviders(identities)
-	var avatarSource *userProfileSourceContext
-	avatarValue := strings.TrimSpace(user.AvatarURL)
-	for _, summary := range thirdParty {
-		if avatarValue != "" && avatarValue == strings.TrimSpace(summary.AvatarURL) {
-			avatarSource = buildUserProfileSourceContext(summary.Provider)
-			break
-		}
-	}
-
-	usernameValue := strings.TrimSpace(user.Username)
-	var usernameSource *userProfileSourceContext
-	for _, summary := range thirdParty {
-		if usernameValue != "" && usernameValue == strings.TrimSpace(summary.DisplayName) {
-			usernameSource = buildUserProfileSourceContext(summary.Provider)
-			break
-		}
-	}
-
-	profileSources := map[string]*userProfileSourceContext{}
-	if avatarSource != nil {
-		profileSources["avatar"] = avatarSource
-	}
-	if usernameSource != nil {
-		profileSources["username"] = usernameSource
-		profileSources["display_name"] = usernameSource
-		profileSources["nickname"] = usernameSource
-	}
-	if len(profileSources) == 0 {
-		return nil, avatarSource, usernameSource
-	}
-	return profileSources, avatarSource, usernameSource
-}
-
-func thirdPartyIdentityProviders(identities service.UserIdentitySummarySet) []service.UserIdentitySummary {
-	out := make([]service.UserIdentitySummary, 0, 3)
-	for _, summary := range []service.UserIdentitySummary{identities.LinuxDo, identities.OIDC, identities.WeChat, identities.DingTalk} {
-		if summary.Bound {
-			out = append(out, summary)
-		}
-	}
-	return out
-}
-
-func buildUserProfileSourceContext(provider string) *userProfileSourceContext {
-	provider = strings.TrimSpace(provider)
-	if provider == "" {
-		return nil
-	}
-	return &userProfileSourceContext{
-		Provider: provider,
-		Source:   provider,
+		User:       *base,
+		AvatarURL:  user.AvatarURL,
+		EmailBound: identities.Email.Bound,
 	}
 }

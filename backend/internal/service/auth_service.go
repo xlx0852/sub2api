@@ -8,8 +8,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"log/slog"
-	"net/mail"
 	"strconv"
 	"strings"
 	"time"
@@ -26,30 +24,24 @@ import (
 )
 
 var (
-	ErrInvalidCredentials      = infraerrors.Unauthorized("INVALID_CREDENTIALS", "invalid email or password")
-	ErrUserNotActive           = infraerrors.Forbidden("USER_NOT_ACTIVE", "user is not active")
-	ErrEmailExists             = domain.ErrEmailExists
-	ErrEmailReserved           = infraerrors.BadRequest("EMAIL_RESERVED", "email is reserved")
-	ErrInvalidToken            = infraerrors.Unauthorized("INVALID_TOKEN", "invalid token")
-	ErrTokenExpired            = infraerrors.Unauthorized("TOKEN_EXPIRED", "token has expired")
-	ErrAccessTokenExpired      = infraerrors.Unauthorized("ACCESS_TOKEN_EXPIRED", "access token has expired")
-	ErrTokenTooLarge           = infraerrors.BadRequest("TOKEN_TOO_LARGE", "token too large")
-	ErrTokenRevoked            = infraerrors.Unauthorized("TOKEN_REVOKED", "token has been revoked")
-	ErrRefreshTokenInvalid     = infraerrors.Unauthorized("REFRESH_TOKEN_INVALID", "invalid refresh token")
-	ErrRefreshTokenExpired     = infraerrors.Unauthorized("REFRESH_TOKEN_EXPIRED", "refresh token has expired")
-	ErrRefreshTokenReused      = infraerrors.Unauthorized("REFRESH_TOKEN_REUSED", "refresh token has been reused")
-	ErrEmailVerifyRequired     = infraerrors.BadRequest("EMAIL_VERIFY_REQUIRED", "email verification is required")
-	ErrEmailSuffixNotAllowed   = infraerrors.BadRequest("EMAIL_SUFFIX_NOT_ALLOWED", "email suffix is not allowed")
-	ErrRegDisabled             = infraerrors.Forbidden("REGISTRATION_DISABLED", "registration is currently disabled")
-	ErrServiceUnavailable      = infraerrors.ServiceUnavailable("SERVICE_UNAVAILABLE", "service temporarily unavailable")
-	ErrInvitationCodeRequired  = infraerrors.BadRequest("INVITATION_CODE_REQUIRED", "invitation code is required")
-	ErrInvitationCodeInvalid   = infraerrors.BadRequest("INVITATION_CODE_INVALID", "invalid or used invitation code")
-	ErrOAuthInvitationRequired = infraerrors.Forbidden("OAUTH_INVITATION_REQUIRED", "invitation code required to complete oauth registration")
-	// ErrOAuthEmailOwnershipRequired 表示 OAuth 第三方身份首次绑定到一个邮箱已被占用的本地账号时，
-	// 拒绝仅凭第三方返回的 email 自动登录（否则攻击者可用受害者的邮箱接管账号）。
-	// 必须通过既有账号密码登录或邮箱验证码证明所有权后才能绑定。
-	ErrOAuthEmailOwnershipRequired = infraerrors.Conflict("OAUTH_EMAIL_OWNERSHIP_REQUIRED",
-		"this email is already registered; sign in with the existing account or verify the email to bind your third-party login")
+	ErrInvalidCredentials     = infraerrors.Unauthorized("INVALID_CREDENTIALS", "invalid email or password")
+	ErrUserNotActive          = infraerrors.Forbidden("USER_NOT_ACTIVE", "user is not active")
+	ErrEmailExists            = domain.ErrEmailExists
+	ErrEmailReserved          = infraerrors.BadRequest("EMAIL_RESERVED", "email is reserved")
+	ErrInvalidToken           = infraerrors.Unauthorized("INVALID_TOKEN", "invalid token")
+	ErrTokenExpired           = infraerrors.Unauthorized("TOKEN_EXPIRED", "token has expired")
+	ErrAccessTokenExpired     = infraerrors.Unauthorized("ACCESS_TOKEN_EXPIRED", "access token has expired")
+	ErrTokenTooLarge          = infraerrors.BadRequest("TOKEN_TOO_LARGE", "token too large")
+	ErrTokenRevoked           = infraerrors.Unauthorized("TOKEN_REVOKED", "token has been revoked")
+	ErrRefreshTokenInvalid    = infraerrors.Unauthorized("REFRESH_TOKEN_INVALID", "invalid refresh token")
+	ErrRefreshTokenExpired    = infraerrors.Unauthorized("REFRESH_TOKEN_EXPIRED", "refresh token has expired")
+	ErrRefreshTokenReused     = infraerrors.Unauthorized("REFRESH_TOKEN_REUSED", "refresh token has been reused")
+	ErrEmailVerifyRequired    = infraerrors.BadRequest("EMAIL_VERIFY_REQUIRED", "email verification is required")
+	ErrEmailSuffixNotAllowed  = infraerrors.BadRequest("EMAIL_SUFFIX_NOT_ALLOWED", "email suffix is not allowed")
+	ErrRegDisabled            = infraerrors.Forbidden("REGISTRATION_DISABLED", "registration is currently disabled")
+	ErrServiceUnavailable     = infraerrors.ServiceUnavailable("SERVICE_UNAVAILABLE", "service temporarily unavailable")
+	ErrInvitationCodeRequired = infraerrors.BadRequest("INVITATION_CODE_REQUIRED", "invitation code is required")
+	ErrInvitationCodeInvalid  = infraerrors.BadRequest("INVITATION_CODE_INVALID", "invalid or used invitation code")
 )
 
 // maxTokenLength 限制 token 大小，避免超长 header 触发解析时的异常内存分配。
@@ -555,297 +547,6 @@ func (s *AuthService) Login(ctx context.Context, email, password string) (string
 	return token, user, nil
 }
 
-// LoginOrRegisterOAuth 用于第三方 OAuth/SSO 登录：
-// - 如果邮箱已存在：直接登录（不需要本地密码）
-// - 如果邮箱不存在：创建新用户并登录
-//
-// 注意：该函数用于 LinuxDo OAuth 登录场景（不同于上游账号的 OAuth，例如 Claude/OpenAI/Gemini）。
-// 为了满足现有数据库约束（需要密码哈希），新用户会生成随机密码并进行哈希保存。
-func (s *AuthService) LoginOrRegisterOAuth(ctx context.Context, email, username string) (string, *User, error) {
-	email = strings.TrimSpace(email)
-	if email == "" || len(email) > 255 {
-		return "", nil, infraerrors.BadRequest("INVALID_EMAIL", "invalid email")
-	}
-	if _, err := mail.ParseAddress(email); err != nil {
-		return "", nil, infraerrors.BadRequest("INVALID_EMAIL", "invalid email")
-	}
-
-	username = strings.TrimSpace(username)
-	if len([]rune(username)) > 100 {
-		username = string([]rune(username)[:100])
-	}
-
-	user, err := s.userRepo.GetByEmail(ctx, email)
-	if err != nil {
-		if errors.Is(err, ErrUserNotFound) {
-			// OAuth 首次登录视为注册（fail-close：settingService 未配置时不允许注册）
-			if s.settingService == nil || !s.settingService.IsRegistrationEnabled(ctx) {
-				return "", nil, ErrRegDisabled
-			}
-
-			randomPassword, err := randomHexString(32)
-			if err != nil {
-				logger.LegacyPrintf("service.auth", "[Auth] Failed to generate random password for oauth signup: %v", err)
-				return "", nil, ErrServiceUnavailable
-			}
-			hashedPassword, err := s.HashPassword(randomPassword)
-			if err != nil {
-				return "", nil, fmt.Errorf("hash password: %w", err)
-			}
-
-			signupSource := inferLegacySignupSource(email)
-			grantPlan := s.resolveSignupGrantPlan(ctx, signupSource)
-			var defaultRPMLimit int
-			if s.settingService != nil {
-				defaultRPMLimit = s.settingService.GetDefaultUserRPMLimit(ctx)
-			}
-
-			newUser := &User{
-				Email:        email,
-				Username:     username,
-				PasswordHash: hashedPassword,
-				Role:         RoleUser,
-				Balance:      grantPlan.Balance,
-				Concurrency:  grantPlan.Concurrency,
-				RPMLimit:     defaultRPMLimit,
-				Status:       StatusActive,
-				SignupSource: signupSource,
-			}
-
-			if err := s.userRepo.Create(ctx, newUser); err != nil {
-				if errors.Is(err, ErrEmailExists) {
-					// 并发场景：GetByEmail 与 Create 之间用户被创建。
-					user, err = s.userRepo.GetByEmail(ctx, email)
-					if err != nil {
-						logger.LegacyPrintf("service.auth", "[Auth] Database error getting user after conflict: %v", err)
-						return "", nil, ErrServiceUnavailable
-					}
-				} else {
-					logger.LegacyPrintf("service.auth", "[Auth] Database error creating oauth user: %v", err)
-					return "", nil, ErrServiceUnavailable
-				}
-			} else {
-				user = newUser
-				s.postAuthUserBootstrap(ctx, user, signupSource, false)
-							// snapshot user × platform quota（fail-open）
-				_ = s.snapshotPlatformQuotaDefaults(ctx, user.ID, &grantPlan)
-			}
-		} else {
-			logger.LegacyPrintf("service.auth", "[Auth] Database error during oauth login: %v", err)
-			return "", nil, ErrServiceUnavailable
-		}
-	}
-
-	if !user.IsActive() {
-		return "", nil, ErrUserNotActive
-	}
-
-	// 尽力补全：当用户名为空时，使用第三方返回的用户名回填。
-	if user.Username == "" && username != "" {
-		user.Username = username
-		if err := s.userRepo.Update(ctx, user); err != nil {
-			logger.LegacyPrintf("service.auth", "[Auth] Failed to update username after oauth login: %v", err)
-		}
-	}
-	token, err := s.GenerateToken(user)
-	if err != nil {
-		return "", nil, fmt.Errorf("generate token: %w", err)
-	}
-	return token, user, nil
-}
-
-// canBypassRegistrationDisabledForOAuth 在钉钉企业模式（internal_only）且
-// dingtalk_connect_bypass_registration=true 时，允许跳过全局 registration_enabled 检查。
-func (s *AuthService) canBypassRegistrationDisabledForOAuth(ctx context.Context, signupSource string) bool {
-	if signupSource != "dingtalk" {
-		return false
-	}
-	cfg, err := s.settingService.GetDingTalkConnectOAuthConfig(ctx)
-	if err != nil || !cfg.Enabled || !cfg.BypassRegistration {
-		return false
-	}
-	return cfg.CorpRestrictionPolicy == "internal_only"
-}
-
-// LoginOrRegisterOAuthWithTokenPair 用于第三方 OAuth/SSO 登录，返回完整的 TokenPair。
-// 与 LoginOrRegisterOAuth 功能相同，但返回 TokenPair 而非单个 token。
-// invitationCode 仅在邀请码注册模式下新用户注册时使用；已有账号登录时忽略。
-// affiliateCode 用于邀请返利绑定，仅在新用户注册时使用。
-// signupSource 标识来源渠道（"dingtalk"/"linuxdo"/"wechat"/"oidc" 等），仅用于豁免检查。
-func (s *AuthService) LoginOrRegisterOAuthWithTokenPair(ctx context.Context, email, username, invitationCode, affiliateCode, signupSource string) (*TokenPair, *User, error) {
-	return s.loginOrRegisterOAuthWithTokenPair(ctx, email, username, invitationCode, affiliateCode, signupSource)
-}
-
-func (s *AuthService) loginOrRegisterOAuthWithTokenPair(ctx context.Context, email, username, invitationCode, affiliateCode, signupSource string) (*TokenPair, *User, error) {
-	// 检查 refreshTokenCache 是否可用
-	if s.refreshTokenCache == nil {
-		return nil, nil, errors.New("refresh token cache not configured")
-	}
-
-	email = strings.TrimSpace(email)
-	if email == "" || len(email) > 255 {
-		return nil, nil, infraerrors.BadRequest("INVALID_EMAIL", "invalid email")
-	}
-	if _, err := mail.ParseAddress(email); err != nil {
-		return nil, nil, infraerrors.BadRequest("INVALID_EMAIL", "invalid email")
-	}
-
-	username = strings.TrimSpace(username)
-	if len([]rune(username)) > 100 {
-		username = string([]rune(username)[:100])
-	}
-
-	user, err := s.userRepo.GetByEmail(ctx, email)
-	created := false
-	if err == nil {
-		// 安全：OAuth 补全流程中邮箱已命中本地已有账号。
-		// - 合成邮箱（@linuxdo-connect.invalid 等，基于 subject 生成不可伪造）：命中必然对应
-		//   同一第三方身份再次登录，合法放行（LinuxDo 主路径依赖此行为）。
-		// - 真实邮箱：若此处直接签发 token，攻击者仅凭受害者邮箱即可接管账号（漏洞：OAuth 邮箱直登）。
-		//   必须通过既有账号密码登录或邮箱验证码证明所有权后才能绑定。
-		if isOAuthSyntheticEmail(email) {
-			// 合成邮箱命中既有账号 = 同一 subject 再次登录，继续走登录流程。
-		} else {
-			return nil, nil, ErrOAuthEmailOwnershipRequired
-		}
-	}
-	if err != nil && errors.Is(err, ErrUserNotFound) {
-		// OAuth 首次登录视为注册
-		if s.settingService == nil || (!s.settingService.IsRegistrationEnabled(ctx) && !s.canBypassRegistrationDisabledForOAuth(ctx, signupSource)) {
-			return nil, nil, ErrRegDisabled
-		}
-		// 检查是否需要邀请码
-		invitationResolution, err := s.resolveRegistrationInvitation(ctx, invitationCode, affiliateCode, ErrOAuthInvitationRequired)
-		if err != nil {
-			return nil, nil, err
-		}
-
-		randomPassword, err := randomHexString(32)
-		if err != nil {
-			logger.LegacyPrintf("service.auth", "[Auth] Failed to generate random password for oauth signup: %v", err)
-			return nil, nil, ErrServiceUnavailable
-		}
-		hashedPassword, err := s.HashPassword(randomPassword)
-		if err != nil {
-			return nil, nil, fmt.Errorf("hash password: %w", err)
-		}
-
-		// 优先用 caller 显式传入的 signupSource（如 "dingtalk" / "linuxdo" / "oidc" / "wechat"），
-		// 否则才按邮箱后缀推断——避免有真实邮箱的 OAuth 用户被推断为 "email" 渠道，导致渠道授权错读。
-		if strings.TrimSpace(signupSource) == "" {
-			signupSource = inferLegacySignupSource(email)
-		}
-		grantPlan := s.resolveSignupGrantPlan(ctx, signupSource)
-		var defaultRPMLimit int
-		if s.settingService != nil {
-			defaultRPMLimit = s.settingService.GetDefaultUserRPMLimit(ctx)
-		}
-
-		newUser := &User{
-			Email:        email,
-			Username:     username,
-			PasswordHash: hashedPassword,
-			Role:         RoleUser,
-			Balance:      grantPlan.Balance,
-			Concurrency:  grantPlan.Concurrency,
-			RPMLimit:     defaultRPMLimit,
-			Status:       StatusActive,
-			SignupSource: signupSource,
-		}
-
-		if s.entClient != nil && invitationResolution.redeemCode != nil {
-			tx, err := s.entClient.Tx(ctx)
-			if err != nil {
-				logger.LegacyPrintf("service.auth", "[Auth] Failed to begin transaction for oauth registration: %v", err)
-				return nil, nil, ErrServiceUnavailable
-			}
-			defer func() { _ = tx.Rollback() }()
-			txCtx := dbent.NewTxContext(ctx, tx)
-
-			if err := s.userRepo.Create(txCtx, newUser); err != nil {
-				if errors.Is(err, ErrEmailExists) {
-					user, err = s.userRepo.GetByEmail(ctx, email)
-					if err != nil {
-						logger.LegacyPrintf("service.auth", "[Auth] Database error getting user after conflict: %v", err)
-						return nil, nil, ErrServiceUnavailable
-					}
-				} else {
-					logger.LegacyPrintf("service.auth", "[Auth] Database error creating oauth user: %v", err)
-					return nil, nil, ErrServiceUnavailable
-				}
-			} else {
-				if err := s.redeemRepo.Use(txCtx, invitationResolution.redeemCode.ID, newUser.ID); err != nil {
-					return nil, nil, ErrInvitationCodeInvalid
-				}
-				if err := tx.Commit(); err != nil {
-					logger.LegacyPrintf("service.auth", "[Auth] Failed to commit oauth registration transaction: %v", err)
-					return nil, nil, ErrServiceUnavailable
-				}
-				user = newUser
-				created = true
-				s.postAuthUserBootstrap(ctx, user, signupSource, false)
-							// snapshot user × platform quota（fail-open）
-				_ = s.snapshotPlatformQuotaDefaults(ctx, user.ID, &grantPlan)
-				s.bindOAuthAffiliate(ctx, user.ID, invitationResolution.affiliateCode)
-			}
-		} else {
-			if err := s.userRepo.Create(ctx, newUser); err != nil {
-				if errors.Is(err, ErrEmailExists) {
-					user, err = s.userRepo.GetByEmail(ctx, email)
-					if err != nil {
-						logger.LegacyPrintf("service.auth", "[Auth] Database error getting user after conflict: %v", err)
-						return nil, nil, ErrServiceUnavailable
-					}
-				} else {
-					logger.LegacyPrintf("service.auth", "[Auth] Database error creating oauth user: %v", err)
-					return nil, nil, ErrServiceUnavailable
-				}
-			} else {
-				user = newUser
-				created = true
-				s.postAuthUserBootstrap(ctx, user, signupSource, false)
-							// snapshot user × platform quota（fail-open）
-				_ = s.snapshotPlatformQuotaDefaults(ctx, user.ID, &grantPlan)
-				s.bindOAuthAffiliate(ctx, user.ID, invitationResolution.affiliateCode)
-				if invitationResolution.redeemCode != nil {
-					if err := s.redeemRepo.Use(ctx, invitationResolution.redeemCode.ID, user.ID); err != nil {
-						return nil, nil, ErrInvitationCodeInvalid
-					}
-				}
-			}
-		}
-	} else if err != nil {
-		logger.LegacyPrintf("service.auth", "[Auth] Database error during oauth login: %v", err)
-		return nil, nil, ErrServiceUnavailable
-	}
-
-	if !user.IsActive() {
-		return nil, nil, ErrUserNotActive
-	}
-
-	if user.Username == "" && username != "" {
-		user.Username = username
-		if err := s.userRepo.Update(ctx, user); err != nil {
-			logger.LegacyPrintf("service.auth", "[Auth] Failed to update username after oauth login: %v", err)
-		}
-	}
-	if created {
-	}
-	// 安全审计：OAuth 补全流程成功登录/注册。该路径的"邮箱命中已有账号"已被
-	// ErrOAuthEmailOwnershipRequired 拦截（见上方），此处仅剩注册或身份已绑定场景。
-	slog.Info("auth.oauth_login_success",
-		"signup_source", signupSource,
-		"email", email,
-		"user_id", user.ID,
-		"created", created,
-	)
-	tokenPair, err := s.GenerateTokenPair(ctx, user, "")
-	if err != nil {
-		return nil, nil, fmt.Errorf("generate token pair: %w", err)
-	}
-	return tokenPair, user, nil
-}
-
 func (s *AuthService) resolveSignupGrantPlan(ctx context.Context, signupSource string) signupGrantPlan {
 	plan := signupGrantPlan{}
 	if s != nil && s.cfg != nil {
@@ -899,40 +600,10 @@ func authSourceSignupSettings(defaults *AuthSourceDefaultSettings, signupSource 
 		return ProviderDefaultGrantSettings{}, false
 	}
 
-	switch strings.ToLower(strings.TrimSpace(signupSource)) {
-	case "email":
+	if strings.EqualFold(strings.TrimSpace(signupSource), "email") {
 		return defaults.Email, true
-	case "linuxdo":
-		return defaults.LinuxDo, true
-	case "oidc":
-		return defaults.OIDC, true
-	case "wechat":
-		return defaults.WeChat, true
-	case "github":
-		return defaults.GitHub, true
-	case "google":
-		return defaults.Google, true
-	case "dingtalk":
-		return defaults.DingTalk, true
-	default:
-		return ProviderDefaultGrantSettings{}, false
 	}
-}
-
-// bindOAuthAffiliate initializes the affiliate profile and binds the inviter
-// for an OAuth-registered user. Failures are logged but never block registration.
-func (s *AuthService) bindOAuthAffiliate(ctx context.Context, userID int64, affiliateCode string) {
-	if s.affiliateService == nil || userID <= 0 {
-		return
-	}
-	if _, err := s.affiliateService.EnsureUserAffiliate(ctx, userID); err != nil {
-		logger.LegacyPrintf("service.auth", "[Auth] Failed to initialize affiliate profile for user %d: %v", userID, err)
-	}
-	if code := strings.TrimSpace(affiliateCode); code != "" {
-		if err := s.affiliateService.BindInviterByCode(ctx, userID, code); err != nil {
-			logger.LegacyPrintf("service.auth", "[Auth] Failed to bind affiliate inviter for user %d: %v", userID, err)
-		}
-	}
+	return ProviderDefaultGrantSettings{}, false
 }
 
 func (s *AuthService) postAuthUserBootstrap(ctx context.Context, user *User, signupSource string, touchLogin bool) {
@@ -1124,22 +795,6 @@ func (s *AuthService) ensureEmailAuthIdentity(ctx context.Context, user *User, s
 	return identity, !existed
 }
 
-func inferLegacySignupSource(email string) string {
-	normalized := strings.ToLower(strings.TrimSpace(email))
-	switch {
-	case strings.HasSuffix(normalized, DingTalkConnectSyntheticEmailDomain):
-		return "dingtalk"
-	case strings.HasSuffix(normalized, LinuxDoConnectSyntheticEmailDomain):
-		return "linuxdo"
-	case strings.HasSuffix(normalized, OIDCConnectSyntheticEmailDomain):
-		return "oidc"
-	case strings.HasSuffix(normalized, WeChatConnectSyntheticEmailDomain):
-		return "wechat"
-	default:
-		return "email"
-	}
-}
-
 func (s *AuthService) validateRegistrationEmailPolicy(ctx context.Context, email string) error {
 	if s.settingService == nil {
 		return nil
@@ -1225,13 +880,6 @@ func isReservedEmail(email string) bool {
 		strings.HasSuffix(normalized, OIDCConnectSyntheticEmailDomain) ||
 		strings.HasSuffix(normalized, WeChatConnectSyntheticEmailDomain) ||
 		strings.HasSuffix(normalized, DingTalkConnectSyntheticEmailDomain)
-}
-
-// isOAuthSyntheticEmail 判断邮箱是否为 OAuth 合成邮箱（基于第三方 subject 生成、
-// 攻击者无法伪造）。合成邮箱命中本地已有账号必然对应同一第三方身份（subject 唯一），
-// 属于合法的再次登录；只有真实邮箱才存在"攻击者用受害者邮箱注册第三方身份接管账号"风险。
-func isOAuthSyntheticEmail(email string) bool {
-	return isReservedEmail(email)
 }
 
 // GenerateToken 生成JWT access token

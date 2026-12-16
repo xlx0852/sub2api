@@ -38,7 +38,6 @@ func TestApplyWeChatPaymentResumeClaims(t *testing.T) {
 		PaymentType: payment.TypeWxpay,
 		Amount:      "12.50",
 		OrderType:   payment.OrderTypeSubscription,
-		PlanID:      7,
 	})
 	if err != nil {
 		t.Fatalf("applyWeChatPaymentResumeClaims returned error: %v", err)
@@ -51,9 +50,6 @@ func TestApplyWeChatPaymentResumeClaims(t *testing.T) {
 	}
 	if req.OrderType != payment.OrderTypeSubscription {
 		t.Fatalf("order_type = %q, want %q", req.OrderType, payment.OrderTypeSubscription)
-	}
-	if req.PlanID != 7 {
-		t.Fatalf("plan_id = %d, want 7", req.PlanID)
 	}
 }
 
@@ -118,7 +114,7 @@ func TestVerifyOrderPublicReturnsLegacyOrderState(t *testing.T) {
 		Save(context.Background())
 	require.NoError(t, err)
 
-	paymentSvc := service.NewPaymentService(client, payment.NewRegistry(), nil, nil, nil, nil, nil, nil, nil)
+	paymentSvc := service.NewPaymentService(client, payment.NewRegistry(), nil, nil, nil, nil, nil, nil)
 	h := NewPaymentHandler(paymentSvc, nil)
 
 	recorder := httptest.NewRecorder()
@@ -218,7 +214,7 @@ func TestResolveOrderPublicByResumeTokenReturnsFrontendContractFields(t *testing
 	require.NoError(t, err)
 
 	configSvc := service.NewPaymentConfigService(client, nil, []byte("0123456789abcdef0123456789abcdef"))
-	paymentSvc := service.NewPaymentService(client, payment.NewRegistry(), nil, nil, nil, configSvc, nil, nil, nil)
+	paymentSvc := service.NewPaymentService(client, payment.NewRegistry(), nil, nil, configSvc, nil, nil, nil)
 	h := NewPaymentHandler(paymentSvc, nil)
 
 	recorder := httptest.NewRecorder()
@@ -306,7 +302,7 @@ func TestResolveOrderPublicByResumeTokenReturnsBadRequestForMismatchedToken(t *t
 	require.NoError(t, err)
 
 	configSvc := service.NewPaymentConfigService(client, nil, []byte("0123456789abcdef0123456789abcdef"))
-	paymentSvc := service.NewPaymentService(client, payment.NewRegistry(), nil, nil, nil, configSvc, nil, nil, nil)
+	paymentSvc := service.NewPaymentService(client, payment.NewRegistry(), nil, nil, configSvc, nil, nil, nil)
 	h := NewPaymentHandler(paymentSvc, nil)
 
 	recorder := httptest.NewRecorder()
@@ -346,7 +342,7 @@ func TestVerifyOrderPublicRejectsBlankOutTradeNo(t *testing.T) {
 	client := enttest.NewClient(t, enttest.WithOptions(dbent.Driver(drv)))
 	t.Cleanup(func() { _ = client.Close() })
 
-	paymentSvc := service.NewPaymentService(client, payment.NewRegistry(), nil, nil, nil, nil, nil, nil, nil)
+	paymentSvc := service.NewPaymentService(client, payment.NewRegistry(), nil, nil, nil, nil, nil, nil)
 	h := NewPaymentHandler(paymentSvc, nil)
 
 	recorder := httptest.NewRecorder()

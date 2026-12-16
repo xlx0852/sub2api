@@ -313,7 +313,7 @@ function localText(zh: string, en: string): string {
 const eventDisplayMeta: Record<string, EventDisplayMeta> = {
   "auth.verify_code": {
     label: "邮箱验证码",
-    timing: "注册、绑定邮箱、OAuth 补全邮箱或 TOTP 邮箱校验时发送。",
+    timing: "注册、绑定邮箱或 TOTP 邮箱校验时发送。",
     categoryLabel: "认证安全",
   },
   "auth.password_reset": {
@@ -356,7 +356,7 @@ const eventDisplayMeta: Record<string, EventDisplayMeta> = {
 const eventDisplayMetaEn: Record<string, EventDisplayMeta> = {
   "auth.verify_code": {
     label: "Email Verification Code",
-    timing: "Sent for registration, email binding, OAuth pending email completion, or TOTP email verification.",
+    timing: "Sent for registration, email binding, or TOTP email verification.",
     categoryLabel: "Auth",
   },
   "auth.password_reset": {

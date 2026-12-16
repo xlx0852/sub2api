@@ -15,7 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestAuthHandlerGetCurrentUserReturnsProfileCompatibilityFields(t *testing.T) {
+func TestAuthHandlerGetCurrentUserReturnsEmailProfile(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
 	verifiedAt := time.Date(2026, 4, 20, 8, 30, 0, 0, time.UTC)
@@ -23,22 +23,18 @@ func TestAuthHandlerGetCurrentUserReturnsProfileCompatibilityFields(t *testing.T
 		user: &service.User{
 			ID:           31,
 			Email:        "me@example.com",
-			Username:     "linuxdo-handle",
+			Username:     "me",
 			Role:         service.RoleUser,
 			Status:       service.StatusActive,
-			AvatarURL:    "https://cdn.example.com/linuxdo.png",
+			AvatarURL:    "https://cdn.example.com/avatar.png",
 			AvatarSource: "remote_url",
 		},
 		identities: []service.UserAuthIdentityRecord{
 			{
-				ProviderType:    "linuxdo",
-				ProviderKey:     "linuxdo",
-				ProviderSubject: "linuxdo-subject-31",
+				ProviderType:    "email",
+				ProviderKey:     "email",
+				ProviderSubject: "me@example.com",
 				VerifiedAt:      &verifiedAt,
-				Metadata: map[string]any{
-					"username":   "linuxdo-handle",
-					"avatar_url": "https://cdn.example.com/linuxdo.png",
-				},
 			},
 		},
 	}
@@ -63,24 +59,12 @@ func TestAuthHandlerGetCurrentUserReturnsProfileCompatibilityFields(t *testing.T
 	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &resp))
 	require.Equal(t, 0, resp.Code)
 	require.Equal(t, true, resp.Data["email_bound"])
-	require.Equal(t, true, resp.Data["linuxdo_bound"])
-	require.Equal(t, "https://cdn.example.com/linuxdo.png", resp.Data["avatar_url"])
-
-	authBindings, ok := resp.Data["auth_bindings"].(map[string]any)
+	require.Equal(t, "https://cdn.example.com/avatar.png", resp.Data["avatar_url"])
+	identities, ok := resp.Data["identities"].(map[string]any)
 	require.True(t, ok)
-	linuxdoBinding, ok := authBindings["linuxdo"].(map[string]any)
-	require.True(t, ok)
-	require.Equal(t, true, linuxdoBinding["bound"])
-
-	avatarSource, ok := resp.Data["avatar_source"].(map[string]any)
-	require.True(t, ok)
-	require.Equal(t, "linuxdo", avatarSource["provider"])
-	require.Equal(t, "linuxdo", avatarSource["source"])
-
-	profileSources, ok := resp.Data["profile_sources"].(map[string]any)
-	require.True(t, ok)
-	usernameSource, ok := profileSources["username"].(map[string]any)
-	require.True(t, ok)
-	require.Equal(t, "linuxdo", usernameSource["provider"])
-	require.Equal(t, "linuxdo", usernameSource["source"])
+	require.Contains(t, identities, "email")
+	require.NotContains(t, identities, "linuxdo")
+	for _, removed := range []string{"linuxdo_bound", "oidc_bound", "wechat_bound", "dingtalk_bound", "auth_bindings", "identity_bindings", "profile_sources", "avatar_source"} {
+		require.NotContains(t, resp.Data, removed)
+	}
 }

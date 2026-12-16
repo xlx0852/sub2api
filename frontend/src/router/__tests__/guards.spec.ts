@@ -48,7 +48,6 @@ interface MockAuthState {
   isAuthenticated: boolean
   isAdmin: boolean
   backendModeEnabled: boolean
-  hasPendingAuthSession: boolean
   setupNeedsSetup?: boolean
 }
 
@@ -80,18 +79,10 @@ function simulateGuard(
     }
     if (authState.backendModeEnabled && !authState.isAuthenticated) {
       const allowed = ['/login', '/key-usage', '/docs', '/setup', '/payment/result']
-      const callbackPaths = [
-        '/auth/callback',
-        '/auth/linuxdo/callback',
-        '/auth/oidc/callback',
-        '/auth/wechat/callback',
-        '/auth/wechat/payment/callback',
-      ]
-      const pendingAuthPaths = ['/register', '/email-verify']
+      const callbackPaths = ['/auth/wechat/payment/callback']
       const isAllowed =
         allowed.some((path) => toPath === path || (path !== '/docs' && toPath.startsWith(path))) ||
-        callbackPaths.includes(toPath) ||
-        (authState.hasPendingAuthSession && pendingAuthPaths.includes(toPath))
+        callbackPaths.includes(toPath)
       if (!isAllowed) {
         return '/login'
       }
@@ -115,18 +106,10 @@ function simulateGuard(
       return null
     }
     const allowed = ['/login', '/key-usage', '/docs', '/setup', '/payment/result']
-    const callbackPaths = [
-      '/auth/callback',
-      '/auth/linuxdo/callback',
-      '/auth/oidc/callback',
-      '/auth/wechat/callback',
-      '/auth/wechat/payment/callback',
-    ]
-    const pendingAuthPaths = ['/register', '/email-verify']
+    const callbackPaths = ['/auth/wechat/payment/callback']
     const isAllowed =
       allowed.some((path) => toPath === path || (path !== '/docs' && toPath.startsWith(path))) ||
-      callbackPaths.includes(toPath) ||
-      (authState.hasPendingAuthSession && pendingAuthPaths.includes(toPath))
+      callbackPaths.includes(toPath)
     if (!isAllowed) {
       return '/login'
     }
@@ -147,7 +130,6 @@ describe('路由守卫逻辑', () => {
       isAuthenticated: false,
       isAdmin: false,
       backendModeEnabled: false,
-      hasPendingAuthSession: false,
     }
 
     it('访问需要认证的页面重定向到 /login', () => {
@@ -178,7 +160,6 @@ describe('路由守卫逻辑', () => {
       isAuthenticated: true,
       isAdmin: false,
       backendModeEnabled: false,
-      hasPendingAuthSession: false,
     }
 
     it('访问 /login 重定向到 /dashboard', () => {
@@ -214,7 +195,6 @@ describe('路由守卫逻辑', () => {
       isAuthenticated: true,
       isAdmin: true,
       backendModeEnabled: false,
-      hasPendingAuthSession: false,
     }
 
     it('访问 /login 重定向到 /admin/dashboard', () => {
@@ -239,7 +219,6 @@ describe('路由守卫逻辑', () => {
         isAuthenticated: false,
         isAdmin: false,
         backendModeEnabled: true,
-        hasPendingAuthSession: false,
       }
       const redirect = simulateGuard('/home', { requiresAuth: false }, authState)
       expect(redirect).toBe('/login')
@@ -250,7 +229,6 @@ describe('路由守卫逻辑', () => {
         isAuthenticated: false,
         isAdmin: false,
         backendModeEnabled: true,
-        hasPendingAuthSession: false,
       }
       const redirect = simulateGuard('/login', { requiresAuth: false }, authState)
       expect(redirect).toBeNull()
@@ -261,7 +239,6 @@ describe('路由守卫逻辑', () => {
         isAuthenticated: false,
         isAdmin: false,
         backendModeEnabled: true,
-        hasPendingAuthSession: false,
       }
       const redirect = simulateGuard('/key-usage', { requiresAuth: false }, authState)
       expect(redirect).toBeNull()
@@ -272,7 +249,6 @@ describe('路由守卫逻辑', () => {
         isAuthenticated: false,
         isAdmin: false,
         backendModeEnabled: true,
-        hasPendingAuthSession: false,
       }
       expect(simulateGuard('/docs', { requiresAuth: false }, authState)).toBeNull()
       expect(simulateGuard('/docs/batch-image', { requiresAuth: false }, authState)).toBe('/login')
@@ -283,7 +259,6 @@ describe('路由守卫逻辑', () => {
         isAuthenticated: false,
         isAdmin: false,
         backendModeEnabled: true,
-        hasPendingAuthSession: false,
       }
       const redirect = simulateGuard('/setup', { requiresAuth: false }, authState)
       expect(redirect).toBeNull()
@@ -294,7 +269,6 @@ describe('路由守卫逻辑', () => {
         isAuthenticated: false,
         isAdmin: false,
         backendModeEnabled: true,
-        hasPendingAuthSession: false,
         setupNeedsSetup: false,
       }
       const redirect = simulateGuard('/setup', { requiresAuth: false }, authState)
@@ -306,7 +280,6 @@ describe('路由守卫逻辑', () => {
         isAuthenticated: true,
         isAdmin: true,
         backendModeEnabled: true,
-        hasPendingAuthSession: false,
         setupNeedsSetup: false,
       }
       const redirect = simulateGuard('/setup', { requiresAuth: false }, authState)
@@ -318,7 +291,6 @@ describe('路由守卫逻辑', () => {
         isAuthenticated: true,
         isAdmin: true,
         backendModeEnabled: true,
-        hasPendingAuthSession: false,
       }
       const redirect = simulateGuard('/admin/dashboard', { requiresAdmin: true }, authState)
       expect(redirect).toBeNull()
@@ -329,7 +301,6 @@ describe('路由守卫逻辑', () => {
         isAuthenticated: true,
         isAdmin: true,
         backendModeEnabled: true,
-        hasPendingAuthSession: false,
       }
       const redirect = simulateGuard('/login', { requiresAuth: false }, authState)
       expect(redirect).toBe('/admin/dashboard')
@@ -340,7 +311,6 @@ describe('路由守卫逻辑', () => {
         isAuthenticated: true,
         isAdmin: false,
         backendModeEnabled: true,
-        hasPendingAuthSession: false,
       }
       const redirect = simulateGuard('/dashboard', {}, authState)
       expect(redirect).toBe('/login')
@@ -351,7 +321,6 @@ describe('路由守卫逻辑', () => {
         isAuthenticated: true,
         isAdmin: false,
         backendModeEnabled: true,
-        hasPendingAuthSession: false,
       }
       const redirect = simulateGuard('/login', { requiresAuth: false }, authState)
       expect(redirect).toBeNull()
@@ -362,20 +331,8 @@ describe('路由守卫逻辑', () => {
         isAuthenticated: true,
         isAdmin: false,
         backendModeEnabled: true,
-        hasPendingAuthSession: false,
       }
       const redirect = simulateGuard('/key-usage', { requiresAuth: false }, authState)
-      expect(redirect).toBeNull()
-    })
-
-    it('unauthenticated: callback routes are allowed', () => {
-      const authState: MockAuthState = {
-        isAuthenticated: false,
-        isAdmin: false,
-        backendModeEnabled: true,
-        hasPendingAuthSession: false,
-      }
-      const redirect = simulateGuard('/auth/wechat/callback', { requiresAuth: false }, authState)
       expect(redirect).toBeNull()
     })
 
@@ -384,7 +341,6 @@ describe('路由守卫逻辑', () => {
         isAuthenticated: false,
         isAdmin: false,
         backendModeEnabled: true,
-        hasPendingAuthSession: false,
       }
       const redirect = simulateGuard('/auth/wechat/payment/callback', { requiresAuth: false }, authState)
       expect(redirect).toBeNull()
@@ -395,29 +351,16 @@ describe('路由守卫逻辑', () => {
         isAuthenticated: false,
         isAdmin: false,
         backendModeEnabled: true,
-        hasPendingAuthSession: false,
       }
       const redirect = simulateGuard('/payment/result', { requiresAuth: false }, authState)
       expect(redirect).toBeNull()
     })
 
-    it('unauthenticated: /register is allowed when a pending auth session exists', () => {
+    it('unauthenticated: /email-verify is blocked in backend mode', () => {
       const authState: MockAuthState = {
         isAuthenticated: false,
         isAdmin: false,
         backendModeEnabled: true,
-        hasPendingAuthSession: true,
-      }
-      const redirect = simulateGuard('/register', { requiresAuth: false }, authState)
-      expect(redirect).toBeNull()
-    })
-
-    it('unauthenticated: /email-verify is blocked without a pending auth session', () => {
-      const authState: MockAuthState = {
-        isAuthenticated: false,
-        isAdmin: false,
-        backendModeEnabled: true,
-        hasPendingAuthSession: false,
       }
       const redirect = simulateGuard('/email-verify', { requiresAuth: false }, authState)
       expect(redirect).toBe('/login')

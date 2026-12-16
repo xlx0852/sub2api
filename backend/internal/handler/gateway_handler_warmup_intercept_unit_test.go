@@ -152,7 +152,6 @@ func newTestGatewayHandler(t *testing.T, group *service.Group, accounts []*servi
 		nil, // usageLogRepo
 		nil, // usageBillingRepo
 		nil, // userRepo
-		nil, // userSubRepo
 		nil, // userGroupRateRepo
 		nil, // cache (disable sticky)
 		nil, // cfg
@@ -163,6 +162,7 @@ func newTestGatewayHandler(t *testing.T, group *service.Group, accounts []*servi
 		nil, // billingCacheService
 		nil, // identityService
 		nil, // httpUpstream
+		nil, // deferredService
 		nil, // digestStore
 		nil, // settingService
 		nil, // tlsFPProfileService
@@ -170,7 +170,7 @@ func newTestGatewayHandler(t *testing.T, group *service.Group, accounts []*servi
 		nil, // resolver
 		nil, // balanceNotifyService
 		nil, // userPlatformQuotaRepo
-	nil,
+		nil, // ttftTracker
 	)
 
 	// 标准模式会执行计费预检，测试使用固定充足余额的 repository。

@@ -193,7 +193,6 @@ type OpsUpsertJobHeartbeatInput = domain.OpsUpsertJobHeartbeatInput
 type OpsUpstreamErrorEvent = domain.OpsUpstreamErrorEvent
 type OpsWindowStats = domain.OpsWindowStats
 type PasswordResetTokenData = domain.PasswordResetTokenData
-type PendingOAuthBindLoginSession = domain.PendingOAuthBindLoginSession
 type PricingInterval = domain.PricingInterval
 
 const ProviderOAuthFlowAuthorizationCode = domain.ProviderOAuthFlowAuthorizationCode

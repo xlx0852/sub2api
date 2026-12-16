@@ -11,7 +11,6 @@ import (
 
 	dbent "github.com/Wei-Shaw/sub2api/ent"
 	"github.com/Wei-Shaw/sub2api/ent/authidentity"
-	"github.com/Wei-Shaw/sub2api/ent/authidentitychannel"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/pagination"
 	"github.com/stretchr/testify/suite"
 )
@@ -29,9 +28,7 @@ func (s *UserRepoSuite) SetupTest() {
 	s.repo = newUserRepositoryWithSQL(s.client, integrationDB)
 
 	// 清理测试数据，确保每个测试从干净状态开始
-	_, _ = integrationDB.ExecContext(s.ctx, "DELETE FROM auth_identity_channels")
 	_, _ = integrationDB.ExecContext(s.ctx, "DELETE FROM auth_identities")
-	_, _ = integrationDB.ExecContext(s.ctx, "DELETE FROM user_subscriptions")
 	_, _ = integrationDB.ExecContext(s.ctx, "DELETE FROM user_allowed_groups")
 	_, _ = integrationDB.ExecContext(s.ctx, "DELETE FROM users")
 }
@@ -173,24 +170,14 @@ func (s *UserRepoSuite) TestDelete() {
 	s.Require().Error(err, "expected error after delete")
 }
 
-func (s *UserRepoSuite) TestDeleteRemovesAuthIdentitiesAndChannels() {
-	user := s.mustCreateUser(&domain.User{Email: "delete-oauth@test.com"})
+func (s *UserRepoSuite) TestDeleteRemovesAuthIdentities() {
+	user := s.mustCreateUser(&domain.User{Email: "delete-auth-identity@test.com"})
 
-	identity, err := s.client.AuthIdentity.Create().
+	_, err := s.client.AuthIdentity.Create().
 		SetUserID(user.ID).
-		SetProviderType("linuxdo").
-		SetProviderKey("linuxdo").
-		SetProviderSubject("delete-oauth-subject").
-		Save(s.ctx)
-	s.Require().NoError(err)
-
-	_, err = s.client.AuthIdentityChannel.Create().
-		SetIdentityID(identity.ID).
-		SetProviderType("wechat").
-		SetProviderKey("wechat").
-		SetChannel("open").
-		SetChannelAppID("app-id").
-		SetChannelSubject("openid-123").
+		SetProviderType("email").
+		SetProviderKey("email").
+		SetProviderSubject("delete-auth-identity@test.com").
 		Save(s.ctx)
 	s.Require().NoError(err)
 
@@ -200,10 +187,6 @@ func (s *UserRepoSuite) TestDeleteRemovesAuthIdentitiesAndChannels() {
 	identityCount, err := s.client.AuthIdentity.Query().Where(authidentity.UserIDEQ(user.ID)).Count(s.ctx)
 	s.Require().NoError(err)
 	s.Require().Zero(identityCount)
-
-	channelCount, err := s.client.AuthIdentityChannel.Query().Where(authidentitychannel.IdentityIDEQ(identity.ID)).Count(s.ctx)
-	s.Require().NoError(err)
-	s.Require().Zero(channelCount)
 }
 
 // --- List / ListWithFilters ---

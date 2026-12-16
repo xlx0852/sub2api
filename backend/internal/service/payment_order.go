@@ -632,16 +632,14 @@ func (s *PaymentService) getWeChatPaymentOAuthCredential(ctx context.Context) (s
 			"wechat in-app payment requires a complete WeChat MP OAuth credential",
 		)
 	}
-	cfg, err := (&SettingService{settingRepo: s.configService.settingRepo}).GetWeChatConnectOAuthConfig(ctx)
-	appID := strings.TrimSpace(cfg.AppIDForMode("mp"))
-	appSecret := strings.TrimSpace(cfg.AppSecretForMode("mp"))
-	if err != nil || !cfg.SupportsMode("mp") || appID == "" || appSecret == "" {
+	cfg, err := s.configService.GetWeChatPaymentOAuthConfig(ctx)
+	if err != nil || cfg.MPAppID == "" || cfg.MPAppSecret == "" {
 		return "", "", infraerrors.ServiceUnavailable(
 			"WECHAT_PAYMENT_MP_NOT_CONFIGURED",
 			"wechat in-app payment requires a complete WeChat MP OAuth credential",
 		)
 	}
-	return appID, appSecret, nil
+	return cfg.MPAppID, cfg.MPAppSecret, nil
 }
 
 func classifyCreatePaymentError(req CreateOrderRequest, providerKey string, err error) error {

@@ -14,7 +14,6 @@ const authStore = vi.hoisted(() => ({
   checkAuth: vi.fn(),
   isAuthenticated: true,
   isAdmin: false,
-  hasPendingAuthSession: false,
 }))
 
 const appStore = vi.hoisted(() => ({

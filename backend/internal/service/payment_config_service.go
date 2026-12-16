@@ -157,11 +157,31 @@ type PaymentConfigService struct {
 	entClient     *dbent.Client
 	settingRepo   SettingRepository
 	encryptionKey []byte
+	weChatPayment WeChatPaymentOAuthConfig
 }
 
 // NewPaymentConfigService creates a new PaymentConfigService.
 func NewPaymentConfigService(entClient *dbent.Client, settingRepo SettingRepository, encryptionKey []byte) *PaymentConfigService {
 	return &PaymentConfigService{entClient: entClient, settingRepo: settingRepo, encryptionKey: encryptionKey}
+}
+
+// SetWeChatPaymentOAuthConfig stores the minimal WeChat MP OAuth credential
+// used for in-app JSAPI payment OpenID acquisition.
+func (s *PaymentConfigService) SetWeChatPaymentOAuthConfig(cfg WeChatPaymentOAuthConfig) {
+	if s != nil {
+		s.weChatPayment = cfg
+	}
+}
+
+// GetWeChatPaymentOAuthConfig returns the configured WeChat payment OAuth credential.
+func (s *PaymentConfigService) GetWeChatPaymentOAuthConfig(_ context.Context) (WeChatPaymentOAuthConfig, error) {
+	if s == nil || s.weChatPayment.MPAppID == "" || s.weChatPayment.MPAppSecret == "" {
+		return WeChatPaymentOAuthConfig{}, infraerrors.ServiceUnavailable(
+			"WECHAT_PAYMENT_MP_NOT_CONFIGURED",
+			"wechat in-app payment requires a complete WeChat MP OAuth credential",
+		)
+	}
+	return s.weChatPayment, nil
 }
 
 // IsPaymentEnabled returns whether the payment system is enabled.

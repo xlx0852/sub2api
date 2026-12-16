@@ -14,27 +14,6 @@ func TestAuthIdentityFoundationForeignKeyOnDeleteActions(t *testing.T) {
 		entschema.Cascade,
 		findForeignKeyBySymbol(t, AuthIdentitiesTable, "auth_identities_users_auth_identities").OnDelete,
 	)
-	require.Equal(
-		t,
-		entschema.Cascade,
-		findForeignKeyBySymbol(t, AuthIdentityChannelsTable, "auth_identity_channels_auth_identities_channels").OnDelete,
-	)
-	require.Equal(
-		t,
-		entschema.Cascade,
-		findForeignKeyBySymbol(t, IdentityAdoptionDecisionsTable, "identity_adoption_decisions_pending_auth_sessions_adoption_decision").OnDelete,
-	)
-
-	require.Equal(
-		t,
-		entschema.SetNull,
-		findForeignKeyBySymbol(t, PendingAuthSessionsTable, "pending_auth_sessions_users_pending_auth_sessions").OnDelete,
-	)
-	require.Equal(
-		t,
-		entschema.SetNull,
-		findForeignKeyBySymbol(t, IdentityAdoptionDecisionsTable, "identity_adoption_decisions_auth_identities_adoption_decisions").OnDelete,
-	)
 }
 
 func TestPaymentOrdersOutTradeNoPartialUniqueIndex(t *testing.T) {

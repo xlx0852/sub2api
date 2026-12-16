@@ -16,15 +16,12 @@ import (
 	"github.com/Wei-Shaw/sub2api/ent/accountgroup"
 	"github.com/Wei-Shaw/sub2api/ent/apikey"
 	"github.com/Wei-Shaw/sub2api/ent/authidentity"
-	"github.com/Wei-Shaw/sub2api/ent/authidentitychannel"
 	"github.com/Wei-Shaw/sub2api/ent/errorpassthroughrule"
 	"github.com/Wei-Shaw/sub2api/ent/group"
 	"github.com/Wei-Shaw/sub2api/ent/idempotencyrecord"
-	"github.com/Wei-Shaw/sub2api/ent/identityadoptiondecision"
 	"github.com/Wei-Shaw/sub2api/ent/paymentauditlog"
 	"github.com/Wei-Shaw/sub2api/ent/paymentorder"
 	"github.com/Wei-Shaw/sub2api/ent/paymentproviderinstance"
-	"github.com/Wei-Shaw/sub2api/ent/pendingauthsession"
 	"github.com/Wei-Shaw/sub2api/ent/proxy"
 	"github.com/Wei-Shaw/sub2api/ent/redeemcode"
 	"github.com/Wei-Shaw/sub2api/ent/securitysecret"
@@ -97,31 +94,28 @@ var (
 func checkColumn(t, c string) error {
 	initCheck.Do(func() {
 		columnCheck = sql.NewColumnCheck(map[string]func(string) bool{
-			apikey.Table:                   apikey.ValidColumn,
-			account.Table:                  account.ValidColumn,
-			accountgroup.Table:             accountgroup.ValidColumn,
-			authidentity.Table:             authidentity.ValidColumn,
-			authidentitychannel.Table:      authidentitychannel.ValidColumn,
-			errorpassthroughrule.Table:     errorpassthroughrule.ValidColumn,
-			group.Table:                    group.ValidColumn,
-			idempotencyrecord.Table:        idempotencyrecord.ValidColumn,
-			identityadoptiondecision.Table: identityadoptiondecision.ValidColumn,
-			paymentauditlog.Table:          paymentauditlog.ValidColumn,
-			paymentorder.Table:             paymentorder.ValidColumn,
-			paymentproviderinstance.Table:  paymentproviderinstance.ValidColumn,
-			pendingauthsession.Table:       pendingauthsession.ValidColumn,
-			proxy.Table:                    proxy.ValidColumn,
-			redeemcode.Table:               redeemcode.ValidColumn,
-			securitysecret.Table:           securitysecret.ValidColumn,
-			setting.Table:                  setting.ValidColumn,
-			tlsfingerprintprofile.Table:    tlsfingerprintprofile.ValidColumn,
-			usagecleanuptask.Table:         usagecleanuptask.ValidColumn,
-			usagelog.Table:                 usagelog.ValidColumn,
-			user.Table:                     user.ValidColumn,
-			userallowedgroup.Table:         userallowedgroup.ValidColumn,
-			userattributedefinition.Table:  userattributedefinition.ValidColumn,
-			userattributevalue.Table:       userattributevalue.ValidColumn,
-			userplatformquota.Table:        userplatformquota.ValidColumn,
+			apikey.Table:                  apikey.ValidColumn,
+			account.Table:                 account.ValidColumn,
+			accountgroup.Table:            accountgroup.ValidColumn,
+			authidentity.Table:            authidentity.ValidColumn,
+			errorpassthroughrule.Table:    errorpassthroughrule.ValidColumn,
+			group.Table:                   group.ValidColumn,
+			idempotencyrecord.Table:       idempotencyrecord.ValidColumn,
+			paymentauditlog.Table:         paymentauditlog.ValidColumn,
+			paymentorder.Table:            paymentorder.ValidColumn,
+			paymentproviderinstance.Table: paymentproviderinstance.ValidColumn,
+			proxy.Table:                   proxy.ValidColumn,
+			redeemcode.Table:              redeemcode.ValidColumn,
+			securitysecret.Table:          securitysecret.ValidColumn,
+			setting.Table:                 setting.ValidColumn,
+			tlsfingerprintprofile.Table:   tlsfingerprintprofile.ValidColumn,
+			usagecleanuptask.Table:        usagecleanuptask.ValidColumn,
+			usagelog.Table:                usagelog.ValidColumn,
+			user.Table:                    user.ValidColumn,
+			userallowedgroup.Table:        userallowedgroup.ValidColumn,
+			userattributedefinition.Table: userattributedefinition.ValidColumn,
+			userattributevalue.Table:      userattributevalue.ValidColumn,
+			userplatformquota.Table:       userplatformquota.ValidColumn,
 		})
 	})
 	return columnCheck(t, c)

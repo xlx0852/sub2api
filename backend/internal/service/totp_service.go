@@ -359,30 +359,6 @@ func (s *TotpService) VerifyCode(ctx context.Context, userID int64, code string)
 
 // CreateLoginSession creates a temporary login session for 2FA
 func (s *TotpService) CreateLoginSession(ctx context.Context, userID int64, email string) (string, error) {
-	return s.createLoginSession(ctx, userID, email, nil)
-}
-
-// CreatePendingOAuthBindLoginSession creates a temporary 2FA session that will
-// finalize a pending OAuth bind after the TOTP code is verified.
-func (s *TotpService) CreatePendingOAuthBindLoginSession(
-	ctx context.Context,
-	userID int64,
-	email string,
-	pendingSessionToken string,
-	browserSessionKey string,
-) (string, error) {
-	return s.createLoginSession(ctx, userID, email, &PendingOAuthBindLoginSession{
-		PendingSessionToken: pendingSessionToken,
-		BrowserSessionKey:   browserSessionKey,
-	})
-}
-
-func (s *TotpService) createLoginSession(
-	ctx context.Context,
-	userID int64,
-	email string,
-	pendingOAuthBind *PendingOAuthBindLoginSession,
-) (string, error) {
 	// Generate a random temp token
 	tempToken, err := generateRandomToken(32)
 	if err != nil {
@@ -390,10 +366,9 @@ func (s *TotpService) createLoginSession(
 	}
 
 	session := &TotpLoginSession{
-		UserID:           userID,
-		Email:            email,
-		TokenExpiry:      time.Now().Add(totpLoginTTL),
-		PendingOAuthBind: pendingOAuthBind,
+		UserID:      userID,
+		Email:       email,
+		TokenExpiry: time.Now().Add(totpLoginTTL),
 	}
 
 	if err := s.cache.SetLoginSession(ctx, tempToken, session, totpLoginTTL); err != nil {

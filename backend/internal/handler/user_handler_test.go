@@ -22,7 +22,6 @@ import (
 type userHandlerRepoStub struct {
 	user       *service.User
 	identities []service.UserAuthIdentityRecord
-	unbound    []string
 }
 
 func (s *userHandlerRepoStub) Create(context.Context, *service.User) error { return nil }
@@ -126,18 +125,6 @@ func (s *userHandlerRepoStub) ListUserAuthIdentities(context.Context, int64) ([]
 	copy(out, s.identities)
 	return out, nil
 }
-func (s *userHandlerRepoStub) UnbindUserAuthProvider(_ context.Context, _ int64, provider string) error {
-	s.unbound = append(s.unbound, provider)
-	filtered := s.identities[:0]
-	for _, identity := range s.identities {
-		if identity.ProviderType == provider {
-			continue
-		}
-		filtered = append(filtered, identity)
-	}
-	s.identities = append([]service.UserAuthIdentityRecord(nil), filtered...)
-	return nil
-}
 
 func TestUserHandlerUpdateProfileReturnsAvatarURL(t *testing.T) {
 	gin.SetMode(gin.TestMode)
@@ -177,7 +164,7 @@ func TestUserHandlerUpdateProfileReturnsAvatarURL(t *testing.T) {
 	require.Equal(t, "handler-avatar", resp.Data.Username)
 }
 
-func TestUserHandlerGetProfileReturnsIdentitySummaries(t *testing.T) {
+func TestUserHandlerGetProfileReturnsEmailIdentitySummary(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
 	verifiedAt := time.Date(2026, 4, 20, 8, 30, 0, 0, time.UTC)
@@ -191,21 +178,10 @@ func TestUserHandlerGetProfileReturnsIdentitySummaries(t *testing.T) {
 		},
 		identities: []service.UserAuthIdentityRecord{
 			{
-				ProviderType:    "linuxdo",
-				ProviderKey:     "linuxdo",
-				ProviderSubject: "linuxdo-subject-123456",
+				ProviderType:    "email",
+				ProviderKey:     "email",
+				ProviderSubject: "identity@example.com",
 				VerifiedAt:      &verifiedAt,
-				Metadata: map[string]any{
-					"username": "linuxdo-handle",
-				},
-			},
-			{
-				ProviderType:    "oidc",
-				ProviderKey:     "https://issuer.example.com",
-				ProviderSubject: "oidc-user-abc",
-				Metadata: map[string]any{
-					"suggested_display_name": "OIDC Display",
-				},
 			},
 		},
 	}
@@ -221,74 +197,51 @@ func TestUserHandlerGetProfileReturnsIdentitySummaries(t *testing.T) {
 	require.Equal(t, http.StatusOK, recorder.Code)
 
 	var resp struct {
-		Code int `json:"code"`
-		Data struct {
-			Identities struct {
-				Email struct {
-					Bound       bool   `json:"bound"`
-					BoundCount  int    `json:"bound_count"`
-					DisplayName string `json:"display_name"`
-				} `json:"email"`
-				LinuxDo struct {
-					Bound       bool   `json:"bound"`
-					BoundCount  int    `json:"bound_count"`
-					DisplayName string `json:"display_name"`
-					ProviderKey string `json:"provider_key"`
-				} `json:"linuxdo"`
-				OIDC struct {
-					Bound       bool   `json:"bound"`
-					DisplayName string `json:"display_name"`
-					ProviderKey string `json:"provider_key"`
-				} `json:"oidc"`
-				WeChat struct {
-					Bound         bool   `json:"bound"`
-					CanBind       bool   `json:"can_bind"`
-					BindStartPath string `json:"bind_start_path"`
-				} `json:"wechat"`
-			} `json:"identities"`
-		} `json:"data"`
+		Code int            `json:"code"`
+		Data map[string]any `json:"data"`
 	}
 	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &resp))
 	require.Equal(t, 0, resp.Code)
-	require.True(t, resp.Data.Identities.Email.Bound)
-	require.Equal(t, 1, resp.Data.Identities.Email.BoundCount)
-	require.Equal(t, "identity@example.com", resp.Data.Identities.Email.DisplayName)
-	require.True(t, resp.Data.Identities.LinuxDo.Bound)
-	require.Equal(t, 1, resp.Data.Identities.LinuxDo.BoundCount)
-	require.Equal(t, "linuxdo-handle", resp.Data.Identities.LinuxDo.DisplayName)
-	require.Equal(t, "linuxdo", resp.Data.Identities.LinuxDo.ProviderKey)
-	require.True(t, resp.Data.Identities.OIDC.Bound)
-	require.Equal(t, "OIDC Display", resp.Data.Identities.OIDC.DisplayName)
-	require.Equal(t, "https://issuer.example.com", resp.Data.Identities.OIDC.ProviderKey)
-	require.False(t, resp.Data.Identities.WeChat.Bound)
-	require.True(t, resp.Data.Identities.WeChat.CanBind)
-	require.Contains(t, resp.Data.Identities.WeChat.BindStartPath, "/api/v1/auth/oauth/wechat/bind/start")
+	require.Equal(t, true, resp.Data["email_bound"])
+
+	identities, ok := resp.Data["identities"].(map[string]any)
+	require.True(t, ok)
+	emailIdentity, ok := identities["email"].(map[string]any)
+	require.True(t, ok)
+	require.Equal(t, true, emailIdentity["bound"])
+	require.Equal(t, float64(1), emailIdentity["bound_count"])
+	require.Equal(t, "identity@example.com", emailIdentity["display_name"])
+	for _, removed := range []string{"linuxdo", "oidc", "wechat", "dingtalk"} {
+		require.NotContains(t, identities, removed)
+	}
+	for _, removed := range []string{"linuxdo_bound", "oidc_bound", "wechat_bound", "dingtalk_bound", "auth_bindings", "identity_bindings", "profile_sources", "avatar_source"} {
+		require.NotContains(t, resp.Data, removed)
+	}
 }
 
-func TestUserHandlerGetProfileReturnsLegacyCompatibilityFields(t *testing.T) {
+func TestUserHandlerGetProfileIgnoresLegacyThirdPartyIdentityRecords(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
-	verifiedAt := time.Date(2026, 4, 20, 8, 30, 0, 0, time.UTC)
 	repo := &userHandlerRepoStub{
 		user: &service.User{
 			ID:           21,
 			Email:        "legacy-profile@example.com",
-			Username:     "linuxdo-handle",
+			Username:     "legacy-profile",
 			Role:         service.RoleUser,
 			Status:       service.StatusActive,
-			AvatarURL:    "https://cdn.example.com/linuxdo.png",
+			AvatarURL:    "https://cdn.example.com/avatar.png",
 			AvatarSource: "remote_url",
 		},
 		identities: []service.UserAuthIdentityRecord{
 			{
+				ProviderType:    "email",
+				ProviderKey:     "email",
+				ProviderSubject: "legacy-profile@example.com",
+			},
+			{
 				ProviderType:    "linuxdo",
 				ProviderKey:     "linuxdo",
 				ProviderSubject: "linuxdo-subject-21",
-				VerifiedAt:      &verifiedAt,
-				Metadata: map[string]any{
-					"username":   "linuxdo-handle",
-					"avatar_url": "https://cdn.example.com/linuxdo.png",
-				},
 			},
 		},
 	}
@@ -310,87 +263,14 @@ func TestUserHandlerGetProfileReturnsLegacyCompatibilityFields(t *testing.T) {
 	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &resp))
 	require.Equal(t, 0, resp.Code)
 	require.Equal(t, true, resp.Data["email_bound"])
-	require.Equal(t, true, resp.Data["linuxdo_bound"])
-	require.Equal(t, false, resp.Data["oidc_bound"])
-	require.Equal(t, false, resp.Data["wechat_bound"])
-	require.Equal(t, "https://cdn.example.com/linuxdo.png", resp.Data["avatar_url"])
-
-	avatarSource, ok := resp.Data["avatar_source"].(map[string]any)
+	require.Equal(t, "https://cdn.example.com/avatar.png", resp.Data["avatar_url"])
+	identities, ok := resp.Data["identities"].(map[string]any)
 	require.True(t, ok)
-	require.Equal(t, "linuxdo", avatarSource["provider"])
-	require.Equal(t, "linuxdo", avatarSource["source"])
-
-	authBindings, ok := resp.Data["auth_bindings"].(map[string]any)
-	require.True(t, ok)
-	linuxdoBinding, ok := authBindings["linuxdo"].(map[string]any)
-	require.True(t, ok)
-	require.Equal(t, true, linuxdoBinding["bound"])
-	require.Equal(t, "linuxdo", linuxdoBinding["provider"])
-
-	identityBindings, ok := resp.Data["identity_bindings"].(map[string]any)
-	require.True(t, ok)
-	emailBinding, ok := identityBindings["email"].(map[string]any)
-	require.True(t, ok)
-	require.Equal(t, true, emailBinding["bound"])
-	require.Equal(t, "profile.authBindings.notes.emailManagedFromProfile", emailBinding["note_key"])
-
-	linuxdoCompatBinding, ok := identityBindings["linuxdo"].(map[string]any)
-	require.True(t, ok)
-	require.Equal(t, "profile.authBindings.notes.canUnbind", linuxdoCompatBinding["note_key"])
-
-	profileSources, ok := resp.Data["profile_sources"].(map[string]any)
-	require.True(t, ok)
-	usernameSource, ok := profileSources["username"].(map[string]any)
-	require.True(t, ok)
-	require.Equal(t, "linuxdo", usernameSource["provider"])
-	require.Equal(t, "linuxdo", usernameSource["source"])
-}
-
-func TestUserHandlerGetProfileDoesNotInferEditedProfileSourcesWithoutMatchingIdentityMetadata(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-
-	repo := &userHandlerRepoStub{
-		user: &service.User{
-			ID:           22,
-			Email:        "edited-profile@example.com",
-			Username:     "custom-name",
-			Role:         service.RoleUser,
-			Status:       service.StatusActive,
-			AvatarURL:    "https://cdn.example.com/custom.png",
-			AvatarSource: "remote_url",
-		},
-		identities: []service.UserAuthIdentityRecord{
-			{
-				ProviderType:    "linuxdo",
-				ProviderKey:     "linuxdo",
-				ProviderSubject: "linuxdo-subject-22",
-				Metadata: map[string]any{
-					"username":   "linuxdo-handle",
-					"avatar_url": "https://cdn.example.com/linuxdo.png",
-				},
-			},
-		},
+	require.Contains(t, identities, "email")
+	require.NotContains(t, identities, "linuxdo")
+	for _, removed := range []string{"linuxdo_bound", "oidc_bound", "wechat_bound", "dingtalk_bound", "auth_bindings", "identity_bindings", "profile_sources", "avatar_source"} {
+		require.NotContains(t, resp.Data, removed)
 	}
-	handler := NewUserHandler(service.NewUserService(repo, nil, nil, nil), nil, nil, nil, nil, nil)
-
-	recorder := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(recorder)
-	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/user/profile", nil)
-	c.Set(string(middleware2.ContextKeyUser), middleware2.AuthSubject{UserID: 22})
-
-	handler.GetProfile(c)
-
-	require.Equal(t, http.StatusOK, recorder.Code)
-
-	var resp struct {
-		Code int            `json:"code"`
-		Data map[string]any `json:"data"`
-	}
-	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &resp))
-	require.Equal(t, 0, resp.Code)
-	require.NotContains(t, resp.Data, "avatar_source")
-	require.NotContains(t, resp.Data, "username_source")
-	require.NotContains(t, resp.Data, "profile_sources")
 }
 
 type userHandlerEmailCacheStub struct {
@@ -520,7 +400,7 @@ func TestUserHandlerBindEmailIdentityReturnsProfileResponse(t *testing.T) {
 		},
 	}
 	emailService := service.NewEmailService(nil, emailCache)
-	authService := service.NewAuthService(nil, repo, nil, nil, cfg, nil, emailService, nil, nil, nil, nil, nil, nil)
+	authService := service.NewAuthService(nil, repo, nil, nil, cfg, nil, emailService, nil, nil, nil, nil)
 	handler := NewUserHandler(service.NewUserService(repo, nil, nil, nil), authService, nil, nil, nil, nil)
 
 	body := []byte(`{"email":"new@example.com","verify_code":"123456","password":"new-password"}`)
@@ -546,152 +426,6 @@ func TestUserHandlerBindEmailIdentityReturnsProfileResponse(t *testing.T) {
 	require.Equal(t, 0, resp.Code)
 	require.Equal(t, "new@example.com", resp.Data.Email)
 	require.True(t, resp.Data.EmailBound)
-}
-
-func TestUserHandlerUnbindIdentityReturnsUpdatedProfile(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-
-	repo := &userHandlerRepoStub{
-		user: &service.User{
-			ID:       21,
-			Email:    "identity@example.com",
-			Username: "identity-user",
-			Role:     service.RoleUser,
-			Status:   service.StatusActive,
-		},
-		identities: []service.UserAuthIdentityRecord{
-			{
-				ProviderType:    "email",
-				ProviderKey:     "email",
-				ProviderSubject: "identity@example.com",
-			},
-			{
-				ProviderType:    "linuxdo",
-				ProviderKey:     "linuxdo",
-				ProviderSubject: "linuxdo-subject-21",
-				Metadata: map[string]any{
-					"username": "linuxdo-handle",
-				},
-			},
-		},
-	}
-	handler := NewUserHandler(service.NewUserService(repo, nil, nil, nil), nil, nil, nil, nil, nil)
-
-	recorder := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(recorder)
-	c.Request = httptest.NewRequest(http.MethodDelete, "/api/v1/user/account-bindings/linuxdo", nil)
-	c.Set(string(middleware2.ContextKeyUser), middleware2.AuthSubject{UserID: 21})
-	c.Params = gin.Params{{Key: "provider", Value: "linuxdo"}}
-
-	handler.UnbindIdentity(c)
-
-	require.Equal(t, http.StatusOK, recorder.Code)
-	require.Equal(t, []string{"linuxdo"}, repo.unbound)
-
-	var resp struct {
-		Code int            `json:"code"`
-		Data map[string]any `json:"data"`
-	}
-	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &resp))
-	require.Equal(t, 0, resp.Code)
-
-	authBindings, ok := resp.Data["auth_bindings"].(map[string]any)
-	require.True(t, ok)
-	linuxdoBinding, ok := authBindings["linuxdo"].(map[string]any)
-	require.True(t, ok)
-	require.Equal(t, false, linuxdoBinding["bound"])
-}
-
-func TestUserHandlerUnbindIdentityRevokesAllUserSessionsWhenAuthServiceConfigured(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-
-	repo := &userHandlerRepoStub{
-		user: &service.User{
-			ID:           23,
-			Email:        "identity@example.com",
-			Username:     "identity-user",
-			Role:         service.RoleUser,
-			Status:       service.StatusActive,
-			TokenVersion: 4,
-		},
-		identities: []service.UserAuthIdentityRecord{
-			{
-				ProviderType:    "email",
-				ProviderKey:     "email",
-				ProviderSubject: "identity@example.com",
-			},
-			{
-				ProviderType:    "linuxdo",
-				ProviderKey:     "linuxdo",
-				ProviderSubject: "linuxdo-subject-23",
-			},
-		},
-	}
-	refreshTokenCache := &userHandlerRefreshTokenCacheStub{}
-	cfg := &config.Config{
-		JWT: config.JWTConfig{
-			Secret:     "test-secret",
-			ExpireHour: 1,
-		},
-	}
-	authService := service.NewAuthService(nil, repo, nil, refreshTokenCache, cfg, nil, nil, nil, nil, nil, nil, nil, nil)
-	handler := NewUserHandler(service.NewUserService(repo, nil, nil, nil), authService, nil, nil, nil, nil)
-
-	recorder := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(recorder)
-	c.Request = httptest.NewRequest(http.MethodDelete, "/api/v1/user/account-bindings/linuxdo", nil)
-	c.Set(string(middleware2.ContextKeyUser), middleware2.AuthSubject{UserID: 23})
-	c.Params = gin.Params{{Key: "provider", Value: "linuxdo"}}
-
-	handler.UnbindIdentity(c)
-
-	require.Equal(t, http.StatusOK, recorder.Code)
-	require.Equal(t, []int64{23}, refreshTokenCache.revokedUserIDs)
-	require.Equal(t, int64(5), repo.user.TokenVersion)
-}
-
-func TestUserHandlerUnbindIdentityDoesNotRevokeSessionsWhenNothingWasUnbound(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-
-	repo := &userHandlerRepoStub{
-		user: &service.User{
-			ID:           24,
-			Email:        "identity@example.com",
-			Username:     "identity-user",
-			Role:         service.RoleUser,
-			Status:       service.StatusActive,
-			TokenVersion: 4,
-		},
-		identities: []service.UserAuthIdentityRecord{
-			{
-				ProviderType:    "email",
-				ProviderKey:     "email",
-				ProviderSubject: "identity@example.com",
-			},
-		},
-	}
-	refreshTokenCache := &userHandlerRefreshTokenCacheStub{}
-	cfg := &config.Config{
-		JWT: config.JWTConfig{
-			Secret:     "test-secret",
-			ExpireHour: 1,
-		},
-	}
-	authService := service.NewAuthService(nil, repo, nil, refreshTokenCache, cfg, nil, nil, nil, nil, nil, nil, nil, nil)
-	handler := NewUserHandler(service.NewUserService(repo, nil, nil, nil), authService, nil, nil, nil, nil)
-
-	recorder := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(recorder)
-	c.Request = httptest.NewRequest(http.MethodDelete, "/api/v1/user/account-bindings/linuxdo", nil)
-	c.Set(string(middleware2.ContextKeyUser), middleware2.AuthSubject{UserID: 24})
-	c.Params = gin.Params{{Key: "provider", Value: "linuxdo"}}
-
-	handler.UnbindIdentity(c)
-
-	require.Equal(t, http.StatusOK, recorder.Code)
-	require.Empty(t, repo.unbound)
-	require.Empty(t, refreshTokenCache.revokedUserIDs)
-	require.Equal(t, int64(4), repo.user.TokenVersion)
 }
 
 func TestUserHandlerBindEmailIdentityRejectsWrongCurrentPasswordForBoundEmail(t *testing.T) {
@@ -721,7 +455,7 @@ func TestUserHandlerBindEmailIdentityRejectsWrongCurrentPasswordForBoundEmail(t 
 		},
 	}
 	emailService := service.NewEmailService(nil, emailCache)
-	authService := service.NewAuthService(nil, repo, nil, nil, cfg, nil, emailService, nil, nil, nil, nil, nil, nil)
+	authService := service.NewAuthService(nil, repo, nil, nil, cfg, nil, emailService, nil, nil, nil, nil)
 	handler := NewUserHandler(service.NewUserService(repo, nil, nil, nil), authService, nil, nil, nil, nil)
 
 	body := []byte(`{"email":"new@example.com","verify_code":"123456","password":"wrong-password"}`)
@@ -745,48 +479,4 @@ func TestUserHandlerBindEmailIdentityRejectsWrongCurrentPasswordForBoundEmail(t 
 	require.Equal(t, "PASSWORD_INCORRECT", resp.Reason)
 	require.Equal(t, "current password is incorrect", resp.Message)
 	require.Equal(t, "current@example.com", repo.user.Email)
-}
-
-func TestUserHandlerStartIdentityBindingReturnsAuthorizeURL(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-
-	repo := &userHandlerRepoStub{
-		user: &service.User{
-			ID:       11,
-			Email:    "identity@example.com",
-			Username: "identity-user",
-			Role:     service.RoleUser,
-			Status:   service.StatusActive,
-		},
-	}
-	handler := NewUserHandler(service.NewUserService(repo, nil, nil, nil), nil, nil, nil, nil, nil)
-
-	body := []byte(`{"provider":"wechat","redirect_to":"/settings/profile"}`)
-	recorder := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(recorder)
-	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/user/auth-identities/bind/start", bytes.NewReader(body))
-	c.Request.Header.Set("Content-Type", "application/json")
-	c.Set(string(middleware2.ContextKeyUser), middleware2.AuthSubject{UserID: 11})
-
-	handler.StartIdentityBinding(c)
-
-	require.Equal(t, http.StatusOK, recorder.Code)
-
-	var resp struct {
-		Code int `json:"code"`
-		Data struct {
-			Provider           string `json:"provider"`
-			AuthorizeURL       string `json:"authorize_url"`
-			Method             string `json:"method"`
-			UseBrowserRedirect bool   `json:"use_browser_redirect"`
-		} `json:"data"`
-	}
-	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &resp))
-	require.Equal(t, 0, resp.Code)
-	require.Equal(t, "wechat", resp.Data.Provider)
-	require.Equal(t, "GET", resp.Data.Method)
-	require.True(t, resp.Data.UseBrowserRedirect)
-	require.Contains(t, resp.Data.AuthorizeURL, "/api/v1/auth/oauth/wechat/bind/start")
-	require.Contains(t, resp.Data.AuthorizeURL, "intent=bind_current_user")
-	require.Contains(t, resp.Data.AuthorizeURL, "redirect=%2Fsettings%2Fprofile")
 }

@@ -4,7 +4,6 @@ import (
 	"context"
 	"log/slog"
 	"strings"
-	"sync"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/handler/dto"
@@ -26,9 +25,6 @@ type AuthHandler struct {
 	redeemService        *service.RedeemService
 	totpService          *service.TotpService
 	userAttributeService *service.UserAttributeService
-
-	dingTalkClientInstance *DingTalkClient
-	dingTalkClientMu       sync.Mutex
 }
 
 // NewAuthHandler creates a new AuthHandler
@@ -329,69 +325,10 @@ func (h *AuthHandler) Login2FA(c *gin.Context) {
 		return
 	}
 
-	if session.PendingOAuthBind != nil {
-		pendingSvc, err := h.pendingIdentityService()
-		if err != nil {
-			response.ErrorFrom(c, err)
-			return
-		}
-
-		pendingSession, err := pendingSvc.GetBrowserSession(
-			c.Request.Context(),
-			session.PendingOAuthBind.PendingSessionToken,
-			session.PendingOAuthBind.BrowserSessionKey,
-		)
-		if err != nil {
-			response.ErrorFrom(c, err)
-			return
-		}
-
-		decision, err := h.ensurePendingOAuthAdoptionDecision(c, pendingSession.ID, oauthAdoptionDecisionRequest{})
-		if err != nil {
-			response.ErrorFrom(c, err)
-			return
-		}
-		if err := applyPendingOAuthBinding(
-			c.Request.Context(),
-			h.entClient(),
-			h.authService,
-			h.userService,
-			pendingSession,
-			decision,
-			&user.ID,
-			true,
-			true,
-		); err != nil {
-			response.ErrorFrom(c, infraerrors.InternalServer("PENDING_AUTH_BIND_APPLY_FAILED", "failed to bind pending oauth identity").WithCause(err))
-			return
-		}
-		if _, err := pendingSvc.ConsumeBrowserSession(
-			c.Request.Context(),
-			pendingSession.SessionToken,
-			pendingSession.BrowserSessionKey,
-		); err != nil {
-			response.ErrorFrom(c, err)
-			return
-		}
-
-		secureCookie := isRequestHTTPS(c)
-		clearOAuthPendingSessionCookie(c, secureCookie)
-		clearOAuthPendingBrowserCookie(c, secureCookie)
-		h.authService.RecordSuccessfulLogin(c.Request.Context(), user.ID)
-
-		user, err = h.userService.GetByID(c.Request.Context(), session.UserID)
-		if err != nil {
-			response.ErrorFrom(c, err)
-			return
-		}
-	}
-
 	// Delete the login session (only after all checks pass)
 	_ = h.totpService.DeleteLoginSession(c.Request.Context(), req.TempToken)
 
-	if session.PendingOAuthBind == nil {
-		h.authService.RecordSuccessfulLogin(c.Request.Context(), user.ID)
-	}
+	h.authService.RecordSuccessfulLogin(c.Request.Context(), user.ID)
 
 	h.respondWithTokenPair(c, user)
 }
@@ -635,9 +572,6 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 			// 不影响登出流程
 		}
 	}
-	h.consumePendingOAuthSessionOnLogout(c)
-	clearOAuthLogoutCookies(c)
-
 	response.Success(c, LogoutResponse{
 		Message: "Logged out successfully",
 	})

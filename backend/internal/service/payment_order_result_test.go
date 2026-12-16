@@ -226,15 +226,7 @@ func TestComputeValidityDaysSupportsSingularAndPluralUnits(t *testing.T) {
 func TestMaybeBuildWeChatOAuthRequiredResponse(t *testing.T) {
 	t.Setenv("PAYMENT_RESUME_SIGNING_KEY", "0123456789abcdef0123456789abcdef")
 
-	svc := newWeChatPaymentOAuthTestService(map[string]string{
-		SettingKeyWeChatConnectEnabled:             "true",
-		SettingKeyWeChatConnectAppID:               "wx123456",
-		SettingKeyWeChatConnectAppSecret:           "wechat-secret",
-		SettingKeyWeChatConnectMode:                "mp",
-		SettingKeyWeChatConnectScopes:              "snsapi_base",
-		SettingKeyWeChatConnectRedirectURL:         "https://api.example.com/api/v1/auth/oauth/wechat/callback",
-		SettingKeyWeChatConnectFrontendRedirectURL: "/auth/wechat/callback",
-	})
+	svc := newWeChatPaymentOAuthTestService("wx123456", "wechat-secret")
 
 	resp, err := svc.maybeBuildWeChatOAuthRequiredResponse(context.Background(), CreateOrderRequest{
 		Amount:          12.5,
@@ -270,9 +262,9 @@ func TestMaybeBuildWeChatOAuthRequiredResponse(t *testing.T) {
 }
 
 func TestMaybeBuildWeChatOAuthRequiredResponseRequiresMPConfigInWeChat(t *testing.T) {
-	t.Parallel()
+	t.Setenv("PAYMENT_RESUME_SIGNING_KEY", "0123456789abcdef0123456789abcdef")
 
-	svc := newWeChatPaymentOAuthTestService(nil)
+	svc := newWeChatPaymentOAuthTestService("", "")
 
 	resp, err := svc.maybeBuildWeChatOAuthRequiredResponse(context.Background(), CreateOrderRequest{
 		Amount:          12.5,
@@ -295,19 +287,15 @@ func TestMaybeBuildWeChatOAuthRequiredResponseRequiresMPConfigInWeChat(t *testin
 }
 
 func TestMaybeBuildWeChatOAuthRequiredResponseRequiresResumeSigningKey(t *testing.T) {
-	t.Parallel()
+	t.Setenv("PAYMENT_RESUME_SIGNING_KEY", "")
 
 	svc := &PaymentService{
 		configService: &PaymentConfigService{
-			settingRepo: &paymentConfigSettingRepoStub{values: map[string]string{
-				SettingKeyWeChatConnectEnabled:             "true",
-				SettingKeyWeChatConnectAppID:               "wx123456",
-				SettingKeyWeChatConnectAppSecret:           "wechat-secret",
-				SettingKeyWeChatConnectMode:                "mp",
-				SettingKeyWeChatConnectScopes:              "snsapi_base",
-				SettingKeyWeChatConnectRedirectURL:         "https://api.example.com/api/v1/auth/oauth/wechat/callback",
-				SettingKeyWeChatConnectFrontendRedirectURL: "/auth/wechat/callback",
-			}},
+			settingRepo: &paymentConfigSettingRepoStub{values: map[string]string{}},
+			weChatPayment: WeChatPaymentOAuthConfig{
+				MPAppID:     "wx123456",
+				MPAppSecret: "wechat-secret",
+			},
 			// Intentionally missing payment resume signing key.
 			encryptionKey: nil,
 		},
@@ -334,17 +322,15 @@ func TestMaybeBuildWeChatOAuthRequiredResponseRequiresResumeSigningKey(t *testin
 }
 
 func TestMaybeBuildWeChatOAuthRequiredResponseFallsBackToConfiguredLegacySigningKey(t *testing.T) {
+	t.Setenv("PAYMENT_RESUME_SIGNING_KEY", "")
+
 	svc := &PaymentService{
 		configService: &PaymentConfigService{
-			settingRepo: &paymentConfigSettingRepoStub{values: map[string]string{
-				SettingKeyWeChatConnectEnabled:             "true",
-				SettingKeyWeChatConnectAppID:               "wx123456",
-				SettingKeyWeChatConnectAppSecret:           "wechat-secret",
-				SettingKeyWeChatConnectMode:                "mp",
-				SettingKeyWeChatConnectScopes:              "snsapi_base",
-				SettingKeyWeChatConnectRedirectURL:         "https://api.example.com/api/v1/auth/oauth/wechat/callback",
-				SettingKeyWeChatConnectFrontendRedirectURL: "/auth/wechat/callback",
-			}},
+			settingRepo: &paymentConfigSettingRepoStub{values: map[string]string{}},
+			weChatPayment: WeChatPaymentOAuthConfig{
+				MPAppID:     "wx123456",
+				MPAppSecret: "wechat-secret",
+			},
 			// Legacy stable signing key remains available for no-config upgrade compatibility.
 			encryptionKey: []byte("0123456789abcdef0123456789abcdef"),
 		},
@@ -372,15 +358,9 @@ func TestMaybeBuildWeChatOAuthRequiredResponseFallsBackToConfiguredLegacySigning
 }
 
 func TestMaybeBuildWeChatOAuthRequiredResponseForSelectionSkipsEasyPayProvider(t *testing.T) {
-	svc := newWeChatPaymentOAuthTestService(map[string]string{
-		SettingKeyWeChatConnectEnabled:             "true",
-		SettingKeyWeChatConnectAppID:               "wx123456",
-		SettingKeyWeChatConnectAppSecret:           "wechat-secret",
-		SettingKeyWeChatConnectMode:                "mp",
-		SettingKeyWeChatConnectScopes:              "snsapi_base",
-		SettingKeyWeChatConnectRedirectURL:         "https://api.example.com/api/v1/auth/oauth/wechat/callback",
-		SettingKeyWeChatConnectFrontendRedirectURL: "/auth/wechat/callback",
-	})
+	t.Setenv("PAYMENT_RESUME_SIGNING_KEY", "0123456789abcdef0123456789abcdef")
+
+	svc := newWeChatPaymentOAuthTestService("wx123456", "wechat-secret")
 
 	resp, err := svc.maybeBuildWeChatOAuthRequiredResponseForSelection(context.Background(), CreateOrderRequest{
 		Amount:          12.5,
@@ -398,11 +378,15 @@ func TestMaybeBuildWeChatOAuthRequiredResponseForSelectionSkipsEasyPayProvider(t
 	}
 }
 
-func newWeChatPaymentOAuthTestService(values map[string]string) *PaymentService {
+func newWeChatPaymentOAuthTestService(appID, appSecret string) *PaymentService {
 	return &PaymentService{
 		configService: &PaymentConfigService{
-			settingRepo:   &paymentConfigSettingRepoStub{values: values},
+			settingRepo:   &paymentConfigSettingRepoStub{values: map[string]string{}},
 			encryptionKey: []byte("0123456789abcdef0123456789abcdef"),
+			weChatPayment: WeChatPaymentOAuthConfig{
+				MPAppID:     appID,
+				MPAppSecret: appSecret,
+			},
 		},
 	}
 }

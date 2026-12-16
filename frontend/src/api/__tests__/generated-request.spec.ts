@@ -12,10 +12,8 @@ describe('control-plane request helper', () => {
       toClientPath(`${CONTROL_PLANE_PREFIX}/payment/orders/{id}`, { id: 42 })
     ).toBe('/payment/orders/42')
     expect(
-      toClientPath(`${CONTROL_PLANE_PREFIX}/user/account-bindings/{provider}`, {
-        provider: 'linuxdo'
-      })
-    ).toBe('/user/account-bindings/linuxdo')
+      toClientPath(`${CONTROL_PLANE_PREFIX}/keys/{id}`, { id: 7 })
+    ).toBe('/keys/7')
   })
 
   it('rejects missing path parameters', () => {

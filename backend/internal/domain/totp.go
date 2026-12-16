@@ -14,13 +14,7 @@ type TotpSetupSession struct {
 
 // TotpLoginSession represents a pending 2FA login session
 type TotpLoginSession struct {
-	UserID           int64
-	Email            string
-	TokenExpiry      time.Time
-	PendingOAuthBind *PendingOAuthBindLoginSession `json:"pending_oauth_bind,omitempty"`
-}
-
-type PendingOAuthBindLoginSession struct {
-	PendingSessionToken string `json:"pending_session_token,omitempty"`
-	BrowserSessionKey   string `json:"browser_session_key,omitempty"`
+	UserID      int64
+	Email       string
+	TokenExpiry time.Time
 }

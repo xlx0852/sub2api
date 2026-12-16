@@ -19,7 +19,6 @@ function createPublicSettings(overrides: Partial<PublicSettings> = {}): PublicSe
   return {
     registration_enabled: false,
     email_verify_enabled: false,
-    force_email_on_third_party_signup: false,
     registration_email_suffix_whitelist: [],
     password_reset_enabled: false,
     invitation_code_enabled: false,
@@ -38,12 +37,6 @@ function createPublicSettings(overrides: Partial<PublicSettings> = {}): PublicSe
     table_page_size_options: [10, 20, 50, 100],
     custom_menu_items: [],
     custom_endpoints: [],
-    linuxdo_oauth_enabled: false,
-    wechat_oauth_enabled: false,
-    oidc_oauth_enabled: false,
-    oidc_oauth_provider_name: 'OIDC',
-    github_oauth_enabled: false,
-    google_oauth_enabled: false,
     backend_mode_enabled: false,
     version: '1.0.0',
     balance_low_notify_enabled: false,
@@ -457,7 +450,6 @@ describe('useAppStore', () => {
         table_page_size_options: [20, 100, 1000],
         custom_menu_items: [],
         custom_endpoints: [],
-        linuxdo_oauth_enabled: false,
         backend_mode_enabled: false,
         version: '1.0.0'
       })

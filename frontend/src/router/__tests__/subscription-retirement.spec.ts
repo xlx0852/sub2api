@@ -5,8 +5,7 @@ vi.mock('@/stores/auth', () => ({
     checkAuth: vi.fn(),
     isAuthenticated: false,
     isAdmin: false,
-    hasPendingAuthSession: false,
-  }),
+    }),
 }))
 
 vi.mock('@/stores/app', () => ({

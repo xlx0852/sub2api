@@ -31,17 +31,12 @@ import (
 )
 
 var (
-	ErrPasswordIncorrect        = infraerrors.BadRequest("PASSWORD_INCORRECT", "current password is incorrect")
-	ErrInsufficientPerms        = infraerrors.Forbidden("INSUFFICIENT_PERMISSIONS", "insufficient permissions")
-	ErrNotifyCodeUserRateLimit  = infraerrors.TooManyRequests("NOTIFY_CODE_USER_RATE_LIMIT", "too many verification codes requested, please try again later")
-	ErrAvatarInvalid            = infraerrors.BadRequest("AVATAR_INVALID", "avatar must be a valid image data URL or http(s) URL")
-	ErrAvatarTooLarge           = infraerrors.BadRequest("AVATAR_TOO_LARGE", "avatar image must be 100KB or smaller")
-	ErrAvatarNotImage           = infraerrors.BadRequest("AVATAR_NOT_IMAGE", "avatar content must be an image")
-	ErrIdentityRedirectInvalid  = infraerrors.BadRequest("IDENTITY_REDIRECT_INVALID", "identity redirect path is invalid")
-	ErrIdentityUnbindLastMethod = infraerrors.Conflict(
-		"IDENTITY_UNBIND_LAST_METHOD",
-		"bind another sign-in method before unbinding this provider",
-	)
+	ErrPasswordIncorrect       = infraerrors.BadRequest("PASSWORD_INCORRECT", "current password is incorrect")
+	ErrInsufficientPerms       = infraerrors.Forbidden("INSUFFICIENT_PERMISSIONS", "insufficient permissions")
+	ErrNotifyCodeUserRateLimit = infraerrors.TooManyRequests("NOTIFY_CODE_USER_RATE_LIMIT", "too many verification codes requested, please try again later")
+	ErrAvatarInvalid           = infraerrors.BadRequest("AVATAR_INVALID", "avatar must be a valid image data URL or http(s) URL")
+	ErrAvatarTooLarge          = infraerrors.BadRequest("AVATAR_TOO_LARGE", "avatar image must be 100KB or smaller")
+	ErrAvatarNotImage          = infraerrors.BadRequest("AVATAR_NOT_IMAGE", "avatar content must be an image")
 )
 
 const (
@@ -53,9 +48,8 @@ const (
 	notifyCodeUserRateLimit  = 5
 	notifyCodeUserRateWindow = 10 * time.Minute
 
-	defaultUserIdentityRedirect = "/settings/profile"
-	userLastActiveMinTouch      = 10 * time.Minute
-	userLastActiveFailBackoff   = 30 * time.Second
+	userLastActiveMinTouch    = 10 * time.Minute
+	userLastActiveFailBackoff = 30 * time.Second
 )
 
 var (
@@ -82,29 +76,11 @@ type UserIdentitySummary struct {
 }
 
 type UserIdentitySummarySet struct {
-	Email    UserIdentitySummary `json:"email"`
-	LinuxDo  UserIdentitySummary `json:"linuxdo"`
-	OIDC     UserIdentitySummary `json:"oidc"`
-	WeChat   UserIdentitySummary `json:"wechat"`
-	DingTalk UserIdentitySummary `json:"dingtalk"`
-}
-
-type StartUserIdentityBindingRequest struct {
-	Provider   string
-	RedirectTo string
-}
-
-type StartUserIdentityBindingResult struct {
-	Provider           string `json:"provider"`
-	AuthorizeURL       string `json:"authorize_url"`
-	Method             string `json:"method"`
-	UseBrowserRedirect bool   `json:"use_browser_redirect"`
+	Email UserIdentitySummary `json:"email"`
 }
 
 const (
 	userIdentityNoteEmailManagedFromProfile = "profile.authBindings.notes.emailManagedFromProfile"
-	userIdentityNoteCanUnbind               = "profile.authBindings.notes.canUnbind"
-	userIdentityNoteBindAnotherBeforeUnbind = "profile.authBindings.notes.bindAnotherBeforeUnbind"
 )
 
 // UpdateProfileRequest 更新用户资料请求
@@ -177,130 +153,11 @@ func (s *UserService) GetProfileIdentitySummaries(ctx context.Context, userID in
 			return UserIdentitySummarySet{}, fmt.Errorf("get user: %w", err)
 		}
 	}
-
 	records, err := s.listUserAuthIdentities(ctx, userID)
 	if err != nil {
 		return UserIdentitySummarySet{}, err
 	}
-
-	summaries := UserIdentitySummarySet{
-		Email:    s.buildEmailIdentitySummary(user, records),
-		LinuxDo:  s.buildProviderIdentitySummary("linuxdo", user, records),
-		OIDC:     s.buildProviderIdentitySummary("oidc", user, records),
-		WeChat:   s.buildProviderIdentitySummary("wechat", user, records),
-		DingTalk: s.buildProviderIdentitySummary("dingtalk", user, records),
-	}
-
-	s.applyExplicitProviderAvailability(ctx, &summaries)
-	return summaries, nil
-}
-
-func (s *UserService) applyExplicitProviderAvailability(ctx context.Context, summaries *UserIdentitySummarySet) {
-	if s == nil || summaries == nil || s.settingRepo == nil {
-		return
-	}
-
-	settings, err := s.settingRepo.GetMultiple(ctx, []string{
-		SettingKeyLinuxDoConnectEnabled,
-		SettingKeyOIDCConnectEnabled,
-		SettingKeyWeChatConnectEnabled,
-		SettingKeyWeChatConnectOpenEnabled,
-		SettingKeyWeChatConnectMPEnabled,
-		SettingKeyWeChatConnectMobileEnabled,
-		SettingKeyWeChatConnectMode,
-		SettingKeyDingTalkConnectEnabled,
-	})
-	if err != nil {
-		return
-	}
-
-	if raw, ok := settings[SettingKeyLinuxDoConnectEnabled]; ok && strings.TrimSpace(raw) != "" && raw != "true" {
-		disableIdentityBindAction(&summaries.LinuxDo)
-	}
-	if raw, ok := settings[SettingKeyDingTalkConnectEnabled]; ok && strings.TrimSpace(raw) != "" && raw != "true" {
-		disableIdentityBindAction(&summaries.DingTalk)
-	}
-	if raw, ok := settings[SettingKeyOIDCConnectEnabled]; ok && strings.TrimSpace(raw) != "" && raw != "true" {
-		disableIdentityBindAction(&summaries.OIDC)
-	}
-	if raw, ok := settings[SettingKeyWeChatConnectEnabled]; ok && strings.TrimSpace(raw) != "" {
-		if raw != "true" {
-			disableIdentityBindAction(&summaries.WeChat)
-			return
-		}
-		openEnabled, mpEnabled, _ := parseWeChatConnectCapabilitySettings(settings, true, settings[SettingKeyWeChatConnectMode])
-		if !openEnabled && !mpEnabled {
-			disableIdentityBindAction(&summaries.WeChat)
-		}
-	}
-}
-
-func disableIdentityBindAction(summary *UserIdentitySummary) {
-	if summary == nil || summary.Bound {
-		return
-	}
-	summary.CanBind = false
-	summary.BindStartPath = ""
-}
-
-func (s *UserService) PrepareIdentityBindingStart(_ context.Context, req StartUserIdentityBindingRequest) (*StartUserIdentityBindingResult, error) {
-	provider := normalizeUserIdentityProvider(req.Provider)
-	if provider == "" {
-		return nil, ErrIdentityProviderInvalid
-	}
-
-	authorizeURL, err := buildUserIdentityBindAuthorizeURL(provider, req.RedirectTo)
-	if err != nil {
-		return nil, err
-	}
-
-	return &StartUserIdentityBindingResult{
-		Provider:           provider,
-		AuthorizeURL:       authorizeURL,
-		Method:             "GET",
-		UseBrowserRedirect: true,
-	}, nil
-}
-
-func (s *UserService) UnbindUserAuthProvider(ctx context.Context, userID int64, provider string) (*User, error) {
-	user, _, err := s.UnbindUserAuthProviderWithResult(ctx, userID, provider)
-	return user, err
-}
-
-func (s *UserService) UnbindUserAuthProviderWithResult(ctx context.Context, userID int64, provider string) (*User, bool, error) {
-	provider = normalizeUserIdentityProvider(provider)
-	if provider == "" || provider == "email" {
-		return nil, false, ErrIdentityProviderInvalid
-	}
-
-	user, err := s.userRepo.GetByID(ctx, userID)
-	if err != nil {
-		return nil, false, fmt.Errorf("get user: %w", err)
-	}
-
-	records, err := s.listUserAuthIdentities(ctx, userID)
-	if err != nil {
-		return nil, false, err
-	}
-	if len(filterUserAuthIdentities(records, provider)) == 0 {
-		return user, false, nil
-	}
-	if !s.canUnbindProvider(provider, user, records) {
-		return nil, false, ErrIdentityUnbindLastMethod
-	}
-
-	if err := s.userRepo.UnbindUserAuthProvider(ctx, userID, provider); err != nil {
-		return nil, false, err
-	}
-	if s.authCacheInvalidator != nil {
-		s.authCacheInvalidator.InvalidateAuthCacheByUserID(ctx, userID)
-	}
-
-	updatedUser, err := s.GetProfile(ctx, userID)
-	if err != nil {
-		return nil, false, err
-	}
-	return updatedUser, true, nil
+	return UserIdentitySummarySet{Email: s.buildEmailIdentitySummary(user, records)}, nil
 }
 
 // UpdateProfile 更新用户资料
@@ -582,163 +439,11 @@ func (s *UserService) buildEmailIdentitySummary(user *User, records []UserAuthId
 	return summary
 }
 
-func (s *UserService) buildProviderIdentitySummary(provider string, user *User, records []UserAuthIdentityRecord) UserIdentitySummary {
-	summary := UserIdentitySummary{
-		Provider:  provider,
-		CanUnbind: false,
-	}
-	filtered := filterUserAuthIdentities(records, provider)
-	if len(filtered) == 0 {
-		summary.CanBind = true
-		bindStartPath, err := buildUserIdentityBindAuthorizeURL(provider, "")
-		if err == nil {
-			summary.BindStartPath = bindStartPath
-		}
-		return summary
-	}
-
-	primary := selectPrimaryUserAuthIdentity(filtered)
-	summary.Bound = true
-	summary.BoundCount = len(filtered)
-	summary.DisplayName = userAuthIdentityDisplayName(primary)
-	summary.AvatarURL = strings.TrimSpace(firstStringIdentityValue(primary.Metadata, "avatar_url", "suggested_avatar_url", "headimgurl"))
-	summary.SubjectHint = maskOpaqueIdentity(primary.ProviderSubject)
-	summary.ProviderKey = strings.TrimSpace(primary.ProviderKey)
-	summary.VerifiedAt = primary.VerifiedAt
-	summary.CanUnbind = s.canUnbindProvider(provider, user, records)
-	if summary.CanUnbind {
-		summary.NoteKey = userIdentityNoteCanUnbind
-		summary.Note = "You can unbind this sign-in method."
-	} else {
-		summary.NoteKey = userIdentityNoteBindAnotherBeforeUnbind
-		summary.Note = "Bind another sign-in method before unbinding."
-	}
-	return summary
-}
-
-func (s *UserService) canUnbindProvider(provider string, user *User, records []UserAuthIdentityRecord) bool {
-	if provider == "" || provider == "email" || len(filterUserAuthIdentities(records, provider)) == 0 {
-		return false
-	}
-
-	if s.canUseEmailAsSignInMethod(user, records) {
-		return true
-	}
-
-	for _, candidate := range []string{"linuxdo", "oidc", "wechat", "dingtalk"} {
-		if candidate == provider {
-			continue
-		}
-		if len(filterUserAuthIdentities(records, candidate)) > 0 {
-			return true
-		}
-	}
-
-	return false
-}
-
-func (s *UserService) canUseEmailAsSignInMethod(user *User, records []UserAuthIdentityRecord) bool {
-	if user == nil {
-		return false
-	}
-
-	email := strings.ToLower(strings.TrimSpace(user.Email))
-	if email == "" || isReservedEmail(email) {
-		return false
-	}
-
-	if emailSignupSourceAllowsLogin(user.SignupSource) {
-		return true
-	}
-
-	for _, record := range filterUserAuthIdentities(records, "email") {
-		if emailIdentitySupportsSignIn(record) {
-			return true
-		}
-	}
-
-	return false
-}
-
-func emailSignupSourceAllowsLogin(signupSource string) bool {
-	signupSource = strings.ToLower(strings.TrimSpace(signupSource))
-	return signupSource == "" || signupSource == "email"
-}
-
-func emailIdentitySupportsSignIn(record UserAuthIdentityRecord) bool {
-	source := strings.TrimSpace(firstStringIdentityValue(record.Metadata, "source"))
-	switch source {
-	case "auth_service_email_bind", "auth_service_login_backfill", "auth_service_dual_write":
-		return true
-	default:
-		return false
-	}
-}
-
 func (s *UserService) listUserAuthIdentities(ctx context.Context, userID int64) ([]UserAuthIdentityRecord, error) {
 	if userID <= 0 || s == nil || s.userRepo == nil {
 		return nil, nil
 	}
 	return s.userRepo.ListUserAuthIdentities(ctx, userID)
-}
-
-func buildUserIdentityBindAuthorizeURL(provider, redirectTo string) (string, error) {
-	provider = normalizeUserIdentityProvider(provider)
-	if provider == "" || provider == "email" {
-		return "", ErrIdentityProviderInvalid
-	}
-
-	redirectTo, err := normalizeUserIdentityRedirect(redirectTo)
-	if err != nil {
-		return "", err
-	}
-
-	path := ""
-	switch provider {
-	case "linuxdo":
-		path = "/api/v1/auth/oauth/linuxdo/bind/start"
-	case "oidc":
-		path = "/api/v1/auth/oauth/oidc/bind/start"
-	case "wechat":
-		path = "/api/v1/auth/oauth/wechat/bind/start"
-	case "dingtalk":
-		path = "/api/v1/auth/oauth/dingtalk/bind/start"
-	default:
-		return "", ErrIdentityProviderInvalid
-	}
-
-	query := url.Values{}
-	query.Set("redirect", redirectTo)
-	query.Set("intent", "bind_current_user")
-	return path + "?" + query.Encode(), nil
-}
-
-func normalizeUserIdentityProvider(provider string) string {
-	switch strings.ToLower(strings.TrimSpace(provider)) {
-	case "linuxdo":
-		return "linuxdo"
-	case "oidc":
-		return "oidc"
-	case "wechat":
-		return "wechat"
-	case "dingtalk":
-		return "dingtalk"
-	case "email":
-		return "email"
-	default:
-		return ""
-	}
-}
-
-func normalizeUserIdentityRedirect(raw string) (string, error) {
-	redirect := strings.TrimSpace(raw)
-	if redirect == "" {
-		return defaultUserIdentityRedirect, nil
-	}
-	if len(redirect) > 2048 || !strings.HasPrefix(redirect, "/") || strings.HasPrefix(redirect, "//") {
-		return "", ErrIdentityRedirectInvalid
-	}
-	return redirect, nil
 }
 
 func filterUserAuthIdentities(records []UserAuthIdentityRecord, provider string) []UserAuthIdentityRecord {
@@ -780,23 +485,6 @@ func userAuthIdentitySortTime(record UserAuthIdentityRecord) time.Time {
 		return record.CreatedAt.UTC()
 	}
 	return time.Time{}
-}
-
-func userAuthIdentityDisplayName(record UserAuthIdentityRecord) string {
-	if displayName := firstStringIdentityValue(record.Metadata,
-		"display_name",
-		"suggested_display_name",
-		"username",
-		"name",
-		"nickname",
-		"email",
-	); displayName != "" {
-		return displayName
-	}
-	if subject := strings.TrimSpace(record.ProviderSubject); subject != "" {
-		return subject
-	}
-	return strings.TrimSpace(record.ProviderType)
 }
 
 func firstStringIdentityValue(values map[string]any, keys ...string) string {

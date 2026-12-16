@@ -77,8 +77,6 @@ const (
 	EdgePaymentOrders = "payment_orders"
 	// EdgeAuthIdentities holds the string denoting the auth_identities edge name in mutations.
 	EdgeAuthIdentities = "auth_identities"
-	// EdgePendingAuthSessions holds the string denoting the pending_auth_sessions edge name in mutations.
-	EdgePendingAuthSessions = "pending_auth_sessions"
 	// EdgePlatformQuotas holds the string denoting the platform_quotas edge name in mutations.
 	EdgePlatformQuotas = "platform_quotas"
 	// EdgeUserAllowedGroups holds the string denoting the user_allowed_groups edge name in mutations.
@@ -132,13 +130,6 @@ const (
 	AuthIdentitiesInverseTable = "auth_identities"
 	// AuthIdentitiesColumn is the table column denoting the auth_identities relation/edge.
 	AuthIdentitiesColumn = "user_id"
-	// PendingAuthSessionsTable is the table that holds the pending_auth_sessions relation/edge.
-	PendingAuthSessionsTable = "pending_auth_sessions"
-	// PendingAuthSessionsInverseTable is the table name for the PendingAuthSession entity.
-	// It exists in this package in order to avoid circular dependency with the "pendingauthsession" package.
-	PendingAuthSessionsInverseTable = "pending_auth_sessions"
-	// PendingAuthSessionsColumn is the table column denoting the pending_auth_sessions relation/edge.
-	PendingAuthSessionsColumn = "target_user_id"
 	// PlatformQuotasTable is the table that holds the platform_quotas relation/edge.
 	PlatformQuotasTable = "user_platform_quotas"
 	// PlatformQuotasInverseTable is the table name for the UserPlatformQuota entity.
@@ -482,20 +473,6 @@ func ByAuthIdentities(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
 	}
 }
 
-// ByPendingAuthSessionsCount orders the results by pending_auth_sessions count.
-func ByPendingAuthSessionsCount(opts ...sql.OrderTermOption) OrderOption {
-	return func(s *sql.Selector) {
-		sqlgraph.OrderByNeighborsCount(s, newPendingAuthSessionsStep(), opts...)
-	}
-}
-
-// ByPendingAuthSessions orders the results by pending_auth_sessions terms.
-func ByPendingAuthSessions(term sql.OrderTerm, terms ...sql.OrderTerm) OrderOption {
-	return func(s *sql.Selector) {
-		sqlgraph.OrderByNeighborTerms(s, newPendingAuthSessionsStep(), append([]sql.OrderTerm{term}, terms...)...)
-	}
-}
-
 // ByPlatformQuotasCount orders the results by platform_quotas count.
 func ByPlatformQuotasCount(opts ...sql.OrderTermOption) OrderOption {
 	return func(s *sql.Selector) {
@@ -570,13 +547,6 @@ func newAuthIdentitiesStep() *sqlgraph.Step {
 		sqlgraph.From(Table, FieldID),
 		sqlgraph.To(AuthIdentitiesInverseTable, FieldID),
 		sqlgraph.Edge(sqlgraph.O2M, false, AuthIdentitiesTable, AuthIdentitiesColumn),
-	)
-}
-func newPendingAuthSessionsStep() *sqlgraph.Step {
-	return sqlgraph.NewStep(
-		sqlgraph.From(Table, FieldID),
-		sqlgraph.To(PendingAuthSessionsInverseTable, FieldID),
-		sqlgraph.Edge(sqlgraph.O2M, false, PendingAuthSessionsTable, PendingAuthSessionsColumn),
 	)
 }
 func newPlatformQuotasStep() *sqlgraph.Step {
