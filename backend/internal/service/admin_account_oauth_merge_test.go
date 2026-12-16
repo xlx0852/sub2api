@@ -291,66 +291,6 @@ func TestCreateAccount_RestoresSoftDeletedWinner(t *testing.T) {
 	require.Empty(t, repo.created)
 }
 
-func TestCleanupOAuthEmailDuplicates_KeepsLatestLogin(t *testing.T) {
-	oldLogin := time.Date(2026, 5, 1, 0, 0, 0, 0, time.UTC)
-	newLogin := time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC)
-	repo := &oauthMergeAccountRepoStub{
-		byID: map[int64]*Account{
-			1: {ID: 1, Platform: PlatformOpenAI, Type: AccountTypeOAuth, Status: StatusActive, Credentials: map[string]any{"email": "x@y.com"}, LastUsedAt: &oldLogin},
-			2: {ID: 2, Platform: PlatformOpenAI, Type: AccountTypeOAuth, Status: StatusError, Credentials: map[string]any{"email": "x@y.com"}, LastUsedAt: &newLogin},
-			3: {ID: 3, Platform: PlatformOpenAI, Type: AccountTypeAPIKey, Status: StatusActive, Credentials: map[string]any{"email": "x@y.com"}},
-		},
-	}
-	svc := &adminServiceImpl{accountRepo: repo}
-	kept, deleted, err := svc.CleanupOAuthEmailDuplicates(context.Background())
-	require.NoError(t, err)
-	require.Equal(t, 1, kept)
-	require.Equal(t, 1, deleted)
-	require.Equal(t, []int64{1}, repo.hardDeletedIDs)
-	require.Equal(t, [][2]int64{{1, 2}}, repo.reassigned)
-	_, ok := repo.byID[1]
-	require.False(t, ok)
-	require.NotNil(t, repo.byID[2])
-	require.NotNil(t, repo.byID[3], "apikey accounts are out of scope")
-}
-
-func TestCleanupOAuthEmailDuplicates_IncludesTrash(t *testing.T) {
-	oldLogin := time.Date(2026, 4, 1, 0, 0, 0, 0, time.UTC)
-	newLogin := time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC)
-	deletedAt := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
-	repo := &oauthMergeAccountRepoStub{
-		byID: map[int64]*Account{
-			28: {
-				ID: 28, Platform: PlatformOpenAI, Type: AccountTypeOAuth, Status: StatusActive,
-				Credentials: map[string]any{"email": "omopencodex@outlook.com"},
-				LastUsedAt:  &oldLogin, DeletedAt: &deletedAt,
-			},
-			6: {
-				ID: 6, Platform: PlatformOpenAI, Type: AccountTypeOAuth, Status: StatusActive,
-				Credentials: map[string]any{"email": "omopencodex@outlook.com"},
-				CreatedAt:   oldLogin.Add(-time.Hour), DeletedAt: &deletedAt,
-			},
-			103: {
-				ID: 103, Platform: PlatformOpenAI, Type: AccountTypeOAuth, Status: StatusError,
-				Credentials: map[string]any{"email": "omopencodex@outlook.com"},
-				LastUsedAt:  &newLogin,
-			},
-		},
-	}
-	svc := &adminServiceImpl{accountRepo: repo}
-	kept, deleted, err := svc.CleanupOAuthEmailDuplicates(context.Background())
-	require.NoError(t, err)
-	require.Equal(t, 1, kept)
-	require.Equal(t, 2, deleted)
-	require.ElementsMatch(t, []int64{28, 6}, repo.hardDeletedIDs)
-	require.ElementsMatch(t, [][2]int64{{28, 103}, {6, 103}}, repo.reassigned)
-	require.NotNil(t, repo.byID[103])
-	_, ok28 := repo.byID[28]
-	_, ok6 := repo.byID[6]
-	require.False(t, ok28)
-	require.False(t, ok6)
-}
-
 func TestCreateAccount_MergesKimiByAccessTokenSubject(t *testing.T) {
 	// Legacy Kimi rows have no credentials.email; only the access JWT carries user_id.
 	accessOld := "eyJhbGciOiJub25lIn0." + mustB64(`{"user_id":"ctnrlinftaee7h5moq80","sub":"ctnrlinftaee7h5moq80"}`) + ".sig"

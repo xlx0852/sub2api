@@ -261,71 +261,6 @@ func (s *adminServiceImpl) mergeIntoExistingOAuthAccount(ctx context.Context, ex
 	return updated, nil
 }
 
-// CleanupOAuthEmailDuplicates 历史清理：同平台同邮箱仅保留最后登录账号。
-// 覆盖服役列表与回收站；重复项的 usage 等引用先归并到保留 ID，再硬删除重复行。
-func (s *adminServiceImpl) CleanupOAuthEmailDuplicates(ctx context.Context) (kept int, deleted int, err error) {
-	if s == nil || s.accountRepo == nil {
-		return 0, 0, errors.New("account repository unavailable")
-	}
-	// 完整枚举 OAuth（含回收站 / error / 封禁），避免默认列表过滤器漏号。
-	accounts, err := s.accountRepo.ListOAuthIncludingDeleted(ctx)
-	if err != nil {
-		return 0, 0, err
-	}
-
-	type key struct {
-		platform string
-		email    string
-	}
-	groups := map[key][]Account{}
-	for _, acc := range accounts {
-		if acc.Type != AccountTypeOAuth && acc.Type != AccountTypeSetupToken {
-			continue
-		}
-		if acc.IsCredentialShadow() {
-			continue
-		}
-		email := oauthAccountEmail(&acc)
-		if email == "" {
-			continue
-		}
-		k := key{platform: acc.Platform, email: email}
-		groups[k] = append(groups[k], acc)
-	}
-	for k, group := range groups {
-		if len(group) <= 1 {
-			continue
-		}
-		winner := pickLatestOAuthAccount(group)
-		if winner == nil {
-			continue
-		}
-		kept++
-		for i := range group {
-			acc := group[i]
-			if acc.ID == winner.ID {
-				continue
-			}
-			// 先迁移引用，再硬删，避免 usage_logs 等被 CASCADE 丢掉。
-			if err := s.accountRepo.ReassignAccountReferences(ctx, acc.ID, winner.ID); err != nil {
-				return kept, deleted, fmt.Errorf("reassign oauth duplicate %d -> %d: %w", acc.ID, winner.ID, err)
-			}
-			if err := s.accountRepo.HardDelete(ctx, acc.ID); err != nil {
-				return kept, deleted, fmt.Errorf("hard-delete oauth duplicate %d: %w", acc.ID, err)
-			}
-			deleted++
-			slog.Info("oauth_email_duplicate_cleanup",
-				"platform", k.platform,
-				"email", k.email,
-				"kept_id", winner.ID,
-				"deleted_id", acc.ID,
-				"winner_in_trash", winner.DeletedAt != nil,
-			)
-		}
-	}
-	return kept, deleted, nil
-}
-
 func (s *adminServiceImpl) CreateAccount(ctx context.Context, input *CreateAccountInput) (*Account, error) {
 	if input != nil {
 		if err := validateExternalBridgeConfiguration(input.Platform, input.Type, input.Extra); err != nil {
@@ -952,15 +887,6 @@ func (s *adminServiceImpl) DeleteAccount(ctx context.Context, id int64) error {
 		return err
 	}
 	return nil
-}
-
-func (s *adminServiceImpl) RefreshAccountCredentials(ctx context.Context, id int64) (*Account, error) {
-	account, err := s.accountRepo.GetByID(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	// TODO: Implement refresh logic
-	return account, nil
 }
 
 func (s *adminServiceImpl) RestoreAccount(ctx context.Context, id int64) (*Account, error) {

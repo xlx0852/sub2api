@@ -158,7 +158,7 @@ func initializeApplication(buildInfo handler.BuildInfo) (*Application, error) {
 	scheduledTestResultRepository := repository.NewScheduledTestResultRepository(db)
 	scheduledTestService := service.ProvideScheduledTestService(scheduledTestPlanRepository, scheduledTestResultRepository, accountRepository)
 	crsSyncService := service.NewCRSSyncService(accountRepository, proxyRepository, openAIOAuthService, configConfig)
-	accountHandler := admin.NewAccountHandler(adminService, openAIOAuthService, rateLimitService, accountUsageService, accountTestService, scheduledTestService, concurrencyService, crsSyncService, compositeTokenCacheInvalidator)
+	accountHandler := admin.NewAccountHandler(adminService, rateLimitService, accountUsageService, accountTestService, scheduledTestService, concurrencyService, crsSyncService, compositeTokenCacheInvalidator)
 	proxyHandler := admin.NewProxyHandler(adminService)
 	adminRedeemHandler := admin.NewRedeemHandler(adminService, redeemService)
 	encryptionKey, err := payment.ProvideEncryptionKey(configConfig)

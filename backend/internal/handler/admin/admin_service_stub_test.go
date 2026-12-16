@@ -380,17 +380,8 @@ func (s *stubAdminService) RestoreAccount(ctx context.Context, id int64) (*servi
 	panic("unexpected RestoreAccount call")
 }
 
-func (s *stubAdminService) CleanupOAuthEmailDuplicates(ctx context.Context) (kept int, deleted int, err error) {
-	panic("unexpected CleanupOAuthEmailDuplicates call")
-}
-
 func (s *stubAdminService) DeleteAccount(ctx context.Context, id int64) error {
 	return nil
-}
-
-func (s *stubAdminService) RefreshAccountCredentials(ctx context.Context, id int64) (*service.Account, error) {
-	account := service.Account{ID: id, Name: "account", Status: service.StatusActive}
-	return &account, nil
 }
 
 func (s *stubAdminService) ClearAccountError(ctx context.Context, id int64) (*service.Account, error) {

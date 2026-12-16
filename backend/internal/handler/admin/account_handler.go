@@ -35,7 +35,6 @@ import (
 // AccountHandler handles admin account management
 type AccountHandler struct {
 	adminService        service.AdminService
-	openaiOAuthService  *service.OpenAIOAuthService
 	rateLimitService    *service.RateLimitService
 	accountUsageService *service.AccountUsageService
 	accountTestService  *service.AccountTestService
@@ -53,7 +52,6 @@ type AccountHandler struct {
 // NewAccountHandler creates a new admin account handler
 func NewAccountHandler(
 	adminService service.AdminService,
-	openaiOAuthService *service.OpenAIOAuthService,
 	rateLimitService *service.RateLimitService,
 	accountUsageService *service.AccountUsageService,
 	accountTestService *service.AccountTestService,
@@ -70,7 +68,6 @@ func NewAccountHandler(
 	}
 	return &AccountHandler{
 		adminService:          adminService,
-		openaiOAuthService:    openaiOAuthService,
 		rateLimitService:      rateLimitService,
 		accountUsageService:   accountUsageService,
 		accountTestService:    accountTestService,
@@ -665,20 +662,6 @@ func (h *AccountHandler) Restore(c *gin.Context) {
 	response.Success(c, h.buildAccountResponseWithRuntime(c.Request.Context(), account))
 }
 
-// CleanupOAuthEmailDuplicates 合并同平台同邮箱的重复 OAuth 账号。
-// POST /api/v1/admin/accounts/cleanup-oauth-email-duplicates
-func (h *AccountHandler) CleanupOAuthEmailDuplicates(c *gin.Context) {
-	kept, deleted, err := h.adminService.CleanupOAuthEmailDuplicates(c.Request.Context())
-	if err != nil {
-		response.ErrorFrom(c, err)
-		return
-	}
-	response.Success(c, gin.H{
-		"kept_groups":   kept,
-		"deleted_count": deleted,
-	})
-}
-
 // RecoverState handles unified recovery of recoverable account runtime state.
 // POST /api/v1/admin/accounts/:id/recover-state
 func (h *AccountHandler) RecoverState(c *gin.Context) {
@@ -762,192 +745,6 @@ func (h *AccountHandler) PreviewFromCRS(c *gin.Context) {
 	}
 
 	response.Success(c, result)
-}
-
-// refreshSingleAccount refreshes credentials for a single OAuth account.
-// Returns (updatedAccount, warning, error) where warning is used for Antigravity ProjectIDMissing scenario.
-func (h *AccountHandler) refreshSingleAccount(ctx context.Context, account *service.Account) (*service.Account, string, error) {
-	if !account.IsOAuth() {
-		return nil, "", infraerrors.BadRequest("NOT_OAUTH", "cannot refresh non-OAuth account")
-	}
-	// Anthropic OAuth / Setup Token 供给已退役：不再提供刷新路径（存量行需删除）。
-	if err := service.RejectRetiredClaudeOAuthAccount(account); err != nil {
-		return nil, "", err
-	}
-	// spark 影子凭据由母账号管理、自身恒空,刷新无意义且会先打上游;在调用上游前早拒
-	// (覆盖单账号与批量两入口;批量侧将其计为 failed 并附说明)(外审第6轮)。
-	if account.IsCredentialShadow() {
-		return nil, "", infraerrors.BadRequest("SPARK_SHADOW_NO_REFRESH",
-			"cannot refresh spark shadow account; its credentials are managed by the parent account")
-	}
-
-	var newCredentials map[string]any
-
-	if account.IsOpenAI() {
-		tokenInfo, err := h.openaiOAuthService.RefreshAccountToken(ctx, account)
-		if err != nil {
-			// 刷新失败但 access_token 可能仍有效，尝试设置隐私
-			h.adminService.EnsureOpenAIPrivacy(ctx, account)
-			return nil, "", err
-		}
-
-		newCredentials = h.openaiOAuthService.BuildAccountCredentials(tokenInfo)
-		for k, v := range account.Credentials {
-			if _, exists := newCredentials[k]; !exists {
-				newCredentials[k] = v
-			}
-		}
-		newCredentials = service.NormalizeOpenAIPersonalAccessTokenCredentials(account, tokenInfo, newCredentials)
-	} else if account.Platform == service.PlatformGemini {
-		return nil, "", service.ErrRetiredGeminiOAuthAccount
-	} else {
-		// Anthropic OAuth / Setup Token 供给已退役，此处不再有可用的刷新实现。
-		return nil, "", service.ErrRetiredClaudeOAuthAccount
-	}
-
-	updatedAccount, err := h.adminService.UpdateAccount(ctx, account.ID, &service.UpdateAccountInput{
-		Credentials: newCredentials,
-	})
-	if err != nil {
-		return nil, "", err
-	}
-
-	// 刷新成功后，清除 token 缓存，确保下次请求使用新 token
-	if h.tokenCacheInvalidator != nil {
-		if invalidateErr := h.tokenCacheInvalidator.InvalidateToken(ctx, updatedAccount); invalidateErr != nil {
-			log.Printf("[WARN] Failed to invalidate token cache for account %d: %v", updatedAccount.ID, invalidateErr)
-		}
-	}
-
-	// OpenAI OAuth: 刷新成功后检查并设置 privacy_mode
-	h.adminService.EnsureOpenAIPrivacy(ctx, updatedAccount)
-
-	return updatedAccount, "", nil
-}
-
-// Refresh handles refreshing account credentials
-// POST /api/v1/admin/accounts/:id/refresh
-func (h *AccountHandler) Refresh(c *gin.Context) {
-	accountID, err := strconv.ParseInt(c.Param("id"), 10, 64)
-	if err != nil {
-		response.BadRequest(c, "Invalid account ID")
-		return
-	}
-
-	// Get account
-	account, err := h.adminService.GetAccount(c.Request.Context(), accountID)
-	if err != nil {
-		response.NotFound(c, "Account not found")
-		return
-	}
-
-	updatedAccount, warning, err := h.refreshSingleAccount(c.Request.Context(), account)
-	if err != nil {
-		response.ErrorFrom(c, err)
-		return
-	}
-
-	if warning == "missing_project_id_temporary" {
-		response.Success(c, gin.H{
-			"message": "Token refreshed successfully, but project_id could not be retrieved (will retry automatically)",
-			"warning": "missing_project_id_temporary",
-		})
-		return
-	}
-
-	response.Success(c, h.buildAccountResponseWithRuntime(c.Request.Context(), updatedAccount))
-}
-
-// ApplyOAuthCredentialsRequest is the payload for persisting re-authorized OAuth credentials.
-type ApplyOAuthCredentialsRequest struct {
-	Type        string         `json:"type" binding:"required,oneof=oauth setup-token"`
-	Credentials map[string]any `json:"credentials" binding:"required"`
-	Extra       map[string]any `json:"extra"`
-}
-
-// ApplyOAuthCredentials 将"重新授权"得到的新凭据原子落库。
-// POST /api/v1/admin/accounts/:id/apply-oauth-credentials
-//
-// 与通用 PUT /:id (Update) 接口的关键区别：
-//   - 仅接收 type / credentials / extra 三个字段（不接受 concurrency / rpm / quota_* 等可能误传的字段）
-//   - Extra 走 UpdateAccountExtra(JSONB key 级合并)，**绝不**全量覆盖；
-//     避免 quota_* / privacy_mode 等持久化配置在重新授权后丢失
-//   - 内置 ClearError + InvalidateToken，避免前端额外两次调用，
-//     并修复旧路径未失效 token 缓存导致重新授权后立即 401 的隐性 bug
-//
-// 与 /refresh 的区别：/refresh 用现有 refresh_token 换 access_token（无用户交互），
-// 本接口承接前端完成完整 OAuth 流程后的落库步骤。
-func (h *AccountHandler) ApplyOAuthCredentials(c *gin.Context) {
-	accountID, err := strconv.ParseInt(c.Param("id"), 10, 64)
-	if err != nil {
-		response.BadRequest(c, "Invalid account ID")
-		return
-	}
-
-	var req ApplyOAuthCredentialsRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
-		return
-	}
-
-	ctx := c.Request.Context()
-
-	// 预检查账号存在 + OAuth 类型（与 Refresh handler 语义一致，提供更友好的错误信息）。
-	existing, err := h.adminService.GetAccount(ctx, accountID)
-	if err != nil {
-		response.NotFound(c, "Account not found")
-		return
-	}
-	if !existing.IsOAuth() {
-		response.ErrorFrom(c, infraerrors.BadRequest("NOT_OAUTH", "cannot apply oauth credentials to non-OAuth account"))
-		return
-	}
-
-	updatedAccount, err := h.adminService.UpdateAccount(ctx, accountID, &service.UpdateAccountInput{
-		Type:        req.Type,
-		Credentials: req.Credentials,
-	})
-	if err != nil {
-		response.ErrorFrom(c, err)
-		return
-	}
-
-	// 增量合并 Extra（JSONB key 级 merge，绝不覆盖 quota_* / privacy_mode 等持久化键）。
-	// best-effort：失败仅记日志；下方 ClearAccountError 会从 DB 重新读取最新 account，
-	// 因此响应里的 extra 始终以 DB 为准——这里不需要手动维护内存快照。
-	if len(req.Extra) > 0 {
-		if extraErr := h.adminService.UpdateAccountExtra(ctx, accountID, req.Extra); extraErr != nil {
-			extraKeys := make([]string, 0, len(req.Extra))
-			for k := range req.Extra {
-				extraKeys = append(extraKeys, k)
-			}
-			slog.Error("apply_oauth_credentials.update_extra_failed",
-				"account_id", accountID,
-				"extra_keys", extraKeys,
-				"err", extraErr,
-			)
-		}
-	}
-
-	if cleared, clearErr := h.adminService.ClearAccountError(ctx, accountID); clearErr != nil {
-		slog.Warn("apply_oauth_credentials.clear_error_failed",
-			"account_id", accountID,
-			"err", clearErr,
-		)
-	} else if cleared != nil {
-		updatedAccount = cleared
-	}
-
-	if h.tokenCacheInvalidator != nil && updatedAccount.IsOAuth() {
-		if invalidateErr := h.tokenCacheInvalidator.InvalidateToken(ctx, updatedAccount); invalidateErr != nil {
-			slog.Warn("apply_oauth_credentials.invalidate_token_failed",
-				"account_id", accountID,
-				"err", invalidateErr,
-			)
-		}
-	}
-
-	response.Success(c, h.buildAccountResponseWithRuntime(ctx, updatedAccount))
 }
 
 // GetStats handles getting account statistics
@@ -1087,100 +884,6 @@ func (h *AccountHandler) BatchClearError(c *gin.Context) {
 		"success": successCount,
 		"failed":  failedCount,
 		"errors":  errors,
-	})
-}
-
-// BatchRefresh handles batch refreshing account credentials
-// POST /api/v1/admin/accounts/batch-refresh
-func (h *AccountHandler) BatchRefresh(c *gin.Context) {
-	var req struct {
-		AccountIDs []int64 `json:"account_ids"`
-	}
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
-		return
-	}
-	if len(req.AccountIDs) == 0 {
-		response.BadRequest(c, "account_ids is required")
-		return
-	}
-
-	ctx := c.Request.Context()
-
-	accounts, err := h.adminService.GetAccountsByIDs(ctx, req.AccountIDs)
-	if err != nil {
-		response.ErrorFrom(c, err)
-		return
-	}
-
-	// 建立已获取账号的 ID 集合，检测缺失的 ID
-	foundIDs := make(map[int64]bool, len(accounts))
-	for _, acc := range accounts {
-		if acc != nil {
-			foundIDs[acc.ID] = true
-		}
-	}
-
-	const maxConcurrency = 10
-	g, gctx := errgroup.WithContext(ctx)
-	g.SetLimit(maxConcurrency)
-
-	var mu sync.Mutex
-	var successCount, failedCount int
-	var errors []gin.H
-	var warnings []gin.H
-
-	// 将不存在的账号 ID 标记为失败
-	for _, id := range req.AccountIDs {
-		if !foundIDs[id] {
-			failedCount++
-			errors = append(errors, gin.H{
-				"account_id": id,
-				"error":      "account not found",
-			})
-		}
-	}
-
-	// 注意：所有 goroutine 必须 return nil，避免 errgroup cancel 其他并发任务
-	for _, account := range accounts {
-		acc := account // 闭包捕获
-		if acc == nil {
-			continue
-		}
-		g.Go(func() error {
-			_, warning, err := h.refreshSingleAccount(gctx, acc)
-			mu.Lock()
-			if err != nil {
-				failedCount++
-				errors = append(errors, gin.H{
-					"account_id": acc.ID,
-					"error":      err.Error(),
-				})
-			} else {
-				successCount++
-				if warning != "" {
-					warnings = append(warnings, gin.H{
-						"account_id": acc.ID,
-						"warning":    warning,
-					})
-				}
-			}
-			mu.Unlock()
-			return nil
-		})
-	}
-
-	if err := g.Wait(); err != nil {
-		response.ErrorFrom(c, err)
-		return
-	}
-
-	response.Success(c, gin.H{
-		"total":    len(req.AccountIDs),
-		"success":  successCount,
-		"failed":   failedCount,
-		"errors":   errors,
-		"warnings": warnings,
 	})
 }
 

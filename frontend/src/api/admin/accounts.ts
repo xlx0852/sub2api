@@ -16,9 +16,6 @@ import type {
   TempUnschedulableStatus,
   AdminDataPayload,
   AdminDataImportResult,
-  CodexSessionImportRequest,
-  CodexSessionImportResult,
-  OpenAICodexPATCreateRequest,
   CheckMixedChannelRequest,
   CheckMixedChannelResponse
 } from '@/types'
@@ -206,39 +203,6 @@ export async function testAccount(id: number): Promise<{
 }
 
 /**
- * Refresh account credentials
- * @param id - Account ID
- * @returns Updated account
- */
-export async function refreshCredentials(id: number): Promise<Account> {
-  const { data } = await apiClient.post<Account>(`/admin/accounts/${id}/refresh`)
-  return data
-}
-
-/**
- * Apply OAuth credentials after re-authorization.
- *
- * Unlike `update()`, this endpoint:
- * - never overwrites the whole `extra` JSONB (merges incrementally instead),
- *   so persistent settings like `quota_*` and `privacy_mode` are preserved
- * - clears the account error and invalidates the token cache server-side
- */
-export async function applyOAuthCredentials(
-  id: number,
-  payload: {
-    type: 'oauth' | 'setup-token'
-    credentials: Record<string, unknown>
-    extra?: Record<string, unknown>
-  }
-): Promise<Account> {
-  const { data } = await apiClient.post<Account>(
-    `/admin/accounts/${id}/apply-oauth-credentials`,
-    payload
-  )
-  return data
-}
-
-/**
  * Get account usage statistics
  * @param id - Account ID
  * @param days - Number of days (default: 30)
@@ -365,34 +329,6 @@ export async function resetTempUnschedulable(id: number): Promise<{ message: str
   const { data } = await apiClient.delete<{ message: string }>(
     `/admin/accounts/${id}/temp-unschedulable`
   )
-  return data
-}
-
-/**
- * Generate OAuth authorization URL
- * @param endpoint - API endpoint path
- * @param config - Proxy configuration
- * @returns Auth URL and session ID
- */
-export async function generateAuthUrl(
-  endpoint: string,
-  config: { proxy_id?: number }
-): Promise<{ auth_url: string; session_id: string }> {
-  const { data } = await apiClient.post<{ auth_url: string; session_id: string }>(endpoint, config)
-  return data
-}
-
-/**
- * Exchange authorization code for tokens
- * @param endpoint - API endpoint path
- * @param exchangeData - Session ID, code, and optional proxy config
- * @returns Token information
- */
-export async function exchangeCode(
-  endpoint: string,
-  exchangeData: { session_id: string; code: string; state?: string; proxy_id?: number }
-): Promise<Record<string, unknown>> {
-  const { data } = await apiClient.post<Record<string, unknown>>(endpoint, exchangeData)
   return data
 }
 
@@ -729,18 +665,6 @@ export async function importData(payload: {
   return data
 }
 
-export async function importCodexSession(payload: CodexSessionImportRequest): Promise<CodexSessionImportResult> {
-  const { data } = await apiClient.post<CodexSessionImportResult>('/admin/accounts/import/codex-session', payload, {
-    timeout: 120000 // 120s timeout for large session imports
-  })
-  return data
-}
-
-export async function createOpenAICodexPAT(payload: OpenAICodexPATCreateRequest): Promise<Account> {
-  const { data } = await apiClient.post<Account>('/admin/openai/create-from-codex-pat', payload)
-  return data
-}
-
 /**
  * Get Antigravity default model mapping from backend
  * @returns Default model mapping (from -> to)
@@ -749,31 +673,6 @@ export async function getAntigravityDefaultModelMapping(): Promise<Record<string
   const { data } = await apiClient.get<Record<string, string>>(
     '/admin/accounts/antigravity/default-model-mapping'
   )
-  return data
-}
-
-/**
- * Refresh OpenAI token using refresh token
- * @param refreshToken - The refresh token
- * @param proxyId - Optional proxy ID
- * @returns Token information including access_token, email, etc.
- */
-export async function refreshOpenAIToken(
-  refreshToken: string,
-  proxyId?: number | null,
-  endpoint: string = '/admin/openai/refresh-token',
-  clientId?: string
-): Promise<Record<string, unknown>> {
-  const payload: { refresh_token: string; proxy_id?: number; client_id?: string } = {
-    refresh_token: refreshToken
-  }
-  if (proxyId) {
-    payload.proxy_id = proxyId
-  }
-  if (clientId) {
-    payload.client_id = clientId
-  }
-  const { data } = await apiClient.post<Record<string, unknown>>(endpoint, payload)
   return data
 }
 
@@ -806,20 +705,6 @@ export async function revertProxyFallback(id: number): Promise<{ message: string
 export async function batchClearError(accountIds: number[]): Promise<BatchOperationResult> {
   const { data } = await apiClient.post<BatchOperationResult>('/admin/accounts/batch-clear-error', {
     account_ids: accountIds
-  })
-  return data
-}
-
-/**
- * Batch refresh account credentials
- * @param accountIds - Array of account IDs
- * @returns Batch operation result
- */
-export async function batchRefresh(accountIds: number[]): Promise<BatchOperationResult> {
-  const { data } = await apiClient.post<BatchOperationResult>('/admin/accounts/batch-refresh', {
-    account_ids: accountIds,
-  }, {
-    timeout: 120000  // 120s timeout for large batch refreshes
   })
   return data
 }
@@ -937,8 +822,6 @@ export const accountsAPI = {
   restore: restoreAccount,
   toggleStatus,
   testAccount,
-  refreshCredentials,
-  applyOAuthCredentials,
   getStats,
   clearError,
   getUsage,
@@ -955,9 +838,6 @@ export const accountsAPI = {
   syncUpstreamModels,
   syncUpstreamModelsPreview,
   applyMirasimModelMapping,
-  generateAuthUrl,
-  exchangeCode,
-  refreshOpenAIToken,
   batchCreate,
   batchUpdateCredentials,
   bulkUpdate,
@@ -965,11 +845,8 @@ export const accountsAPI = {
   syncFromCrs,
   exportData,
   importData,
-  importCodexSession,
-  createOpenAICodexPAT,
   getAntigravityDefaultModelMapping,
   batchClearError,
-  batchRefresh,
   setPrivacy,
   revertProxyFallback,
   queryOpenAIQuota,
