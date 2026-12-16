@@ -90,7 +90,6 @@ export async function list(
   },
   options?: { signal?: AbortSignal }
 ): Promise<PaginatedResponse<Channel>> {
-  // P4 product path; /admin/channels remains as server-side alias.
   const { data } = await apiClient.get<PaginatedResponse<Channel>>('/admin/sell-price-policies', {
     params: {
       page,

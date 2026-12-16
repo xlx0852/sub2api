@@ -316,7 +316,7 @@ func pricingRequestToService(reqs []channelModelPricingRequest) []service.Channe
 // --- Handlers ---
 
 // List handles listing channels with pagination
-// GET /api/v1/admin/channels
+// GET /api/v1/admin/sell-price-policies
 func (h *ChannelHandler) List(c *gin.Context) {
 	page, pageSize := response.ParsePagination(c)
 	status := c.Query("status")
@@ -344,7 +344,7 @@ func (h *ChannelHandler) List(c *gin.Context) {
 }
 
 // GetByID handles getting a channel by ID
-// GET /api/v1/admin/channels/:id
+// GET /api/v1/admin/sell-price-policies/:id
 func (h *ChannelHandler) GetByID(c *gin.Context) {
 	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil {
@@ -362,7 +362,7 @@ func (h *ChannelHandler) GetByID(c *gin.Context) {
 }
 
 // Create handles creating a new channel
-// POST /api/v1/admin/channels
+// POST /api/v1/admin/sell-price-policies
 func (h *ChannelHandler) Create(c *gin.Context) {
 	var req createChannelRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -398,7 +398,7 @@ func (h *ChannelHandler) Create(c *gin.Context) {
 }
 
 // Update handles updating a channel
-// PUT /api/v1/admin/channels/:id
+// PUT /api/v1/admin/sell-price-policies/:id
 func (h *ChannelHandler) Update(c *gin.Context) {
 	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil {
@@ -443,7 +443,7 @@ func (h *ChannelHandler) Update(c *gin.Context) {
 }
 
 // Delete handles deleting a channel
-// DELETE /api/v1/admin/channels/:id
+// DELETE /api/v1/admin/sell-price-policies/:id
 func (h *ChannelHandler) Delete(c *gin.Context) {
 	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
 	if err != nil {
@@ -460,7 +460,7 @@ func (h *ChannelHandler) Delete(c *gin.Context) {
 }
 
 // GetModelDefaultPricing 获取模型的默认定价（用于前端自动填充）
-// GET /api/v1/admin/channels/model-pricing?model=claude-sonnet-4
+// GET /api/v1/admin/sell-price-policies/model-pricing?model=claude-sonnet-4
 func (h *ChannelHandler) GetModelDefaultPricing(c *gin.Context) {
 	model := strings.TrimSpace(c.Query("model"))
 	if model == "" {
@@ -477,7 +477,7 @@ type batchModelDefaultPricingRequest struct {
 }
 
 // BatchGetModelDefaultPricing 批量获取官方/LiteLLM 默认定价，供渠道编辑快捷填价。
-// POST /api/v1/admin/channels/model-pricing/batch
+// POST /api/v1/admin/sell-price-policies/model-pricing/batch
 func (h *ChannelHandler) BatchGetModelDefaultPricing(c *gin.Context) {
 	var req batchModelDefaultPricingRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -539,7 +539,7 @@ var platformToLiteLLMProvider = map[string]string{
 }
 
 // SyncPricingModels 返回 LiteLLM 定价目录中指定平台的最新模型列表
-// GET /api/v1/admin/channels/pricing/sync-models?platform=anthropic
+// GET /api/v1/admin/sell-price-policies/pricing/sync-models?platform=anthropic
 func (h *ChannelHandler) SyncPricingModels(c *gin.Context) {
 	platform := strings.ToLower(strings.TrimSpace(c.Query("platform")))
 	if platform == "" {
