@@ -289,28 +289,6 @@ export interface paths {
       }
     }
   }
-  '/api/v1/groups/rates': {
-    get: {
-      parameters: {
-        query?: Record<string, unknown>
-        header?: never
-        path?: Record<string, string | number>
-        cookie?: never
-      }
-      requestBody?: {
-        content: {
-          'application/json': Record<string, unknown>
-        }
-      }
-      responses: {
-        200: {
-          content: {
-            'application/json': Record<string, unknown>
-          }
-        }
-      }
-    }
-  }
   '/api/v1/keys': {
     get: {
       parameters: {

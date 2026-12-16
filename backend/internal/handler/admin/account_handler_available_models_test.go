@@ -95,7 +95,7 @@ func TestAccountHandlerGetAvailableModels_GrokUsesXAIModels(t *testing.T) {
 	require.Equal(t, "grok-4.3", resp.Data[0].ID)
 }
 
-func TestAccountHandlerGetAvailableModels_GrokDefaultsToXAIModelsWithoutMapping(t *testing.T) {
+func TestAccountHandlerGetAvailableModels_GrokWithoutMappingReturnsEmpty(t *testing.T) {
 	svc := &availableModelsAdminService{
 		stubAdminService: newStubAdminService(),
 		account: service.Account{
@@ -120,19 +120,8 @@ func TestAccountHandlerGetAvailableModels_GrokDefaultsToXAIModelsWithoutMapping(
 		} `json:"data"`
 	}
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
-	require.NotEmpty(t, resp.Data)
-
-	var ids []string
-	for _, model := range resp.Data {
-		id := model.ID
-		ids = append(ids, id)
-		require.NotContains(t, strings.ToLower(id), "claude")
-	}
-	require.Contains(t, ids, "grok-4.5")
-	require.Contains(t, ids, "grok-4.6")
-	require.Contains(t, ids, "grok-4.7")
-	require.Contains(t, ids, "grok-4.3")
-	require.Contains(t, ids, "grok-build-0.1")
+	// 不再回退平台内置模型目录：无 mapping 即空清单。
+	require.Empty(t, resp.Data)
 }
 
 func TestAccountHandlerGetAvailableModels_OpenAIAPIKeyUsesExplicitModelMapping(t *testing.T) {
@@ -169,7 +158,7 @@ func TestAccountHandlerGetAvailableModels_OpenAIAPIKeyUsesExplicitModelMapping(t
 	require.Equal(t, "gpt-5", resp.Data[0].ID)
 }
 
-func TestAccountHandlerGetAvailableModels_OpenAIAPIKeyPassthroughFallsBackToDefaults(t *testing.T) {
+func TestAccountHandlerGetAvailableModels_OpenAIAPIKeyPassthroughUsesExplicitMapping(t *testing.T) {
 	svc := &availableModelsAdminService{
 		stubAdminService: newStubAdminService(),
 		account: service.Account{
@@ -203,7 +192,7 @@ func TestAccountHandlerGetAvailableModels_OpenAIAPIKeyPassthroughFallsBackToDefa
 	}
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
 	require.NotEmpty(t, resp.Data)
-	require.NotEqual(t, "gpt-5", resp.Data[0].ID)
+	require.Equal(t, "gpt-5", resp.Data[0].ID)
 }
 
 func TestAccountHandlerSyncUpstreamModels_ConfigErrorReturnsBadRequest(t *testing.T) {

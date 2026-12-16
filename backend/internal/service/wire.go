@@ -415,11 +415,10 @@ func ProvideBillingCacheService(
 	userRepo UserRepository,
 	apiKeyRepo APIKeyRepository,
 	rpmCache UserRPMCache,
-	rateRepo UserGroupRateRepository,
 	cfg *config.Config,
 	userPlatformQuotaRepo UserPlatformQuotaRepository,
 ) *BillingCacheService {
-	return NewBillingCacheService(cache, userRepo, apiKeyRepo, rpmCache, rateRepo, cfg, userPlatformQuotaRepo)
+	return NewBillingCacheService(cache, userRepo, apiKeyRepo, rpmCache, cfg, userPlatformQuotaRepo)
 }
 
 // ProvideAPIKeyService wires APIKeyService and connects rate-limit cache invalidation.
@@ -427,13 +426,12 @@ func ProvideAPIKeyService(
 	apiKeyRepo APIKeyRepository,
 	userRepo UserRepository,
 	groupRepo GroupRepository,
-	userGroupRateRepo UserGroupRateRepository,
 	cache APIKeyCache,
 	cfg *config.Config,
 	billingCacheService *BillingCacheService,
 	concurrencyService *ConcurrencyService,
 ) *APIKeyService {
-	svc := NewAPIKeyService(apiKeyRepo, userRepo, groupRepo, userGroupRateRepo, cache, cfg)
+	svc := NewAPIKeyService(apiKeyRepo, userRepo, groupRepo, cache, cfg)
 	svc.SetRateLimitCacheInvalidator(billingCacheService)
 	svc.SetConcurrencyService(concurrencyService)
 	return svc
@@ -444,7 +442,7 @@ func ProvideGatewayService(
 	mirasimRegistry *MirasimRelayRegistry,
 	accountRepo AccountRepository, groupRepo GroupRepository, usageLogRepo UsageLogRepository,
 	usageBillingRepo UsageBillingRepository, userRepo UserRepository,
-	userGroupRateRepo UserGroupRateRepository, cache GatewayCache, cfg *config.Config,
+	cache GatewayCache, cfg *config.Config,
 	schedulerSnapshot *SchedulerSnapshotService, concurrencyService *ConcurrencyService,
 	billingService *BillingService, rateLimitService *RateLimitService, billingCacheService *BillingCacheService,
 	httpUpstream HTTPUpstream, deferredService *DeferredService,
@@ -454,7 +452,7 @@ func ProvideGatewayService(
 	userPlatformQuotaRepo UserPlatformQuotaRepository, ttftTracker *AccountTTFTTracker,
 ) *GatewayService {
 	return NewGatewayService(accountRepo, groupRepo, usageLogRepo, usageBillingRepo, userRepo,
-		userGroupRateRepo, cache, cfg, schedulerSnapshot, concurrencyService, billingService, rateLimitService,
+		cache, cfg, schedulerSnapshot, concurrencyService, billingService, rateLimitService,
 		billingCacheService, httpUpstream, deferredService, digestStore, settingService,
 		channelService, resolver, balanceNotifyService, userPlatformQuotaRepo, ttftTracker, mirasimRegistry)
 }

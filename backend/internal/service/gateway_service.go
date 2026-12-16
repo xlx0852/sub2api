@@ -26,7 +26,6 @@ import (
 	"github.com/cespare/xxhash/v2"
 	gocache "github.com/patrickmn/go-cache"
 	"github.com/tidwall/gjson"
-	"golang.org/x/sync/singleflight"
 )
 
 const (
@@ -36,7 +35,6 @@ const (
 	defaultMaxLineSize      = 500 * 1024 * 1024
 	maxCacheControlBlocks   = 4 // Anthropic API 允许的最大 cache_control 块数量
 
-	defaultUserGroupRateCacheTTL           = 30 * time.Second
 	defaultModelsListCacheTTL              = 15 * time.Second
 	postUsageBillingTimeout                = 15 * time.Second
 	claudeCodeNoopDeltaKeepaliveMinVersion = "2.1.193"
@@ -63,12 +61,6 @@ type accountWithLoad struct {
 var ForceCacheBillingContextKey = forceCacheBillingKeyType{}
 
 var (
-	userGroupRateCacheHitTotal      atomic.Int64
-	userGroupRateCacheMissTotal     atomic.Int64
-	userGroupRateCacheLoadTotal     atomic.Int64
-	userGroupRateCacheSFSharedTotal atomic.Int64
-	userGroupRateCacheFallbackTotal atomic.Int64
-
 	modelsListCacheHitTotal   atomic.Int64
 	modelsListCacheMissTotal  atomic.Int64
 	modelsListCacheStoreTotal atomic.Int64
@@ -93,14 +85,6 @@ var (
 	// 漏扣连续两天无人发现。这里单独计数，供 ops 面板按斜率告警；真正修复是补 model_prices 行。
 	gatewayPricingMissingZeroCostTotal atomic.Int64
 )
-
-func GatewayUserGroupRateCacheStats() (cacheHit, cacheMiss, load, singleflightShared, fallback int64) {
-	return userGroupRateCacheHitTotal.Load(),
-		userGroupRateCacheMissTotal.Load(),
-		userGroupRateCacheLoadTotal.Load(),
-		userGroupRateCacheSFSharedTotal.Load(),
-		userGroupRateCacheFallbackTotal.Load()
-}
 
 // GatewayPricingMissingZeroCostStats 返回 Gateway 路径上「缺定价 → 0 元结算」的累计次数。
 // 该计数只增不减，ops 按斜率告警：只要出现非零增长，就说明某个正在被调用的模型
@@ -234,13 +218,6 @@ func derefGroupID(groupID *int64) int64 {
 		return 0
 	}
 	return *groupID
-}
-
-func resolveUserGroupRateCacheTTL(cfg *config.Config) time.Duration {
-	if cfg == nil || cfg.Gateway.UserGroupRateCacheTTLSeconds <= 0 {
-		return defaultUserGroupRateCacheTTL
-	}
-	return time.Duration(cfg.Gateway.UserGroupRateCacheTTLSeconds) * time.Second
 }
 
 func resolveModelsListCacheTTL(cfg *config.Config) time.Duration {
@@ -509,16 +486,15 @@ func (s *GatewayService) TempUnscheduleRetryableError(ctx context.Context, accou
 
 // GatewayService handles API gateway operations
 type GatewayService struct {
-	mirasimRegistry   *MirasimRelayRegistry
-	accountRepo       AccountRepository
-	groupRepo         GroupRepository
-	usageLogRepo      UsageLogRepository
-	usageBillingRepo  UsageBillingRepository
-	userRepo          UserRepository
-	userGroupRateRepo UserGroupRateRepository
-	cache             GatewayCache
-	digestStore       *DigestSessionStore
-	cfg               *config.Config
+	mirasimRegistry  *MirasimRelayRegistry
+	accountRepo      AccountRepository
+	groupRepo        GroupRepository
+	usageLogRepo     UsageLogRepository
+	usageBillingRepo UsageBillingRepository
+	userRepo         UserRepository
+	cache            GatewayCache
+	digestStore      *DigestSessionStore
+	cfg              *config.Config
 	// ttftTracker 记录账号×模型的近期首字节中位数，供选号做延迟偏好（可为 nil）。
 	ttftTracker           *AccountTTFTTracker
 	schedulerSnapshot     *SchedulerSnapshotService
@@ -528,9 +504,6 @@ type GatewayService struct {
 	httpUpstream          HTTPUpstream
 	deferredService       *DeferredService
 	concurrencyService    *ConcurrencyService
-	userGroupRateResolver *userGroupRateResolver
-	userGroupRateCache    *gocache.Cache
-	userGroupRateSF       singleflight.Group
 	modelsListCache       *gocache.Cache
 	modelsListCacheTTL    time.Duration
 	settingService        *SettingService
@@ -557,7 +530,6 @@ func NewGatewayService(
 	usageLogRepo UsageLogRepository,
 	usageBillingRepo UsageBillingRepository,
 	userRepo UserRepository,
-	userGroupRateRepo UserGroupRateRepository,
 	cache GatewayCache,
 	cfg *config.Config,
 	schedulerSnapshot *SchedulerSnapshotService,
@@ -576,7 +548,6 @@ func NewGatewayService(
 	ttftTracker *AccountTTFTTracker,
 	registries ...*MirasimRelayRegistry,
 ) *GatewayService {
-	userGroupRateTTL := resolveUserGroupRateCacheTTL(cfg)
 	modelsListTTL := resolveModelsListCacheTTL(cfg)
 
 	registry := NewMirasimRelayRegistry()
@@ -591,7 +562,6 @@ func NewGatewayService(
 		usageLogRepo:          usageLogRepo,
 		usageBillingRepo:      usageBillingRepo,
 		userRepo:              userRepo,
-		userGroupRateRepo:     userGroupRateRepo,
 		cache:                 cache,
 		digestStore:           digestStore,
 		cfg:                   cfg,
@@ -602,7 +572,6 @@ func NewGatewayService(
 		billingCacheService:   billingCacheService,
 		httpUpstream:          withUsageSettlementHTTPUpstream(httpUpstream),
 		deferredService:       deferredService,
-		userGroupRateCache:    sharedUserGroupRateCacheInstance(userGroupRateTTL),
 		settingService:        settingService,
 		modelsListCache:       gocache.New(modelsListTTL, time.Minute),
 		modelsListCacheTTL:    modelsListTTL,
@@ -613,13 +582,6 @@ func NewGatewayService(
 		userPlatformQuotaRepo: userPlatformQuotaRepo,
 		gatewayRuntimeStats:   scheduling.NewRuntimeStatsStore(15*time.Minute, 4096, 0.2, nil),
 	}
-	svc.userGroupRateResolver = newUserGroupRateResolver(
-		userGroupRateRepo,
-		svc.userGroupRateCache,
-		userGroupRateTTL,
-		&svc.userGroupRateSF,
-		"service.gateway",
-	)
 	if path := strings.TrimSpace(os.Getenv(debugGatewayBodyEnv)); path != "" {
 		svc.initDebugGatewayBodyFile(path)
 	}

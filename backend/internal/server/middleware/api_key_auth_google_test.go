@@ -115,7 +115,6 @@ func newTestAPIKeyService(repo service.APIKeyRepository) *service.APIKeyService 
 		repo,
 		nil, // userRepo (unused in GetByKey)
 		nil, // groupRepo
-		nil, // userGroupRateRepo
 		nil, // cache
 		&config.Config{},
 	)
@@ -206,7 +205,6 @@ func TestApiKeyAuthWithSubscriptionGoogleSetsGroupContext(t *testing.T) {
 				return &clone, nil
 			},
 		},
-		nil,
 		nil,
 		nil,
 		nil,

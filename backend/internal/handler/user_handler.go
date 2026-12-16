@@ -88,7 +88,6 @@ type userProfileResponse struct {
 	EmailBound bool   `json:"email_bound"`
 }
 
-
 // GetProfile handles getting user profile
 // GET /api/v1/users/me
 func (h *UserHandler) GetProfile(c *gin.Context) {

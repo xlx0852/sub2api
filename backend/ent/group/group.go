@@ -52,28 +52,6 @@ const (
 	FieldMonthlyLimitUsd = "monthly_limit_usd"
 	// FieldDefaultValidityDays holds the string denoting the default_validity_days field in the database.
 	FieldDefaultValidityDays = "default_validity_days"
-	// FieldAllowImageGeneration holds the string denoting the allow_image_generation field in the database.
-	FieldAllowImageGeneration = "allow_image_generation"
-	// FieldImageRateIndependent holds the string denoting the image_rate_independent field in the database.
-	FieldImageRateIndependent = "image_rate_independent"
-	// FieldImageRateMultiplier holds the string denoting the image_rate_multiplier field in the database.
-	FieldImageRateMultiplier = "image_rate_multiplier"
-	// FieldImagePrice1k holds the string denoting the image_price_1k field in the database.
-	FieldImagePrice1k = "image_price_1k"
-	// FieldImagePrice2k holds the string denoting the image_price_2k field in the database.
-	FieldImagePrice2k = "image_price_2k"
-	// FieldImagePrice4k holds the string denoting the image_price_4k field in the database.
-	FieldImagePrice4k = "image_price_4k"
-	// FieldVideoRateIndependent holds the string denoting the video_rate_independent field in the database.
-	FieldVideoRateIndependent = "video_rate_independent"
-	// FieldVideoRateMultiplier holds the string denoting the video_rate_multiplier field in the database.
-	FieldVideoRateMultiplier = "video_rate_multiplier"
-	// FieldVideoPrice480p holds the string denoting the video_price_480p field in the database.
-	FieldVideoPrice480p = "video_price_480p"
-	// FieldVideoPrice720p holds the string denoting the video_price_720p field in the database.
-	FieldVideoPrice720p = "video_price_720p"
-	// FieldVideoPrice1080p holds the string denoting the video_price_1080p field in the database.
-	FieldVideoPrice1080p = "video_price_1080p"
 	// FieldClaudeCodeOnly holds the string denoting the claude_code_only field in the database.
 	FieldClaudeCodeOnly = "claude_code_only"
 	// FieldFallbackGroupID holds the string denoting the fallback_group_id field in the database.
@@ -100,8 +78,6 @@ const (
 	FieldDefaultMappedModel = "default_mapped_model"
 	// FieldMessagesDispatchModelConfig holds the string denoting the messages_dispatch_model_config field in the database.
 	FieldMessagesDispatchModelConfig = "messages_dispatch_model_config"
-	// FieldModelsListConfig holds the string denoting the models_list_config field in the database.
-	FieldModelsListConfig = "models_list_config"
 	// FieldRpmLimit holds the string denoting the rpm_limit field in the database.
 	FieldRpmLimit = "rpm_limit"
 	// EdgeAPIKeys holds the string denoting the api_keys edge name in mutations.
@@ -188,17 +164,6 @@ var Columns = []string{
 	FieldWeeklyLimitUsd,
 	FieldMonthlyLimitUsd,
 	FieldDefaultValidityDays,
-	FieldAllowImageGeneration,
-	FieldImageRateIndependent,
-	FieldImageRateMultiplier,
-	FieldImagePrice1k,
-	FieldImagePrice2k,
-	FieldImagePrice4k,
-	FieldVideoRateIndependent,
-	FieldVideoRateMultiplier,
-	FieldVideoPrice480p,
-	FieldVideoPrice720p,
-	FieldVideoPrice1080p,
 	FieldClaudeCodeOnly,
 	FieldFallbackGroupID,
 	FieldFallbackGroupIDOnInvalidRequest,
@@ -212,7 +177,6 @@ var Columns = []string{
 	FieldRequirePrivacySet,
 	FieldDefaultMappedModel,
 	FieldMessagesDispatchModelConfig,
-	FieldModelsListConfig,
 	FieldRpmLimit,
 }
 
@@ -281,16 +245,6 @@ var (
 	SubscriptionTypeValidator func(string) error
 	// DefaultDefaultValidityDays holds the default value on creation for the "default_validity_days" field.
 	DefaultDefaultValidityDays int
-	// DefaultAllowImageGeneration holds the default value on creation for the "allow_image_generation" field.
-	DefaultAllowImageGeneration bool
-	// DefaultImageRateIndependent holds the default value on creation for the "image_rate_independent" field.
-	DefaultImageRateIndependent bool
-	// DefaultImageRateMultiplier holds the default value on creation for the "image_rate_multiplier" field.
-	DefaultImageRateMultiplier float64
-	// DefaultVideoRateIndependent holds the default value on creation for the "video_rate_independent" field.
-	DefaultVideoRateIndependent bool
-	// DefaultVideoRateMultiplier holds the default value on creation for the "video_rate_multiplier" field.
-	DefaultVideoRateMultiplier float64
 	// DefaultClaudeCodeOnly holds the default value on creation for the "claude_code_only" field.
 	DefaultClaudeCodeOnly bool
 	// DefaultModelRoutingEnabled holds the default value on creation for the "model_routing_enabled" field.
@@ -313,8 +267,6 @@ var (
 	DefaultMappedModelValidator func(string) error
 	// DefaultMessagesDispatchModelConfig holds the default value on creation for the "messages_dispatch_model_config" field.
 	DefaultMessagesDispatchModelConfig domain.OpenAIMessagesDispatchModelConfig
-	// DefaultModelsListConfig holds the default value on creation for the "models_list_config" field.
-	DefaultModelsListConfig domain.GroupModelsListConfig
 	// DefaultRpmLimit holds the default value on creation for the "rpm_limit" field.
 	DefaultRpmLimit int
 )
@@ -415,61 +367,6 @@ func ByMonthlyLimitUsd(opts ...sql.OrderTermOption) OrderOption {
 // ByDefaultValidityDays orders the results by the default_validity_days field.
 func ByDefaultValidityDays(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldDefaultValidityDays, opts...).ToFunc()
-}
-
-// ByAllowImageGeneration orders the results by the allow_image_generation field.
-func ByAllowImageGeneration(opts ...sql.OrderTermOption) OrderOption {
-	return sql.OrderByField(FieldAllowImageGeneration, opts...).ToFunc()
-}
-
-// ByImageRateIndependent orders the results by the image_rate_independent field.
-func ByImageRateIndependent(opts ...sql.OrderTermOption) OrderOption {
-	return sql.OrderByField(FieldImageRateIndependent, opts...).ToFunc()
-}
-
-// ByImageRateMultiplier orders the results by the image_rate_multiplier field.
-func ByImageRateMultiplier(opts ...sql.OrderTermOption) OrderOption {
-	return sql.OrderByField(FieldImageRateMultiplier, opts...).ToFunc()
-}
-
-// ByImagePrice1k orders the results by the image_price_1k field.
-func ByImagePrice1k(opts ...sql.OrderTermOption) OrderOption {
-	return sql.OrderByField(FieldImagePrice1k, opts...).ToFunc()
-}
-
-// ByImagePrice2k orders the results by the image_price_2k field.
-func ByImagePrice2k(opts ...sql.OrderTermOption) OrderOption {
-	return sql.OrderByField(FieldImagePrice2k, opts...).ToFunc()
-}
-
-// ByImagePrice4k orders the results by the image_price_4k field.
-func ByImagePrice4k(opts ...sql.OrderTermOption) OrderOption {
-	return sql.OrderByField(FieldImagePrice4k, opts...).ToFunc()
-}
-
-// ByVideoRateIndependent orders the results by the video_rate_independent field.
-func ByVideoRateIndependent(opts ...sql.OrderTermOption) OrderOption {
-	return sql.OrderByField(FieldVideoRateIndependent, opts...).ToFunc()
-}
-
-// ByVideoRateMultiplier orders the results by the video_rate_multiplier field.
-func ByVideoRateMultiplier(opts ...sql.OrderTermOption) OrderOption {
-	return sql.OrderByField(FieldVideoRateMultiplier, opts...).ToFunc()
-}
-
-// ByVideoPrice480p orders the results by the video_price_480p field.
-func ByVideoPrice480p(opts ...sql.OrderTermOption) OrderOption {
-	return sql.OrderByField(FieldVideoPrice480p, opts...).ToFunc()
-}
-
-// ByVideoPrice720p orders the results by the video_price_720p field.
-func ByVideoPrice720p(opts ...sql.OrderTermOption) OrderOption {
-	return sql.OrderByField(FieldVideoPrice720p, opts...).ToFunc()
-}
-
-// ByVideoPrice1080p orders the results by the video_price_1080p field.
-func ByVideoPrice1080p(opts ...sql.OrderTermOption) OrderOption {
-	return sql.OrderByField(FieldVideoPrice1080p, opts...).ToFunc()
 }
 
 // ByClaudeCodeOnly orders the results by the claude_code_only field.

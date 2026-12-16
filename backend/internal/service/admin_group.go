@@ -4,15 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 
 	dbent "github.com/Wei-Shaw/sub2api/ent"
-	"github.com/Wei-Shaw/sub2api/internal/pkg/claude"
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
-	"github.com/Wei-Shaw/sub2api/internal/pkg/openai"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/pagination"
-	"github.com/Wei-Shaw/sub2api/internal/pkg/xai"
 )
 
 // Group management implementations
@@ -44,83 +40,6 @@ func (s *adminServiceImpl) GetGroup(ctx context.Context, id int64) (*Group, erro
 	return s.groupRepo.GetByID(ctx, id)
 }
 
-func (s *adminServiceImpl) GetGroupModelsListCandidates(ctx context.Context, id int64, platform string) ([]string, error) {
-	platform = strings.TrimSpace(platform)
-	if id > 0 {
-		group, err := s.groupRepo.GetByIDLite(ctx, id)
-		if err != nil {
-			return nil, err
-		}
-		if platform == "" {
-			platform = group.Platform
-		}
-	}
-	if platform == "" {
-		platform = PlatformAnthropic
-	}
-
-	candidates := defaultModelsListCandidateIDs(platform)
-	if id <= 0 || s.accountRepo == nil {
-		return candidates, nil
-	}
-
-	accounts, err := s.accountRepo.ListSchedulableByGroupID(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-
-	seen := make(map[string]struct{}, len(candidates))
-	for _, model := range candidates {
-		seen[model] = struct{}{}
-	}
-	for _, acc := range accounts {
-		if acc.Platform != platform {
-			continue
-		}
-		for model := range acc.GetModelMapping() {
-			model = strings.TrimSpace(model)
-			if model == "" {
-				continue
-			}
-			if _, ok := seen[model]; ok {
-				continue
-			}
-			seen[model] = struct{}{}
-			candidates = append(candidates, model)
-		}
-	}
-	return candidates, nil
-}
-
-func defaultModelsListCandidateIDs(platform string) []string {
-	switch platform {
-	case PlatformOpenAI:
-		return openai.DefaultModelIDs()
-	case PlatformGemini:
-		ids := make([]string, 0, len(GeminiDefaultModels()))
-		for _, model := range GeminiDefaultModels() {
-			ids = append(ids, model.ID)
-		}
-		return ids
-	case PlatformGrok:
-		return xai.DefaultModelIDs()
-	case PlatformKimi:
-		return KimiDefaultModelIDs()
-	default:
-		ids := make([]string, 0, len(claude.CurrentDefaultModels()))
-		for _, model := range claude.CurrentDefaultModels() {
-			ids = append(ids, model.ID)
-		}
-		return ids
-	}
-}
-
-func defaultAllowImageGenerationForPlatform(platform string) bool {
-	// Grok image and video generation routes share the legacy image-generation gate.
-	// Older clients send the false zero value, so Grok groups must default enabled.
-	return platform == PlatformGrok
-}
-
 func (s *adminServiceImpl) CreateGroup(ctx context.Context, input *CreateGroupInput) (*Group, error) {
 	if input.RateMultiplier <= 0 {
 		return nil, errors.New("rate_multiplier must be > 0")
@@ -141,28 +60,6 @@ func (s *adminServiceImpl) CreateGroup(ctx context.Context, input *CreateGroupIn
 
 	// 限额字段：nil/负数 表示"无限制"，0 表示"不允许用量"，正数表示具体限额
 	var dailyLimit, weeklyLimit, monthlyLimit *float64
-
-	// 图片价格：负数表示清除（使用默认价格），0 保留（表示免费）
-	imagePrice1K := normalizePrice(input.ImagePrice1K)
-	imagePrice2K := normalizePrice(input.ImagePrice2K)
-	imagePrice4K := normalizePrice(input.ImagePrice4K)
-	videoPrice480P := normalizePrice(input.VideoPrice480P)
-	videoPrice720P := normalizePrice(input.VideoPrice720P)
-	videoPrice1080P := normalizePrice(input.VideoPrice1080P)
-	imageRateMultiplier := 1.0
-	if input.ImageRateMultiplier != nil {
-		if *input.ImageRateMultiplier < 0 {
-			return nil, errors.New("image_rate_multiplier must be >= 0")
-		}
-		imageRateMultiplier = *input.ImageRateMultiplier
-	}
-	videoRateMultiplier := 1.0
-	if input.VideoRateMultiplier != nil {
-		if *input.VideoRateMultiplier < 0 {
-			return nil, errors.New("video_rate_multiplier must be >= 0")
-		}
-		videoRateMultiplier = *input.VideoRateMultiplier
-	}
 
 	peakRateMultiplier := 1.0
 	if input.PeakRateMultiplier != nil {
@@ -197,7 +94,6 @@ func (s *adminServiceImpl) CreateGroup(ctx context.Context, input *CreateGroupIn
 		mcpXMLInject = *input.MCPXMLInject
 	}
 
-	allowImageGeneration := input.AllowImageGeneration || defaultAllowImageGenerationForPlatform(platform)
 	// 如果指定了复制账号的源分组，先获取账号 ID 列表
 	var accountIDsToCopy []int64
 	if len(input.CopyAccountsFromGroupIDs) > 0 {
@@ -241,28 +137,16 @@ func (s *adminServiceImpl) CreateGroup(ctx context.Context, input *CreateGroupIn
 		DailyLimitUSD:                   dailyLimit,
 		WeeklyLimitUSD:                  weeklyLimit,
 		MonthlyLimitUSD:                 monthlyLimit,
-		AllowImageGeneration:            allowImageGeneration,
-		ImageRateIndependent:            input.ImageRateIndependent,
-		ImageRateMultiplier:             imageRateMultiplier,
-		VideoRateIndependent:            input.VideoRateIndependent,
-		VideoRateMultiplier:             videoRateMultiplier,
 		PeakRateEnabled:                 peakRateEnabled,
 		PeakStart:                       peakStart,
 		PeakEnd:                         peakEnd,
 		PeakRateMultiplier:              peakRateMultiplier,
-		ImagePrice1K:                    imagePrice1K,
-		ImagePrice2K:                    imagePrice2K,
-		ImagePrice4K:                    imagePrice4K,
-		VideoPrice480P:                  videoPrice480P,
-		VideoPrice720P:                  videoPrice720P,
-		VideoPrice1080P:                 videoPrice1080P,
 		FallbackGroupIDOnInvalidRequest: fallbackOnInvalidRequest,
 		ModelRouting:                    input.ModelRouting,
 		MCPXMLInject:                    mcpXMLInject,
 		SupportedModelScopes:            input.SupportedModelScopes,
 		AllowMessagesDispatch:           input.AllowMessagesDispatch,
 		MessagesDispatchModelConfig:     normalizeOpenAIMessagesDispatchModelConfig(input.MessagesDispatchModelConfig),
-		ModelsListConfig:                normalizeGroupModelsListConfig(input.ModelsListConfig),
 		RPMLimit:                        input.RPMLimit,
 	}
 	sanitizeGroupAntigravityFields(group)
@@ -280,14 +164,6 @@ func (s *adminServiceImpl) CreateGroup(ctx context.Context, input *CreateGroupIn
 	}
 
 	return group, nil
-}
-
-// normalizePrice 将负数转换为 nil（表示使用默认价格），0 保留（表示免费）
-func normalizePrice(price *float64) *float64 {
-	if price == nil || *price < 0 {
-		return nil
-	}
-	return price
 }
 
 // validateFallbackGroup 校验降级分组的有效性
@@ -394,28 +270,6 @@ func (s *adminServiceImpl) UpdateGroup(ctx context.Context, id int64, input *Upd
 	group.DailyLimitUSD = nil
 	group.WeeklyLimitUSD = nil
 	group.MonthlyLimitUSD = nil
-	// 图片生成计费配置：负数表示清除（使用默认价格）
-	if input.AllowImageGeneration != nil {
-		group.AllowImageGeneration = *input.AllowImageGeneration
-	}
-	if input.ImageRateIndependent != nil {
-		group.ImageRateIndependent = *input.ImageRateIndependent
-	}
-	if input.ImageRateMultiplier != nil {
-		if *input.ImageRateMultiplier < 0 {
-			return nil, errors.New("image_rate_multiplier must be >= 0")
-		}
-		group.ImageRateMultiplier = *input.ImageRateMultiplier
-	}
-	if input.VideoRateIndependent != nil {
-		group.VideoRateIndependent = *input.VideoRateIndependent
-	}
-	if input.VideoRateMultiplier != nil {
-		if *input.VideoRateMultiplier < 0 {
-			return nil, errors.New("video_rate_multiplier must be >= 0")
-		}
-		group.VideoRateMultiplier = *input.VideoRateMultiplier
-	}
 	if input.PeakRateEnabled != nil {
 		group.PeakRateEnabled = *input.PeakRateEnabled
 	}
@@ -434,24 +288,6 @@ func (s *adminServiceImpl) UpdateGroup(ctx context.Context, id int64, input *Upd
 	group.PeakRateEnabled, group.PeakStart, group.PeakEnd, group.PeakRateMultiplier = NormalizePeakRateConfig(group.SubscriptionType, group.PeakRateEnabled, group.PeakStart, group.PeakEnd, group.PeakRateMultiplier)
 	if err := ValidatePeakRateConfig(group.SubscriptionType, group.PeakRateEnabled, group.PeakStart, group.PeakEnd, group.PeakRateMultiplier); err != nil {
 		return nil, err
-	}
-	if input.ImagePrice1K != nil {
-		group.ImagePrice1K = normalizePrice(input.ImagePrice1K)
-	}
-	if input.ImagePrice2K != nil {
-		group.ImagePrice2K = normalizePrice(input.ImagePrice2K)
-	}
-	if input.ImagePrice4K != nil {
-		group.ImagePrice4K = normalizePrice(input.ImagePrice4K)
-	}
-	if input.VideoPrice480P != nil {
-		group.VideoPrice480P = normalizePrice(input.VideoPrice480P)
-	}
-	if input.VideoPrice720P != nil {
-		group.VideoPrice720P = normalizePrice(input.VideoPrice720P)
-	}
-	if input.VideoPrice1080P != nil {
-		group.VideoPrice1080P = normalizePrice(input.VideoPrice1080P)
 	}
 
 	// Claude Code 客户端限制
@@ -504,9 +340,6 @@ func (s *adminServiceImpl) UpdateGroup(ctx context.Context, id int64, input *Upd
 	}
 	if input.MessagesDispatchModelConfig != nil {
 		group.MessagesDispatchModelConfig = normalizeOpenAIMessagesDispatchModelConfig(*input.MessagesDispatchModelConfig)
-	}
-	if input.ModelsListConfig != nil {
-		group.ModelsListConfig = normalizeGroupModelsListConfig(*input.ModelsListConfig)
 	}
 	if input.RPMLimit != nil {
 		group.RPMLimit = *input.RPMLimit
@@ -584,7 +417,6 @@ func (s *adminServiceImpl) DeleteGroup(ctx context.Context, id int64) error {
 	if _, err := s.groupRepo.DeleteCascade(ctx, id); err != nil {
 		return err
 	}
-	// 注意：user_group_rate_multipliers 表通过外键 ON DELETE CASCADE 自动清理
 
 	if s.authCacheInvalidator != nil {
 		for _, key := range groupKeys {
@@ -602,73 +434,6 @@ func (s *adminServiceImpl) GetGroupAPIKeys(ctx context.Context, groupID int64, p
 		return nil, 0, err
 	}
 	return keys, result.Total, nil
-}
-
-func (s *adminServiceImpl) GetGroupRateMultipliers(ctx context.Context, groupID int64) ([]UserGroupRateEntry, error) {
-	if s.userGroupRateRepo == nil {
-		return nil, nil
-	}
-	return s.userGroupRateRepo.GetByGroupID(ctx, groupID)
-}
-
-func (s *adminServiceImpl) ClearGroupRateMultipliers(ctx context.Context, groupID int64) error {
-	if s.userGroupRateRepo == nil {
-		return nil
-	}
-	if err := s.userGroupRateRepo.DeleteByGroupID(ctx, groupID); err != nil {
-		return err
-	}
-	invalidateSharedUserGroupRateCacheForGroup(groupID)
-	return nil
-}
-
-func (s *adminServiceImpl) BatchSetGroupRateMultipliers(ctx context.Context, groupID int64, entries []GroupRateMultiplierInput) error {
-	if s.userGroupRateRepo == nil {
-		return nil
-	}
-	for _, e := range entries {
-		if e.RateMultiplier <= 0 {
-			return fmt.Errorf("rate_multiplier must be > 0 (user_id=%d)", e.UserID)
-		}
-	}
-	if err := s.userGroupRateRepo.SyncGroupRateMultipliers(ctx, groupID, entries); err != nil {
-		return err
-	}
-	invalidateSharedUserGroupRateCacheForGroup(groupID)
-	return nil
-}
-
-func (s *adminServiceImpl) ClearGroupRPMOverrides(ctx context.Context, groupID int64) error {
-	if s.userGroupRateRepo == nil {
-		return nil
-	}
-	if err := s.userGroupRateRepo.ClearGroupRPMOverrides(ctx, groupID); err != nil {
-		return err
-	}
-	// RPM override 已嵌入 auth cache snapshot (v7)，变更后必须失效相关缓存。
-	if s.authCacheInvalidator != nil {
-		s.authCacheInvalidator.InvalidateAuthCacheByGroupID(ctx, groupID)
-	}
-	return nil
-}
-
-func (s *adminServiceImpl) BatchSetGroupRPMOverrides(ctx context.Context, groupID int64, entries []GroupRPMOverrideInput) error {
-	if s.userGroupRateRepo == nil {
-		return nil
-	}
-	for _, e := range entries {
-		if e.RPMOverride != nil && *e.RPMOverride < 0 {
-			return infraerrors.BadRequest("INVALID_RPM_OVERRIDE", fmt.Sprintf("rpm_override must be >= 0 (user_id=%d)", e.UserID))
-		}
-	}
-	if err := s.userGroupRateRepo.SyncGroupRPMOverrides(ctx, groupID, entries); err != nil {
-		return err
-	}
-	// RPM override 已嵌入 auth cache snapshot (v7)，变更后必须失效相关缓存。
-	if s.authCacheInvalidator != nil {
-		s.authCacheInvalidator.InvalidateAuthCacheByGroupID(ctx, groupID)
-	}
-	return nil
 }
 
 func (s *adminServiceImpl) UpdateGroupSortOrders(ctx context.Context, updates []GroupSortOrderUpdate) error {
@@ -868,9 +633,4 @@ func sanitizeGroupAntigravityFields(group *Group) {
 	}
 	group.SupportedModelScopes = []string{"gemini_text"}
 	group.MCPXMLInject = false
-	group.AllowImageGeneration = false
-	group.ImageRateIndependent = false
-	group.ImagePrice1K = nil
-	group.ImagePrice2K = nil
-	group.ImagePrice4K = nil
 }

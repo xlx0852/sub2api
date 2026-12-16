@@ -21,22 +21,8 @@ export async function getAvailable(): Promise<Group[]> {
   return data
 }
 
-/**
- * Get current user's custom group rate multipliers
- * @returns Map of group_id to custom rate_multiplier
- */
-export async function getUserGroupRates(): Promise<Record<number, number>> {
-  const { data } = await controlPlaneRequest<
-    '/api/v1/groups/rates',
-    'get',
-    Record<number, number> | null
-  >('get', '/api/v1/groups/rates')
-  return data || {}
-}
-
 export const userGroupsAPI = {
-  getAvailable,
-  getUserGroupRates
+  getAvailable
 }
 
 export default userGroupsAPI

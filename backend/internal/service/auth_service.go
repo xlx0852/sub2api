@@ -595,7 +595,6 @@ func (s *AuthService) resolveSignupGrantPlan(ctx context.Context, signupSource s
 	return plan
 }
 
-
 func (s *AuthService) postAuthUserBootstrap(ctx context.Context, user *User, signupSource string, touchLogin bool) {
 	if user == nil || user.ID <= 0 {
 		return
@@ -852,7 +851,6 @@ func (s *AuthService) ValidateToken(tokenString string) (*JWTClaims, error) {
 
 	return nil, ErrInvalidToken
 }
-
 
 func isReservedEmail(email string) bool {
 	normalized := strings.ToLower(strings.TrimSpace(email))

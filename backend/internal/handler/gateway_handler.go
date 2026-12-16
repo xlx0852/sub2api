@@ -644,12 +644,7 @@ func (h *GatewayHandler) Models(c *gin.Context) {
 	// Get available models from account configurations for the selected group platform.
 	// 解析统一放在 service.ResolveGroupAvailableModels：用户侧「此 Key 可用模型」面板
 	// 复用同一入口，面板与 /v1/models 不会漂移。
-	availableModels, allowAll, _ := h.gatewayService.ResolveGroupAvailableModelsScope(c.Request.Context(), groupID, platform)
-	if apiKey != nil && apiKey.Group != nil && apiKey.Group.CustomModelsListEnabled() {
-		availableModels, _ = service.ResolveGroupCustomModelsList(platform, availableModels, apiKey.Group.ModelsListConfig)
-		writeCustomModelsList(c, platform, availableModels)
-		return
-	}
+	availableModels, _, _ := h.gatewayService.ResolveGroupAvailableModelsScope(c.Request.Context(), groupID, platform)
 
 	if len(availableModels) > 0 {
 		if platform == service.PlatformOpenAI {
@@ -658,23 +653,6 @@ func (h *GatewayHandler) Models(c *gin.Context) {
 		}
 		writeModelsList(c, availableModels)
 		return
-	}
-
-	// 清单为空：只有当组内存在「无 mapping 账号」（接受全部模型）时，平台目录才是真的可服务。
-	// 组内账号都有显式 mapping 却解析不出任何模型，说明确实没有可服务模型——返回空清单。
-	// 无条件把目录当兜底，正是先前多列模型的原因（提交 adeb84db4 引入的做法已废弃）。
-	if allowAll {
-		switch platform {
-		case service.PlatformOpenAI:
-			c.JSON(http.StatusOK, gin.H{"object": "list", "data": openai.CurrentDefaultModels()})
-			return
-		case service.PlatformGemini:
-			c.JSON(http.StatusOK, gin.H{"object": "list", "data": service.GeminiDefaultModels()})
-			return
-		default:
-			c.JSON(http.StatusOK, gin.H{"object": "list", "data": claude.CurrentDefaultModels()})
-			return
-		}
 	}
 
 	switch platform {
@@ -703,26 +681,9 @@ func writeModelsList(c *gin.Context, modelIDs []string) {
 	})
 }
 
-func writeCustomModelsList(c *gin.Context, platform string, modelIDs []string) {
-	if platform == service.PlatformOpenAI {
-		writeOpenAIModelsList(c, modelIDs)
-		return
-	}
-	writeModelsList(c, modelIDs)
-}
-
 func writeOpenAIModelsList(c *gin.Context, modelIDs []string) {
-	defaultsByID := make(map[string]openai.Model, len(openai.CurrentDefaultModels()))
-	for _, model := range openai.CurrentDefaultModels() {
-		defaultsByID[model.ID] = model
-	}
-
 	models := make([]openai.Model, 0, len(modelIDs))
 	for _, modelID := range modelIDs {
-		if model, ok := defaultsByID[modelID]; ok {
-			models = append(models, model)
-			continue
-		}
 		models = append(models, openai.Model{
 			ID:          modelID,
 			Object:      "model",

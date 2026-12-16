@@ -2,7 +2,6 @@ package service
 
 import (
 	"encoding/json"
-
 )
 
 // CleanGeminiNativeThoughtSignatures 从 Gemini 原生 API 请求中替换 thoughtSignature 字段为 dummy 签名，

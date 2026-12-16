@@ -602,10 +602,8 @@ func newOpenAIImageGenerationControlTestContext(allowImages bool, userAgent stri
 		ID:      2424,
 		GroupID: &groupID,
 		Group: &Group{
-			ID:                   groupID,
-			AllowImageGeneration: allowImages,
-			RateMultiplier:       1,
-			ImageRateMultiplier:  1,
+			ID:             groupID,
+			RateMultiplier: 1,
 		},
 	})
 	return c, recorder

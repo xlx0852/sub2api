@@ -410,13 +410,11 @@ export default {
       failedToUpdateAllowedGroups: '更新允许分组失败',
       // 用户分组配置
       groupConfig: '用户分组配置',
-      groupConfigHint: '为用户 {email} 配置专属分组倍率（覆盖分组默认倍率）',
+      groupConfigHint: '为用户 {email} 配置可用分组',
+      defaultRate: '默认倍率',
       exclusiveGroups: '专属分组',
       publicGroups: '公开分组（默认可用）',
-      defaultRate: '默认倍率',
-      customRate: '专属倍率',
       useDefaultRate: '使用默认',
-      customRatePlaceholder: '留空使用默认',
       groupConfigUpdated: '分组配置更新成功',
       replaceGroup: '替换分组',
       clickToReplace: '点击替换分组',
@@ -764,29 +762,6 @@ export default {
       failedToCreate: '创建分组失败',
       failedToUpdate: '更新分组失败',
       nameRequired: '请输入分组名称',
-      rateMultipliers: '专属倍率',
-      rateMultipliersTitle: '分组专属倍率管理',
-      addUserRate: '添加用户专属倍率',
-      rpmOverrides: '专属 RPM',
-      rpmOverridesTitle: '分组专属 RPM 管理',
-      addUserRpm: '添加用户专属 RPM',
-      noRpmOverrides: '暂无用户设置了专属 RPM',
-      rpmSaved: '专属 RPM 已保存',
-      groupRpmDefault: '分组默认 RPM',
-      searchUserPlaceholder: '搜索用户邮箱...',
-      noRateMultipliers: '暂无用户设置了专属倍率',
-      rateUpdated: '专属倍率已更新',
-      rateDeleted: '专属倍率已删除',
-      rateAdded: '专属倍率已添加',
-      clearAll: '全部清空',
-      confirmClearAll: '确定要清空该分组所有用户的专属倍率设置吗？此操作不可撤销。',
-      rateCleared: '已清空所有专属倍率',
-      batchAdjust: '批量调整倍率',
-      multiplierFactor: '乘数',
-      applyMultiplier: '应用',
-      rateAdjusted: '倍率已批量调整',
-      rateSaved: '专属倍率已保存',
-      finalRate: '最终倍率',
       pricing: {
         action: '定价',
         uncoveredHint: '{count} 个模型未在这张策略里定价，会回退到内置默认价（后台不可改）：{models}',
@@ -862,42 +837,12 @@ export default {
         validityHint: '分配给用户时订阅的有效天数',
         noLimit: '无限制'
       },
-      imagePricing: {
-        title: '图片生成计费',
-        description: '配置图片生成能力和图片基础单价，留空则使用默认价格',
-        allowImageGeneration: '允许当前分组生图',
-        independentMultiplier: '生图倍率独立',
-        imageMultiplier: '生图独立倍率',
-        modeHint: '默认关闭独立倍率时，图片费用 = 图片价格 × 当前分组有效倍率；开启独立倍率后，图片费用 = 图片价格 × 生图独立倍率。',
-        finalPricePreview: '最终单张价格预览',
-        notConfigured: '未配置'
-      },
-      videoPricing: {
-        title: '视频生成计费',
-        description:
-          '配置 Grok 视频生成的每秒单价（USD/秒），留空则使用默认每秒价（grok-imagine-video：480p $0.05/s、720p $0.07/s；video-1.5：480p $0.08/s、720p $0.14/s、1080p $0.25/s）',
-        independentMultiplier: '视频倍率独立',
-        videoMultiplier: '视频独立倍率',
-        modeHint:
-          '视频按秒计费：费用 = 每秒价格 × 时长（1-15 秒，未指定默认 8 秒）。默认叠加当前分组有效倍率；开启独立倍率后改用视频独立倍率。',
-        finalPricePreview: '最终每秒价格预览',
-        notConfigured: '未配置'
-      },
       peakRate: {
         enable: '启用高峰倍率',
         peakStart: '高峰开始',
         peakEnd: '高峰结束',
         peakMultiplier: '高峰倍率',
         multiplierHint: '作用于 token 计费倍率；token 计费的图片 token 同样适用，0 表示高峰 token 请求按 0 倍计费'
-      },
-      modelsList: {
-        title: '自定义 /v1/models 模型列表',
-        hint: '仅影响 /v1/models 展示结果，不影响白名单模型调用和账号调度。',
-        loading: '正在加载模型列表...',
-        empty: '暂无可展示模型',
-        selectedSummary: '已选 {selected} / {total}',
-        selectAll: '全选',
-        invertSelection: '反选'
       },
       claudeCode: {
         title: 'Claude Code 客户端限制',

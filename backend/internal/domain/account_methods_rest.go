@@ -342,7 +342,3 @@ func (a *Account) IsCreditsExhausted() bool {
 	}
 	return a.IsRateLimitActiveForKey(CreditsExhaustedKey)
 }
-
-func (g *Group) CustomModelsListEnabled() bool {
-	return g != nil && g.ModelsListConfig.Enabled && len(g.ModelsListConfig.Models) > 0
-}

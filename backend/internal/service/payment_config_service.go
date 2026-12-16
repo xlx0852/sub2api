@@ -346,7 +346,6 @@ func formatPositiveFloat(v *float64) string {
 	return strconv.FormatFloat(*v, 'f', 2, 64)
 }
 
-
 func formatNonNegativeFloat(v *float64) string {
 	if v == nil || *v < 0 {
 		return ""

@@ -38,24 +38,6 @@
               </p>
             </div>
 
-            <div v-if="catalogStatus" class="rounded-lg bg-gray-50 p-3 text-xs dark:bg-dark-700/60">
-              <div class="flex items-center justify-between gap-2">
-                <span class="text-gray-500 dark:text-dark-400">Model catalog</span>
-                <span class="font-mono text-gray-800 dark:text-dark-200">
-                  v{{ catalogStatus.version }} · {{ catalogStatus.source }}
-                </span>
-              </div>
-              <p v-if="catalogStatus.last_error" class="mt-2 break-words text-red-500">
-                {{ catalogStatus.last_error }}
-              </p>
-              <button
-                class="mt-2 w-full rounded-md border border-gray-200 px-2 py-1.5 font-medium text-gray-700 hover:bg-white disabled:opacity-50 dark:border-dark-600 dark:text-dark-200 dark:hover:bg-dark-700"
-                :disabled="catalogRefreshing || !catalogStatus.remote_enabled"
-                @click="handleCatalogRefresh"
-              >
-                {{ catalogRefreshing ? 'Refreshing…' : 'Refresh model catalog' }}
-              </button>
-            </div>
 
             <button
               @click="handleRestart"
@@ -106,12 +88,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores'
-import {
-  getModelCatalogStatus,
-  refreshModelCatalog,
-  restartService,
-  type ModelCatalogStatus,
-} from '@/api/admin/system'
+import { restartService } from '@/api/admin/system'
 import Icon from '@/components/icons/Icon.vue'
 
 const { t } = useI18n()
@@ -135,33 +112,14 @@ const dropdownRef = ref<HTMLElement | null>(null)
 const triggerRef = ref<HTMLElement | null>(null)
 
 const restarting = ref(false)
-const catalogRefreshing = ref(false)
-const catalogStatus = ref<ModelCatalogStatus | null>(null)
 const restartCountdown = ref(0)
 
 function toggleDropdown() {
   if (!isAdmin.value) return
   dropdownOpen.value = !dropdownOpen.value
-	if (dropdownOpen.value && !catalogStatus.value) void loadCatalogStatus()
 }
 
-async function loadCatalogStatus() {
-  try {
-    catalogStatus.value = await getModelCatalogStatus()
-  } catch {
-    // Version controls remain usable if catalog status is unavailable.
-  }
-}
 
-async function handleCatalogRefresh() {
-  if (catalogRefreshing.value) return
-  catalogRefreshing.value = true
-  try {
-    catalogStatus.value = await refreshModelCatalog()
-  } finally {
-    catalogRefreshing.value = false
-  }
-}
 
 function closeDropdown() {
   dropdownOpen.value = false

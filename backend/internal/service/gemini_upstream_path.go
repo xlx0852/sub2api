@@ -119,7 +119,6 @@ func normalizeGeminiAIStudioGETPath(path string) (string, error) {
 	return buildGeminiAIStudioGetModelPath(modelPart)
 }
 
-
 // BuildGeminiAIStudioGetModelPath is the exported form of buildGeminiAIStudioGetModelPath.
 func BuildGeminiAIStudioGetModelPath(model string) (string, error) {
 	return buildGeminiAIStudioGetModelPath(model)

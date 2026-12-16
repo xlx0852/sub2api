@@ -152,7 +152,6 @@ func newTestGatewayHandler(t *testing.T, group *service.Group, accounts []*servi
 		nil, // usageLogRepo
 		nil, // usageBillingRepo
 		nil, // userRepo
-		nil, // userGroupRateRepo
 		nil, // cache (disable sticky)
 		nil, // cfg
 		schedulerSnapshot,

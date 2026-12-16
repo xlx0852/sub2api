@@ -95,8 +95,6 @@ const FallbackModeProxy = domain.FallbackModeProxy
 type GeminiUsageTotals = domain.GeminiUsageTotals
 type GitHubRelease = domain.GitHubRelease
 type GroupAccountCapacityRow = domain.GroupAccountCapacityRow
-type GroupRPMOverrideInput = domain.GroupRPMOverrideInput
-type GroupRateMultiplierInput = domain.GroupRateMultiplierInput
 type GroupSortOrderUpdate = domain.GroupSortOrderUpdate
 type GroupTrafficAvailability = domain.GroupTrafficAvailability
 type HTTPUpstreamProfile = domain.HTTPUpstreamProfile
@@ -260,7 +258,6 @@ type UsageCleanupTask = domain.UsageCleanupTask
 type UsageLogCreateError = domain.UsageLogCreateError
 type UserAuthIdentityRecord = domain.UserAuthIdentityRecord
 type UserAvatar = domain.UserAvatar
-type UserGroupRateEntry = domain.UserGroupRateEntry
 type UserListFilters = domain.UserListFilters
 type UserPlatformQuotaCacheEntry = domain.UserPlatformQuotaCacheEntry
 

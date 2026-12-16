@@ -311,26 +311,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
-  /api/v1/groups/rates:
-    get:
-      operationId: getGroupsRates
-      tags: [user]
-      summary: GET /api/v1/groups/rates
-      security:
-        - bearerAuth: []
-      responses:
-        '200':
-          description: Success
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/APIEnvelope'
-        default:
-          description: Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorEnvelope'
   /api/v1/keys:
     get:
       operationId: getKeys

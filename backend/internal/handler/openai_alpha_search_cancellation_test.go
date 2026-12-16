@@ -67,15 +67,14 @@ func TestOpenAIGatewayHandlerAlphaSearch_ContextCanceledDoesNotFailOverOrPenaliz
 	accountRepo := openAIImagesFailoverAccountRepo{accounts: accounts}
 	upstream := &alphaSearchCancellationUpstream{}
 	cfg := &config.Config{RunMode: config.RunModeStandard}
-	gatewayService := service.NewOpenAIGatewayService(accountRepo, nil, nil, nil, // kimiTokenProvider
-		nil, nil, cfg, nil, nil, nil, nil, nil, upstream, nil, nil, nil, nil, nil, nil, nil)
+	gatewayService := service.NewOpenAIGatewayService(accountRepo, nil, nil, nil, nil, cfg, nil, nil, nil, nil, nil, upstream, nil, nil, nil, nil, nil, nil, nil)
 	billingService := newBillingEligibleCache(t, cfg)
 	concurrencyService := service.NewConcurrencyService(nil)
 	h := NewOpenAIGatewayHandler(
 		gatewayService,
 		concurrencyService,
 		billingService,
-		service.NewAPIKeyService(nil, nil, nil, nil, nil, cfg),
+		service.NewAPIKeyService(nil, nil, nil, nil, cfg),
 		nil,
 		nil,
 		nil,

@@ -29,39 +29,3 @@ func TestMergeOnlyWhenWildcardAccountExists(t *testing.T) {
 		t.Fatal("merge should add catalog entries")
 	}
 }
-
-// 自定义清单启用时，运营勾选的平台内置模型必须放行（即使账号 mapping 里没有）。
-func TestCustomModelsListAllowsCatalogModelsWhenEnabled(t *testing.T) {
-	catalog := openai.DefaultModelIDs()
-	if len(catalog) < 2 {
-		t.Skip("catalog too small")
-	}
-	picked := []string{catalog[0], catalog[1]}
-
-	// availableModels 为空（例如 mapping 里没有 catalog 模型），但清单勾了 catalog 模型。
-	got, applied := ResolveGroupCustomModelsList(
-		PlatformOpenAI,
-		[]string{"account-only-id"},
-		GroupModelsListConfig{Enabled: true, Models: picked},
-	)
-	if !applied {
-		t.Fatal("custom list should apply")
-	}
-	if len(got) != 2 || got[0] != picked[0] || got[1] != picked[1] {
-		t.Fatalf("custom list = %v, want %v", got, picked)
-	}
-}
-
-// 清单未启用时原样返回账号 mapping 并集，不掺 catalog。
-func TestCustomModelsListDisabledReturnsMappedOnly(t *testing.T) {
-	mapped := []string{"glm-5.3-abliterated", "deepseek-v4.1-flash-1017"}
-	got, applied := ResolveGroupCustomModelsList(
-		PlatformOpenAI, mapped, GroupModelsListConfig{Enabled: false},
-	)
-	if applied {
-		t.Fatal("disabled list must not apply")
-	}
-	if len(got) != len(mapped) {
-		t.Fatalf("got %v want %v", got, mapped)
-	}
-}

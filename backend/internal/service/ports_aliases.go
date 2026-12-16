@@ -37,6 +37,5 @@ type TempUnschedCache = ports.TempUnschedCache
 type TimeoutCounterCache = ports.TimeoutCounterCache
 type TurnstileVerifier = ports.TurnstileVerifier
 type UsageCleanupRepository = ports.UsageCleanupRepository
-type UserGroupRateRepository = ports.UserGroupRateRepository
 type UserPlatformQuotaRepository = ports.UserPlatformQuotaRepository
 type UserRPMCache = ports.UserRPMCache

@@ -106,19 +106,6 @@ type PricingConfig struct {
 	Pipeline string `mapstructure:"pipeline"`
 }
 
-// ModelCatalogConfig controls the optional remote first-party model catalog.
-type ModelCatalogConfig struct {
-	RemoteEnabled            bool   `mapstructure:"remote_enabled"`
-	RemoteURL                string `mapstructure:"remote_url"`
-	HashURL                  string `mapstructure:"hash_url"`
-	DataDir                  string `mapstructure:"data_dir"`
-	FallbackFile             string `mapstructure:"fallback_file"`
-	UpdateIntervalHours      int    `mapstructure:"update_interval_hours"`
-	HashCheckIntervalMinutes int    `mapstructure:"hash_check_interval_minutes"`
-	RequestTimeoutSeconds    int    `mapstructure:"request_timeout_seconds"`
-	MaxBodyBytes             int64  `mapstructure:"max_body_bytes"`
-}
-
 // DiagnosticsConfig controls the reasoning probe used by account tests and diagnostics.
 type DiagnosticsConfig struct {
 	// ReasoningProbeExpectedAnswer is the answer the probe's problem must produce.

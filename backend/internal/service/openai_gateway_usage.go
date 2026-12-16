@@ -135,9 +135,7 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 	}
 
 	// Get rate multiplier
-	multiplier := resolveUsageRateMultiplier(ctx, s.cfg, s.userGroupRateResolver, user.ID, apiKey, func() *userGroupRateResolver {
-		return newUserGroupRateResolver(nil, nil, resolveUserGroupRateCacheTTL(s.cfg), nil, "service.openai_gateway")
-	})
+	multiplier := resolveUsageRateMultiplier(apiKey)
 	// token 倍率叠加高峰因子（token 计费含图片 token，图片按次倍率不受影响）。高峰因子按请求时刻现算，
 	// 不并入上面的 Resolve，以免污染 user:group 倍率缓存。
 	multiplier, imageMultiplier := computePeakAwareMultipliers(apiKey, multiplier, timezone.Now())
@@ -246,7 +244,6 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		Cost: usageBillingCostDeps{
 			BillingService: s.billingService,
 			Resolver:       s.resolver,
-			RefreshAPIKey:  s.apiKeyWithFreshGroupMediaPricing,
 		},
 		Coordinator:   s.usageSettlement,
 		Billing:       s.billingDeps(),
@@ -280,59 +277,11 @@ func isUsagePricingUnavailableError(err error) bool {
 }
 
 func imagePriceConfigFromAPIKey(apiKey *APIKey) *ImagePriceConfig {
-	if apiKey == nil || apiKey.Group == nil {
-		return nil
-	}
-	return &ImagePriceConfig{
-		Price1K: apiKey.Group.ImagePrice1K,
-		Price2K: apiKey.Group.ImagePrice2K,
-		Price4K: apiKey.Group.ImagePrice4K,
-	}
-}
-
-func apiKeyHasConfiguredImagePrice(apiKey *APIKey, sizeTier string) bool {
-	cfg := imagePriceConfigFromAPIKey(apiKey)
-	if cfg == nil {
-		return false
-	}
-	switch NormalizeImageBillingTierOrDefault(sizeTier) {
-	case ImageBillingSize1K:
-		return cfg.Price1K != nil
-	case ImageBillingSize2K:
-		return cfg.Price2K != nil
-	case ImageBillingSize4K:
-		return cfg.Price4K != nil
-	default:
-		return false
-	}
+	return nil
 }
 
 func videoPriceConfigFromAPIKey(apiKey *APIKey) *VideoPriceConfig {
-	if apiKey == nil || apiKey.Group == nil {
-		return nil
-	}
-	return &VideoPriceConfig{
-		Price480P:  apiKey.Group.VideoPrice480P,
-		Price720P:  apiKey.Group.VideoPrice720P,
-		Price1080P: apiKey.Group.VideoPrice1080P,
-	}
-}
-
-func apiKeyHasConfiguredVideoPrice(apiKey *APIKey, resolution string) bool {
-	cfg := videoPriceConfigFromAPIKey(apiKey)
-	if cfg == nil {
-		return false
-	}
-	switch NormalizeVideoBillingResolutionOrDefault(resolution) {
-	case VideoBillingResolution480P:
-		return cfg.Price480P != nil
-	case VideoBillingResolution720P:
-		return cfg.Price720P != nil
-	case VideoBillingResolution1080P:
-		return cfg.Price1080P != nil
-	default:
-		return false
-	}
+	return nil
 }
 
 func isGrokVideoUsageResult(result *OpenAIForwardResult, billingModels []string) bool {
@@ -346,43 +295,6 @@ func isGrokVideoUsageResult(result *OpenAIForwardResult, billingModels []string)
 		}
 	}
 	return false
-}
-
-func (s *OpenAIGatewayService) apiKeyWithFreshGroupMediaPricing(ctx context.Context, apiKey *APIKey) *APIKey {
-	if apiKey == nil || apiKey.GroupID == nil || *apiKey.GroupID <= 0 {
-		return apiKey
-	}
-	if !groupMediaPricingLooksIncomplete(apiKey.Group) {
-		return apiKey
-	}
-	if s == nil || s.channelService == nil || s.channelService.groupRepo == nil {
-		return apiKey
-	}
-	group, err := s.channelService.groupRepo.GetByIDLite(ctx, *apiKey.GroupID)
-	if err != nil || group == nil {
-		return apiKey
-	}
-	clone := *apiKey
-	clone.Group = group
-	return &clone
-}
-
-// groupMediaPricingLooksIncomplete 判断分组对象是否可能缺失媒体计费字段（例如由不含
-// 这些字段的旧快照或手工构造的上下文对象生成）。image/video 独立倍率在数据库中的
-// 默认值均为 1.0，正常加载的分组不可能两个倍率同时为 0 且未开启独立倍率、全部媒体
-// 价为 nil——只有这种情况才回源查库，避免对未配置覆盖价的分组每条媒体用量都多打一次 DB 查询。
-func groupMediaPricingLooksIncomplete(group *Group) bool {
-	if group == nil {
-		return true
-	}
-	if group.ImageRateIndependent || group.VideoRateIndependent {
-		return false
-	}
-	if group.ImageRateMultiplier != 0 || group.VideoRateMultiplier != 0 {
-		return false
-	}
-	return group.ImagePrice1K == nil && group.ImagePrice2K == nil && group.ImagePrice4K == nil &&
-		group.VideoPrice480P == nil && group.VideoPrice720P == nil && group.VideoPrice1080P == nil
 }
 
 // ParseCodexRateLimitHeaders extracts Codex usage limits from response headers.

@@ -66,7 +66,6 @@ var ProviderSet = wire.NewSet(
 	NewDashboardAggregationRepository,
 	NewSettingRepository,
 	NewOpsRepository,
-	NewUserGroupRateRepository,
 	NewChannelRepository,
 	NewAccountQuotaWindowRepository,
 	NewAffiliateRepository,

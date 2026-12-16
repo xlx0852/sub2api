@@ -2,8 +2,6 @@ DELETE /api/v1/admin/accounts/:id
 DELETE /api/v1/admin/accounts/:id/temp-unschedulable
 DELETE /api/v1/admin/affiliates/users/:user_id
 DELETE /api/v1/admin/groups/:id
-DELETE /api/v1/admin/groups/:id/rate-multipliers
-DELETE /api/v1/admin/groups/:id/rpm-overrides
 DELETE /api/v1/admin/models/:id/price
 DELETE /api/v1/admin/ops/alert-rules/:id
 DELETE /api/v1/admin/payment/providers/:id
@@ -50,14 +48,11 @@ GET /api/v1/admin/groups
 GET /api/v1/admin/groups/:id
 GET /api/v1/admin/groups/:id/api-keys
 GET /api/v1/admin/groups/:id/availability
-GET /api/v1/admin/groups/:id/models-list-candidates
 GET /api/v1/admin/groups/:id/pricing-summary
-GET /api/v1/admin/groups/:id/rate-multipliers
 GET /api/v1/admin/groups/:id/stats
 GET /api/v1/admin/groups/all
 GET /api/v1/admin/groups/capacity-summary
 GET /api/v1/admin/groups/usage-summary
-GET /api/v1/admin/model-catalog
 GET /api/v1/admin/models
 GET /api/v1/admin/models/:id/aliases
 GET /api/v1/admin/models/:id/prices
@@ -127,7 +122,6 @@ GET /api/v1/admin/settings/pricing-pipeline
 GET /api/v1/admin/settings/rate-limit-429-cooldown
 GET /api/v1/admin/settings/rectifier
 GET /api/v1/admin/settings/stream-timeout
-GET /api/v1/admin/system/model-catalog/status
 GET /api/v1/admin/system/version
 GET /api/v1/admin/usage
 GET /api/v1/admin/usage/cleanup-tasks
@@ -145,7 +139,6 @@ GET /api/v1/auth/me
 GET /api/v1/auth/oauth/wechat/payment/callback
 GET /api/v1/auth/oauth/wechat/payment/start
 GET /api/v1/groups/available
-GET /api/v1/groups/rates
 GET /api/v1/keys
 GET /api/v1/keys/:id
 GET /api/v1/keys/:id/models
@@ -245,7 +238,6 @@ POST /api/v1/admin/settings/email-templates/:event/:locale/restore-official
 POST /api/v1/admin/settings/price-costs
 POST /api/v1/admin/settings/send-test-email
 POST /api/v1/admin/settings/test-smtp
-POST /api/v1/admin/system/model-catalog/refresh
 POST /api/v1/admin/system/restart
 POST /api/v1/admin/usage/cleanup-tasks
 POST /api/v1/admin/usage/cleanup-tasks/:id/cancel
@@ -312,8 +304,6 @@ PUT /api/v1/admin/accounts/upstream-billing-probe/settings
 PUT /api/v1/admin/affiliates/users/:user_id
 PUT /api/v1/admin/api-keys/:id
 PUT /api/v1/admin/groups/:id
-PUT /api/v1/admin/groups/:id/rate-multipliers
-PUT /api/v1/admin/groups/:id/rpm-overrides
 PUT /api/v1/admin/groups/:id/sell-price-policy
 PUT /api/v1/admin/groups/sort-order
 PUT /api/v1/admin/models

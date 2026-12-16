@@ -210,7 +210,7 @@ func TestOpenAIGatewayService_Forward_MappedImageModelUsesImageGate(t *testing.T
 	rec := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(rec)
 	c.Request = httptest.NewRequest(http.MethodPost, "/openai/v1/responses", nil)
-	c.Set("api_key", &APIKey{Group: &Group{AllowImageGeneration: false}})
+	c.Set("api_key", &APIKey{Group: &Group{}})
 
 	body := []byte(`{"model":"draw-alias","stream":false,"input":"draw"}`)
 	result, err := svc.Forward(context.Background(), c, account, body)
@@ -578,7 +578,7 @@ func TestOpenAIGatewayService_Forward_CodexBridgeInjectionSetsImageBilling(t *te
 	c, _ := gin.CreateTestContext(rec)
 	c.Request = httptest.NewRequest(http.MethodPost, "/openai/v1/responses", nil)
 	c.Request.Header.Set("User-Agent", codexCLIUserAgent)
-	c.Set("api_key", &APIKey{Group: &Group{AllowImageGeneration: true}})
+	c.Set("api_key", &APIKey{Group: &Group{}})
 
 	body := []byte(`{"model":"gpt-5","stream":false,"input":"draw if needed"}`)
 	result, err := svc.Forward(context.Background(), c, account, body)
@@ -658,7 +658,7 @@ func TestOpenAIGatewayService_Forward_StripsImageGenerationToolForSparkAPIKey(t 
 	c.Request = httptest.NewRequest(http.MethodPost, "/openai/v1/responses", nil)
 	// Allow image generation so the tool is normalized (not gated out), reproducing
 	// the leak the strip must override.
-	c.Set("api_key", &APIKey{Group: &Group{AllowImageGeneration: true}})
+	c.Set("api_key", &APIKey{Group: &Group{}})
 
 	body := []byte(`{"model":"gpt-5.3-codex-spark","stream":false,"input":"hi","tools":[{"type":"function","name":"shell"},{"type":"image_generation","output_format":"png"}]}`)
 	result, err := svc.Forward(context.Background(), c, account, body)

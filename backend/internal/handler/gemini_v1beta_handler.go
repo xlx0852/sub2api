@@ -61,24 +61,13 @@ func (h *GatewayHandler) resolveGeminiServableModels(c *gin.Context, apiKey *ser
 	if apiKey != nil && apiKey.Group != nil {
 		groupID = &apiKey.Group.ID
 	}
-	models, allowAll, hasAccounts := h.gatewayService.ResolveGroupAvailableModelsScope(
+	models, _, hasAccounts := h.gatewayService.ResolveGroupAvailableModelsScope(
 		c.Request.Context(), groupID, service.PlatformGemini,
 	)
 	if !hasAccounts {
 		return nil, fmt.Errorf("no available gemini account in this group")
 	}
-	if len(models) > 0 {
-		return models, nil
-	}
-	// 清单为空且组内存在「无 mapping 账号」时，该账号接受全部模型，
-	// 只有这时上游目录才是真实可服务的（与原 /v1/models 语义一致）。
-	if allowAll {
-		for _, m := range service.GeminiDefaultModels() {
-			models = append(models, m.ID)
-		}
-		return models, nil
-	}
-	return nil, nil
+	return models, nil
 }
 
 // GeminiV1BetaListModels 处理 GET /v1beta/models。
@@ -182,7 +171,6 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 	if channelMapping.Mapped {
 		modelName = channelMapping.MappedModel
 	}
-
 
 	// For Gemini native API, do not send Claude-style ping frames.
 	geminiConcurrency := NewConcurrencyHelper(h.concurrencyHelper.concurrencyService, SSEPingFormatNone, 0)

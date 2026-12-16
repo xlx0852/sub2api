@@ -349,13 +349,11 @@ export default {
       failedToUpdateAllowedGroups: 'Failed to update allowed groups',
       // User Group Configuration
       groupConfig: 'User Group Configuration',
-      groupConfigHint: 'Configure custom rate multipliers for user {email} (overrides group defaults)',
+      groupConfigHint: 'Configure available groups for user {email}',
+      defaultRate: 'Default Rate',
       exclusiveGroups: 'Exclusive Groups',
       publicGroups: 'Public Groups (Default Available)',
-      defaultRate: 'Default Rate',
-      customRate: 'Custom Rate',
       useDefaultRate: 'Use Default',
-      customRatePlaceholder: 'Leave empty for default',
       groupConfigUpdated: 'Group configuration updated successfully',
       replaceGroup: 'Replace Group',
       clickToReplace: 'Click to replace',
@@ -664,29 +662,6 @@ export default {
       failedToDelete: 'Failed to delete group',
       failedToSave: 'Failed to save group',
       nameRequired: 'Please enter group name',
-      rateMultipliers: 'Rate Multipliers',
-      rateMultipliersTitle: 'Group Rate Multipliers',
-      addUserRate: 'Add User Rate Multiplier',
-      rpmOverrides: 'RPM Overrides',
-      rpmOverridesTitle: 'Group RPM Overrides',
-      addUserRpm: 'Add User RPM Override',
-      noRpmOverrides: 'No users have an RPM override yet',
-      rpmSaved: 'RPM overrides saved',
-      groupRpmDefault: 'Group default RPM',
-      searchUserPlaceholder: 'Search user email...',
-      noRateMultipliers: 'No user rate multipliers configured',
-      rateUpdated: 'Rate multiplier updated',
-      rateDeleted: 'Rate multiplier removed',
-      rateAdded: 'Rate multiplier added',
-      clearAll: 'Clear All',
-      confirmClearAll: 'Are you sure you want to clear all rate multiplier settings for this group? This cannot be undone.',
-      rateCleared: 'All rate multipliers cleared',
-      batchAdjust: 'Batch Adjust Rates',
-      multiplierFactor: 'Factor',
-      applyMultiplier: 'Apply',
-      rateAdjusted: 'Rates adjusted successfully',
-      rateSaved: 'Rate multipliers saved',
-      finalRate: 'Final Rate',
       pricing: {
         action: 'Pricing',
         architectureSplit: 'Bind sell policy and preview charges here. Account picking is Group model routing; upstream rename is Account mapping.',
@@ -780,42 +755,12 @@ export default {
         validityHint: 'Number of days the subscription is valid when assigned to a user',
         noLimit: 'No limit'
       },
-      imagePricing: {
-        title: 'Image Generation Pricing',
-        description: 'Configure image generation access and base image prices. Leave empty to use default prices.',
-        allowImageGeneration: 'Allow image generation for this group',
-        independentMultiplier: 'Use independent image multiplier',
-        imageMultiplier: 'Image multiplier',
-        modeHint: 'By default, image billing uses image price × current effective group multiplier. Independent mode uses image price × image multiplier.',
-        finalPricePreview: 'Final per-image price preview',
-        notConfigured: 'Not configured'
-      },
-      videoPricing: {
-        title: 'Video Generation Pricing',
-        description:
-          'Configure Grok video generation prices in USD per second of output video. Leave empty to use the default per-second rates (grok-imagine-video: $0.05/s 480p, $0.07/s 720p; video-1.5: $0.08/s 480p, $0.14/s 720p, $0.25/s 1080p).',
-        independentMultiplier: 'Use independent video multiplier',
-        videoMultiplier: 'Video multiplier',
-        modeHint:
-          'Videos are billed per second: per-second price × duration (1-15s, default 8s). By default the current effective group multiplier applies; independent mode uses the video multiplier instead.',
-        finalPricePreview: 'Final per-second price preview',
-        notConfigured: 'Not configured'
-      },
       peakRate: {
         enable: 'Enable peak rate multiplier',
         peakStart: 'Peak start',
         peakEnd: 'Peak end',
         peakMultiplier: 'Peak multiplier',
         multiplierHint: 'Applies to token billing multiplier; image tokens in token billing are also affected. 0 means peak token requests are billed at 0x.'
-      },
-      modelsList: {
-        title: 'Custom /v1/models Model List',
-        hint: 'Only changes the /v1/models response. Whitelist model calls and account routing are unchanged.',
-        loading: 'Loading model list...',
-        empty: 'No displayable models',
-        selectedSummary: 'Selected {selected} / {total}',
-        selectAll: 'Select all',
-        invertSelection: 'Invert'
       },
       claudeCode: {
         title: 'Claude Code Client Restriction',

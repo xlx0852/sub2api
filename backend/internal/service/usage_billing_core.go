@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	appbilling "github.com/Wei-Shaw/sub2api/internal/app/billing"
-	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 	"github.com/Wei-Shaw/sub2api/internal/ports"
 )
@@ -266,28 +265,12 @@ func calculateUsageImageCost(ctx context.Context, deps usageBillingCostDeps, req
 			}
 			return cost
 		}
-		return deps.BillingService.CalculateImageCost(
-			billingModel, sizeTier, request.ImageCount, imagePriceConfigFromAPIKey(request.APIKey), request.ImageMultiplier,
-		)
+		return deps.BillingService.CalculateImageCost(billingModel, sizeTier, request.ImageCount, nil, request.ImageMultiplier)
 	}
 
-	apiKey := request.APIKey
-	groupConfig := imagePriceConfigFromAPIKey(apiKey)
-	if apiKeyHasConfiguredImagePrice(apiKey, sizeTier) {
-		return deps.BillingService.CalculateImageCost(billingModel, sizeTier, request.ImageCount, groupConfig, request.ImageMultiplier)
-	}
-	if deps.RefreshAPIKey != nil {
-		if refreshed := deps.RefreshAPIKey(ctx, apiKey); refreshed != apiKey {
-			apiKey = refreshed
-			groupConfig = imagePriceConfigFromAPIKey(apiKey)
-			if apiKeyHasConfiguredImagePrice(apiKey, sizeTier) {
-				return deps.BillingService.CalculateImageCost(billingModel, sizeTier, request.ImageCount, groupConfig, request.ImageMultiplier)
-			}
-		}
-	}
-	if resolved := resolveUsageChannelPricing(ctx, deps.Resolver, billingModel, apiKey); resolved != nil &&
+	if resolved := resolveUsageChannelPricing(ctx, deps.Resolver, billingModel, request.APIKey); resolved != nil &&
 		(resolved.Mode == BillingModePerRequest || resolved.Mode == BillingModeImage) {
-		groupID := apiKey.Group.ID
+		groupID := request.APIKey.Group.ID
 		cost, err := deps.BillingService.CalculateCostUnified(CostInput{
 			Ctx: ctx, Model: billingModel, GroupID: &groupID, RequestCount: request.ImageCount,
 			SizeTier: sizeTier, RateMultiplier: request.ImageMultiplier, Resolver: deps.Resolver, Resolved: resolved,
@@ -297,7 +280,7 @@ func calculateUsageImageCost(ctx context.Context, deps usageBillingCostDeps, req
 		}
 		logger.LegacyPrintf("service.openai_gateway", "Calculate image channel cost failed: %v", err)
 	}
-	return deps.BillingService.CalculateImageCost(billingModel, sizeTier, request.ImageCount, groupConfig, request.ImageMultiplier)
+	return deps.BillingService.CalculateImageCost(billingModel, sizeTier, request.ImageCount, nil, request.ImageMultiplier)
 }
 
 func calculateUsageVideoCost(ctx context.Context, deps usageBillingCostDeps, request usageBillingCostRequest, billingModel string) *CostBreakdown {
@@ -307,23 +290,9 @@ func calculateUsageVideoCost(ctx context.Context, deps usageBillingCostDeps, req
 	}
 	resolution := NormalizeVideoBillingResolutionOrDefault(request.VideoResolution)
 	durationSeconds := NormalizeVideoBillingDurationSecondsOrDefault(request.VideoDurationSeconds)
-	apiKey := request.APIKey
-	groupConfig := videoPriceConfigFromAPIKey(apiKey)
-	if apiKeyHasConfiguredVideoPrice(apiKey, resolution) {
-		return deps.BillingService.CalculateVideoCost(billingModel, resolution, videoCount, durationSeconds, groupConfig, request.VideoMultiplier)
-	}
-	if deps.RefreshAPIKey != nil {
-		if refreshed := deps.RefreshAPIKey(ctx, apiKey); refreshed != apiKey {
-			apiKey = refreshed
-			groupConfig = videoPriceConfigFromAPIKey(apiKey)
-			if apiKeyHasConfiguredVideoPrice(apiKey, resolution) {
-				return deps.BillingService.CalculateVideoCost(billingModel, resolution, videoCount, durationSeconds, groupConfig, request.VideoMultiplier)
-			}
-		}
-	}
-	if resolved := resolveUsageChannelPricing(ctx, deps.Resolver, billingModel, apiKey); resolved != nil &&
+	if resolved := resolveUsageChannelPricing(ctx, deps.Resolver, billingModel, request.APIKey); resolved != nil &&
 		(resolved.Mode == BillingModePerRequest || resolved.Mode == BillingModeImage) {
-		groupID := apiKey.Group.ID
+		groupID := request.APIKey.Group.ID
 		cost, err := deps.BillingService.CalculateCostUnified(CostInput{
 			Ctx: ctx, Model: billingModel, GroupID: &groupID, RequestCount: videoCount,
 			SizeTier: resolution, RateMultiplier: request.VideoMultiplier, Resolver: deps.Resolver, Resolved: resolved,
@@ -334,7 +303,7 @@ func calculateUsageVideoCost(ctx context.Context, deps usageBillingCostDeps, req
 		}
 		logger.LegacyPrintf("service.openai_gateway", "Calculate video channel cost failed: %v", err)
 	}
-	return deps.BillingService.CalculateVideoCost(billingModel, resolution, videoCount, durationSeconds, groupConfig, request.VideoMultiplier)
+	return deps.BillingService.CalculateVideoCost(billingModel, resolution, videoCount, durationSeconds, nil, request.VideoMultiplier)
 }
 
 func resolveUsageChannelPricing(ctx context.Context, resolver *ModelPricingResolver, billingModel string, apiKey *APIKey) *ResolvedPricing {
@@ -352,26 +321,9 @@ func resolveUsageChannelPricing(ctx context.Context, resolver *ModelPricingResol
 	return resolved
 }
 
-func resolveUsageRateMultiplier(
-	ctx context.Context,
-	cfg *config.Config,
-	resolver *userGroupRateResolver,
-	userID int64,
-	apiKey *APIKey,
-	fallback func() *userGroupRateResolver,
-) float64 {
-	multiplier := 1.0
-	if cfg != nil {
-		multiplier = cfg.Default.RateMultiplier
+func resolveUsageRateMultiplier(apiKey *APIKey) float64 {
+	if apiKey == nil || apiKey.Group == nil {
+		return 1.0
 	}
-	if apiKey == nil || apiKey.GroupID == nil || apiKey.Group == nil {
-		return multiplier
-	}
-	if resolver == nil && fallback != nil {
-		resolver = fallback()
-	}
-	if resolver == nil {
-		return apiKey.Group.RateMultiplier
-	}
-	return resolver.Resolve(ctx, userID, *apiKey.GroupID, apiKey.Group.RateMultiplier)
+	return apiKey.Group.RateMultiplier
 }

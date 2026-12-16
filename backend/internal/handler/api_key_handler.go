@@ -158,8 +158,7 @@ func (h *APIKeyHandler) GetAvailableModels(c *gin.Context) {
 		payload["group_id"] = key.Group.ID
 		if h.gatewayService != nil {
 			groupID := key.Group.ID
-			models := h.gatewayService.ResolveGroupAvailableModels(c.Request.Context(), &groupID, key.Group.Platform)
-			models, _ = service.ResolveGroupCustomModelsList(key.Group.Platform, models, key.Group.ModelsListConfig)
+			models, _, _ := h.gatewayService.ResolveGroupAvailableModelsScope(c.Request.Context(), &groupID, key.Group.Platform)
 			if models == nil {
 				models = []string{}
 			}
@@ -355,22 +354,4 @@ func (h *APIKeyHandler) GetAvailableGroups(c *gin.Context) {
 		out = append(out, *dto.GroupFromService(&groups[i]))
 	}
 	response.Success(c, out)
-}
-
-// GetUserGroupRates 获取当前用户的专属分组倍率配置
-// GET /api/v1/groups/rates
-func (h *APIKeyHandler) GetUserGroupRates(c *gin.Context) {
-	subject, ok := middleware2.GetAuthSubjectFromContext(c)
-	if !ok {
-		response.Unauthorized(c, "User not authenticated")
-		return
-	}
-
-	rates, err := h.apiKeyService.GetUserGroupRates(c.Request.Context(), subject.UserID)
-	if err != nil {
-		response.ErrorFrom(c, err)
-		return
-	}
-
-	response.Success(c, rates)
 }

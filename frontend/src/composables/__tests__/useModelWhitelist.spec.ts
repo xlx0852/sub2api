@@ -1,20 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
 
-const { getModelCatalogMock } = vi.hoisted(() => ({
-	getModelCatalogMock: vi.fn()
-}))
 
 vi.mock('@/api/admin/accounts', () => ({
   getAntigravityDefaultModelMapping: vi.fn()
 }))
 
-vi.mock('@/api/admin/modelCatalog', () => ({
-	getModelCatalog: getModelCatalogMock
-}))
 
 import {
   buildModelMappingObject,
-	ensureModelCatalogLoaded,
   getModelsByPlatform,
   replaceExactModelsWithUpstream,
   replaceIdentityModelMappingsWithUpstream,
@@ -132,18 +125,6 @@ describe('useModelWhitelist', () => {
     expect(models.some(model => model.startsWith('claude-'))).toBe(false)
   })
 
-	it('强制刷新会重新请求模型目录并替换旧 Grok 快照', async () => {
-		getModelCatalogMock
-			.mockResolvedValueOnce({ platforms: { grok: { models: [{ id: 'grok-4.6' }] } } })
-			.mockResolvedValueOnce({ platforms: { grok: { models: [{ id: 'grok-4.7' }, { id: 'grok-4.6' }] } } })
-
-		await ensureModelCatalogLoaded({ force: true })
-		expect(getModelsByPlatform('grok')).toEqual(['grok-4.6'])
-		await ensureModelCatalogLoaded({ force: true })
-
-		expect(getModelCatalogMock).toHaveBeenCalledTimes(2)
-		expect(getModelsByPlatform('grok')).toEqual(['grok-4.7', 'grok-4.6'])
-	})
 
   it('antigravity 模型列表不包含图片模型', () => {
     const models = getModelsByPlatform('antigravity')

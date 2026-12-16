@@ -65,7 +65,6 @@ type Config struct {
 	Default            DefaultConfig              `mapstructure:"default"`
 	RateLimit          RateLimitConfig            `mapstructure:"rate_limit"`
 	Pricing            PricingConfig              `mapstructure:"pricing"`
-	ModelCatalog       ModelCatalogConfig         `mapstructure:"model_catalog"`
 	Diagnostics        DiagnosticsConfig          `mapstructure:"diagnostics"`
 	Gateway            GatewayConfig              `mapstructure:"gateway"`
 	APIKeyAuth         APIKeyAuthCacheConfig      `mapstructure:"api_key_auth_cache"`
@@ -416,17 +415,6 @@ func setDefaults() {
 	// 定价管线开关：legacy=现有行为（默认），shadow=双算打点，unified=统一管线。
 	viper.SetDefault("pricing.pipeline", "legacy")
 
-	// First-party model catalog. Startup never depends on this remote source.
-	viper.SetDefault("model_catalog.remote_enabled", true)
-	viper.SetDefault("model_catalog.remote_url", "https://raw.githubusercontent.com/xlx0852/model-catalog/main/catalog.json")
-	viper.SetDefault("model_catalog.hash_url", "https://raw.githubusercontent.com/xlx0852/model-catalog/main/catalog.sha256")
-	viper.SetDefault("model_catalog.data_dir", "./data/model-catalog")
-	viper.SetDefault("model_catalog.fallback_file", "./resources/model-catalog/catalog.json")
-	viper.SetDefault("model_catalog.update_interval_hours", 3)
-	viper.SetDefault("model_catalog.hash_check_interval_minutes", 10)
-	viper.SetDefault("model_catalog.request_timeout_seconds", 30)
-	viper.SetDefault("model_catalog.max_body_bytes", int64(8<<20))
-
 	// Diagnostics reasoning probe: the answer key lives here (env: DIAGNOSTICS_REASONING_PROBE_EXPECTED_ANSWER).
 	// Leave it at 0 so the probe's built-in key for the current prompt applies; a stale value here
 	// silently inverts the degradation signal.
@@ -598,7 +586,6 @@ func setDefaults() {
 	viper.SetDefault("gateway.usage_record.auto_scale_down_step", 16)
 	viper.SetDefault("gateway.usage_record.auto_scale_check_interval_seconds", 3)
 	viper.SetDefault("gateway.usage_record.auto_scale_cooldown_seconds", 10)
-	viper.SetDefault("gateway.user_group_rate_cache_ttl_seconds", 30)
 	viper.SetDefault("gateway.models_list_cache_ttl_seconds", 15)
 	// 用户消息串行队列默认值
 	viper.SetDefault("gateway.user_message_queue.enabled", false)
@@ -1192,9 +1179,6 @@ func (c *Config) Validate() error {
 		if c.Gateway.UsageRecord.AutoScaleCooldownSeconds < 0 {
 			return fmt.Errorf("gateway.usage_record.auto_scale_cooldown_seconds must be non-negative")
 		}
-	}
-	if c.Gateway.UserGroupRateCacheTTLSeconds <= 0 {
-		return fmt.Errorf("gateway.user_group_rate_cache_ttl_seconds must be positive")
 	}
 	if c.Gateway.ModelsListCacheTTLSeconds < 10 || c.Gateway.ModelsListCacheTTLSeconds > 30 {
 		return fmt.Errorf("gateway.models_list_cache_ttl_seconds must be between 10-30")

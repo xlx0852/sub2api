@@ -13,7 +13,6 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-
 // APIKeyAuthWithSubscriptionGoogle keeps its historical name/signature for route compatibility,
 // but user subscription quota billing has retired and all requests use balance enforcement.
 // {"error":{"code":401,"message":"...","status":"UNAUTHENTICATED"}}

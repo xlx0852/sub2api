@@ -152,8 +152,7 @@ func TestOpenAIGatewayHandlerResponses_ImageIntentRejectedByImageConcurrency(t *
 		ID:      10,
 		GroupID: &groupID,
 		Group: &service.Group{
-			ID:                   groupID,
-			AllowImageGeneration: true,
+			ID: groupID,
 		},
 		User: &service.User{ID: 20},
 	})
@@ -197,8 +196,7 @@ func TestOpenAIGatewayHandlerResponses_TextOnlyNotRejectedByImageConcurrency(t *
 		ID:      10,
 		GroupID: &groupID,
 		Group: &service.Group{
-			ID:                   groupID,
-			AllowImageGeneration: true,
+			ID: groupID,
 		},
 		User: &service.User{ID: 20},
 	})

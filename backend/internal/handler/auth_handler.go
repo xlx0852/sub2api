@@ -18,21 +18,21 @@ import (
 
 // AuthHandler handles authentication-related requests
 type AuthHandler struct {
-	cfg                  *config.Config
-	authService          *service.AuthService
-	userService          *service.UserService
-	settingSvc           *service.SettingService
-	redeemService        *service.RedeemService
+	cfg           *config.Config
+	authService   *service.AuthService
+	userService   *service.UserService
+	settingSvc    *service.SettingService
+	redeemService *service.RedeemService
 }
 
 // NewAuthHandler creates a new AuthHandler
 func NewAuthHandler(cfg *config.Config, authService *service.AuthService, userService *service.UserService, settingService *service.SettingService, redeemService *service.RedeemService) *AuthHandler {
 	return &AuthHandler{
-		cfg:                  cfg,
-		authService:          authService,
-		userService:          userService,
-		settingSvc:           settingService,
-		redeemService:        redeemService,
+		cfg:           cfg,
+		authService:   authService,
+		userService:   userService,
+		settingSvc:    settingService,
+		redeemService: redeemService,
 	}
 }
 
@@ -126,7 +126,6 @@ func (h *AuthHandler) ensureBackendModeAllowsUser(ctx context.Context, user *ser
 	}
 	return infraerrors.Forbidden("BACKEND_MODE_ADMIN_ONLY", "Backend mode is active. Only admin login is allowed.")
 }
-
 
 func (h *AuthHandler) isBackendModeEnabled(ctx context.Context) bool {
 	if h == nil || h.settingSvc == nil {
@@ -224,12 +223,10 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		return
 	}
 
-
 	h.authService.RecordSuccessfulLogin(c.Request.Context(), user.ID)
 
 	h.respondWithTokenPair(c, user)
 }
-
 
 // GetCurrentUser handles getting current authenticated user
 // GET /api/v1/auth/me

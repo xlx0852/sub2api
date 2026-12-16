@@ -20,7 +20,6 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/handler/dto"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/claude"
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
-	"github.com/Wei-Shaw/sub2api/internal/pkg/modelcatalog"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/openai"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/response"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/timezone"
@@ -1363,11 +1362,6 @@ func modelIDsFromMapping(mapping map[string]string) []string {
 
 func openAIModelsFromIDs(ids []string) []openai.Model {
 	seen := make(map[string]struct{}, len(ids))
-	defaultByID := make(map[string]openai.Model, len(openai.CurrentDefaultModels()))
-	for _, model := range openai.CurrentDefaultModels() {
-		defaultByID[model.ID] = model
-	}
-
 	models := make([]openai.Model, 0, len(ids))
 	for _, id := range ids {
 		id = strings.TrimSpace(id)
@@ -1378,11 +1372,6 @@ func openAIModelsFromIDs(ids []string) []openai.Model {
 			continue
 		}
 		seen[id] = struct{}{}
-
-		if model, ok := defaultByID[id]; ok {
-			models = append(models, model)
-			continue
-		}
 		models = append(models, openai.Model{
 			ID:          id,
 			Object:      "model",
@@ -1408,51 +1397,25 @@ func (h *AccountHandler) GetAvailableModels(c *gin.Context) {
 		return
 	}
 
-	// Handle OpenAI accounts
+	// Handle OpenAI accounts：只返回账号 model_mapping 声明的模型，不再回退内置默认模型。
 	if account.IsOpenAI() {
-		// OpenAI 自动透传会绕过常规模型改写，测试/模型列表也应回落到默认模型集。
-		if account.IsOpenAIPassthroughEnabled() {
-			response.Success(c, openai.CurrentDefaultModels())
-			return
-		}
-
 		mapping := account.GetModelMapping()
-		if len(mapping) == 0 {
-			response.Success(c, openai.CurrentDefaultModels())
-			return
-		}
-
 		response.Success(c, openAIModelsFromIDs(modelIDsFromMapping(mapping)))
 		return
 	}
 
-	// Handle Gemini accounts
+	// Handle Gemini accounts：只返回账号 model_mapping 声明的模型。
 	if account.IsGemini() {
-		// Return models based on model_mapping
 		mapping := account.GetModelMapping()
-		if len(mapping) == 0 {
-			response.Success(c, service.GeminiDefaultModels())
-			return
-		}
-
-		var models []service.GeminiModel
-		for requestedModel := range mapping {
-			var found bool
-			for _, dm := range service.GeminiDefaultModels() {
-				if dm.ID == requestedModel {
-					models = append(models, dm)
-					found = true
-					break
-				}
-			}
-			if !found {
-				models = append(models, service.GeminiModel{
-					ID:          requestedModel,
-					Type:        "model",
-					DisplayName: requestedModel,
-					CreatedAt:   "",
-				})
-			}
+		ids := modelIDsFromMapping(mapping)
+		models := make([]service.GeminiModel, 0, len(ids))
+		for _, id := range ids {
+			models = append(models, service.GeminiModel{
+				ID:          id,
+				Type:        "model",
+				DisplayName: id,
+				CreatedAt:   "",
+			})
 		}
 		response.Success(c, models)
 		return
@@ -1460,8 +1423,6 @@ func (h *AccountHandler) GetAvailableModels(c *gin.Context) {
 
 	// Handle Grok accounts
 	if account.Platform == service.PlatformGrok {
-		defaultModels := xai.DefaultModels()
-
 		requestedModels := make([]string, 0)
 		switch rawMapping := account.Credentials["model_mapping"].(type) {
 		case map[string]any:
@@ -1480,23 +1441,14 @@ func (h *AccountHandler) GetAvailableModels(c *gin.Context) {
 			}
 		}
 		if len(requestedModels) == 0 {
-			response.Success(c, defaultModels)
+			response.Success(c, []xai.Model{})
 			return
-		}
-
-		defaultByID := make(map[string]xai.Model, len(defaultModels))
-		for _, model := range defaultModels {
-			defaultByID[model.ID] = model
 		}
 
 		sort.Strings(requestedModels)
 
 		var models []xai.Model
 		for _, requestedModel := range requestedModels {
-			if defaultModel, found := defaultByID[requestedModel]; found {
-				models = append(models, defaultModel)
-				continue
-			}
 			models = append(models, xai.Model{
 				ID:          requestedModel,
 				Object:      "model",
@@ -1509,7 +1461,7 @@ func (h *AccountHandler) GetAvailableModels(c *gin.Context) {
 	}
 
 	if account.Platform == service.PlatformKimi {
-		ids := service.KimiDefaultModelIDs()
+		ids := modelIDsFromMapping(account.GetModelMapping())
 		models := make([]xai.Model, 0, len(ids))
 		for _, id := range ids {
 			models = append(models, xai.Model{ID: id, Object: "model", OwnedBy: "moonshot", DisplayName: id})
@@ -1518,38 +1470,17 @@ func (h *AccountHandler) GetAvailableModels(c *gin.Context) {
 		return
 	}
 
-	// Handle Claude/Anthropic accounts
-	// Return models based on model_mapping
-	mapping := account.GetModelMapping()
-	if len(mapping) == 0 {
-		// No mapping configured, return default models
-		response.Success(c, claude.CurrentDefaultModels())
-		return
+	// Handle Claude/Anthropic accounts：只返回账号 model_mapping 声明的模型。
+	ids := modelIDsFromMapping(account.GetModelMapping())
+	models := make([]claude.Model, 0, len(ids))
+	for _, id := range ids {
+		models = append(models, claude.Model{
+			ID:          id,
+			Type:        "model",
+			DisplayName: id,
+			CreatedAt:   "",
+		})
 	}
-
-	// Return mapped models (keys of the mapping are the available model IDs)
-	var models []claude.Model
-	for requestedModel := range mapping {
-		// Try to find display info from default models
-		var found bool
-		for _, dm := range claude.CurrentDefaultModels() {
-			if dm.ID == requestedModel {
-				models = append(models, dm)
-				found = true
-				break
-			}
-		}
-		// If not found in defaults, create a basic entry
-		if !found {
-			models = append(models, claude.Model{
-				ID:          requestedModel,
-				Type:        "model",
-				DisplayName: requestedModel,
-				CreatedAt:   "",
-			})
-		}
-	}
-
 	response.Success(c, models)
 }
 
@@ -1643,12 +1574,6 @@ func (h *AccountHandler) SyncUpstreamModelsPreview(c *gin.Context) {
 	}
 
 	response.Success(c, gin.H{"models": models})
-}
-
-// GetModelCatalog returns the global model catalog (platforms, mappings, presets, fallback pricing keys).
-// GET /api/v1/admin/model-catalog
-func (h *AccountHandler) GetModelCatalog(c *gin.Context) {
-	response.Success(c, modelcatalog.PublicView())
 }
 
 // GetAntigravityDefaultModelMapping 获取 Antigravity 平台的默认模型映射

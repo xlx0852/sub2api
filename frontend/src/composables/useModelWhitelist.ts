@@ -1,8 +1,10 @@
+import { ref } from 'vue'
+
 // =====================
 // 模型列表（硬编码，与 new-api 一致）
 // =====================
 
-// OpenAI — current flagship generation only (overridden by GET /admin/model-catalog when available)
+// OpenAI — current flagship generation only
 let openaiModels = [
   // GPT-6.2 / 6.1
   'gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6.1-terra',
@@ -193,7 +195,7 @@ const perplexityModels = [
   'llama-3-sonar-small-32k-chat', 'llama-3-sonar-large-32k-chat'
 ]
 
-// TypeSafe（Jev / System One 协议）— 种子列表，可被 GET /admin/model-catalog 覆盖。
+// TypeSafe（Jev / System One 协议）— 种子列表。
 // 之前该平台在 getModelsByPlatform 里落到 default 分支，Jev 账号的模型下拉会列出
 // Claude 模型；这里给出真实 ID。
 let typesafeModels = ['jev-1.13.0', 'jev-1.14.0', 'jev-latest']
@@ -323,7 +325,6 @@ let antigravityPresetMappings = [
 // Antigravity 默认映射（从后端 API 获取，与 constants.go 保持一致）
 // 使用 fetchAntigravityDefaultMappings() 异步获取
 import { getAntigravityDefaultModelMapping } from '@/api/admin/accounts'
-import { getModelCatalog, type CatalogUIPreset, type ModelCatalog } from '@/api/admin/modelCatalog'
 
 let _antigravityDefaultMappingsCache: { from: string; to: string }[] | null = null
 
@@ -333,7 +334,6 @@ export async function fetchAntigravityDefaultMappings(): Promise<{ from: string;
   }
   try {
     // Prefer full catalog (includes antigravity default_mapping) when available.
-    await ensureModelCatalogLoaded()
     const mapping = await getAntigravityDefaultModelMapping()
     _antigravityDefaultMappingsCache = Object.entries(mapping).map(([from, to]) => ({ from, to }))
   } catch (e) {
@@ -619,93 +619,4 @@ export function buildModelMappingObject(
   return Object.keys(mapping).length > 0 ? mapping : null
 }
 
-// =====================
-// Model catalog (JSON-driven, from backend)
-// =====================
 
-const DEFAULT_PRESET_COLOR =
-  'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800/50 dark:text-slate-300'
-
-let _modelCatalogLoaded = false
-let _modelCatalogPromise: Promise<void> | null = null
-
-function platformModelIDs(catalog: ModelCatalog, key: string): string[] {
-  const models = catalog.platforms?.[key]?.models ?? []
-  return models.map((m) => m.id).filter(Boolean)
-}
-
-function mapPresets(presets?: CatalogUIPreset[]) {
-  if (!presets?.length) return null
-  return presets.map((p) => ({
-    label: p.label,
-    from: p.from,
-    to: p.to,
-    color: p.color || DEFAULT_PRESET_COLOR
-  }))
-}
-
-/**
- * Load first-party model lists / presets from GET /admin/model-catalog.
- * Falls back to local TS seed lists when the API is unavailable (tests / offline).
- */
-export async function ensureModelCatalogLoaded(options?: { force?: boolean }): Promise<void> {
-	const force = options?.force === true
-	if (!force && _modelCatalogLoaded) return
-	if (_modelCatalogPromise) {
-		await _modelCatalogPromise
-		if (!force) return
-	}
-
-	_modelCatalogPromise = (async () => {
-    try {
-      const catalog = await getModelCatalog()
-      const openai = platformModelIDs(catalog, 'openai')
-      const anthropic = platformModelIDs(catalog, 'anthropic')
-      const gemini = platformModelIDs(catalog, 'gemini')
-      const antigravity = platformModelIDs(catalog, 'antigravity')
-      const grok = platformModelIDs(catalog, 'grok')
-		  const deepseek = platformModelIDs(catalog, 'deepseek')
-		  const kimi = platformModelIDs(catalog, 'kimi')
-      const typesafe = platformModelIDs(catalog, 'typesafe')
-
-      if (openai.length) openaiModels = openai
-      if (anthropic.length) claudeModels = anthropic
-      if (gemini.length) geminiModels = gemini
-      if (antigravity.length) antigravityModels = antigravity
-      if (grok.length) xaiModels = grok
-		  if (deepseek.length) deepseekModels = deepseek
-	  if (kimi.length) moonshotModels = kimi
-      if (typesafe.length) typesafeModels = typesafe
-
-      const presets = catalog.ui_presets || {}
-      const o = mapPresets(presets.openai)
-      const a = mapPresets(presets.anthropic)
-      const g = mapPresets(presets.gemini)
-      const gr = mapPresets(presets.grok)
-		  const ds = mapPresets(presets.deepseek)
-	  const k = mapPresets(presets.kimi)
-      const ag = mapPresets(presets.antigravity)
-      if (o) openaiPresetMappings = o
-      if (a) anthropicPresetMappings = a
-      if (g) geminiPresetMappings = g
-      if (gr) grokPresetMappings = gr
-		  if (ds) deepseekPresetMappings = ds
-	  if (k) kimiPresetMappings = k
-      if (ag) antigravityPresetMappings = ag
-
-      _modelCatalogLoaded = true
-    } catch (e) {
-		console.warn('[ensureModelCatalogLoaded] API failed, using local seed lists', e)
-	}
-	})()
-
-	const pending = _modelCatalogPromise
-	try {
-		await pending
-	} finally {
-		if (_modelCatalogPromise === pending) {
-			_modelCatalogPromise = null
-		}
-	}
-}
-import { ref } from 'vue'

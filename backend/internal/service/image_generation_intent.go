@@ -32,9 +32,9 @@ func ImageGenerationPermissionMessage() string {
 	return imageGenerationPermissionMessage
 }
 
-// GroupAllowsImageGeneration preserves ungrouped-key behavior and enforces the flag when a group is present.
+// GroupAllowsImageGeneration keeps the legacy gate semantics: image generation is always allowed.
 func GroupAllowsImageGeneration(group *Group) bool {
-	return group == nil || group.AllowImageGeneration
+	return true
 }
 
 // IsImageGenerationIntent classifies requests that can produce generated images.

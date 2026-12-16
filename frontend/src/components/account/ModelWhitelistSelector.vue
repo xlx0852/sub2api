@@ -79,14 +79,6 @@
     <!-- Quick Actions -->
     <div class="mb-4 flex flex-wrap gap-2">
       <button
-        type="button"
-        @click="fillRelated"
-		:disabled="isRefreshingCatalog"
-		class="rounded-lg border border-blue-200 px-3 py-1.5 text-sm text-blue-600 hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-blue-800 dark:text-blue-400 dark:hover:bg-blue-900/30"
-      >
-        {{ t('admin.accounts.fillRelatedModels') }}
-      </button>
-      <button
         v-if="canSyncUpstream"
         type="button"
         @click="syncUpstreamModels"
@@ -130,14 +122,14 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAppStore } from '@/stores/app'
 import { accountsAPI } from '@/api/admin/accounts'
 import type { SyncUpstreamPreviewParams } from '@/api/admin/accounts'
 import ModelIcon from '@/components/common/ModelIcon.vue'
 import Icon from '@/components/icons/Icon.vue'
-import { allModels, getModelsByPlatform, ensureModelCatalogLoaded } from '@/composables/useModelWhitelist'
+import { allModels, getModelsByPlatform } from '@/composables/useModelWhitelist'
 
 const { t } = useI18n()
 
@@ -160,16 +152,11 @@ const emit = defineEmits<{
 
 const appStore = useAppStore()
 
-onMounted(() => {
-  void ensureModelCatalogLoaded()
-})
-
 const showDropdown = ref(false)
 const searchQuery = ref('')
 const customModel = ref('')
 const isComposing = ref(false)
 const isSyncingUpstream = ref(false)
-const isRefreshingCatalog = ref(false)
 const normalizedPlatforms = computed(() => {
   const rawPlatforms =
     props.platforms && props.platforms.length > 0
@@ -262,27 +249,6 @@ const addCustom = () => {
 
 const handleEnter = () => {
   if (!isComposing.value) addCustom()
-}
-
-const fillRelated = async () => {
-	if (isRefreshingCatalog.value) return
-	isRefreshingCatalog.value = true
-	try {
-		// This action promises the latest first-party catalog, so refresh it at
-		// click time instead of reusing the snapshot loaded when the modal opened.
-		await ensureModelCatalogLoaded({ force: true })
-		const newModels = [...props.modelValue]
-		for (const platform of normalizedPlatforms.value) {
-			for (const model of getModelsByPlatform(platform)) {
-				if (!newModels.includes(model)) {
-					newModels.push(model)
-				}
-			}
-		}
-		emit('update:modelValue', newModels)
-	} finally {
-		isRefreshingCatalog.value = false
-	}
 }
 
 const syncUpstreamModels = async () => {

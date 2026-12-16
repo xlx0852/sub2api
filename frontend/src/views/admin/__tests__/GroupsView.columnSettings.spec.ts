@@ -7,7 +7,6 @@ import GroupsView from '@/features/admin/views/GroupsView.vue'
 const {
   listGroups,
   getAllGroups,
-  getModelsListCandidates,
   getUsageSummary,
   getCapacitySummary,
   listAccounts,
@@ -18,7 +17,6 @@ const {
 } = vi.hoisted(() => ({
   listGroups: vi.fn(),
   getAllGroups: vi.fn(),
-  getModelsListCandidates: vi.fn(),
   getUsageSummary: vi.fn(),
   getCapacitySummary: vi.fn(),
   listAccounts: vi.fn(),
@@ -47,7 +45,6 @@ vi.mock('@/api/admin', () => ({
     groups: {
       list: listGroups,
       getAll: getAllGroups,
-      getModelsListCandidates,
       getUsageSummary,
       getCapacitySummary,
       create: vi.fn(),
@@ -98,12 +95,6 @@ const createGroup = (overrides: Partial<AdminGroup> = {}): AdminGroup => ({
   daily_limit_usd: null,
   weekly_limit_usd: null,
   monthly_limit_usd: null,
-  allow_image_generation: false,
-  image_rate_independent: false,
-  image_rate_multiplier: 1,
-  image_price_1k: null,
-  image_price_2k: null,
-  image_price_4k: null,
   claude_code_only: false,
   fallback_group_id: null,
   fallback_group_id_on_invalid_request: null,
@@ -119,7 +110,6 @@ const createGroup = (overrides: Partial<AdminGroup> = {}): AdminGroup => ({
   account_count: 3,
   active_account_count: 2,
   rate_limited_account_count: 1,
-  models_list_config: undefined,
   sort_order: 10,
   ...overrides,
 })
@@ -189,8 +179,6 @@ const mountView = async () => {
         PlatformIcon: true,
         Icon: IconStub,
         GroupCapacityBadge: true,
-        GroupRateMultipliersModal: true,
-        GroupRPMOverridesModal: true,
         VueDraggable: { template: '<div><slot /></div>' },
       },
     },
@@ -221,7 +209,6 @@ describe('admin GroupsView column settings', () => {
 
     listGroups.mockReset()
     getAllGroups.mockReset()
-    getModelsListCandidates.mockReset()
     getUsageSummary.mockReset()
     getCapacitySummary.mockReset()
     listAccounts.mockReset()
@@ -238,7 +225,6 @@ describe('admin GroupsView column settings', () => {
       pages: 1,
     })
     getAllGroups.mockResolvedValue([])
-    getModelsListCandidates.mockResolvedValue([])
     getUsageSummary.mockResolvedValue([])
     getCapacitySummary.mockResolvedValue([])
     listAccounts.mockResolvedValue({ items: [], total: 0, page: 1, page_size: 20, pages: 0 })
