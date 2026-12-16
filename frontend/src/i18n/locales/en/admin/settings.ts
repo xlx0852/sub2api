@@ -10,7 +10,6 @@ export default {
         users: 'Users',
         gateway: 'Gateway',
         email: 'Email',
-        backup: 'Backup',
         payment: 'Payment',
         pricing: 'Pricing',
       },

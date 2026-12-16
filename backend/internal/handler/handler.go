@@ -10,7 +10,6 @@ type AdminHandlers struct {
 	User                  *admin.UserHandler
 	Group                 *admin.GroupHandler
 	Account               *admin.AccountHandler
-	Backup                *admin.BackupHandler
 	OpenAIOAuth           *admin.OpenAIOAuthHandler
 	GrokOAuth             *admin.GrokOAuthHandler
 	KimiOAuth             *admin.KimiOAuthHandler

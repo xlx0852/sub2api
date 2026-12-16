@@ -1,7 +1,6 @@
 DELETE /api/v1/admin/accounts/:id
 DELETE /api/v1/admin/accounts/:id/temp-unschedulable
 DELETE /api/v1/admin/affiliates/users/:user_id
-DELETE /api/v1/admin/backups/:id
 DELETE /api/v1/admin/channels/:id
 DELETE /api/v1/admin/error-passthrough-rules/:id
 DELETE /api/v1/admin/grok/oauth/device/session
@@ -42,11 +41,6 @@ GET /api/v1/admin/affiliates/transfers
 GET /api/v1/admin/affiliates/users
 GET /api/v1/admin/affiliates/users/:user_id/overview
 GET /api/v1/admin/affiliates/users/lookup
-GET /api/v1/admin/backups
-GET /api/v1/admin/backups/:id
-GET /api/v1/admin/backups/:id/download-url
-GET /api/v1/admin/backups/s3-config
-GET /api/v1/admin/backups/schedule
 GET /api/v1/admin/channels
 GET /api/v1/admin/channels/:id
 GET /api/v1/admin/channels/model-pricing
@@ -263,9 +257,6 @@ POST /api/v1/admin/accounts/sync/crs/preview
 POST /api/v1/admin/accounts/today-stats/batch
 POST /api/v1/admin/accounts/upstream-billing-probe/batch
 POST /api/v1/admin/affiliates/users/batch-rate
-POST /api/v1/admin/backups
-POST /api/v1/admin/backups/:id/restore
-POST /api/v1/admin/backups/s3-config/test
 POST /api/v1/admin/channels
 POST /api/v1/admin/channels/model-pricing/batch
 POST /api/v1/admin/compliance/accept
@@ -406,8 +397,6 @@ PUT /api/v1/admin/accounts/:id/upstream-billing-probe
 PUT /api/v1/admin/accounts/upstream-billing-probe/settings
 PUT /api/v1/admin/affiliates/users/:user_id
 PUT /api/v1/admin/api-keys/:id
-PUT /api/v1/admin/backups/s3-config
-PUT /api/v1/admin/backups/schedule
 PUT /api/v1/admin/channels/:id
 PUT /api/v1/admin/error-passthrough-rules/:id
 PUT /api/v1/admin/groups/:id

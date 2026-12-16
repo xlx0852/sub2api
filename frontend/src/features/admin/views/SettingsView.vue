@@ -255,13 +255,9 @@
           />
         </div>
 
-        <!-- Tab: Backup -->
-        <div v-show="activeTab === 'backup'">
-          <SettingsBackupTab />
-        </div>
 
         <!-- Save Button -->
-        <div v-show="activeTab !== 'backup'" class="flex justify-end">
+        <div class="flex justify-end">
           <button
             type="submit"
             :disabled="saving || loadFailed"
@@ -392,9 +388,6 @@ import SettingsPricingTab from "@/views/admin/settings/SettingsPricingTab.vue";
 
 const SettingsGeneralTab = defineAsyncComponent(
   () => import("@/views/admin/settings/SettingsGeneralTab.vue"),
-);
-const SettingsBackupTab = defineAsyncComponent(
-  () => import("@/views/admin/settings/SettingsBackupTab.vue"),
 );
 const SettingsAgreementTab = defineAsyncComponent(
   () => import("@/views/admin/settings/SettingsAgreementTab.vue"),

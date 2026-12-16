@@ -12,7 +12,6 @@ type APIKeyCache = ports.APIKeyCache
 type AccountQuotaWindowRepository = ports.AccountQuotaWindowRepository
 type AffiliateRepository = ports.AffiliateRepository
 type BillingCache = ports.BillingCache
-type DBDumper = ports.DBDumper
 type DashboardAggregationRepository = ports.DashboardAggregationRepository
 type DashboardStatsCache = ports.DashboardStatsCache
 type EmailCache = ports.EmailCache

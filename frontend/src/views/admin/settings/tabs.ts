@@ -8,7 +8,6 @@ export const SETTINGS_TABS = [
   { key: 'pricing', icon: 'creditCard' },
   { key: 'payment', icon: 'creditCard' },
   { key: 'email', icon: 'mail' },
-  { key: 'backup', icon: 'database' }
 ] as const
 
 export type SettingsTab = (typeof SETTINGS_TABS)[number]['key']

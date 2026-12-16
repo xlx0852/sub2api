@@ -20,7 +20,6 @@ import opsAPI from './ops'
 import errorPassthroughAPI from './errorPassthrough'
 import apiKeysAPI from './apiKeys'
 import scheduledTestsAPI from './scheduledTests'
-import backupAPI from './backup'
 import tlsFingerprintProfileAPI from './tlsFingerprintProfile'
 import channelsAPI from './channels'
 import adminPaymentAPI from './payment'
@@ -53,7 +52,6 @@ export const adminAPI = {
   errorPassthrough: errorPassthroughAPI,
   apiKeys: apiKeysAPI,
   scheduledTests: scheduledTestsAPI,
-  backup: backupAPI,
   tlsFingerprintProfiles: tlsFingerprintProfileAPI,
   channels: channelsAPI,
   payment: adminPaymentAPI,
@@ -80,7 +78,6 @@ export {
   errorPassthroughAPI,
   apiKeysAPI,
   scheduledTestsAPI,
-  backupAPI,
   tlsFingerprintProfileAPI,
   channelsAPI,
   adminPaymentAPI,
