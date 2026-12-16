@@ -168,93 +168,6 @@ function buildAccount() {
   } as any
 }
 
-function buildOpenAISparkShadowAccount() {
-  const account = buildAccount()
-  return {
-    ...account,
-    id: 4,
-    name: 'OpenAI Spark Shadow',
-    type: 'oauth',
-    parent_account_id: 1,
-    credentials: {
-      access_token: 'parent-access-token',
-      refresh_token: 'parent-refresh-token',
-      api_key: 'sk-parent',
-      base_url: 'https://api.openai.com',
-      model_mapping: {
-        'gpt-5.3-codex-spark': 'gpt-5.3-codex-spark'
-      },
-      compact_model_mapping: {
-        'gpt-5.3-codex-spark': 'gpt-5.3-codex-spark-compact'
-      }
-    },
-    group_ids: []
-  } as any
-}
-
-
-function buildAntigravityAccount(projectId = 'configured-project') {
-  return {
-    id: 3,
-    name: 'Antigravity OAuth',
-    notes: '',
-    platform: 'antigravity',
-    type: 'oauth',
-    credentials: {
-      antigravity_project_id: projectId,
-      model_mapping: {
-        'gemini-2.5-flash': 'gemini-2.5-flash'
-      }
-    },
-    extra: {},
-    proxy_id: null,
-    concurrency: 1,
-    priority: 1,
-    rate_multiplier: 1,
-    status: 'active',
-    group_ids: [],
-    expires_at: null,
-    auto_pause_on_expired: false
-  } as any
-}
-
-function buildGrokOAuthAccount() {
-  return {
-    id: 5,
-    name: 'Grok OAuth',
-    notes: '',
-    platform: 'grok',
-    type: 'oauth',
-    credentials: {
-      refresh_token: 'grok-rt',
-      base_url: 'https://api.x.ai/v1',
-      model_mapping: {
-        'grok-latest': 'grok-4.5'
-      }
-    },
-    extra: {},
-    proxy_id: null,
-    concurrency: 1,
-    priority: 1,
-    rate_multiplier: 1,
-    status: 'active',
-    group_ids: [],
-    expires_at: null,
-    auto_pause_on_expired: false
-  } as any
-}
-
-function buildOpenAISetupTokenAccount() {
-  return {
-    ...buildAccount(),
-    type: 'setup-token',
-    extra: {
-      openai_oauth_responses_websockets_v2_mode: 'ctx_pool',
-      openai_oauth_responses_websockets_v2_enabled: true
-    }
-  } as any
-}
-
 function mountModal(account = buildAccount()) {
   getAccountMock.mockResolvedValue(account)
   return mount(EditAccountModal, {
@@ -398,62 +311,6 @@ describe('EditAccountModal', () => {
     expect(updateAccountMock.mock.calls[0]?.[1]?.extra?.openai_compact_mode).toBe('force_on')
     expect(updateAccountMock.mock.calls[0]?.[1]?.credentials?.compact_model_mapping).toEqual({
       'gpt-5.4': 'gpt-5.4-openai-compact'
-    })
-  })
-
-  it('loads and submits Grok OAuth model mapping edits', async () => {
-    const account = buildGrokOAuthAccount()
-    updateAccountMock.mockReset()
-    checkMixedChannelRiskMock.mockReset()
-    checkMixedChannelRiskMock.mockResolvedValue({ has_risk: false })
-    updateAccountMock.mockResolvedValue(account)
-
-    const wrapper = mountModal(account)
-    expect(wrapper.text()).toContain('Imagine Image')
-    expect(wrapper.text()).toContain('Imagine Video')
-
-    const inputWithValue = (value: string) => {
-      const input = wrapper
-        .findAll('input')
-        .find((input) => (input.element as HTMLInputElement).value === value)
-      expect(input).toBeTruthy()
-      return input!
-    }
-
-    await inputWithValue('grok-latest').setValue('grok')
-    await inputWithValue('grok-4.5').setValue('grok-build-0.1')
-    await wrapper.get('form#edit-account-form').trigger('submit.prevent')
-    await flushPromises()
-
-    expect(updateAccountMock).toHaveBeenCalledTimes(1)
-    expect(updateAccountMock.mock.calls[0]?.[1]?.credentials?.model_mapping).toEqual({
-      grok: 'grok-build-0.1'
-    })
-  })
-
-  it('only submits model mapping credentials when saving an OpenAI spark shadow account', async () => {
-    const account = buildOpenAISparkShadowAccount()
-    updateAccountMock.mockReset()
-    checkMixedChannelRiskMock.mockReset()
-    checkMixedChannelRiskMock.mockResolvedValue({ has_risk: false })
-    updateAccountMock.mockResolvedValue(account)
-
-    const wrapper = mountModal(account)
-
-    await wrapper.get('[data-testid="set-shadow-group"]').trigger('click')
-    await wrapper.get('form#edit-account-form').trigger('submit.prevent')
-    await flushPromises()
-
-    expect(updateAccountMock).toHaveBeenCalledTimes(1)
-    const payload = updateAccountMock.mock.calls[0]?.[1]
-    expect(payload?.group_ids).toEqual([7])
-    expect(payload?.credentials).toEqual({
-      model_mapping: {
-        'gpt-5.3-codex-spark': 'gpt-5.3-codex-spark'
-      },
-      compact_model_mapping: {
-        'gpt-5.3-codex-spark': 'gpt-5.3-codex-spark-compact'
-      }
     })
   })
 
@@ -675,23 +532,6 @@ describe('EditAccountModal', () => {
     expect(updateAccountMock.mock.calls[0]?.[1]?.extra).not.toHaveProperty('codex_image_generation_bridge')
   })
 
-  it('setup-token account can select and submit OAuth WS mode', async () => {
-    const account = buildOpenAISetupTokenAccount()
-    updateAccountMock.mockReset()
-    checkMixedChannelRiskMock.mockReset()
-    checkMixedChannelRiskMock.mockResolvedValue({ has_risk: false })
-    updateAccountMock.mockResolvedValue(account)
-
-    const wrapper = mountModal(account)
-
-    await wrapper.get('[data-testid="edit-openai-ws-mode-select"]').setValue('http_bridge')
-    await wrapper.get('form#edit-account-form').trigger('submit.prevent')
-    await flushPromises()
-
-    expect(updateAccountMock).toHaveBeenCalledTimes(1)
-    expect(updateAccountMock.mock.calls[0]?.[1]?.extra?.openai_oauth_responses_websockets_v2_mode).toBe('http_bridge')
-    expect(updateAccountMock.mock.calls[0]?.[1]?.extra?.openai_oauth_responses_websockets_v2_enabled).toBe(true)
-  })
 
   it('allows saving apikey account when backend redacted api_key but credentials_status reports it exists', async () => {
     // 新前端 + 新后端：响应已脱敏，credentials 里没有 api_key，credentials_status.has_api_key=true
@@ -754,46 +594,7 @@ describe('EditAccountModal', () => {
     expect(updateAccountMock).not.toHaveBeenCalled()
   })
 
-  it('loads and submits Antigravity configured project fallback', async () => {
-    const account = buildAntigravityAccount('configured-project')
-    updateAccountMock.mockReset()
-    checkMixedChannelRiskMock.mockReset()
-    checkMixedChannelRiskMock.mockResolvedValue({ has_risk: false })
-    updateAccountMock.mockResolvedValue(account)
 
-    const wrapper = mountModal(account)
-    const input = wrapper.get<HTMLInputElement>('[data-testid="antigravity-project-id-input"]')
-    expect(input.element.value).toBe('configured-project')
-
-    await input.setValue('  updated-project  ')
-    await wrapper.get('form#edit-account-form').trigger('submit.prevent')
-    await flushPromises()
-
-    expect(updateAccountMock).toHaveBeenCalledTimes(1)
-    expect(updateAccountMock.mock.calls[0]?.[1]?.credentials?.antigravity_project_id).toBe(
-      'updated-project'
-    )
-  })
-
-  it('clears Antigravity configured project fallback when input is empty', async () => {
-    const account = buildAntigravityAccount('configured-project')
-    updateAccountMock.mockReset()
-    checkMixedChannelRiskMock.mockReset()
-    checkMixedChannelRiskMock.mockResolvedValue({ has_risk: false })
-    updateAccountMock.mockResolvedValue(account)
-
-    const wrapper = mountModal(account)
-    const input = wrapper.get<HTMLInputElement>('[data-testid="antigravity-project-id-input"]')
-
-    await input.setValue('')
-    await wrapper.get('form#edit-account-form').trigger('submit.prevent')
-    await flushPromises()
-
-    expect(updateAccountMock).toHaveBeenCalledTimes(1)
-    expect(updateAccountMock.mock.calls[0]?.[1]?.credentials).not.toHaveProperty(
-      'antigravity_project_id'
-    )
-  })
 })
 
   it('persists the external bridge switch and kind into account extra', async () => {
@@ -840,7 +641,7 @@ describe('EditAccountModal', () => {
   })
 
 describe('external bridge review regressions', () => {
-  it.each(['oauth', 'setup-token', 'upstream'])('does not expose the switch on %s accounts', (type) => {
+  it.each(['service_account', 'upstream'])('does not expose the switch on %s accounts', (type) => {
     const account = buildAccount()
     account.type = type
     const wrapper = mountModal(account)

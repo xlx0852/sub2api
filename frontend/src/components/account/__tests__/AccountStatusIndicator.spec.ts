@@ -18,7 +18,7 @@ function makeAccount(overrides: Partial<Account>): Account {
     id: 1,
     name: 'account',
     platform: 'antigravity',
-    type: 'oauth',
+    type: 'apikey',
     proxy_id: null,
     concurrency: 1,
     priority: 1,

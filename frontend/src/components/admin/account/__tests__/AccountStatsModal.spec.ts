@@ -23,7 +23,7 @@ const account = {
   id: 72,
   name: 'OpenAI Account',
   platform: 'openai',
-  type: 'oauth',
+  type: 'apikey',
   status: 'active'
 } as Account
 

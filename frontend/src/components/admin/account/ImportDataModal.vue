@@ -100,6 +100,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import BaseDialog from '@/ui/BaseDialog.vue'
 import { adminAPI } from '@/api/admin'
+import { removeRetiredOpenAIExtras } from '@/features/admin-accounts/form/credentialsBuilder'
 import { useAppStore } from '@/stores/app'
 import type { AdminDataImportResult, AdminDataPayload } from '@/types'
 
@@ -246,7 +247,9 @@ const isValidDataPayload = (payload: unknown): payload is AdminDataPayload => {
   ) {
     return false
   }
-  return Array.isArray(candidate.proxies) && Array.isArray(candidate.accounts)
+  return Array.isArray(candidate.proxies) && Array.isArray(candidate.accounts) &&
+    candidate.accounts.every(account => account && (account.type === undefined ||
+      ['apikey', 'upstream', 'service_account'].includes(account.type)))
 }
 
 const mergeDataPayloads = (payloads: AdminDataPayload[]): AdminDataPayload => {
@@ -292,6 +295,11 @@ const handleImport = async () => {
       dataPayloads.push(parsed)
     }
     const dataPayload = mergeDataPayloads(dataPayloads)
+    for (const account of dataPayload.accounts) {
+      if (account?.platform === 'openai' && account.extra) {
+        removeRetiredOpenAIExtras(account.extra)
+      }
+    }
 
     const res = await adminAPI.accounts.importData({
       data: dataPayload,

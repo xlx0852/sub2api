@@ -326,6 +326,7 @@ import type {
   UpdateSettingsRequest,
   DefaultPlatformQuotasMap,
   ModelConcurrencyLimitsMap,
+  BetaPolicyRule,
   OpenAIFastPolicyRule,
 } from "@/api/admin/settings";
 import type {
@@ -524,19 +525,16 @@ const rectifierFormModel = computed({
   set: (next) => Object.assign(rectifierForm, next),
 });
 
+// 不把已下线的规则范围回填到表单或扩大到全部账号。
+function hasSupportedScope(rule: BetaPolicyRule | OpenAIFastPolicyRule) {
+  return ["all", "apikey", "bedrock"].includes(rule.scope);
+}
+
 // Beta Policy 状态
 const betaPolicyLoading = ref(true);
 const betaPolicySaving = ref(false);
 const betaPolicyForm = reactive({
-  rules: [] as Array<{
-    beta_token: string;
-    action: "pass" | "filter" | "block";
-    scope: "all" | "oauth" | "apikey" | "bedrock";
-    error_message?: string;
-    model_whitelist?: string[];
-    fallback_action?: "pass" | "filter" | "block";
-    fallback_error_message?: string;
-  }>,
+  rules: [] as BetaPolicyRule[],
 });
 
 // OpenAI Fast/Flex Policy 状态
@@ -960,7 +958,7 @@ async function loadSettings() {
       Array.isArray(settings.openai_fast_policy_settings.rules)
     ) {
       openaiFastPolicyForm.rules =
-        settings.openai_fast_policy_settings.rules.map((rule) => ({
+        settings.openai_fast_policy_settings.rules.filter(hasSupportedScope).map((rule) => ({
           ...rule,
           model_whitelist: rule.model_whitelist
             ? [...rule.model_whitelist]
@@ -1250,7 +1248,7 @@ async function saveSettings() {
       Array.isArray(updated.openai_fast_policy_settings.rules)
     ) {
       openaiFastPolicyForm.rules =
-        updated.openai_fast_policy_settings.rules.map((rule) => ({
+        updated.openai_fast_policy_settings.rules.filter(hasSupportedScope).map((rule) => ({
           ...rule,
           model_whitelist: rule.model_whitelist
             ? [...rule.model_whitelist]
@@ -1547,7 +1545,6 @@ const betaPolicyActionOptions = computed(() => [
 
 const betaPolicyScopeOptions = computed(() => [
   { value: "all", label: t("admin.settings.betaPolicy.scopeAll") },
-  { value: "oauth", label: t("admin.settings.betaPolicy.scopeOAuth") },
   { value: "apikey", label: t("admin.settings.betaPolicy.scopeAPIKey") },
   { value: "bedrock", label: t("admin.settings.betaPolicy.scopeBedrock") },
 ]);
@@ -1619,7 +1616,7 @@ async function loadBetaPolicySettings() {
   betaPolicyLoading.value = true;
   try {
     const settings = await adminAPI.settings.getBetaPolicySettings();
-    betaPolicyForm.rules = settings.rules;
+    betaPolicyForm.rules = settings.rules.filter(hasSupportedScope);
   } catch (_error: unknown) {
     // Silent fail - settings will use defaults
   } finally {
@@ -1650,7 +1647,6 @@ const openaiFastPolicyActionOptions = computed(() => [
 
 const openaiFastPolicyScopeOptions = computed(() => [
   { value: "all", label: t("admin.settings.openaiFastPolicy.scopeAll") },
-  { value: "oauth", label: t("admin.settings.openaiFastPolicy.scopeOAuth") },
   { value: "apikey", label: t("admin.settings.openaiFastPolicy.scopeAPIKey") },
   {
     value: "bedrock",
@@ -1711,7 +1707,7 @@ async function saveBetaPolicySettings() {
     const updated = await adminAPI.settings.updateBetaPolicySettings({
       rules: cleanedRules,
     });
-    betaPolicyForm.rules = updated.rules;
+    betaPolicyForm.rules = updated.rules.filter(hasSupportedScope);
     appStore.showSuccess(t("admin.settings.betaPolicy.saved"));
   } catch (error: unknown) {
     appStore.showError(

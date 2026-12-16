@@ -2,11 +2,9 @@ import type { AccountPlatform, AccountType } from '@/types'
 
 export type AccountFormMode = 'create' | 'edit' | 'bulk'
 export type AccountCategory =
-  | 'oauth-based'
   | 'apikey'
   | 'service_account'
   | 'upstream'
-  | 'oauth'
 
 export interface FieldContext {
   platform: AccountPlatform | string
@@ -18,7 +16,6 @@ export interface FieldContext {
 export interface PlatformDefinition {
   id: AccountPlatform
   label: string
-  icon: 'sparkles' | 'bolt' | 'cloud' | 'grok' | 'kimi'
   activeClass: string
   showInCreatePicker: boolean
   categories: AccountCategory[]
@@ -29,7 +26,7 @@ export interface PlatformDefinition {
     upstreamCredentials: boolean
     vertexServiceAccount: boolean
     mixedScheduling: boolean
-    oauthModelRestriction: boolean
+    apiKeyModelRestriction: boolean
     interceptWarmup: boolean
     openAIAdvanced: boolean
     anthropicAdvanced: boolean
@@ -50,7 +47,6 @@ export const ACCOUNT_PLATFORM_REGISTRY: readonly PlatformDefinition[] = [
   {
     id: 'anthropic',
     label: 'Anthropic',
-    icon: 'sparkles',
     activeClass: 'bg-white text-orange-600  dark:bg-dark-600 dark:text-orange-400',
     showInCreatePicker: true,
     categories: ['apikey'],
@@ -63,7 +59,7 @@ export const ACCOUNT_PLATFORM_REGISTRY: readonly PlatformDefinition[] = [
       mixedScheduling: false,
       // Never touch: this flag also gates the models-tab restriction panel for
       // Anthropic APIKey accounts (e.g. Mirasim relay identity mappings).
-      oauthModelRestriction: true,
+      apiKeyModelRestriction: true,
       interceptWarmup: true,
       openAIAdvanced: false,
       anthropicAdvanced: true,
@@ -82,7 +78,6 @@ export const ACCOUNT_PLATFORM_REGISTRY: readonly PlatformDefinition[] = [
   {
     id: 'openai',
     label: 'OpenAI',
-    icon: 'bolt',
     activeClass: 'bg-white text-green-600  dark:bg-dark-600 dark:text-green-400',
     showInCreatePicker: true,
     categories: ['apikey'],
@@ -93,7 +88,7 @@ export const ACCOUNT_PLATFORM_REGISTRY: readonly PlatformDefinition[] = [
       upstreamCredentials: false,
       vertexServiceAccount: false,
       mixedScheduling: false,
-      oauthModelRestriction: true,
+      apiKeyModelRestriction: true,
       interceptWarmup: false,
       openAIAdvanced: true,
       anthropicAdvanced: false,
@@ -112,7 +107,6 @@ export const ACCOUNT_PLATFORM_REGISTRY: readonly PlatformDefinition[] = [
   {
     id: 'antigravity',
     label: 'Antigravity',
-    icon: 'cloud',
     activeClass: 'bg-white text-purple-600  dark:bg-dark-600 dark:text-purple-400',
     // 平台已下线
     showInCreatePicker: false,
@@ -124,7 +118,7 @@ export const ACCOUNT_PLATFORM_REGISTRY: readonly PlatformDefinition[] = [
       upstreamCredentials: true,
       vertexServiceAccount: false,
       mixedScheduling: true,
-      oauthModelRestriction: false,
+      apiKeyModelRestriction: false,
       interceptWarmup: true,
       openAIAdvanced: false,
       anthropicAdvanced: false,
@@ -143,7 +137,6 @@ export const ACCOUNT_PLATFORM_REGISTRY: readonly PlatformDefinition[] = [
   {
     id: 'grok',
     label: 'Grok',
-    icon: 'grok',
     activeClass: 'bg-white text-zinc-900  dark:bg-dark-600 dark:text-zinc-100',
     showInCreatePicker: true,
     categories: ['apikey'],
@@ -154,7 +147,7 @@ export const ACCOUNT_PLATFORM_REGISTRY: readonly PlatformDefinition[] = [
       upstreamCredentials: false,
       vertexServiceAccount: false,
       mixedScheduling: false,
-      oauthModelRestriction: true,
+      apiKeyModelRestriction: true,
       interceptWarmup: false,
       openAIAdvanced: false,
       anthropicAdvanced: false,
@@ -173,9 +166,8 @@ export const ACCOUNT_PLATFORM_REGISTRY: readonly PlatformDefinition[] = [
   {
     id: 'kimi',
     label: 'Kimi',
-    icon: 'kimi',
     activeClass: 'bg-white text-amber-700 dark:bg-dark-600 dark:text-amber-300',
-    // Kimi OAuth 登录已下线，不再提供新建入口
+    // Kimi 已下线，不再提供新建入口
     showInCreatePicker: false,
     categories: ['apikey'],
     types: ['apikey'],
@@ -185,7 +177,7 @@ export const ACCOUNT_PLATFORM_REGISTRY: readonly PlatformDefinition[] = [
       upstreamCredentials: false,
       vertexServiceAccount: false,
       mixedScheduling: false,
-      oauthModelRestriction: true,
+      apiKeyModelRestriction: true,
       interceptWarmup: false,
       openAIAdvanced: false,
       anthropicAdvanced: false,
@@ -204,7 +196,6 @@ export const ACCOUNT_PLATFORM_REGISTRY: readonly PlatformDefinition[] = [
   {
     id: 'gemini',
     label: 'Gemini',
-    icon: 'sparkles',
     activeClass: 'bg-white text-blue-600 dark:bg-dark-600 dark:text-blue-400',
     showInCreatePicker: true,
     categories: ['apikey'],
@@ -215,7 +206,7 @@ export const ACCOUNT_PLATFORM_REGISTRY: readonly PlatformDefinition[] = [
       upstreamCredentials: false,
       vertexServiceAccount: false,
       mixedScheduling: false,
-      oauthModelRestriction: true,
+      apiKeyModelRestriction: true,
       interceptWarmup: false,
       openAIAdvanced: false,
       anthropicAdvanced: false,
@@ -234,7 +225,6 @@ export const ACCOUNT_PLATFORM_REGISTRY: readonly PlatformDefinition[] = [
   {
     id: 'typesafe',
     label: 'TypeSafe',
-    icon: 'sparkles',
     activeClass: 'bg-white text-teal-600 dark:bg-dark-600 dark:text-teal-400',
     showInCreatePicker: true,
     categories: ['apikey'],
@@ -245,7 +235,7 @@ export const ACCOUNT_PLATFORM_REGISTRY: readonly PlatformDefinition[] = [
       upstreamCredentials: false,
       vertexServiceAccount: false,
       mixedScheduling: false,
-      oauthModelRestriction: true,
+      apiKeyModelRestriction: true,
       interceptWarmup: false,
       openAIAdvanced: false,
       anthropicAdvanced: false,
@@ -331,7 +321,7 @@ const purple = {
 }
 export const ACCOUNT_CATEGORY_PICKERS: Record<string, CategoryPickerConfig> = {
   anthropic: {
-    // Claude OAuth / setup-token 已退役，仅剩 API Key 一种类别：静态展示，不提供无意义的选择。
+    // 仅剩 API Key 一种类别：静态展示，不提供无意义的选择。
     model: 'none',
     layoutClass: 'grid-cols-1',
     options: [
@@ -376,16 +366,9 @@ export const ACCOUNT_CATEGORY_PICKERS: Record<string, CategoryPickerConfig> = {
     options: []
   },
   antigravity: {
-    model: 'antigravityAccountType',
-    layoutClass: 'grid-cols-2',
+    model: 'none',
+    layoutClass: 'grid-cols-1',
     options: [
-      {
-        id: 'oauth',
-        title: 'OAuth',
-        subtitleKey: 'admin.accounts.types.antigravityOauth',
-        icon: 'key',
-        ...purple
-      },
       {
         id: 'upstream',
         title: 'API Key',
@@ -396,7 +379,6 @@ export const ACCOUNT_CATEGORY_PICKERS: Record<string, CategoryPickerConfig> = {
     ]
   },
   gemini: {
-    // OAuth / Code Assist 已退役（仅恢复 API Key 原生供给），
     // 只剩单一类别，因此不再显示类别选择器。
     model: 'none',
     layoutClass: 'grid-cols-1',

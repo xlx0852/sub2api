@@ -99,6 +99,42 @@ describe('ImportDataModal', () => {
     expect(adminAPI.accounts.importData).not.toHaveBeenCalled()
   })
 
+  it.each(['oauth', 'setup-token'])('拒绝包含已下线类型 %s 的备份，不提交部分账号', async (type) => {
+    const { adminAPI } = await import('@/api/admin')
+    const wrapper = mountModal()
+    const input = wrapper.find('input[type="file"]')
+    const data = { proxies: [], accounts: [{ type: 'apikey' }, { type }] }
+    setInputFiles(input.element, [makeJsonFile('legacy.json', JSON.stringify(data))])
+    await input.trigger('change')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+
+    expect(showError).toHaveBeenCalledWith('admin.accounts.dataImportInvalidFile')
+    expect(adminAPI.accounts.importData).not.toHaveBeenCalled()
+  })
+
+  it('导入 OpenAI API Key 时去掉旧透传和 WS 配置，保留当前透传字段', async () => {
+    const { adminAPI } = await import('@/api/admin')
+    vi.mocked(adminAPI.accounts.importData).mockResolvedValue({
+      proxy_created: 0, proxy_reused: 0, proxy_failed: 0, account_created: 1, account_failed: 0
+    })
+    const wrapper = mountModal()
+    const input = wrapper.find('input[type="file"]')
+    const account = { platform: 'openai', type: 'apikey', extra: {
+      openai_passthrough: true, openai_oauth_passthrough: true,
+      openai_ws_enabled: true, openai_apikey_responses_websockets_v2_mode: 'auto'
+    } }
+    setInputFiles(input.element, [makeJsonFile('data.json', JSON.stringify({ proxies: [], accounts: [account] }))])
+    await input.trigger('change')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+
+    expect(adminAPI.accounts.importData).toHaveBeenCalledWith({
+      data: { proxies: [], accounts: [{ ...account, extra: { openai_passthrough: true } }] },
+      skip_default_group_bind: true
+    })
+  })
+
   it('无有效 JSON 的选择不清空已有选择', async () => {
     const { adminAPI } = await import('@/api/admin')
     vi.mocked(adminAPI.accounts.importData).mockResolvedValue({

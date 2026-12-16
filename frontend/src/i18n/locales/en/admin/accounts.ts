@@ -101,8 +101,6 @@ export default {
       },
       allGroups: 'All Groups',
       ungroupedGroup: 'Ungrouped',
-      oauthType: 'OAuth',
-      setupToken: 'Setup Token',
       apiKey: 'API Key',
       // Schedulable toggle
       schedulable: 'Schedulable',
@@ -134,16 +132,8 @@ export default {
         devin: 'Devin',
       },
       types: {
-        oauth: 'OAuth',
-        chatgptOauth: 'ChatGPT OAuth',
         responsesApi: 'Responses API',
-        googleOauth: 'Google OAuth',
-        codeAssist: 'Code Assist',
-        antigravityOauth: 'Antigravity OAuth',
-        grokOauth: 'Grok OAuth',
-        cursorOauth: 'Cursor OAuth',
         cursorApikey: 'Cursor API Key',
-        devinOauth: 'Devin Session Token',
         devinApikey: 'Devin Session Token',
         antigravityApikey: 'Connect via Base URL + API Key',
         upstream: 'Upstream',
@@ -214,14 +204,6 @@ export default {
         hint: 'Displayed as "group / base score / sticky bonus". The base score is computed within the current filtered candidate set and includes priority, load, queue depth, error rate, first-token latency, reset window, quota headroom, and related factors. The sticky bonus applies only when sticky weighting is enabled for previous_response_id or session_hash. Higher scores are preferred.'
       },
       usageWindowsHint: '"5h / 7d" are the upstream account\'s official rolling usage windows (e.g. OpenAI ChatGPT, Claude). They are imposed by the upstream provider on the account itself — not configured by gateway, and unrelated to the models you map. Usage resets automatically once each window rolls over, and the limit cannot be lifted from within gateway.',
-      allPrivacyModes: 'All Privacy States',
-      privacyUnset: 'Unset',
-      privacyTrainingOff: 'Training data sharing disabled',
-      privacyCfBlocked: 'Blocked by Cloudflare, training may still be on',
-      privacyFailed: 'Failed to disable training',
-      privacyAntigravitySet: 'Telemetry and marketing emails disabled',
-      privacyAntigravityFailed: 'Privacy setting failed',
-      setPrivacy: 'Set Privacy',
       subscriptionAbnormal: 'Abnormal',
       subscriptionExpires: 'Expires',
       // Capacity status tooltips
@@ -313,12 +295,8 @@ export default {
         thresholdPlaceholder: 'Enter percentage',
       },
       testConnection: 'Test Connection',
-      reAuthorize: 'Re-Authorize',
-      claudeOAuthRetired: 'Claude OAuth / setup-token sign-in has been retired. Use an Anthropic API key instead.',
-      refreshToken: 'Refresh Token',
       noAccountsYet: 'No accounts yet',
       createFirstAccount: 'Create your first account to start using AI services.',
-      tokenRefreshed: 'Token refreshed successfully',
       accountDeleted: 'Account deleted successfully',
       rateLimitCleared: 'Rate limit cleared successfully',
       bulkSchedulableEnabled: 'Successfully enabled scheduling for {count} account(s)',
@@ -334,9 +312,7 @@ export default {
         enableScheduling: 'Enable Scheduling',
         disableScheduling: 'Disable Scheduling',
         resetStatus: 'Reset Status',
-        refreshToken: 'Refresh Token',
         resetStatusSuccess: 'Successfully reset {count} account(s) status',
-        refreshTokenSuccess: 'Successfully refreshed {count} account(s) token',
         partialSuccess: 'Partially completed: {success} succeeded, {failed} failed'
       },
       bulkEdit: {
@@ -376,7 +352,6 @@ export default {
       statusReset: 'Account status reset successfully',
       failedToResetStatus: 'Failed to reset account status',
       failedToLoad: 'Failed to load accounts',
-      failedToRefresh: 'Failed to refresh token',
       failedToDelete: 'Failed to delete account',
       failedToClearRateLimit: 'Failed to clear rate limit',
       deleteConfirm: "Are you sure you want to delete '{name}'? This action cannot be undone.",
@@ -385,11 +360,7 @@ export default {
       accountName: 'Account Name',
       enterAccountName: 'Enter account name',
       accountType: 'Account Type',
-      claudeCode: 'Claude Code',
       claudeConsole: 'Claude Console',
-      oauthSetupToken: 'OAuth / Setup Token',
-      addMethod: 'Add Method',
-      setupTokenLongLived: 'Setup Token (Long-lived)',
       baseUrl: 'Base URL',
       baseUrlHint: 'Leave default for official Anthropic API',
       apiKeyRequired: 'API Key *',
@@ -399,13 +370,9 @@ export default {
       openai: {
         baseUrlHint: 'Leave default for official OpenAI API',
         apiKeyHint: 'Your OpenAI API Key',
-        oauthPassthrough: 'Auto passthrough (auth only)',
-        oauthPassthroughDesc:
+        passthrough: 'Auto passthrough (auth only)',
+        passthroughDesc:
           'When enabled, this OpenAI account uses automatic passthrough: the gateway forwards request/response as-is and only swaps auth, while keeping billing/concurrency/audit and necessary safety filtering.',
-        responsesWebsocketsV2: 'Responses WebSocket v2',
-        responsesWebsocketsV2Desc:
-          'Disabled by default. Enable to allow responses_websockets_v2 capability (still gated by global and account-type switches).',
-        wsMode: 'WS mode',
         externalBridge: 'External bridge',
         externalBridgeDesc: 'For OpenAI API-key bridge accounts only. Changes private URL validation, protocol compatibility and usage queries; Devin gets additional tool compatibility handling. Disabling may make a private bridge unreachable; it does not switch the upstream URL or credentials.',
         externalBridgeKind: 'Bridge kind',
@@ -413,24 +380,6 @@ export default {
         modelMappingConflict: 'Model mappings changed elsewhere. Reopen the account and resolve: {models}',
         externalBridgeKindHint: 'Required. Enter devin, cursor or the actual bridge kind. Devin-specific tool conversion does not apply to Cursor.',
         externalBridgeKindPlaceholder: 'e.g. devin / cursor',
-        wsModeDesc: 'Only applies to the current OpenAI account type.',
-        wsModeOff: 'Off (off)',
-        wsModeCtxPool: 'Context Pool (ctx_pool)',
-        wsModePassthrough: 'Passthrough (passthrough)',
-        wsModeHttpBridge: 'HTTP Bridge (http_bridge)',
-        wsModeShared: 'Shared (shared)',
-        wsModeDedicated: 'Dedicated (dedicated)',
-        wsModeConcurrencyHint:
-          'When WS mode is enabled, account concurrency becomes the WS connection pool limit for this account.',
-        wsModePassthroughHint: 'Passthrough mode does not use the WS connection pool.',
-        oauthResponsesWebsocketsV2: 'OAuth WebSocket Mode',
-        oauthResponsesWebsocketsV2Desc:
-          'Only applies to OpenAI OAuth. This account can use OpenAI WebSocket Mode only when enabled.',
-        apiKeyResponsesWebsocketsV2: 'API Key WebSocket Mode',
-        apiKeyResponsesWebsocketsV2Desc:
-          'Only applies to OpenAI API Key. This account can use OpenAI WebSocket Mode only when enabled.',
-        responsesWebsocketsV2PassthroughHint:
-          'Automatic passthrough is currently enabled: it only affects HTTP passthrough and does not disable WS mode.',
         responsesMode: 'Responses API support',
         responsesModeDesc:
           'Only applies to the OpenAI API Key text forwarding path. Auto follows probe results; force modes override probing.',
@@ -453,12 +402,6 @@ export default {
         responsesStatusAutoUnknown: 'Auto probe: unknown',
         responsesStatusForcedResponses: 'Forced Responses',
         responsesStatusForcedChatCompletions: 'Forced Chat Completions',
-        codexCLIOnly: 'Codex official clients only',
-        codexCLIOnlyDesc:
-          'Only applies to OpenAI OAuth. When enabled, only Codex official client families are allowed; when disabled, the gateway bypasses this restriction and keeps existing behavior.',
-        codexCLIOnlyAppServer: 'Allow Codex app-server clients',
-        codexCLIOnlyAppServerDesc:
-          "Effective only when the switch above is on. When enabled, this account also allows third-party clients that embed the Codex engine over the app-server protocol (e.g. Claude Code's codex plugin); they still pass the global engine-fingerprint gate. OR-combined with the global app-server toggle.",
         codexImageTool: 'Codex image tool',
         codexImageToolDesc:
           'One policy for the image_generation tool on Codex /responses text requests: whether it is auto-injected, and whether client-provided tools pass through. Account policy takes precedence over channel and global settings; standalone image-generation endpoints are unaffected.',
@@ -496,12 +439,10 @@ export default {
       grok: {
         baseUrlHint: 'Leave default for the official xAI API (https://api.x.ai/v1).',
         apiKeyHint: 'Your xAI API Key',
-        accountTypeHint: 'OAuth uses a Grok subscription; API Key uses xAI API credits and the official API.'
       },
       cursor: {
         baseUrlHint: 'Leave default for official Cursor API (https://api2.cursor.sh).',
         apiKeyHint: 'Your Cursor User API Key (key-...)',
-        accountTypeHint: 'OAuth uses Cursor browser login / session token; API Key uses Cursor User API Key.'
       },
       devin: {
         baseUrlHint: 'Leave default for Devin Connect (https://server.codeium.com).',
@@ -557,49 +498,6 @@ export default {
         applyMappingEmpty: 'Upstream returned no available models, nothing was written',
         applyMappingFailed: 'Failed to apply the model mapping',
         applyMappingFailedWithMessage: 'Failed to apply the model mapping: {message}',
-      },
-      mirasimOAuth: {
-        title: 'Authorize to fetch credentials',
-        desc: 'Sign in to your Mirasim account and get the refresh token back — no manual copy/paste. The field below is filled automatically.',
-        tabOauth: 'Browser authorization',
-        tabEmail: 'Email code',
-        tabToken: 'Paste token',
-        provider: 'Provider',
-        providerGithub: 'GitHub',
-        providerGoogle: 'Google',
-        loadProviders: 'Loaded providers supported by the upstream',
-        generate: 'Generate auth URL',
-        generating: 'Generating...',
-        openLink: 'Open authorization page',
-        copyLink: 'Copy link',
-        copied: 'Copied',
-        linkHint:
-          'After authorizing, the browser redirects to http://127.0.0.1:9/callback?... (the page will not load — that is expected). Copy the full URL from the address bar.',
-        callbackUrl: 'Callback URL',
-        callbackUrlPlaceholder: 'Paste the full callback URL from the address bar...',
-        complete: 'Finish and fill in',
-        completing: 'Working...',
-        tokenLabel: 'Refresh Token',
-        tokenPlaceholder: 'Paste the Mirasim refresh token here',
-        email: 'Email',
-        emailPlaceholder: 'you@example.com',
-        sendCode: 'Send code',
-        sending: 'Sending...',
-        codeSent: 'Verification code sent to {email}',
-        code: 'Verification code',
-        codePlaceholder: '6-digit code',
-        success: 'Credentials fetched and filled in ({kind})',
-        identityEmail: 'Account: {email}',
-        identityPlan: 'Plan: {plan}',
-        identityExpiry: 'Credential valid until {time}',
-        noProviders: 'The upstream returned no usable providers',
-        missingCallback: 'Please paste the callback URL',
-        missingToken: 'Please paste the refresh token',
-        missingEmail: 'Please enter the email',
-        missingCode: 'Please enter the verification code',
-        failed: 'Failed to fetch credentials',
-        expand: 'Show authorization',
-        collapse: 'Collapse',
       },
       modelRestriction: 'Model restriction / mapping (account supply)',
       modelWhitelist: 'Model Whitelist',
@@ -731,8 +629,7 @@ export default {
         pleaseEnterBaseUrl: 'Please enter upstream Base URL',
         pleaseEnterApiKey: 'Please enter upstream API Key'
       },
-      // OAuth flow
-// Gemini specific (platform-wide)
+      // Gemini specific (platform-wide)
       gemini: {
         helpButton: 'Help',
         helpDialog: {
@@ -746,75 +643,20 @@ export default {
         apiKeyHint: 'Your Gemini API Key (starts with AIza)',
         tier: {
           label: 'Account Tier',
-          hint: 'Tip: The system will try to auto-detect the tier first; if auto-detection is unavailable or fails, your selected tier is used as a fallback (simulated quota).',
           aiStudioHint:
             'AI Studio quotas are per-model (Pro/Flash are limited independently). If billing is enabled, choose Pay-as-you-go.',
-          googleOne: {
-            free: 'Google One FREE',
-            pro: 'Google One PRO',
-            ultra: 'Google One ULTRA'
-          },
-          gcp: {
-            standard: 'GCP Standard',
-            enterprise: 'GCP Enterprise'
-          },
           aiStudio: {
             free: 'Google AI Free',
             paid: 'Google AI Pay-as-you-go'
           }
         },
         accountType: {
-          oauthTitle: 'OAuth (Gemini)',
-          oauthDesc: 'Authorize with your Google account and choose an OAuth type.',
           apiKeyTitle: 'API Key (AI Studio)',
           apiKeyDesc: 'Fastest setup. Use an AIza API key.',
           apiKeyNote:
             'Best for light testing. Free tier has strict rate limits and data may be used for training.',
           apiKeyLink: 'Get API Key',
           quotaLink: 'Quota guide'
-        },
-        oauthType: {
-          builtInTitle: 'Built-in OAuth (Gemini CLI / Code Assist)',
-          builtInDesc: 'Uses Google built-in client ID. No admin configuration required.',
-          builtInRequirement: 'Requires a GCP project and Project ID.',
-          googleOneDesc: 'Personal account with Google One subscription quota',
-          codeAssistDesc: 'Enterprise-grade, requires a GCP project',
-          codeAssistRequirement: 'Requires an active GCP project with billing enabled',
-          showAdvanced: 'Show advanced options (custom OAuth Client)',
-          hideAdvanced: 'Hide advanced options (custom OAuth Client)',
-          gcpProjectLink: 'Create project',
-          customTitle: 'Custom OAuth (AI Studio OAuth)',
-          customDesc: 'Uses admin-configured OAuth client for org management.',
-          customRequirement: 'Admin must configure Client ID and add you as a test user.',
-          badges: {
-            recommended: 'Recommended',
-            highConcurrency: 'High concurrency',
-            individuals: 'Recommended for individuals',
-            noGcp: 'No GCP required',
-            enterprise: 'Enterprise users',
-            noAdmin: 'No admin setup',
-            orgManaged: 'Org managed',
-            adminRequired: 'Admin required'
-          }
-        },
-        setupGuide: {
-          title: 'Gemini Setup Checklist',
-          checklistTitle: 'Checklist',
-          checklistItems: {
-            usIp: 'Use a US IP and ensure your account country is set to US.',
-            age: 'Account must be 18+.'
-          },
-          activationTitle: 'One-click Activation',
-          activationItems: {
-            geminiWeb: 'Activate Gemini Web to avoid User not initialized.',
-            gcpProject: 'Activate a GCP project and get the Project ID for Code Assist.'
-          },
-          links: {
-            countryCheck: 'Check country association',
-            countryChange: 'Change country association',
-            geminiWebActivation: 'Activate Gemini Web',
-            gcpProject: 'Open GCP Console'
-          }
         },
         quotaPolicy: {
           title: 'Gemini Quota & Limit Policy (Reference)',
@@ -826,49 +668,17 @@ export default {
             docs: 'Official Docs'
           },
           docs: {
-            codeAssist: 'Code Assist Quotas',
             aiStudio: 'AI Studio Pricing',
-            vertex: 'Vertex AI Quotas'
           },
           simulatedNote: 'Simulated quota, for reference only',
           rows: {
-            googleOne: {
-              channel: 'Google One OAuth (Individuals / Code Assist for Individuals)',
-              limitsFree: 'Shared pool: 1000 RPD / 60 RPM',
-              limitsPro: 'Shared pool: 1500 RPD / 120 RPM',
-              limitsUltra: 'Shared pool: 2000 RPD / 120 RPM'
-            },
-            gcp: {
-              channel: 'GCP Code Assist OAuth (Enterprise)',
-              limitsStandard: 'Shared pool: 1500 RPD / 120 RPM',
-              limitsEnterprise: 'Shared pool: 2000 RPD / 120 RPM'
-            },
-            cli: {
-              channel: 'Gemini CLI (Official Google Login / Code Assist)',
-              free: 'Free Google Account',
-              premium: 'Google One AI Premium',
-              limitsFree: 'RPD ~1000; RPM ~60 (soft)',
-              limitsPremium: 'RPD ~1500+; RPM ~60+ (priority queue)'
-            },
-            gcloud: {
-              channel: 'GCP Code Assist (gcloud auth)',
-              account: 'No Code Assist subscription',
-              limits: 'RPD ~1000; RPM ~60 (preview)'
-            },
             aiStudio: {
-              channel: 'AI Studio API Key / OAuth',
+              channel: 'AI Studio API Key',
               free: 'No billing (free tier)',
               paid: 'Billing enabled (pay-as-you-go)',
               limitsFree: 'RPD 50; RPM 2 (Pro) / 15 (Flash)',
               limitsPaid: 'RPD unlimited; RPM 1000 (Pro) / 2000 (Flash) (per model)'
             },
-            customOAuth: {
-              channel: 'Custom OAuth Client (GCP)',
-              free: 'Project not billed',
-              paid: 'Project billed',
-              limitsFree: 'RPD 50; RPM 2 (project quota)',
-              limitsPaid: 'RPD unlimited; RPM 1000+ (project quota)'
-            }
           }
         },
         rateLimit: {
@@ -878,15 +688,6 @@ export default {
           now: 'now'
         }
       },
-      // Re-Auth Modal
-      reAuthorizeAccount: 'Re-Authorize Account',
-      claudeCodeAccount: 'Claude Code Account',
-      openaiAccount: 'OpenAI Account',
-      geminiAccount: 'Gemini Account',
-      antigravityAccount: 'Antigravity Account',
-      grokAccount: 'Grok Account',
-      inputMethod: 'Input Method',
-      reAuthorizedSuccess: 'Account re-authorized successfully',
       // Test Modal
       testAccountConnection: 'Test Account Connection',
       account: 'Account',
@@ -1075,7 +876,6 @@ export default {
         statusNormal: 'Normal',
         statusNearLimit: 'Near limit',
         statusExhausted: 'Quota exhausted',
-        statusNeedsReauth: 'Reauthorization required',
         statusUnavailable: 'Unavailable',
         statusRefreshFailed: 'Refresh failed',
         statusNoData: 'No data',
@@ -1141,7 +941,6 @@ export default {
       openVerification: 'Open Verification Link',
       copyLink: 'Copy Link',
       linkCopied: 'Link Copied',
-      needsReauth: 'Re-auth Required',
       rateLimited: 'Rate Limited',
       usageError: 'Fetch Error'
     },

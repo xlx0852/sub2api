@@ -156,7 +156,7 @@ export default {
       },
       modelConcurrency: {
         title:       '模型并发限制',
-        description: '为指定模型设置全局并发预算：预算内正常服务，预算满时该模型请求会被降级让路（HTTP 429 / WS 1013），不再抢占其它模型的账号并发。',
+        description: '为指定模型设置全局并发预算：预算内正常服务，预算满时该模型请求会被降级让路（HTTP 429），不再抢占其它模型的账号并发。',
         limitsLabel: '模型 → 并发上限（JSON）',
         // 勿在 vue-i18n 文案中直接写 JSON 花括号，会被当成插值语法。
         placeholder: '"gpt-5.6-luna": 8',
@@ -593,7 +593,6 @@ export default {
         actionBlock: '拦截（拒绝请求）',
         scope: '生效范围',
         scopeAll: '全部账号',
-        scopeOAuth: '仅 OAuth 账号',
         scopeAPIKey: '仅 API Key 账号',
         scopeBedrock: '仅 Bedrock 账号',
         errorMessage: '错误消息',
@@ -633,7 +632,6 @@ export default {
         actionBlock: '拦截（拒绝请求）',
         scope: '生效范围',
         scopeAll: '全部账号',
-        scopeOAuth: '仅 OAuth 账号',
         scopeAPIKey: '仅 API Key 账号',
         scopeBedrock: '仅 Bedrock 账号',
         errorMessage: '错误消息',

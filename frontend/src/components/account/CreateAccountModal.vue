@@ -48,23 +48,7 @@
                 : 'text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-200'
             ]"
           >
-            <Icon v-if="platform.icon === 'sparkles'" name="sparkles" size="sm" />
-            <svg
-              v-else-if="platform.icon === 'bolt'"
-              class="h-4 w-4"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              stroke-width="1.5"
-            >
-              <path
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                d="M3.75 13.5l10.5-11.25L12 10.5h8.25L9.75 21.75 12 13.5H3.75z"
-              />
-            </svg>
-            <Icon v-else-if="platform.icon === 'cloud'" name="cloud" size="sm" />
-            <PlatformIcon v-else :platform="platform.id" size="sm" />
+            <PlatformIcon :platform="platform.id" size="sm" />
             {{ platform.label }}
           </button>
         </div>
@@ -78,17 +62,6 @@
       />
 
 
-      <div v-if="isFieldVisible('antigravityProjectId', { platform: form.platform }) && antigravityAccountType === 'oauth'">
-        <label class="input-label">{{ t('admin.accounts.antigravityProjectIdLabel') }}</label>
-        <input
-          v-model="antigravityProjectId"
-          data-testid="antigravity-project-id-input"
-          type="text"
-          class="input font-mono"
-          :placeholder="t('admin.accounts.antigravityProjectIdPlaceholder')"
-        />
-        <p class="input-hint">{{ t('admin.accounts.antigravityProjectIdHint') }}</p>
-      </div>
 
       <!-- Upstream config (only for Antigravity upstream type) -->
       <div v-if="isFieldVisible('upstreamCredentials', { platform: form.platform }) && antigravityAccountType === 'upstream'" class="space-y-4">
@@ -115,7 +88,7 @@
       </div>
 
 
-      <!-- Antigravity model restriction (applies to OAuth + Upstream) -->
+      <!-- Antigravity model restriction -->
       <!-- Antigravity 只支持模型映射模式，不支持白名单模式 -->
       <div v-if="isFieldVisible('antigravityAdvanced', { platform: form.platform })" class="border-t border-gray-200 pt-4 dark:border-dark-600">
         <label class="input-label">{{ t('admin.accounts.modelRestriction') }}</label>
@@ -592,146 +565,6 @@
 
       </div>
 
-      <!-- OAuth Model Mapping (OAuth 类型没有 apikey 容器，需要独立的模型映射区域) -->
-      <div
-        v-if="
-          form.platform !== 'anthropic' &&
-          isFieldVisible('oauthModelRestriction', { platform: form.platform }) &&
-          accountCategory === 'oauth-based'"
-        class="border-t border-gray-200 pt-4 dark:border-dark-600"
-        data-testid="create-oauth-model-restriction"
-      >
-        <label class="input-label">{{ t('admin.accounts.modelRestriction') }}</label>
-
-        <div
-          v-if="isOpenAIModelRestrictionDisabled"
-          class="mb-3 rounded-lg bg-amber-50 p-3 dark:bg-amber-900/20"
-        >
-          <p class="text-xs text-amber-700 dark:text-amber-400">
-            {{ t('admin.accounts.openai.modelRestrictionDisabledByPassthrough') }}
-          </p>
-        </div>
-
-        <template v-else>
-          <!-- Mode Toggle -->
-          <div class="mb-4 flex gap-2">
-            <button
-              type="button"
-              @click="modelRestrictionMode = 'whitelist'"
-              :class="[
-                'flex-1 rounded-lg px-4 py-2 text-sm font-medium transition-all',
-                modelRestrictionMode === 'whitelist'
-                  ? 'bg-primary-100 text-primary-700 dark:bg-primary-900/30 dark:text-primary-400'
-                  : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-dark-600 dark:text-gray-400 dark:hover:bg-dark-500'
-              ]"
-            >
-              {{ t('admin.accounts.modelWhitelist') }}
-            </button>
-            <button
-              type="button"
-              @click="modelRestrictionMode = 'mapping'"
-              :class="[
-                'flex-1 rounded-lg px-4 py-2 text-sm font-medium transition-all',
-                modelRestrictionMode === 'mapping'
-                  ? 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400'
-                  : 'bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-dark-600 dark:text-gray-400 dark:hover:bg-dark-500'
-              ]"
-            >
-              {{ t('admin.accounts.modelMapping') }}
-            </button>
-          </div>
-
-          <!-- Whitelist Mode -->
-          <div v-if="modelRestrictionMode === 'whitelist'">
-            <ModelWhitelistSelector v-model="allowedModels" :platform="form.platform" :sync-credentials="syncPreviewCredentials" />
-            <p class="text-xs text-gray-500 dark:text-gray-400">
-              {{ t('admin.accounts.selectedModels', { count: allowedModels.length }) }}
-              <span v-if="allowedModels.length === 0">{{
-                t('admin.accounts.supportsAllModels')
-              }}</span>
-            </p>
-          </div>
-
-          <!-- Mapping Mode -->
-          <div v-else>
-            <div class="mb-3 rounded-lg bg-purple-50 p-3 dark:bg-purple-900/20">
-              <p class="text-xs text-purple-700 dark:text-purple-400">
-                {{ t('admin.accounts.mapRequestModels') }}
-              </p>
-            </div>
-
-            <div v-if="modelMappings.length > 0" class="mb-3 space-y-2">
-              <div
-                v-for="(mapping, index) in modelMappings"
-                :key="'oauth-' + getModelMappingKey(mapping)"
-                class="flex items-center gap-2"
-              >
-                <input
-                  v-model="mapping.from"
-                  type="text"
-                  class="input flex-1"
-                  :placeholder="t('admin.accounts.requestModel')"
-                />
-                <svg
-                  class="h-4 w-4 flex-shrink-0 text-gray-400"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                >
-                  <path
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    stroke-width="2"
-                    d="M14 5l7 7m0 0l-7 7m7-7H3"
-                  />
-                </svg>
-                <input
-                  v-model="mapping.to"
-                  type="text"
-                  class="input flex-1"
-                  :placeholder="t('admin.accounts.actualModel')"
-                />
-                <button
-                  type="button"
-                  @click="removeModelMapping(index)"
-                  class="rounded-lg p-2 text-red-500 transition-colors hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/20"
-                >
-                  <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path
-                      stroke-linecap="round"
-                      stroke-linejoin="round"
-                      stroke-width="2"
-                      d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
-                    />
-                  </svg>
-                </button>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              @click="addModelMapping"
-              class="mb-3 w-full rounded-lg border-2 border-dashed border-gray-300 px-4 py-2 text-gray-600 transition-colors hover:border-gray-400 hover:text-gray-700 dark:border-dark-500 dark:text-gray-400 dark:hover:border-dark-400 dark:hover:text-gray-300"
-            >
-              + {{ t('admin.accounts.addMapping') }}
-            </button>
-
-            <!-- Quick Add Buttons -->
-            <div class="flex flex-wrap gap-2">
-              <button
-                v-for="preset in presetMappings"
-                :key="'oauth-' + preset.label"
-                type="button"
-                @click="addPresetMapping(preset.from, preset.to)"
-                :class="['rounded-lg px-3 py-1 text-xs transition-colors', preset.color]"
-              >
-                + {{ preset.label }}
-              </button>
-            </div>
-          </div>
-        </template>
-      </div>
-
       <!-- Temp Unschedulable Rules -->
       <div class="border-t border-gray-200 pt-4 dark:border-dark-600 space-y-4">
         <div class="mb-3 flex items-center justify-between">
@@ -950,16 +783,16 @@
         </div>
       </div>
 
-      <!-- OpenAI 自动透传开关（OAuth/API Key） -->
+      <!-- OpenAI 自动透传开关 -->
       <div
         v-if="isFieldVisible('openAIAdvanced', { platform: form.platform })"
         class="border-t border-gray-200 pt-4 dark:border-dark-600"
       >
         <div class="flex items-center justify-between">
           <div>
-            <label class="input-label mb-0">{{ t('admin.accounts.openai.oauthPassthrough') }}</label>
+            <label class="input-label mb-0">{{ t('admin.accounts.openai.passthrough') }}</label>
             <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-              {{ t('admin.accounts.openai.oauthPassthroughDesc') }}
+              {{ t('admin.accounts.openai.passthroughDesc') }}
             </p>
           </div>
           <button
@@ -1024,27 +857,6 @@
             :placeholder="t('admin.accounts.openai.externalBridgeKindPlaceholder')"
           />
           <p class="input-hint">{{ t('admin.accounts.openai.externalBridgeKindHint') }}</p>
-        </div>
-      </div>
-
-      <!-- OpenAI WS Mode 三态（off/ctx_pool/passthrough） -->
-      <div
-        v-if="isFieldVisible('openAIAdvanced', { platform: form.platform }) && (accountCategory === 'oauth-based' || accountCategory === 'apikey')"
-        class="border-t border-gray-200 pt-4 dark:border-dark-600"
-      >
-        <div class="flex items-center justify-between">
-          <div>
-            <label class="input-label mb-0">{{ t('admin.accounts.openai.wsMode') }}</label>
-            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-              {{ t('admin.accounts.openai.wsModeDesc') }}
-            </p>
-            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
-              {{ t(openAIWSModeConcurrencyHintKey) }}
-            </p>
-          </div>
-          <div class="w-52">
-            <Select v-model="openaiResponsesWebSocketV2Mode" :options="openAIWSModeOptions" />
-          </div>
         </div>
       </div>
 
@@ -1235,7 +1047,7 @@
 
       <!-- OpenAI Compact 能力配置 -->
       <div
-        v-if="isFieldVisible('openAIAdvanced', { platform: form.platform }) && (accountCategory === 'oauth-based' || accountCategory === 'apikey')"
+        v-if="isFieldVisible('openAIAdvanced', { platform: form.platform }) && (accountCategory === 'apikey')"
         class="border-t border-gray-200 pt-4 dark:border-dark-600 space-y-4"
       >
         <div class="flex items-center justify-between">
@@ -1441,72 +1253,8 @@
     max-width="max-w-3xl"
   >
     <div class="space-y-6">
-      <!-- Setup Guide Section -->
-      <div>
-        <h3 class="mb-3 text-sm font-semibold text-gray-900 dark:text-white">
-          {{ t('admin.accounts.gemini.setupGuide.title') }}
-        </h3>
-        <div class="space-y-4">
-          <div>
-            <p class="mb-2 text-sm font-medium text-gray-700 dark:text-gray-300">
-              {{ t('admin.accounts.gemini.setupGuide.checklistTitle') }}
-            </p>
-            <ul class="list-inside list-disc space-y-1 text-sm text-gray-600 dark:text-gray-400">
-              <li>{{ t('admin.accounts.gemini.setupGuide.checklistItems.usIp') }}</li>
-              <li>{{ t('admin.accounts.gemini.setupGuide.checklistItems.age') }}</li>
-            </ul>
-          </div>
-          <div>
-            <p class="mb-2 text-sm font-medium text-gray-700 dark:text-gray-300">
-              {{ t('admin.accounts.gemini.setupGuide.activationTitle') }}
-            </p>
-            <ul class="list-inside list-disc space-y-1 text-sm text-gray-600 dark:text-gray-400">
-              <li>{{ t('admin.accounts.gemini.setupGuide.activationItems.geminiWeb') }}</li>
-              <li>{{ t('admin.accounts.gemini.setupGuide.activationItems.gcpProject') }}</li>
-            </ul>
-            <div class="mt-2 flex flex-wrap gap-2">
-              <a
-                href="https://policies.google.com/terms"
-                target="_blank"
-                rel="noreferrer"
-                class="text-sm text-blue-600 hover:underline dark:text-blue-400"
-              >
-                {{ t('admin.accounts.gemini.setupGuide.links.countryCheck') }}
-              </a>
-              <span class="text-gray-400">·</span>
-              <a
-                href="https://policies.google.com/country-association-form"
-                target="_blank"
-                rel="noreferrer"
-                class="text-sm text-blue-600 hover:underline dark:text-blue-400"
-              >
-                {{ t('admin.accounts.gemini.setupGuide.links.countryChange') }}
-              </a>
-              <span class="text-gray-400">·</span>
-              <a
-                href="https://gemini.google.com/gems/create?hl=en-US&pli=1"
-                target="_blank"
-                rel="noreferrer"
-                class="text-sm text-blue-600 hover:underline dark:text-blue-400"
-              >
-                {{ t('admin.accounts.gemini.setupGuide.links.geminiWebActivation') }}
-              </a>
-              <span class="text-gray-400">·</span>
-              <a
-                href="https://console.cloud.google.com"
-                target="_blank"
-                rel="noreferrer"
-                class="text-sm text-blue-600 hover:underline dark:text-blue-400"
-              >
-                {{ t('admin.accounts.gemini.setupGuide.links.gcpProject') }}
-              </a>
-            </div>
-          </div>
-        </div>
-      </div>
-
       <!-- Quota Policy Section -->
-      <div class="border-t border-gray-200 pt-6 dark:border-dark-600">
+      <div>
         <h3 class="mb-3 text-sm font-semibold text-gray-900 dark:text-white">
           {{ t('admin.accounts.gemini.quotaPolicy.title') }}
         </h3>
@@ -1531,45 +1279,6 @@
             <tbody class="divide-y divide-gray-200 dark:divide-dark-600">
               <tr>
                 <td class="px-3 py-2 text-gray-900 dark:text-white">
-                  {{ t('admin.accounts.gemini.quotaPolicy.rows.googleOne.channel') }}
-                </td>
-                <td class="px-3 py-2 text-gray-600 dark:text-gray-400">Free</td>
-                <td class="px-3 py-2 text-gray-600 dark:text-gray-400">
-                  {{ t('admin.accounts.gemini.quotaPolicy.rows.googleOne.limitsFree') }}
-                </td>
-              </tr>
-              <tr>
-                <td class="px-3 py-2 text-gray-900 dark:text-white"></td>
-                <td class="px-3 py-2 text-gray-600 dark:text-gray-400">Pro</td>
-                <td class="px-3 py-2 text-gray-600 dark:text-gray-400">
-                  {{ t('admin.accounts.gemini.quotaPolicy.rows.googleOne.limitsPro') }}
-                </td>
-              </tr>
-              <tr>
-                <td class="px-3 py-2 text-gray-900 dark:text-white"></td>
-                <td class="px-3 py-2 text-gray-600 dark:text-gray-400">Ultra</td>
-                <td class="px-3 py-2 text-gray-600 dark:text-gray-400">
-                  {{ t('admin.accounts.gemini.quotaPolicy.rows.googleOne.limitsUltra') }}
-                </td>
-              </tr>
-              <tr>
-                <td class="px-3 py-2 text-gray-900 dark:text-white">
-                  {{ t('admin.accounts.gemini.quotaPolicy.rows.gcp.channel') }}
-                </td>
-                <td class="px-3 py-2 text-gray-600 dark:text-gray-400">Standard</td>
-                <td class="px-3 py-2 text-gray-600 dark:text-gray-400">
-                  {{ t('admin.accounts.gemini.quotaPolicy.rows.gcp.limitsStandard') }}
-                </td>
-              </tr>
-              <tr>
-                <td class="px-3 py-2 text-gray-900 dark:text-white"></td>
-                <td class="px-3 py-2 text-gray-600 dark:text-gray-400">Enterprise</td>
-                <td class="px-3 py-2 text-gray-600 dark:text-gray-400">
-                  {{ t('admin.accounts.gemini.quotaPolicy.rows.gcp.limitsEnterprise') }}
-                </td>
-              </tr>
-              <tr>
-                <td class="px-3 py-2 text-gray-900 dark:text-white">
                   {{ t('admin.accounts.gemini.quotaPolicy.rows.aiStudio.channel') }}
                 </td>
                 <td class="px-3 py-2 text-gray-600 dark:text-gray-400">Free</td>
@@ -1589,28 +1298,12 @@
         </div>
         <div class="mt-4 flex flex-wrap gap-3">
           <a
-            :href="geminiQuotaDocs.codeAssist"
-            target="_blank"
-            rel="noreferrer"
-            class="text-sm text-blue-600 hover:underline dark:text-blue-400"
-          >
-            {{ t('admin.accounts.gemini.quotaPolicy.docs.codeAssist') }}
-          </a>
-          <a
-            :href="geminiQuotaDocs.aiStudio"
+            :href="geminiHelpLinks.aiStudioPricing"
             target="_blank"
             rel="noreferrer"
             class="text-sm text-blue-600 hover:underline dark:text-blue-400"
           >
             {{ t('admin.accounts.gemini.quotaPolicy.docs.aiStudio') }}
-          </a>
-          <a
-            :href="geminiQuotaDocs.vertex"
-            target="_blank"
-            rel="noreferrer"
-            class="text-sm text-blue-600 hover:underline dark:text-blue-400"
-          >
-            {{ t('admin.accounts.gemini.quotaPolicy.docs.vertex') }}
           </a>
         </div>
       </div>
@@ -1706,7 +1399,6 @@ import {
   applyOpenAIPassthrough,
   applyOpenAIExternalBridge,
   applyOpenAICompactMode,
-  applyOpenAIWebSocketExtra,
   applyOpenAIEndpointCapabilities,
   normalizeOpenAIEndpointCapabilities,
   applyAnthropicExtra,
@@ -1728,15 +1420,6 @@ import {
   platformCategoryPicker
 } from '@/features/admin-accounts/form/registry'
 import { createStableObjectKeyResolver } from '@/utils/stableObjectKey'
-import {
-  OPENAI_WS_MODE_CTX_POOL,
-  OPENAI_WS_MODE_OFF,
-  OPENAI_WS_MODE_PASSTHROUGH,
-  OPENAI_WS_MODE_HTTP_BRIDGE,
-  isOpenAIWSModeEnabled,
-  resolveOpenAIWSModeConcurrencyHintKey,
-  type OpenAIWSMode
-} from '@/utils/openaiWsMode'
 
 const { t } = useI18n()
 
@@ -1772,7 +1455,7 @@ interface TempUnschedRuleForm {
 
 // State
 const submitting = ref(false)
-const accountCategory = ref<'oauth-based' | 'apikey'>('apikey') // UI selection for account category
+const accountCategory = ref<'apikey'>('apikey') // UI selection for account category
 const apiKeyBaseUrl = ref('https://api.anthropic.com')
 const apiKeyValue = ref('')
 
@@ -1841,8 +1524,6 @@ const externalBridgeKind = ref('')
 const openAICompactMode = ref<OpenAICompactMode>('auto')
 const openAIResponsesMode = ref<OpenAIResponsesMode>('auto')
 const openAIEndpointCapabilities = ref<OpenAIEndpointCapability[]>(['chat_completions', 'embeddings'])
-const openaiOAuthResponsesWebSocketV2Mode = ref<OpenAIWSMode>(OPENAI_WS_MODE_OFF)
-const openaiAPIKeyResponsesWebSocketV2Mode = ref<OpenAIWSMode>(OPENAI_WS_MODE_OFF)
 type AnthropicAPIKeyAuthScheme = 'x_api_key' | 'authorization_bearer'
 const anthropicPassthroughEnabled = ref(false)
 const anthropicAPIKeyAuthScheme = ref<AnthropicAPIKeyAuthScheme>('x_api_key')
@@ -1897,7 +1578,7 @@ const {
 loadQuotaNotifyGlobal()
 const mixedScheduling = ref(false) // For antigravity accounts: enable mixed scheduling
 const allowOverages = ref(false) // For antigravity accounts: enable AI Credits overages
-const antigravityAccountType = ref<'oauth' | 'upstream'>('oauth') // For antigravity: oauth or upstream
+const antigravityAccountType = ref<'upstream'>('upstream') // For antigravity: upstream only
 
 const categoryPickerValue = computed(() => {
   const picker = platformCategoryPicker(form.platform)
@@ -1908,7 +1589,6 @@ const categoryPickerValue = computed(() => {
 function onCategoryPickerChange(value: string) {
   const picker = platformCategoryPicker(form.platform)
   if (picker?.model === 'antigravityAccountType') {
-    antigravityAccountType.value = value as 'oauth' | 'upstream'
     return
   }
   accountCategory.value = value as typeof accountCategory.value
@@ -1997,33 +1677,6 @@ const showGeminiHelpDialog = ref(false)
 // Gemini API Key test tier fallback.
 const geminiTierAIStudio = ref<'aistudio_free' | 'aistudio_paid'>('aistudio_free')
 
-const openAIWSModeOptions = computed(() => [
-  { value: OPENAI_WS_MODE_OFF, label: t('admin.accounts.openai.wsModeOff') },
-  { value: OPENAI_WS_MODE_CTX_POOL, label: t('admin.accounts.openai.wsModeCtxPool') },
-  { value: OPENAI_WS_MODE_PASSTHROUGH, label: t('admin.accounts.openai.wsModePassthrough') },
-  { value: OPENAI_WS_MODE_HTTP_BRIDGE, label: t('admin.accounts.openai.wsModeHttpBridge') }
-])
-
-const openaiResponsesWebSocketV2Mode = computed({
-  get: () => {
-    if (form.platform === 'openai' && accountCategory.value === 'apikey') {
-      return openaiAPIKeyResponsesWebSocketV2Mode.value
-    }
-    return openaiOAuthResponsesWebSocketV2Mode.value
-  },
-  set: (mode: OpenAIWSMode) => {
-    if (form.platform === 'openai' && accountCategory.value === 'apikey') {
-      openaiAPIKeyResponsesWebSocketV2Mode.value = mode
-      return
-    }
-    openaiOAuthResponsesWebSocketV2Mode.value = mode
-  }
-})
-
-const openAIWSModeConcurrencyHintKey = computed(() =>
-  resolveOpenAIWSModeConcurrencyHintKey(openaiResponsesWebSocketV2Mode.value)
-)
-
 const isOpenAIModelRestrictionDisabled = computed(() =>
   form.platform === 'openai' && openaiPassthroughEnabled.value
 )
@@ -2035,19 +1688,9 @@ const mixedChannelWarningMessageText = computed(() => {
   return mixedChannelWarningRawMessage.value
 })
 
-const geminiQuotaDocs = {
-  codeAssist: 'https://developers.google.com/gemini-code-assist/resources/quotas',
-  aiStudio: 'https://ai.google.dev/pricing',
-  vertex: 'https://cloud.google.com/vertex-ai/generative-ai/docs/quotas'
-}
-
 const geminiHelpLinks = {
   apiKey: 'https://aistudio.google.com/app/apikey',
-  aiStudioPricing: 'https://ai.google.dev/pricing',
-  gcpProject: 'https://console.cloud.google.com/welcome/new',
-  geminiWebActivation: 'https://gemini.google.com/gems/create?hl=en-US&pli=1',
-  countryCheck: 'https://policies.google.com/terms',
-  countryChange: 'https://policies.google.com/country-association-form'
+  aiStudioPricing: 'https://ai.google.dev/pricing'
 }
 
 // Computed: current preset mappings based on platform
@@ -2124,17 +1767,13 @@ watch(
 // Sync form.type based on accountCategory and platform-specific type
 watch(
   [accountCategory, antigravityAccountType, () => form.platform],
-  ([category, agType]) => {
+  ([, agType]) => {
     // Antigravity upstream 类型（实际创建为 apikey）
     if (form.platform === 'antigravity' && agType === 'upstream') {
       form.type = 'apikey'
       return
     }
-    if (category === 'oauth-based') {
-      form.type = 'oauth'
-    } else {
-      form.type = 'apikey'
-    }
+    form.type = 'apikey'
   },
   { immediate: true }
 )
@@ -2178,8 +1817,6 @@ watch(
       externalBridgeEnabled.value = false
       externalBridgeKind.value = ''
       openAIEndpointCapabilities.value = ['chat_completions', 'embeddings']
-      openaiOAuthResponsesWebSocketV2Mode.value = OPENAI_WS_MODE_OFF
-      openaiAPIKeyResponsesWebSocketV2Mode.value = OPENAI_WS_MODE_OFF
     }
     if (newPlatform !== 'anthropic') {
       anthropicPassthroughEnabled.value = false
@@ -2534,13 +2171,11 @@ const resetForm = () => {
   openAICompactMode.value = 'auto'
   openAIResponsesMode.value = 'auto'
   openAIEndpointCapabilities.value = ['chat_completions', 'embeddings']
-  openaiOAuthResponsesWebSocketV2Mode.value = OPENAI_WS_MODE_OFF
-  openaiAPIKeyResponsesWebSocketV2Mode.value = OPENAI_WS_MODE_OFF
   anthropicPassthroughEnabled.value = false
   anthropicAPIKeyAuthScheme.value = 'x_api_key'
   resetMirasimRelayForm()
   allowOverages.value = false
-  antigravityAccountType.value = 'oauth'
+  antigravityAccountType.value = 'upstream'
   antigravityProjectId.value = ''
   upstreamBaseUrl.value = ''
   upstreamApiKey.value = ''
@@ -2563,7 +2198,6 @@ const buildOpenAIExtra = (base?: Record<string, unknown>): Record<string, unknow
   }
 
   const extra: Record<string, unknown> = { ...(base || {}) }
-  applyOpenAIWebSocketExtra(extra, accountCategory.value, openaiOAuthResponsesWebSocketV2Mode.value, openaiAPIKeyResponsesWebSocketV2Mode.value, isOpenAIWSModeEnabled)
   applyOpenAIPassthrough(extra, openaiPassthroughEnabled.value, 'create')
   applyOpenAIExternalBridge(extra, accountCategory.value === 'apikey' && externalBridgeEnabled.value, externalBridgeKind.value)
 
@@ -2825,14 +2459,10 @@ const createAccountAndFinish = async (
     applyGrokAPIKeyRouting(credentials, platform, type)
   }
 
-  // OAuth/setup-token 与通用 apikey：统一写入模型限制（Antigravity 使用独立映射 UI）
+  // 通用 API Key：统一写入模型限制（Antigravity 使用独立映射 UI）
   const shouldApplyStandardModelRestriction =
     platform !== 'antigravity' &&
-    (
-      type === 'apikey' ||
-      type === 'oauth' ||
-      type === 'setup-token'
-    )
+    type === 'apikey'
   if (shouldApplyStandardModelRestriction) {
     if (!(platform === 'openai' && isOpenAIModelRestrictionDisabled.value)) {
       const modelMapping = buildModelMappingObject(
@@ -2842,7 +2472,7 @@ const createAccountAndFinish = async (
       )
       if (modelMapping) {
         credentials.model_mapping = modelMapping
-      } else if (type === 'oauth' || type === 'setup-token' || type === 'apikey') {
+      } else {
         // keep existing explicit mapping if already set by caller; only delete when empty builder and not pre-set?
         // Prefer explicit current form state: clear when empty.
         delete credentials.model_mapping

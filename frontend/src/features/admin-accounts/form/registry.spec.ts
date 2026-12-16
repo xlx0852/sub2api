@@ -37,14 +37,11 @@ describe('account form registry', () => {
   it('exposes platform types and header-override eligibility for all three modals', () => {
     expect(platformCategories('anthropic')).not.toContain('bedrock')
     expect(platformCategories('anthropic')).toEqual(['apikey'])
-    expect(platformSupportsType('anthropic', 'oauth')).toBe(false)
     expect(platformSupportsType('anthropic', 'setup-token')).toBe(false)
     expect(platformSupportsType('anthropic', 'apikey')).toBe(true)
     expect(platformSupportsType('anthropic', 'bedrock')).toBe(false)
     expect(platformSupportsType('openai', 'apikey')).toBe(true)
-    expect(platformSupportsType('kimi', 'oauth')).toBe(false)
     expect(platformSupportsType('kimi', 'apikey')).toBe(true)
-    expect(platformSupportsType('openai', 'oauth')).toBe(false)
     expect(platformSupportsType('grok', 'oauth')).toBe(false)
     expect(isFieldVisible('antigravityProjectId', { platform: 'antigravity' })).toBe(true)
     expect(isFieldVisible('antigravityProjectId', { platform: 'openai' })).toBe(false)
@@ -62,8 +59,7 @@ describe('account form registry', () => {
     expect(platformCategoryPicker('grok')?.options.map((item) => item.id)).toEqual(['apikey'])
     expect(platformCategoryPicker('kimi')?.model).toBe('none')
     expect(platformCategoryPicker('kimi')?.options).toEqual([])
-    expect(platformCategoryPicker('antigravity')?.model).toBe('antigravityAccountType')
-    // Gemini OAuth/Code Assist 已退役，只剩 API Key 原生协议供给。
+    expect(platformCategoryPicker('antigravity')?.model).toBe('none')
     expect(platformCategoryPicker('gemini')?.options.map((item) => item.id)).toEqual([
       'apikey'
     ])
@@ -77,7 +73,7 @@ describe('account form registry', () => {
 
   it('requires every selected platform to share a field', () => {
     // anthropic APIKey 账号（含 Mirasim 中转）仍依赖该开关展示 models 页的模型限制面板
-    expect(isFieldVisible('oauthModelRestriction', { platform: 'anthropic' })).toBe(true)
+    expect(isFieldVisible('apiKeyModelRestriction', { platform: 'anthropic' })).toBe(true)
     expect(platformsShareField(['antigravity'], 'antigravityProjectId')).toBe(true)
   })
 
@@ -85,7 +81,7 @@ describe('account form registry', () => {
     expect(isFieldVisible('vertexServiceAccount', { platform: 'gemini' })).toBe(false)
     expect(isFieldVisible('vertexServiceAccount', { platform: 'anthropic' })).toBe(false)
     expect(isFieldVisible('upstreamCredentials', { platform: 'antigravity' })).toBe(true)
-    expect(isFieldVisible('oauthModelRestriction', { platform: 'antigravity' })).toBe(false)
+    expect(isFieldVisible('apiKeyModelRestriction', { platform: 'antigravity' })).toBe(false)
     expect(platformsShareField(['openai'], 'openAIAdvanced')).toBe(true)
     expect(platformsShareField(['openai', 'grok'], 'openAIAdvanced')).toBe(false)
     expect(platformAPIKeyConfig('grok')).toMatchObject({

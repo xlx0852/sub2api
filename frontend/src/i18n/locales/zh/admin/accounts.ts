@@ -104,7 +104,6 @@ export default {
       },
       allGroups: '全部分组',
       ungroupedGroup: '未分配分组',
-      oauthType: 'OAuth',
       // Schedulable toggle
       schedulable: '参与调度',
       diagnostics: '诊断',
@@ -155,14 +154,6 @@ export default {
         hint: '显示格式为“分组名 / 基础分 / 粘性加分”。基础分按当前筛选条件限定的候选账号计算，包含优先级、负载、排队、错误率、首包延迟、重置窗口、额度余量等因子；粘性加分只在开启粘性加权时用于 previous_response_id 或 session_hash。分数越大越优先。'
       },
       usageWindowsHint: '“5h / 7d”是上游账号（如 OpenAI ChatGPT、Claude）官方的滚动用量窗口限制，由上游对账号设定，并非 gateway 配置，也与你映射的模型无关。窗口滚动到期后用量会自动重置，无法在 gateway 端解除该限制。',
-      allPrivacyModes: '全部Privacy状态',
-      privacyUnset: '未设置',
-      privacyTrainingOff: '已关闭训练数据共享',
-      privacyCfBlocked: '被 Cloudflare 拦截，训练可能仍开启',
-      privacyFailed: '关闭训练数据共享失败',
-      privacyAntigravitySet: '已关闭遥测和营销邮件',
-      privacyAntigravityFailed: '隐私设置失败',
-      setPrivacy: '设置隐私',
       subscriptionAbnormal: '异常',
       subscriptionExpires: '到期',
       // 容量状态提示
@@ -211,15 +202,10 @@ export default {
         thresholdPlaceholder: '输入百分比',
       },
       testConnection: '测试连接',
-      reAuthorize: '重新授权',
-      claudeOAuthRetired: 'Claude OAuth / setup-token 接入已下线，请改用 Anthropic API Key。',
-      refreshToken: '刷新令牌',
       noAccountsYet: '暂无账号',
       createFirstAccount: '添加 AI 平台账号以开始使用 API 网关。',
-      tokenRefreshed: 'Token 刷新成功',
       accountDeleted: '账号删除成功',
       rateLimitCleared: '速率限制已清除',
-      setupToken: 'Setup Token',
       apiKey: 'API Key',
       deleteConfirm: "确定要删除账号 '{name}' 吗？此操作无法撤销。",
       failedToClearRateLimit: '清除速率限制失败',
@@ -234,16 +220,8 @@ export default {
         devin: 'Devin',
       },
       types: {
-        oauth: 'OAuth',
-        chatgptOauth: 'ChatGPT OAuth',
         responsesApi: 'Responses API',
-        googleOauth: 'Google OAuth',
-        codeAssist: 'Code Assist',
-        antigravityOauth: 'Antigravity OAuth',
-        grokOauth: 'Grok OAuth',
-        cursorOauth: 'Cursor OAuth',
         cursorApikey: 'Cursor API Key',
-        devinOauth: 'Devin 会话 Token',
         devinApikey: 'Devin 会话 Token',
         antigravityApikey: '通过 Base URL + API Key 连接',
         upstream: '对接上游',
@@ -453,7 +431,6 @@ export default {
         statusNormal: '正常',
         statusNearLimit: '接近限额',
         statusExhausted: '额度已满',
-        statusNeedsReauth: '需要授权',
         statusUnavailable: '不可用',
         statusRefreshFailed: '刷新失败',
         statusNoData: '暂无数据',
@@ -519,7 +496,6 @@ export default {
       openVerification: '打开验证链接',
       copyLink: '复制链接',
       linkCopied: '链接已复制',
-      needsReauth: '需要重新授权',
       rateLimited: '限流中',
       usageError: '获取失败',
       form: {
@@ -566,9 +542,7 @@ export default {
         enableScheduling: '批量启用调度',
         disableScheduling: '批量停止调度',
         resetStatus: '批量重置状态',
-        refreshToken: '批量刷新令牌',
         resetStatusSuccess: '已成功重置 {count} 个账号状态',
-        refreshTokenSuccess: '已成功刷新 {count} 个账号令牌',
         partialSuccess: '操作部分完成：{success} 成功，{failed} 失败'
       },
       bulkEdit: {
@@ -612,17 +586,12 @@ export default {
       failedToLoad: '加载账号列表失败',
       failedToSave: '保存账号失败',
       failedToDelete: '删除账号失败',
-      failedToRefresh: '刷新 Cookie 失败',
       // Create/Edit Account Modal
       platform: '平台',
       accountName: '账号名称',
       enterAccountName: '请输入账号名称',
       accountType: '账号类型',
-      claudeCode: 'Claude Code',
       claudeConsole: 'Claude Console',
-      oauthSetupToken: 'OAuth / Setup Token',
-      addMethod: '添加方式',
-      setupTokenLongLived: 'Setup Token（长期有效）',
       baseUrl: 'Base URL',
       baseUrlHint: '留空使用官方 Anthropic API',
       apiKeyRequired: 'API Key *',
@@ -632,13 +601,9 @@ export default {
       openai: {
         baseUrlHint: '留空使用官方 OpenAI API',
         apiKeyHint: '您的 OpenAI API Key',
-        oauthPassthrough: '自动透传（仅替换认证）',
-        oauthPassthroughDesc:
+        passthrough: '自动透传（仅替换认证）',
+        passthroughDesc:
           '开启后，该 OpenAI 账号将自动透传请求与响应，仅替换认证并保留计费/并发/审计及必要安全过滤；如遇兼容性问题可随时关闭回滚。',
-        responsesWebsocketsV2: 'Responses WebSocket v2',
-        responsesWebsocketsV2Desc:
-          '默认关闭。开启后可启用 responses_websockets_v2 协议能力（受网关全局开关与账号类型开关约束）。',
-        wsMode: 'WS mode',
         externalBridge: '外部桥',
         externalBridgeDesc: '仅用于 OpenAI API Key 类型的独立桥服务。启用可能改变私网地址校验、协议转换与用量查询行为；Devin 会额外处理工具兼容性。关闭可能使私网桥不可用，不会自动切换上游地址或密钥。',
         externalBridgeKind: '桥类型',
@@ -646,22 +611,6 @@ export default {
         modelMappingConflict: '模型映射已被其他操作修改，请重新打开后确认：{models}',
         externalBridgeKindHint: '必填。填写 devin、cursor 或实际桥类型；Devin 专属工具兼容处理不会应用于 Cursor。',
         externalBridgeKindPlaceholder: '例如 devin / cursor',
-        wsModeDesc: '仅对当前 OpenAI 账号类型生效。',
-        wsModeOff: '关闭（off）',
-        wsModeCtxPool: '上下文池（ctx_pool）',
-        wsModePassthrough: '透传（passthrough）',
-        wsModeHttpBridge: 'HTTP 桥接（http_bridge）',
-        wsModeShared: '共享（shared）',
-        wsModeDedicated: '独享（dedicated）',
-        wsModeConcurrencyHint: '启用 WS mode 后，该账号并发数将作为该账号 WS 连接池上限。',
-        wsModePassthroughHint: 'passthrough 模式不使用 WS 连接池。',
-        oauthResponsesWebsocketsV2: 'OAuth WebSocket Mode',
-        oauthResponsesWebsocketsV2Desc:
-          '仅对 OpenAI OAuth 生效。开启后该账号才允许使用 OpenAI WebSocket Mode 协议。',
-        apiKeyResponsesWebsocketsV2: 'API Key WebSocket Mode',
-        apiKeyResponsesWebsocketsV2Desc:
-          '仅对 OpenAI API Key 生效。开启后该账号才允许使用 OpenAI WebSocket Mode 协议。',
-        responsesWebsocketsV2PassthroughHint: '当前已开启自动透传：仅影响 HTTP 透传链路，不影响 WS mode。',
         responsesMode: 'Responses API 支持',
         responsesModeDesc:
           '仅对 OpenAI API Key 的文本转发链路生效。自动跟随探测结果，强制模式会覆盖自动探测。',
@@ -683,10 +632,6 @@ export default {
         responsesStatusAutoUnknown: '自动探测：未探测',
         responsesStatusForcedResponses: '已强制 Responses',
         responsesStatusForcedChatCompletions: '已强制 Chat Completions',
-        codexCLIOnly: '仅允许 Codex 官方客户端',
-        codexCLIOnlyDesc: '仅对 OpenAI OAuth 生效。开启后仅允许 Codex 官方客户端家族访问；关闭后完全绕过并保持原逻辑。',
-        codexCLIOnlyAppServer: '允许 Codex app-server 客户端',
-        codexCLIOnlyAppServerDesc: '仅在上方开关开启时生效。开启后本账号额外放行内嵌 Codex 引擎、经 app-server 协议接入的第三方客户端（如 Claude Code 的 codex 插件），仍需通过全局引擎指纹门；与全局 app-server 开关取 OR（任一开即放行）。',
         codexImageTool: 'Codex 图片工具',
         codexImageToolDesc:
           '统一控制 Codex /responses 文本请求的 image_generation 图片工具：是否自动注入，以及客户端自带该工具时是否放行。账号级策略优先于渠道和全局配置，不影响独立图片生成接口。',
@@ -724,12 +669,10 @@ export default {
       grok: {
         baseUrlHint: '留空使用官方 xAI API（https://api.x.ai/v1）',
         apiKeyHint: '您的 xAI API Key',
-        accountTypeHint: 'OAuth 使用 Grok 订阅；API Key 使用 xAI API 余额并直连官方接口。'
       },
       cursor: {
         baseUrlHint: '留空使用官方 Cursor API（https://api2.cursor.sh）',
         apiKeyHint: '您的 Cursor User API Key（key-...）',
-        accountTypeHint: 'OAuth 使用 Cursor 浏览器授权 / 会话 Token；API Key 使用 Cursor User API Key。'
       },
       devin: {
         baseUrlHint: '留空使用 Devin Connect（https://server.codeium.com）',
@@ -784,49 +727,6 @@ export default {
         applyMappingEmpty: '上游未返回任何可用模型，未写入映射（已保持原状）',
         applyMappingFailed: '填充模型映射失败',
         applyMappingFailedWithMessage: '填充模型映射失败：{message}',
-      },
-      mirasimOAuth: {
-        title: '授权登录获取凭据',
-        desc: '直接登录 Mirasim 账号并取回 refresh token，无需手工粘贴；成功后自动回填下方字段。',
-        tabOauth: '浏览器授权',
-        tabEmail: '邮箱验证码',
-        tabToken: '粘贴 Token',
-        provider: '登录方式',
-        providerGithub: 'GitHub',
-        providerGoogle: 'Google',
-        loadProviders: '已获取上游可用登录方式',
-        generate: '生成授权链接',
-        generating: '生成中...',
-        openLink: '打开授权页',
-        copyLink: '复制链接',
-        copied: '已复制',
-        linkHint:
-          '授权完成后浏览器会跳转到 http://127.0.0.1:9/callback?...（页面打不开是正常的），请复制地址栏里的完整链接。',
-        callbackUrl: '回调链接',
-        callbackUrlPlaceholder: '粘贴浏览器地址栏中的完整回调链接...',
-        complete: '完成并回填',
-        completing: '处理中...',
-        tokenLabel: 'Refresh Token',
-        tokenPlaceholder: '在此粘贴 Mirasim refresh token',
-        email: '邮箱',
-        emailPlaceholder: 'you@example.com',
-        sendCode: '发送验证码',
-        sending: '发送中...',
-        codeSent: '验证码已发送至 {email}，请查收邮件',
-        code: '验证码',
-        codePlaceholder: '6 位数字验证码',
-        success: '已获取凭据并回填（{kind}）',
-        identityEmail: '账号：{email}',
-        identityPlan: '套餐：{plan}',
-        identityExpiry: '凭据有效期至 {time}',
-        noProviders: '上游未返回可用的登录方式',
-        missingCallback: '请粘贴回调链接',
-        missingToken: '请粘贴 refresh token',
-        missingEmail: '请填写邮箱',
-        missingCode: '请填写验证码',
-        failed: '获取凭据失败',
-        expand: '展开授权登录',
-        collapse: '收起',
       },
       modelRestriction: '模型限制 / 映射（账号供给）',
       modelWhitelist: '模型白名单',
@@ -952,8 +852,7 @@ export default {
         pleaseEnterBaseUrl: '请输入上游 Base URL',
         pleaseEnterApiKey: '请输入上游 API Key'
       },
-      // OAuth flow
-// Gemini specific (platform-wide)
+      // Gemini specific (platform-wide)
       gemini: {
         helpButton: '使用帮助',
         helpDialog: {
@@ -966,74 +865,19 @@ export default {
         apiKeyHint: '您的 Gemini API Key（以 AIza 开头）',
         tier: {
           label: '账号等级',
-          hint: '提示：系统会优先尝试自动识别账号等级；若自动识别不可用或失败，则使用你选择的等级作为回退（本地模拟配额）。',
           aiStudioHint:
             'AI Studio 的配额是按模型分别限流（Pro/Flash 独立）。若已绑卡（按量付费），请选 Pay-as-you-go。',
-          googleOne: {
-            free: 'Google One Free',
-            pro: 'Google One Pro',
-            ultra: 'Google One Ultra'
-          },
-          gcp: {
-            standard: 'GCP Standard',
-            enterprise: 'GCP Enterprise'
-          },
           aiStudio: {
             free: 'Google AI Free',
             paid: 'Google AI Pay-as-you-go'
           }
         },
         accountType: {
-          oauthTitle: 'OAuth 授权（Gemini）',
-          oauthDesc: '使用 Google 账号授权，并选择 OAuth 子类型。',
           apiKeyTitle: 'API 密钥（AI Studio）',
           apiKeyDesc: '最快接入方式，使用 AIza API Key。',
           apiKeyNote: '适合轻量测试。免费层限流严格，数据可能用于训练。',
           apiKeyLink: '获取 API Key',
           quotaLink: '配额说明'
-        },
-        oauthType: {
-          builtInTitle: '内置授权（Gemini CLI / Code Assist）',
-          builtInDesc: '使用 Google 内置客户端 ID，无需管理员配置。',
-          builtInRequirement: '需要 GCP 项目并填写 Project ID。',
-          googleOneDesc: '个人账号，享受 Google One 订阅配额',
-          codeAssistDesc: '企业级，需要 GCP 项目',
-          codeAssistRequirement: '需要激活 GCP 项目并绑定信用卡',
-          showAdvanced: '显示高级选项（自建 OAuth Client）',
-          hideAdvanced: '隐藏高级选项（自建 OAuth Client）',
-          gcpProjectLink: '创建项目',
-          customTitle: '自定义授权（AI Studio OAuth）',
-          customDesc: '使用管理员预设的 OAuth 客户端，适合组织管理。',
-          customRequirement: '需管理员配置 Client ID 并加入测试用户白名单。',
-          badges: {
-            recommended: '推荐',
-            highConcurrency: '高并发',
-            individuals: '推荐个人用户',
-            noGcp: '无需 GCP',
-            enterprise: '企业用户',
-            noAdmin: '无需管理员配置',
-            orgManaged: '组织管理',
-            adminRequired: '需要管理员'
-          }
-        },
-        setupGuide: {
-          title: 'Gemini 使用准备',
-          checklistTitle: '准备工作',
-          checklistItems: {
-            usIp: '使用美国 IP，并确保账号归属地为美国。',
-            age: '账号需满 18 岁。'
-          },
-          activationTitle: '服务激活',
-          activationItems: {
-            geminiWeb: '激活 Gemini Web，避免 User not initialized。',
-            gcpProject: '激活 GCP 项目，获取 Code Assist 所需 Project ID。'
-          },
-          links: {
-            countryCheck: '检查归属地',
-            countryChange: '修改归属地',
-            geminiWebActivation: '激活 Gemini Web',
-            gcpProject: '打开 GCP 控制台'
-          }
         },
         quotaPolicy: {
           title: 'Gemini 配额与限流政策（参考）',
@@ -1045,49 +889,17 @@ export default {
             docs: '官方文档'
           },
           docs: {
-            codeAssist: 'Code Assist 配额',
             aiStudio: 'AI Studio 定价',
-            vertex: 'Vertex AI 配额'
           },
           simulatedNote: '本地模拟配额，仅供参考',
           rows: {
-            googleOne: {
-              channel: 'Google One OAuth（个人版 / Code Assist for Individuals）',
-              limitsFree: '共享池：1000 RPD / 60 RPM（不分模型）',
-              limitsPro: '共享池：1500 RPD / 120 RPM（不分模型）',
-              limitsUltra: '共享池：2000 RPD / 120 RPM（不分模型）'
-            },
-            gcp: {
-              channel: 'GCP Code Assist OAuth（企业版）',
-              limitsStandard: '共享池：1500 RPD / 120 RPM（不分模型）',
-              limitsEnterprise: '共享池：2000 RPD / 120 RPM（不分模型）'
-            },
-            cli: {
-              channel: 'Gemini CLI（官方 Google 登录 / Code Assist）',
-              free: '免费 Google 账号',
-              premium: 'Google One AI Premium',
-              limitsFree: 'RPD ~1000；RPM ~60（软限制）',
-              limitsPremium: 'RPD ~1500+；RPM ~60+（优先队列）'
-            },
-            gcloud: {
-              channel: 'GCP Code Assist（gcloud 登录）',
-              account: '未购买 Code Assist 订阅',
-              limits: 'RPD ~1000；RPM ~60（预览期）'
-            },
             aiStudio: {
-              channel: 'AI Studio API Key / OAuth',
+              channel: 'AI Studio API Key',
               free: '未绑卡（免费层）',
               paid: '已绑卡（按量付费）',
               limitsFree: 'RPD 50；RPM 2（Pro）/ 15（Flash）',
               limitsPaid: 'RPD 不限；RPM 1000（Pro）/ 2000（Flash）（按模型配额）'
             },
-            customOAuth: {
-              channel: 'Custom OAuth Client（GCP）',
-              free: '项目未绑卡',
-              paid: '项目已绑卡',
-              limitsFree: 'RPD 50；RPM 2（项目配额）',
-              limitsPaid: 'RPD 不限；RPM 1000+（项目配额）'
-            }
           }
         },
         rateLimit: {
@@ -1097,15 +909,6 @@ export default {
           now: '现在'
         }
       },
-      // Re-Auth Modal
-      reAuthorizeAccount: '重新授权账号',
-      claudeCodeAccount: 'Claude Code 账号',
-      openaiAccount: 'OpenAI 账号',
-      geminiAccount: 'Gemini 账号',
-      antigravityAccount: 'Antigravity 账号',
-      grokAccount: 'Grok 账号',
-      inputMethod: '输入方式',
-      reAuthorizedSuccess: '账号重新授权成功',
       // Test Modal
       testAccountConnection: '测试账号连接',
       account: '账号',

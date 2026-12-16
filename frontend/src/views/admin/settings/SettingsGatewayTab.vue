@@ -1027,7 +1027,6 @@ const { t } = useI18n()
                       @update:modelValue="
                         rule.scope = $event as
                           | 'all'
-                          | 'oauth'
                           | 'apikey'
                           | 'bedrock'
                       "

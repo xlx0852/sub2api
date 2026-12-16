@@ -57,7 +57,6 @@
                       :platform="account.platform"
                       :type="account.type"
                       :plan-type="usageState.presentation.plan || ''"
-                      :privacy-mode="accountPrivacyMode"
                       :subscription-expires-at="accountSubscriptionExpiresAt"
                     />
                   </div>
@@ -605,16 +604,11 @@ const statusClasses = computed(() => ({
   danger: 'bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-300'
 }[usageState.value.presentation.statusTone]))
 
-const accountPrivacyMode = computed(() => {
-  const value = props.account?.extra?.privacy_mode
-  return typeof value === 'string' ? value : props.account?.parent_privacy_mode
-})
 
 const accountSubscriptionExpiresAt = computed(() => {
   if (props.account?.expires_at) {
     return new Date(props.account.expires_at * 1000).toISOString()
   }
-  if (props.account?.type !== 'oauth' && props.account?.type !== 'setup-token') return undefined
   return undefined
 })
 

@@ -162,7 +162,7 @@ describe('AccountTestModal', () => {
       id: 13,
       name: 'Grok Account',
       platform: 'grok',
-      type: 'oauth',
+      type: 'apikey',
       status: 'active'
     })
     await wrapper.setProps({ show: true })
@@ -195,9 +195,9 @@ describe('AccountTestModal', () => {
 
     const wrapper = mountModal({
       id: 42,
-      name: 'OpenAI OAuth',
+      name: 'OpenAI API Key',
       platform: 'openai',
-      type: 'oauth',
+      type: 'apikey',
       status: 'active'
     })
     await wrapper.setProps({ show: true })

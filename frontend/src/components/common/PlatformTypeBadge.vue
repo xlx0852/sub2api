@@ -6,8 +6,7 @@
         <span>{{ platformLabel }}</span>
       </span>
       <span :class="['inline-flex items-center gap-0.5 px-1 py-0.5', typeClass]">
-        <Icon v-if="type === 'setup-token'" name="shield" size="xs" />
-        <Icon v-else-if="type === 'service_account'" name="cloud" size="xs" />
+        <Icon v-if="type === 'service_account'" name="cloud" size="xs" />
         <Icon v-else name="key" size="xs" />
         <span>{{ typeLabel }}</span>
       </span>
@@ -29,42 +28,15 @@
         <span>{{ platformLabel }}</span>
       </span>
       <span :class="['inline-flex items-center gap-1 px-1.5 py-1', typeClass]">
-        <!-- OAuth icon -->
-        <svg
-          v-if="type === 'oauth'"
-          class="h-3 w-3"
-          fill="none"
-          viewBox="0 0 24 24"
-          stroke="currentColor"
-          stroke-width="2"
-        >
-          <path
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"
-          />
-        </svg>
-        <!-- Setup Token icon -->
-        <Icon v-else-if="type === 'setup-token'" name="shield" size="xs" />
-        <!-- API Key icon -->
-        <Icon v-else-if="type === 'service_account'" name="cloud" size="xs" />
+        <!-- Vertex icon -->
+        <Icon v-if="type === 'service_account'" name="cloud" size="xs" />
         <Icon v-else name="key" size="xs" />
         <span>{{ typeLabel }}</span>
       </span>
     </div>
-    <div v-if="planLabel || privacyBadge" class="inline-flex shrink-0 items-center overflow-hidden rounded-md">
+    <div v-if="planLabel" class="inline-flex shrink-0 items-center overflow-hidden rounded-md">
       <span v-if="planLabel" :class="['inline-flex items-center gap-1 px-1.5 py-1', planBadgeClass]">
         <span>{{ planLabel }}</span>
-      </span>
-      <span
-        v-if="privacyBadge"
-        :class="['inline-flex items-center gap-1 px-1.5 py-1', privacyBadge.class]"
-        :title="privacyBadge.title"
-      >
-        <svg class="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-          <path stroke-linecap="round" stroke-linejoin="round" :d="privacyBadge.icon" />
-        </svg>
-        <span>{{ privacyBadge.label }}</span>
       </span>
     </div>
     <div
@@ -90,7 +62,6 @@ interface Props {
   platform: AccountPlatform
   type: AccountType
   planType?: string
-  privacyMode?: string
   subscriptionExpiresAt?: string
   compact?: boolean
 }
@@ -111,10 +82,6 @@ const platformLabel = computed(() => {
 
 const typeLabel = computed(() => {
   switch (props.type) {
-    case 'oauth':
-      return 'OAuth'
-    case 'setup-token':
-      return 'Token'
     case 'apikey':
       return 'Key'
     case 'service_account':
@@ -211,35 +178,9 @@ const expiresLabel = computed(() => {
   }
 })
 
-// Privacy badge — shows different states for OpenAI/Antigravity OAuth privacy setting
-const privacyBadge = computed(() => {
-  if (props.type !== 'oauth' || !props.privacyMode) return null
-  // 支持 OpenAI 和 Antigravity 平台
-  if (props.platform !== 'openai' && props.platform !== 'antigravity') return null
-
-  const shieldX = 'M12 9v3.75m0-10.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285zM12 18h.008v.008H12V18z'
-  switch (props.privacyMode) {
-    // OpenAI states
-    case 'training_off':
-      return null
-    case 'training_set_cf_blocked':
-      return { label: 'CF', icon: shieldX, title: t('admin.accounts.privacyCfBlocked'), class: 'bg-yellow-100 text-yellow-600 dark:bg-yellow-900/30 dark:text-yellow-400' }
-    case 'training_set_failed':
-      return { label: 'Fail', icon: shieldX, title: t('admin.accounts.privacyFailed'), class: 'bg-red-100 text-red-600 dark:bg-red-900/30 dark:text-red-400' }
-    // Antigravity states
-    case 'privacy_set':
-      return null
-    case 'privacy_set_failed':
-      return { label: 'Fail', icon: shieldX, title: t('admin.accounts.privacyAntigravityFailed'), class: 'bg-red-100 text-red-600 dark:bg-red-900/30 dark:text-red-400' }
-    default:
-      return null
-  }
-})
-
 const compactDetails = computed(() => {
   const details: string[] = []
   if (planLabel.value) details.push(planLabel.value)
-  if (privacyBadge.value) details.push(privacyBadge.value.label)
   if (expiresLabel.value) details.push(expiresLabel.value)
   return details
 })

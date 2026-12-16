@@ -157,7 +157,7 @@ export default {
       },
       modelConcurrency: {
         title:       'Model Concurrency Limits',
-        description: 'Set a global concurrency budget per model: requests are served within the budget; when the budget is exhausted the model degrades gracefully (HTTP 429 / WS 1013) instead of consuming concurrency for other models.',
+        description: 'Set a global concurrency budget per model: requests are served within the budget; when the budget is exhausted the model degrades gracefully (HTTP 429) instead of consuming concurrency for other models.',
         limitsLabel: 'Model → Concurrency limit (JSON)',
         // Do not put raw JSON braces in vue-i18n strings; they are parsed as interpolation.
         placeholder: '"gpt-5.6-luna": 8',
@@ -593,7 +593,6 @@ export default {
         actionBlock: 'Block (reject)',
         scope: 'Scope',
         scopeAll: 'All accounts',
-        scopeOAuth: 'OAuth only',
         scopeAPIKey: 'API Key only',
         scopeBedrock: 'Bedrock only',
         errorMessage: 'Error message',
@@ -633,7 +632,6 @@ export default {
         actionBlock: 'Block (reject request)',
         scope: 'Scope',
         scopeAll: 'All accounts',
-        scopeOAuth: 'OAuth only',
         scopeAPIKey: 'API Key only',
         scopeBedrock: 'Bedrock only',
         errorMessage: 'Error message',

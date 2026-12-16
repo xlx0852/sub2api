@@ -38,7 +38,7 @@ const account = {
   id: 1,
   name: 'OpenAI Primary',
   platform: 'openai',
-  type: 'oauth',
+  type: 'apikey',
   status: 'active',
   extra: {},
   credentials: {},

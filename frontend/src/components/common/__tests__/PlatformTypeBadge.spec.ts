@@ -15,9 +15,8 @@ describe('PlatformTypeBadge', () => {
     const wrapper = mount(PlatformTypeBadge, {
       props: {
         platform: 'openai',
-        type: 'oauth',
+        type: 'apikey',
         planType: 'pro',
-        privacyMode: 'training_off',
         subscriptionExpiresAt: '2026-08-09T00:00:00Z',
         compact: true
       },
@@ -27,12 +26,10 @@ describe('PlatformTypeBadge', () => {
     })
 
     expect(wrapper.text()).toContain('OpenAI')
-    expect(wrapper.text()).toContain('OAuth')
+    expect(wrapper.text()).toContain('Key')
     expect(wrapper.text()).toContain('+2')
-    expect(wrapper.text()).not.toContain('Private')
     expect(wrapper.text()).not.toContain('2026-08-09')
     expect(wrapper.get('[title]').attributes('title')).toContain('PRO')
-    expect(wrapper.get('[title]').attributes('title')).not.toContain('Private')
     expect(wrapper.get('[title]').attributes('title')).toContain('2026-08-09')
   })
 })

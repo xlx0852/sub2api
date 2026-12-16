@@ -72,7 +72,6 @@ export function applyOpenAIPassthrough(
   }
   if (mode === 'bulk') {
     extra.openai_passthrough = false
-    extra.openai_oauth_passthrough = false
   } else {
     delete extra.openai_passthrough
     delete extra.openai_oauth_passthrough
@@ -103,22 +102,17 @@ export function applyOpenAIExternalBridge(
   extra.external_bridge_kind = normalizedKind
 }
 
-export function applyOpenAIWebSocketExtra<T extends string>(
-  extra: Record<string, unknown>,
-  accountType: string,
-  oauthMode: T,
-  apiKeyMode: T,
-  isEnabled: (mode: T) => boolean
-): void {
-  if (accountType === 'oauth' || accountType === 'setup-token' || accountType === 'oauth-based') {
-    extra.openai_oauth_responses_websockets_v2_mode = oauthMode
-    extra.openai_oauth_responses_websockets_v2_enabled = isEnabled(oauthMode)
-  } else if (accountType === 'apikey') {
-    extra.openai_apikey_responses_websockets_v2_mode = apiKeyMode
-    extra.openai_apikey_responses_websockets_v2_enabled = isEnabled(apiKeyMode)
-  }
+// Don't resubmit retired settings copied from existing accounts or backups.
+export function removeRetiredOpenAIExtras(extra: Record<string, unknown>): void {
+  delete extra.openai_oauth_passthrough
+  delete extra.openai_apikey_responses_websockets_v2_mode
+  delete extra.openai_apikey_responses_websockets_v2_enabled
+  delete extra.openai_oauth_responses_websockets_v2_mode
+  delete extra.openai_oauth_responses_websockets_v2_enabled
   delete extra.responses_websockets_v2_enabled
   delete extra.openai_ws_enabled
+  delete extra.openai_ws_force_http
+  delete extra.openai_ws_allow_store_recovery
 }
 
 export function normalizeOpenAIEndpointCapabilities(

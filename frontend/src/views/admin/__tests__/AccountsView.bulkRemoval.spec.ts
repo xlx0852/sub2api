@@ -146,7 +146,7 @@ describe('admin AccountsView bulk action removal', () => {
           id: 1,
           name: 'solo-account',
           platform: 'anthropic',
-          type: 'oauth',
+          type: 'apikey',
           status: 'active',
           schedulable: true,
           created_at: '2026-03-07T10:00:00Z',

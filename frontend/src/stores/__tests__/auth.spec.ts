@@ -88,34 +88,42 @@ describe('useAuthStore', () => {
       expect(store.user).toBeNull()
       expect(store.isAuthenticated).toBe(false)
     })
-
   })
 
-  // --- login2FA ---
-
-  describe('login2FA', () => {
-    it('2FA 验证成功后设置认证状态', async () => {
-      mockLogin2FA.mockResolvedValue(fakeAuthResponse)
+  describe('setToken', () => {
+    it('回调登录后加载并保存当前用户，保留回调写入的刷新信息', async () => {
+      const expiresAt = String(Date.now() + 3600000)
+      localStorage.setItem('refresh_token', 'callback-refresh')
+      localStorage.setItem('token_expires_at', expiresAt)
+      mockGetCurrentUser.mockResolvedValueOnce({ data: fakeUser })
       const store = useAuthStore()
 
-      const user = await store.login2FA('temp-123', '654321')
-
-      expect(store.token).toBe('test-token-123')
+      await expect(store.setToken('callback-token')).resolves.toEqual(fakeUser)
+      expect(mockGetCurrentUser).toHaveBeenCalledTimes(1)
+      expect(store.token).toBe('callback-token')
       expect(store.user).toEqual(fakeUser)
-      expect(user).toEqual(fakeUser)
-      expect(mockLogin2FA).toHaveBeenCalledWith({
-        temp_token: 'temp-123',
-        totp_code: '654321',
-      })
+      expect(store.isAuthenticated).toBe(true)
+      expect(localStorage.getItem('auth_token')).toBe('callback-token')
+      expect(localStorage.getItem('auth_user')).toBe(JSON.stringify(fakeUser))
+      expect(localStorage.getItem('refresh_token')).toBe('callback-refresh')
+      expect(localStorage.getItem('token_expires_at')).toBe(expiresAt)
     })
 
-    it('2FA 验证失败时清除状态并抛出错误', async () => {
-      mockLogin2FA.mockRejectedValue(new Error('Invalid TOTP'))
+    it('回调加载用户失败时清除旧会话和回调状态并抛出原错误', async () => {
+      mockLogin.mockResolvedValueOnce(fakeAuthResponse)
       const store = useAuthStore()
+      await store.login({ email: fakeUser.email, password: '123456' })
+      const error = new Error('Profile unavailable')
+      mockGetCurrentUser.mockRejectedValueOnce(error)
 
-      await expect(store.login2FA('temp-123', '000000')).rejects.toThrow('Invalid TOTP')
+      await expect(store.setToken('callback-token')).rejects.toBe(error)
+      expect(mockGetCurrentUser).toHaveBeenCalledTimes(1)
       expect(store.token).toBeNull()
+      expect(store.user).toBeNull()
       expect(store.isAuthenticated).toBe(false)
+      for (const key of ['auth_token', 'auth_user', 'refresh_token', 'token_expires_at']) {
+        expect(localStorage.getItem(key)).toBeNull()
+      }
     })
   })
 

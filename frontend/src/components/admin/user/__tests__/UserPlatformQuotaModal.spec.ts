@@ -78,15 +78,13 @@ describe('UserPlatformQuotaModal', () => {
     expect(apiMocks.getPlatformQuotas).toHaveBeenCalledWith(99)
   })
 
-  it('空数据渲染 5 个 platform 行', async () => {
+  const platforms = ['anthropic', 'openai', 'gemini', 'antigravity', 'grok', 'kimi']
+
+  it('空数据仍显示所有平台，每行都有日、周、月额度', async () => {
     const w = await mountAndOpen()
-    const html = w.html()
-    expect(html).toContain('anthropic')
-    expect(html).toContain('openai')
-    expect(html).toContain('gemini')
-    expect(html).toContain('antigravity')
-    expect(html).toContain('grok')
-    expect(html).toContain('kimi')
+    const rows = w.findAll('tbody tr')
+    expect(rows.map(row => row.get('td').text())).toEqual(platforms)
+    for (const row of rows) expect(row.findAll('input[type=number]')).toHaveLength(3)
   })
 
   it('已有数据正确填充 limit input', async () => {
@@ -98,13 +96,12 @@ describe('UserPlatformQuotaModal', () => {
     })
     const w = await mountAndOpen()
     const inputs = w.findAll('input[type=number]')
-    // 7 platforms × 3 windows = 21 inputs
-    expect(inputs.length).toBe(21)
-    // 第一个 input 是 anthropic.daily = 10
-    expect((inputs[0].element as HTMLInputElement).value).toBe('10')
+    expect(inputs).toHaveLength(platforms.length * 3)
+    expect(inputs.slice(0, 3).map(input => (input.element as HTMLInputElement).value))
+      .toEqual(['10', '', ''])
   })
 
-  it('保存提交完整 7 platform payload', async () => {
+  it('保存时提交所有平台，保留原额度并包含本次编辑', async () => {
     apiMocks.getPlatformQuotas.mockResolvedValueOnce({
       platform_quotas: [
         { platform: 'openai', daily_limit_usd: null, weekly_limit_usd: 20, monthly_limit_usd: null,
@@ -112,18 +109,19 @@ describe('UserPlatformQuotaModal', () => {
       ],
     })
     const w = await mountAndOpen()
-    // 找到「保存」按钮（包含中文「保存」字样的按钮）
+    await w.get('tbody tr').findAll('input[type=number]')[2].setValue('30')
     const buttons = w.findAll('button')
     const saveBtn = buttons.find((b) => b.text() === 'admin.users.platformQuota.save')
     expect(saveBtn).toBeTruthy()
     await saveBtn!.trigger('click')
     await flushPromises()
     expect(apiMocks.updatePlatformQuotas).toHaveBeenCalledTimes(1)
-    const [uid, payload] = apiMocks.updatePlatformQuotas.mock.calls[0]
-    expect(uid).toBe(99)
-    expect(payload).toHaveLength(7) // 7 platforms always submitted
-    const openai = payload.find((p: any) => p.platform === 'openai')
-    expect(openai.weekly_limit_usd).toBe(20)
+    expect(apiMocks.updatePlatformQuotas).toHaveBeenCalledWith(99, platforms.map(platform => ({
+      platform,
+      daily_limit_usd: null,
+      weekly_limit_usd: platform === 'openai' ? 20 : null,
+      monthly_limit_usd: platform === 'anthropic' ? 30 : null,
+    })))
   })
 
   it('全部清空把所有 limit 置 null（确认通过）', async () => {

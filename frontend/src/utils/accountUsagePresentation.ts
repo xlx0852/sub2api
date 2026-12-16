@@ -30,7 +30,6 @@ export interface AccountUsagePresentation {
   updatedAt: string | null
   diagnostics: AccountUsageDiagnostic[]
   error: string | null
-  needsReauth: boolean
 }
 
 type Translator = (key: string, params?: Record<string, unknown>) => string
@@ -79,45 +78,8 @@ const quotaResetAt = (account: Account, kind: 'daily' | 'weekly'): string | null
   return new Date(startedAt + duration).toISOString()
 }
 
-const maxAntigravityQuota = (
-  usageInfo: AccountUsageInfo | null,
-  models: string[]
-): { utilization: number; resetsAt: string | null } | null => {
-  const quota = usageInfo?.antigravity_quota
-  if (!quota) return null
 
-  const entries = models.map(model => quota[model]).filter(Boolean)
-  if (entries.length === 0) return null
-  return {
-    utilization: Math.max(...entries.map(entry => entry.utilization || 0)),
-    resetsAt: entries
-      .map(entry => entry.reset_time)
-      .filter(Boolean)
-      .sort()[0] || null
-  }
-}
 
-const antigravityWindowLabel = (label: string, window: string | undefined): string => {
-  const normalized = `${window || ''} ${label || ''}`.trim().toLowerCase()
-  if (normalized.includes('weekly') || normalized.includes('week')) {
-    return '7d'
-  }
-  if (normalized.includes('5h') || normalized.includes('5 hour') || normalized.includes('5-hour')) {
-    return '5h'
-  }
-  if (normalized.includes('daily') || normalized.includes('day')) {
-    return '1d'
-  }
-  return window || label || 'quota'
-}
-
-const getAntigravityWindowOrder = (label: string): number => {
-  const norm = label.toLowerCase()
-  if (norm.startsWith('5h') || norm.includes('5 hour') || norm.includes('5-hour')) return 1
-  if (norm.startsWith('1d') || norm.includes('day') || norm.includes('daily')) return 2
-  if (norm.startsWith('7d') || norm.includes('week') || norm.includes('weekly')) return 3
-  return 4
-}
 
 const formatWindowMinutesLabel = (minutes?: number | null, fallback = 'quota'): string => {
   if (typeof minutes !== 'number' || minutes <= 0) return fallback
@@ -230,9 +192,6 @@ const readPlan = (account: Account, usageInfo: AccountUsageInfo | null): string 
       .toLowerCase()
       .replace(/(^|_)([a-z])/g, (_, prefix: string, letter: string) => `${prefix ? ' ' : ''}${letter.toUpperCase()}`)
   }
-  if (account.platform === 'openai') {
-    return normalized.toUpperCase()
-  }
   return normalized
 }
 
@@ -246,103 +205,12 @@ export const buildAccountUsagePresentation = ({
   const diagnostics: AccountUsageDiagnostic[] = []
   const mirasimWindows = account.platform === 'anthropic' ? usageInfo?.mirasim_windows || [] : []
 
-  if (account.platform === 'openai' || account.platform === 'anthropic' || account.platform === 'kimi') {
-    // Mirasim relay 账号（platform 仍是 anthropic）后端会把 /v1/limits 的**全部**窗口
-    // 归一化到 mirasim_windows（5h/7d 同时映射到 five_hour/seven_day 以兼容其它视图）。
-    // 这里优先渲染上游真实窗口，避免与 five_hour/seven_day 重复展示。
-    if (mirasimWindows.length > 0) {
-      addMirasimWindows(windows, mirasimWindows, t)
-    } else {
-      addUsageProgress(windows, 'five-hour', '5h', usageInfo?.five_hour || null, 'indigo')
-      addUsageProgress(windows, 'seven-day', '7d', usageInfo?.seven_day || null, 'emerald')
-      addUsageProgress(windows, 'seven-day-sonnet', '7d S', usageInfo?.seven_day_sonnet || null, 'purple')
-      addUsageProgress(windows, 'seven-day-fable', '7d F', usageInfo?.seven_day_fable || null, 'amber')
-    }
-  } else if (account.platform === 'grok') {
-    const billing = usageInfo?.grok_billing
-    if (billing?.period_type?.toLowerCase() === 'weekly' && billing.usage_percent != null) {
-      windows.push(makeQuotaWindow(
-        'grok-weekly',
-        t('admin.accounts.usageWindow.grokWeekly'),
-        billing.usage_percent,
-        billing.period_end,
-        'indigo',
-        usageInfo?.grok_local_usage || todayStats
-      ))
-    }
+  if (account.platform === 'anthropic') {
+    if (mirasimWindows.length > 0) addMirasimWindows(windows, mirasimWindows, t)
   } else if (account.platform === 'gemini') {
     addUsageProgress(windows, 'gemini-shared', '1d', usageInfo?.gemini_shared_daily || null, 'indigo')
     addUsageProgress(windows, 'gemini-pro', t('admin.accounts.usageWindow.geminiProDaily'), usageInfo?.gemini_pro_daily || null, 'indigo')
     addUsageProgress(windows, 'gemini-flash', t('admin.accounts.usageWindow.geminiFlashDaily'), usageInfo?.gemini_flash_daily || null, 'emerald')
-  } else if (account.platform === 'antigravity') {
-    const quotaGroups = usageInfo?.antigravity_quota_groups || []
-    const serverTime = usageInfo?.antigravity_server_time
-      ? new Date(usageInfo.antigravity_server_time).getTime()
-      : Number.NaN
-    const observedAt = usageInfo?.updated_at ? new Date(usageInfo.updated_at).getTime() : Number.NaN
-    const clockOffsetMs = Number.isFinite(serverTime) && Number.isFinite(observedAt)
-      ? serverTime - observedAt
-      : 0
-    const byWindow = new Map<string, { utilization: number; resetsAt: string | null; stats: WindowStats | null }>()
-    for (const group of quotaGroups) {
-      for (const bucket of group.buckets || []) {
-        const remaining = Math.max(0, Math.min(1, Number(bucket.remaining_fraction) || 0))
-        const label = antigravityWindowLabel(bucket.label, bucket.window)
-        const utilization = (1 - remaining) * 100
-        const current = byWindow.get(label)
-        if (!current || utilization > current.utilization) {
-          byWindow.set(label, { utilization, resetsAt: bucket.reset_time || null, stats: bucket.window_stats || null })
-        } else if (!current.resetsAt || (bucket.reset_time && bucket.reset_time < current.resetsAt)) {
-          current.resetsAt = bucket.reset_time || null
-        }
-      }
-    }
-    const sortedWindows = Array.from(byWindow.entries()).sort(
-      ([labelA], [labelB]) => getAntigravityWindowOrder(labelA) - getAntigravityWindowOrder(labelB)
-    )
-    for (const [label, value] of sortedWindows) {
-      windows.push(makeQuotaWindow(
-        `antigravity-${label}`,
-        label,
-        value.utilization,
-        value.resetsAt,
-        label === '7d' ? 'emerald' : 'indigo',
-        value.stats,
-        null,
-        null,
-        clockOffsetMs
-      ))
-    }
-
-    // Compatibility fallback for API versions before quota-summary groups.
-    const legacyGroups = [
-      {
-        key: 'antigravity-pro',
-        label: t('admin.accounts.usageWindow.gemini3Pro'),
-        models: ['gemini-3.1-pro', 'gemini-3.1-pro-high', 'gemini-3.1-pro-low'],
-        color: 'indigo' as const
-      },
-      {
-        key: 'antigravity-flash',
-        label: t('admin.accounts.usageWindow.gemini3Flash'),
-        models: [
-          'gemini-3.8-flash',
-          'gemini-3.8-flash-high',
-          'gemini-3.7-flash',
-          'gemini-3.7-flash-high',
-          'gemini-3.6-flash',
-          'gemini-3.6-flash-high'
-        ],
-        color: 'emerald' as const
-      }
-    ]
-    if (windows.length === 0) {
-      for (const group of legacyGroups) {
-        const quota = maxAntigravityQuota(usageInfo, group.models)
-        if (!quota) continue
-        windows.push(makeQuotaWindow(group.key, group.label, quota.utilization, quota.resetsAt, group.color))
-      }
-    }
   }
 
   if (account.type === 'apikey' && windows.length === 0) {
@@ -398,10 +266,7 @@ export const buildAccountUsagePresentation = ({
   const maxUsage = statusWindows.length > 0 ? Math.max(...statusWindows.map(window => window.utilization)) : null
   let statusTone: AccountUsageTone = 'success'
   let statusLabel = t('admin.accounts.usageDetails.statusNormal')
-  if (usageInfo?.needs_reauth) {
-    statusTone = 'danger'
-    statusLabel = t('admin.accounts.usageDetails.statusNeedsReauth')
-  } else if (usageInfo?.is_forbidden) {
+  if (usageInfo?.is_forbidden || usageInfo?.error_code === 'unauthenticated') {
     statusTone = 'danger'
     statusLabel = t('admin.accounts.usageDetails.statusUnavailable')
   } else if (usageInfo?.error) {
@@ -427,15 +292,8 @@ export const buildAccountUsagePresentation = ({
   diagnostics.push({ label: t('admin.accounts.usageDetails.dataSource'), value: sourceLabel })
   diagnostics.push({
     label: t('admin.accounts.usageDetails.lastUpdated'),
-    value: usageInfo?.updated_at || usageInfo?.grok_last_quota_probe_at || usageInfo?.grok_billing?.fetched_at || '-'
+    value: usageInfo?.updated_at || '-'
   })
-  if (usageInfo?.grok_last_status_code) {
-    diagnostics.push({
-      label: t('admin.accounts.usageDetails.responseStatus'),
-      value: String(usageInfo.grok_last_status_code),
-      tone: usageInfo.grok_last_status_code >= 400 ? 'warning' : 'success'
-    })
-  }
   if (usageInfo?.error) {
     diagnostics.push({ label: t('admin.accounts.usageDetails.lastError'), value: usageInfo.error, tone: 'warning' })
   }
@@ -460,14 +318,13 @@ export const buildAccountUsagePresentation = ({
 
   return {
     windows,
-    today: usageInfo?.grok_local_usage || todayStats || null,
+    today: todayStats || null,
     plan: readPlan(account, usageInfo),
     statusLabel,
     statusTone,
     sourceLabel,
-    updatedAt: usageInfo?.updated_at || usageInfo?.grok_last_quota_probe_at || usageInfo?.grok_billing?.fetched_at || null,
+    updatedAt: usageInfo?.updated_at || null,
     diagnostics,
-    error: usageInfo?.error || null,
-    needsReauth: Boolean(usageInfo?.needs_reauth)
+    error: usageInfo?.error || null
   }
 }

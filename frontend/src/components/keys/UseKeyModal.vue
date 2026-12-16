@@ -246,15 +246,12 @@ watch(() => props.platform, () => {
 // Reset shell tab when client changes
 watch(activeClientTab, () => {
   activeTab.value = 'unix'
-  if (activeClientTab.value !== 'codex' && activeClientTab.value !== 'codex-ws') {
+  if (activeClientTab.value !== 'codex') {
     codexAuthMode.value = 'legacy'
   }
 })
 
-const showCodexAuthMode = computed(() =>
-  props.platform === 'openai'
-  && (activeClientTab.value === 'codex' || activeClientTab.value === 'codex-ws')
-)
+const showCodexAuthMode = computed(() => props.platform === 'openai' && activeClientTab.value === 'codex')
 
 // Icon components
 const AppleIcon = {
@@ -322,14 +319,11 @@ const SparkleIcon = {
 const clientTabs = computed((): TabConfig[] => {
   if (!props.platform) return []
   switch (props.platform) {
-    case 'openai': {
-      const tabs: TabConfig[] = [
+    case 'openai':
+      return [
         { id: 'codex', label: t('keys.useKeyModal.cliTabs.codexCli'), icon: TerminalIcon },
-        { id: 'codex-ws', label: t('keys.useKeyModal.cliTabs.codexCliWs'), icon: TerminalIcon },
+        { id: 'opencode', label: t('keys.useKeyModal.cliTabs.opencode'), icon: TerminalIcon }
       ]
-      tabs.push({ id: 'opencode', label: t('keys.useKeyModal.cliTabs.opencode'), icon: TerminalIcon })
-      return tabs
-    }
     case 'grok': {
       // Native Grok CLI first; Codex/Claude/OpenCode remain as alternate clients.
       return [
@@ -375,11 +369,7 @@ const showShellTabs = computed(() => activeClientTab.value !== 'opencode')
 
 const currentTabs = computed(() => {
   if (!showShellTabs.value) return []
-  if (
-    activeClientTab.value === 'codex'
-    || activeClientTab.value === 'codex-ws'
-    || activeClientTab.value === 'grok'
-  ) {
+  if (activeClientTab.value === 'codex' || activeClientTab.value === 'grok') {
     return openaiTabs
   }
   return shellTabs
@@ -505,9 +495,6 @@ const currentFiles = computed((): FileConfig[] => {
       if (activeClientTab.value === 'claude') {
         return generateAnthropicFiles(baseUrl, apiKey)
       }
-      if (activeClientTab.value === 'codex-ws') {
-        return generateOpenAIWsFiles(baseUrl, apiKey)
-      }
       return generateOpenAIFiles(baseUrl, apiKey)
     case 'grok':
       if (activeClientTab.value === 'claude') {
@@ -624,7 +611,7 @@ ${keyword('$env:')}${variable('GEMINI_MODEL')}${operator('=')}${string(`"${model
   return { path, content, highlighted }
 }
 
-function buildOpenAICodexConfig(baseUrl: string, options: { websocket: boolean }): string {
+function buildOpenAICodexConfig(baseUrl: string): string {
   const apiKeyMode = codexAuthMode.value === 'apiKey'
   const authLine = apiKeyMode
     ? 'requires_openai_auth = false'
@@ -632,13 +619,6 @@ function buildOpenAICodexConfig(baseUrl: string, options: { websocket: boolean }
   const headerLine = apiKeyMode
     ? '\nhttp_headers = { "x-openai-actor-authorization" = "local-image-extension" }'
     : ''
-  const wsLine = options.websocket ? '\nsupports_websockets = true' : ''
-  const features = options.websocket
-    ? `[features]
-responses_websockets_v2 = true
-goals = true`
-    : `[features]
-goals = true`
 
   return `model_provider = "OpenAI"
 model = "gpt-5.5"
@@ -651,37 +631,17 @@ windows_wsl_setup_acknowledged = true
 [model_providers.OpenAI]
 name = "OpenAI"
 base_url = "${baseUrl}"
-wire_api = "responses"${wsLine}
+wire_api = "responses"
 ${authLine}${headerLine}
 
-${features}`
+[features]
+goals = true`
 }
 
 function generateOpenAIFiles(baseUrl: string, apiKey: string): FileConfig[] {
   const isWindows = activeTab.value === 'windows'
   const configDir = isWindows ? '%userprofile%\\.codex' : '~/.codex'
-  const configContent = buildOpenAICodexConfig(baseUrl, { websocket: false })
-  const authContent = `{
-  "OPENAI_API_KEY": "${apiKey}"
-}`
-
-  return [
-    {
-      path: `${configDir}/config.toml`,
-      content: configContent,
-      hint: t('keys.useKeyModal.openai.configTomlHint')
-    },
-    {
-      path: `${configDir}/auth.json`,
-      content: authContent
-    }
-  ]
-}
-
-function generateOpenAIWsFiles(baseUrl: string, apiKey: string): FileConfig[] {
-  const isWindows = activeTab.value === 'windows'
-  const configDir = isWindows ? '%userprofile%\\.codex' : '~/.codex'
-  const configContent = buildOpenAICodexConfig(baseUrl, { websocket: true })
+  const configContent = buildOpenAICodexConfig(baseUrl)
   const authContent = `{
   "OPENAI_API_KEY": "${apiKey}"
 }`

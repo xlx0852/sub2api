@@ -11,7 +11,6 @@ import {
   applyOpenAIPassthrough,
   applyOpenAIExternalBridge,
   applyOpenAICompactMode,
-  applyOpenAIWebSocketExtra,
   applyOpenAIEndpointCapabilities,
   normalizeOpenAIEndpointCapabilities,
   applyAntigravityProjectID,
@@ -61,7 +60,7 @@ describe('applyOpenAIPassthrough', () => {
   it('keeps bulk false values explicit and clears legacy keys for single updates', () => {
     const bulk: Record<string, unknown> = {}
     applyOpenAIPassthrough(bulk, false, 'bulk')
-    expect(bulk).toEqual({ openai_passthrough: false, openai_oauth_passthrough: false })
+    expect(bulk).toEqual({ openai_passthrough: false })
 
     const edit: Record<string, unknown> = {
       openai_passthrough: true,
@@ -69,20 +68,6 @@ describe('applyOpenAIPassthrough', () => {
     }
     applyOpenAIPassthrough(edit, false, 'edit')
     expect(edit).toEqual({})
-  })
-})
-
-describe('applyOpenAIWebSocketExtra', () => {
-  it('writes type-specific modes and removes legacy keys', () => {
-    const extra: Record<string, unknown> = {
-      responses_websockets_v2_enabled: true,
-      openai_ws_enabled: true
-    }
-    applyOpenAIWebSocketExtra(extra, 'oauth', 'ctx_pool', 'off', (mode) => mode !== 'off')
-    expect(extra).toEqual({
-      openai_oauth_responses_websockets_v2_mode: 'ctx_pool',
-      openai_oauth_responses_websockets_v2_enabled: true
-    })
   })
 })
 
@@ -115,12 +100,12 @@ describe('applyGrokAPIKeyRouting', () => {
     expect(credentials.using_api).toBe(true)
   })
 
-  it('does not change Grok OAuth or non-Grok accounts', () => {
-    const oauth: Record<string, unknown> = { access_token: 'token' }
+  it('does not change Grok upstream or non-Grok accounts', () => {
+    const upstream: Record<string, unknown> = { base_url: 'https://example.com' }
     const openai: Record<string, unknown> = { api_key: 'key' }
-    applyGrokAPIKeyRouting(oauth, 'grok', 'oauth')
+    applyGrokAPIKeyRouting(upstream, 'grok', 'upstream')
     applyGrokAPIKeyRouting(openai, 'openai', 'apikey')
-    expect(oauth).toEqual({ access_token: 'token' })
+    expect(upstream).toEqual({ base_url: 'https://example.com' })
     expect(openai).toEqual({ api_key: 'key' })
   })
 })
