@@ -102,7 +102,6 @@ type UpdateSettingsRequest struct {
 	EnableAnthropicCacheTTL1hInjection *bool   `json:"enable_anthropic_cache_ttl_1h_injection"`
 	RewriteMessageCacheControl         *bool   `json:"rewrite_message_cache_control"`
 	EnableClientDatelineNormalization  *bool   `json:"enable_client_dateline_normalization"`
-	AntigravityUserAgentVersion        *string `json:"antigravity_user_agent_version"`
 	OpenAICodexUserAgent               *string `json:"openai_codex_user_agent"`
 	OpenAICodexClientVersion           *string `json:"openai_codex_client_version"`
 	OpenAICodexVersionAutoSyncEnabled  *bool   `json:"openai_codex_version_auto_sync_enabled"`
@@ -343,7 +342,6 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		}
 	}
 
-
 	// Ops metrics collector interval validation (seconds).
 	if req.OpsMetricsIntervalSeconds != nil {
 		v := *req.OpsMetricsIntervalSeconds
@@ -367,14 +365,6 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 	if req.MaxClaudeCodeVersion != "" {
 		if !semverPattern.MatchString(req.MaxClaudeCodeVersion) {
 			response.Error(c, http.StatusBadRequest, "max_claude_code_version must be empty or a valid semver (e.g. 3.0.0)")
-			return
-		}
-	}
-	if req.AntigravityUserAgentVersion != nil {
-		normalized := strings.TrimSpace(*req.AntigravityUserAgentVersion)
-		req.AntigravityUserAgentVersion = &normalized
-		if normalized != "" && !semverPattern.MatchString(normalized) {
-			response.Error(c, http.StatusBadRequest, "antigravity_user_agent_version must be empty or a valid semver (e.g. 1.23.2)")
 			return
 		}
 	}
@@ -525,12 +515,6 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 				return *req.EnableClientDatelineNormalization
 			}
 			return previousSettings.EnableClientDatelineNormalization
-		}(),
-		AntigravityUserAgentVersion: func() string {
-			if req.AntigravityUserAgentVersion != nil {
-				return *req.AntigravityUserAgentVersion
-			}
-			return previousSettings.AntigravityUserAgentVersion
 		}(),
 		OpenAICodexUserAgent: func() string {
 			if req.OpenAICodexUserAgent != nil {
@@ -789,7 +773,6 @@ func (h *SettingHandler) UpdateSettings(c *gin.Context) {
 		EnableAnthropicCacheTTL1hInjection:           updatedSettings.EnableAnthropicCacheTTL1hInjection,
 		RewriteMessageCacheControl:                   updatedSettings.RewriteMessageCacheControl,
 		EnableClientDatelineNormalization:            updatedSettings.EnableClientDatelineNormalization,
-		AntigravityUserAgentVersion:                  updatedSettings.AntigravityUserAgentVersion,
 		OpenAICodexUserAgent:                         updatedSettings.OpenAICodexUserAgent,
 		OpenAICodexClientVersion:                     updatedSettings.OpenAICodexClientVersion,
 		OpenAICodexClientVersionSynced:               updatedSettings.OpenAICodexClientVersionSynced,

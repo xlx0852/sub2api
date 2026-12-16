@@ -82,14 +82,12 @@ type SystemSettings struct {
 	EnableAnthropicCacheTTL1hInjection bool   `json:"enable_anthropic_cache_ttl_1h_injection"`
 	RewriteMessageCacheControl         bool   `json:"rewrite_message_cache_control"`
 	EnableClientDatelineNormalization  bool   `json:"enable_client_dateline_normalization"`
-	AntigravityUserAgentVersion        string `json:"antigravity_user_agent_version"`
 	OpenAICodexUserAgent               string `json:"openai_codex_user_agent"`
 	OpenAICodexClientVersion           string `json:"openai_codex_client_version"`
 	OpenAICodexClientVersionSynced     string `json:"openai_codex_client_version_synced"`
 	OpenAICodexVersionAutoSyncEnabled  bool   `json:"openai_codex_version_auto_sync_enabled"`
 
 	// codex_cli_only 加固
-
 
 	// Payment visible method routing
 	PaymentVisibleMethodAlipaySource  string `json:"payment_visible_method_alipay_source"`
@@ -344,4 +342,3 @@ type EmailTemplatePreviewResponse struct {
 	Subject string `json:"subject"`
 	HTML    string `json:"html"`
 }
-

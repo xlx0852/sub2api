@@ -16,7 +16,6 @@ var (
 	ErrRegistrationDisabled = infraerrors.Forbidden("REGISTRATION_DISABLED", "registration is currently disabled")
 )
 
-
 // SettingService 系统设置服务
 type SettingService struct {
 	settingRepo                  SettingRepository
@@ -31,8 +30,6 @@ type SettingService struct {
 	gatewayForwardingSF          singleflight.Group
 	schedulerScoringRolloutCache atomic.Value // *cachedSchedulerScoringRollout
 	schedulerScoringRolloutSF    singleflight.Group
-	antigravityUAVersionCache    atomic.Value // *cachedAntigravityUserAgentVersion
-	antigravityUAVersionSF       singleflight.Group
 	openAICodexUACache           atomic.Value // *cachedOpenAICodexUserAgent
 	openAICodexUASF              singleflight.Group
 	openAICodexVersionCache      atomic.Value // *cachedOpenAICodexClientVersion
@@ -100,7 +97,6 @@ func NewSettingService(settingRepo SettingRepository, cfg *config.Config) *Setti
 		cfg:         cfg,
 	}
 }
-
 
 func (s *SettingService) LoadAPIKeyACLTrustForwardedIPSetting(ctx context.Context) error {
 	if s == nil || s.cfg == nil || s.settingRepo == nil {

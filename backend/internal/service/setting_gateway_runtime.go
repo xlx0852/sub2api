@@ -51,16 +51,6 @@ const gatewayForwardingCacheTTL = 60 * time.Second
 const gatewayForwardingErrorTTL = 5 * time.Second
 const gatewayForwardingDBTimeout = 5 * time.Second
 
-// cachedAntigravityUserAgentVersion 缓存 Antigravity UA 版本号（进程内缓存，60s TTL）
-type cachedAntigravityUserAgentVersion struct {
-	version   string
-	expiresAt int64 // unix nano
-}
-
-const antigravityUserAgentVersionCacheTTL = 60 * time.Second
-const antigravityUserAgentVersionErrorTTL = 5 * time.Second
-const antigravityUserAgentVersionDBTimeout = 5 * time.Second
-
 // DefaultOpenAICodexUserAgent OpenAI Codex 默认 User-Agent（用于规避 Cloudflare 对浏览器 UA 的质询）。
 // 取官方 CLI 身份而非 TUI 身份：上游在容量紧张时按客户端身份分优先级降载，TUI 身份被观测到
 // 优先命中降载，而该默认值是浏览器 UA 兜底路径上最主要的身份来源。版本段随 codexCLIVersion
@@ -89,55 +79,6 @@ const openAICodexClientVersionSFKey = "openai_codex_client_version"
 const openAICodexUserAgentCacheTTL = 60 * time.Second
 const openAICodexUserAgentErrorTTL = 5 * time.Second
 const openAICodexUserAgentDBTimeout = 5 * time.Second
-
-// GetAntigravityUserAgentVersion 返回 Antigravity 上游请求使用的版本号。
-// 后台设置优先；为空、缺失或非法时回退到 ANTIGRAVITY_USER_AGENT_VERSION / 内置默认值。
-func (s *SettingService) GetAntigravityUserAgentVersion(ctx context.Context) string {
-	fallback := antigravityDefaultUserAgentVersionValue()
-	if s == nil || s.settingRepo == nil {
-		return fallback
-	}
-	if cached, ok := s.antigravityUAVersionCache.Load().(*cachedAntigravityUserAgentVersion); ok && cached != nil {
-		if time.Now().UnixNano() < cached.expiresAt {
-			return cached.version
-		}
-	}
-
-	result, _, _ := s.antigravityUAVersionSF.Do("antigravity_user_agent_version", func() (any, error) {
-		if cached, ok := s.antigravityUAVersionCache.Load().(*cachedAntigravityUserAgentVersion); ok && cached != nil {
-			if time.Now().UnixNano() < cached.expiresAt {
-				return cached.version, nil
-			}
-		}
-		if ctx == nil {
-			ctx = context.Background()
-		}
-		dbCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), antigravityUserAgentVersionDBTimeout)
-		defer cancel()
-		value, err := s.settingRepo.GetValue(dbCtx, SettingKeyAntigravityUserAgentVersion)
-		if err != nil && !errors.Is(err, ErrSettingNotFound) {
-			slog.Warn("failed to get antigravity user agent version setting", "error", err)
-			s.antigravityUAVersionCache.Store(&cachedAntigravityUserAgentVersion{
-				version:   fallback,
-				expiresAt: time.Now().Add(antigravityUserAgentVersionErrorTTL).UnixNano(),
-			})
-			return fallback, nil
-		}
-		version := normalizeAntigravityUserAgentVersion(value)
-		if version == "" {
-			version = fallback
-		}
-		s.antigravityUAVersionCache.Store(&cachedAntigravityUserAgentVersion{
-			version:   version,
-			expiresAt: time.Now().Add(antigravityUserAgentVersionCacheTTL).UnixNano(),
-		})
-		return version, nil
-	})
-	if version, ok := result.(string); ok && version != "" {
-		return version
-	}
-	return fallback
-}
 
 // GetOpenAICodexUserAgent 返回 OpenAI Codex 上游请求使用的 User-Agent。
 // 后台设置优先；为空时回退到内置默认值。

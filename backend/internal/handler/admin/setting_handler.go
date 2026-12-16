@@ -16,8 +16,6 @@ import (
 // semverPattern 预编译 semver 格式校验正则
 var semverPattern = regexp.MustCompile(`^\d+\.\d+\.\d+$`)
 
-
-
 // SettingHandler 系统设置处理器
 type SettingHandler struct {
 	settingService           *service.SettingService
@@ -132,7 +130,6 @@ func (h *SettingHandler) GetSettings(c *gin.Context) {
 		EnableAnthropicCacheTTL1hInjection:           settings.EnableAnthropicCacheTTL1hInjection,
 		RewriteMessageCacheControl:                   settings.RewriteMessageCacheControl,
 		EnableClientDatelineNormalization:            settings.EnableClientDatelineNormalization,
-		AntigravityUserAgentVersion:                  settings.AntigravityUserAgentVersion,
 		OpenAICodexUserAgent:                         settings.OpenAICodexUserAgent,
 		OpenAICodexClientVersion:                     settings.OpenAICodexClientVersion,
 		OpenAICodexClientVersionSynced:               settings.OpenAICodexClientVersionSynced,
