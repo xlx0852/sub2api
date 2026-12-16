@@ -413,29 +413,6 @@ func ProxyFromService(p *service.Proxy) *Proxy {
 	}
 }
 
-func ProxyWithAccountCountFromService(p *service.ProxyWithAccountCount) *ProxyWithAccountCount {
-	if p == nil {
-		return nil
-	}
-	return &ProxyWithAccountCount{
-		Proxy:          *ProxyFromService(&p.Proxy),
-		AccountCount:   p.AccountCount,
-		LatencyMs:      p.LatencyMs,
-		LatencyStatus:  p.LatencyStatus,
-		LatencyMessage: p.LatencyMessage,
-		IPAddress:      p.IPAddress,
-		Country:        p.Country,
-		CountryCode:    p.CountryCode,
-		Region:         p.Region,
-		City:           p.City,
-		QualityStatus:  p.QualityStatus,
-		QualityScore:   p.QualityScore,
-		QualityGrade:   p.QualityGrade,
-		QualitySummary: p.QualitySummary,
-		QualityChecked: p.QualityChecked,
-	}
-}
-
 // ProxyFromServiceAdmin converts a service Proxy to AdminProxy DTO for admin users.
 // It includes the password field - user-facing endpoints must not use this.
 func ProxyFromServiceAdmin(p *service.Proxy) *AdminProxy {
@@ -724,18 +701,6 @@ func requestTypeStringPtr(requestType *int16) *string {
 	}
 	value := service.RequestTypeFromInt16(*requestType).String()
 	return &value
-}
-
-func SettingFromService(s *service.Setting) *Setting {
-	if s == nil {
-		return nil
-	}
-	return &Setting{
-		ID:        s.ID,
-		Key:       s.Key,
-		Value:     s.Value,
-		UpdatedAt: s.UpdatedAt,
-	}
 }
 
 func firstNonNilInt64(vals ...*int64) *int64 {

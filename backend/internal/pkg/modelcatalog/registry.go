@@ -197,10 +197,6 @@ func GeminiDefaultTestModel() string {
 
 // --- Antigravity ---
 
-func AntigravityModels() []ModelEntry {
-	return append([]ModelEntry(nil), platform("antigravity").Models...)
-}
-
 func AntigravityDefaultMapping() map[string]string {
 	return copyStringMap(platform("antigravity").DefaultMapping)
 }
@@ -287,22 +283,6 @@ func ResolvePriceEntry(key string) (PriceEntry, bool) {
 		cur = strings.TrimSpace(entry.AliasOf)
 	}
 	return PriceEntry{}, false
-}
-
-func ImageDefaultsConfig() ImageDefaults {
-	c := Get()
-	if c == nil {
-		return ImageDefaults{BasePriceUSD: 0.134, SizeMultipliers: map[string]float64{"1K": 1, "2K": 1.5, "4K": 2}}
-	}
-	return c.ImageDefaults
-}
-
-func UIPresetsFor(platform string) []UIPreset {
-	c := Get()
-	if c == nil {
-		return nil
-	}
-	return append([]UIPreset(nil), c.UIPresets[platform]...)
 }
 
 // PublicView returns a JSON-safe catalog subset for admin/UI (no internal secrets).

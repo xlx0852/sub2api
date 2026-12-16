@@ -18,13 +18,6 @@ func New(stages ...Stage) *Pipeline {
 	return &Pipeline{stages: out}
 }
 
-func (p *Pipeline) Stages() []Stage {
-	if p == nil {
-		return nil
-	}
-	return append([]Stage(nil), p.stages...)
-}
-
 func (p *Pipeline) Run(ex *Exchange) error {
 	if p == nil {
 		return nil

@@ -1065,12 +1065,6 @@ func matchAntigravityWildcard(pattern, str string) bool {
 	return pattern == str
 }
 
-// matchWildcard 通用通配符匹配（仅支持末尾 *）
-// 复用 Antigravity 的通配符逻辑，供其他平台使用
-func MatchWildcard(pattern, str string) bool {
-	return matchWildcard(pattern, str)
-}
-
 func matchWildcard(pattern, str string) bool {
 	return matchAntigravityWildcard(pattern, str)
 }
@@ -1829,15 +1823,8 @@ func normalizeOpenAIWSIngressMode(mode string) string {
 	}
 }
 
-func NormalizeOpenAIWSIngressMode(mode string) string {
-	return normalizeOpenAIWSIngressMode(mode)
-}
-
+// NormalizeOpenAIWSIngressDefaultMode 归一化默认 ingress 模式；shared/dedicated 映射到 ctx_pool。
 func NormalizeOpenAIWSIngressDefaultMode(mode string) string {
-	return normalizeOpenAIWSIngressDefaultMode(mode)
-}
-
-func normalizeOpenAIWSIngressDefaultMode(mode string) string {
 	if normalized := normalizeOpenAIWSIngressMode(mode); normalized != "" {
 		if normalized == OpenAIWSIngressModeShared || normalized == OpenAIWSIngressModeDedicated {
 			return OpenAIWSIngressModeCtxPool
@@ -1845,6 +1832,10 @@ func normalizeOpenAIWSIngressDefaultMode(mode string) string {
 		return normalized
 	}
 	return OpenAIWSIngressModeCtxPool
+}
+
+func normalizeOpenAIWSIngressDefaultMode(mode string) string {
+	return NormalizeOpenAIWSIngressDefaultMode(mode)
 }
 
 // ResolveOpenAIResponsesWebSocketV2Mode 返回账号在 WSv2 ingress 下的有效模式（off/ctx_pool/passthrough）。
@@ -1970,12 +1961,11 @@ func (a *Account) IsAnthropicAPIKeyPassthroughEnabled() bool {
 }
 
 const (
-	thresholdTypeFixed           = "fixed"
-	quotaDimDaily                = "daily"
-	quotaDimWeekly               = "weekly"
-	quotaDimTotal                = "total"
+	thresholdTypeFixed = "fixed"
+	quotaDimDaily      = "daily"
+	quotaDimWeekly     = "weekly"
+	quotaDimTotal      = "total"
 )
-
 
 // IsAnthropicOAuthOrSetupToken 判断是否为 Anthropic OAuth 或 SetupToken 类型账号
 // 仅这两类账号支持 5h 窗口额度控制和会话数量控制
