@@ -85,11 +85,3 @@ func (r *Registry) Stop(ctx context.Context) {
 	}
 }
 
-// StopFunc 返回可供 Wire cleanup 使用的无参关停函数。
-func (r *Registry) StopFunc(timeoutCtx func() (context.Context, context.CancelFunc)) func() {
-	return func() {
-		ctx, cancel := timeoutCtx()
-		defer cancel()
-		r.Stop(ctx)
-	}
-}

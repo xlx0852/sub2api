@@ -252,9 +252,6 @@ func (r *channelRepository) DeleteModelPrice(ctx context.Context, modelID string
 
 var errVersionConflict = errors.New("version conflict")
 
-// ErrRegistryVersionConflict 暴露给 service 层判断并发冲突。
-func ErrRegistryVersionConflict() error { return errVersionConflict }
-
 func defaultJSON(b []byte) []byte {
 	if len(b) == 0 {
 		return []byte("[]")
