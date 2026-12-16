@@ -294,30 +294,6 @@ type OrganizationClaim struct {
 	IsDefault bool   `json:"is_default"`
 }
 
-// BuildTokenRequest creates a token exchange request for OpenAI
-func BuildTokenRequest(code, codeVerifier, redirectURI string) *TokenRequest {
-	if redirectURI == "" {
-		redirectURI = DefaultRedirectURI
-	}
-	return &TokenRequest{
-		GrantType:    "authorization_code",
-		ClientID:     ClientID,
-		Code:         code,
-		RedirectURI:  redirectURI,
-		CodeVerifier: codeVerifier,
-	}
-}
-
-// BuildRefreshTokenRequest creates a refresh token request for OpenAI
-func BuildRefreshTokenRequest(refreshToken string) *RefreshTokenRequest {
-	return &RefreshTokenRequest{
-		GrantType:    "refresh_token",
-		RefreshToken: refreshToken,
-		ClientID:     ClientID,
-		Scope:        RefreshScopes,
-	}
-}
-
 // ToFormData converts TokenRequest to URL-encoded form data
 func (r *TokenRequest) ToFormData() string {
 	params := url.Values{}

@@ -146,14 +146,3 @@ func NormalizeModelID(id string) string {
 	}
 	return id
 }
-
-// DenormalizeModelID 将上游模型 ID 转换为短名
-func DenormalizeModelID(id string) string {
-	if id == "" {
-		return id
-	}
-	if mapped, ok := CurrentModelIDReverseOverrides()[id]; ok {
-		return mapped
-	}
-	return id
-}

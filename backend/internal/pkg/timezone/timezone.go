@@ -98,13 +98,6 @@ func Today() time.Time {
 	return StartOfDay(Now())
 }
 
-// EndOfDay returns the end of the given day (23:59:59.999999999) in the configured timezone.
-func EndOfDay(t time.Time) time.Time {
-	loc := Location()
-	t = t.In(loc)
-	return time.Date(t.Year(), t.Month(), t.Day(), 23, 59, 59, 999999999, loc)
-}
-
 // StartOfWeek returns the start of the week (Monday 00:00:00) for the given time.
 func StartOfWeek(t time.Time) time.Time {
 	loc := Location()
@@ -114,13 +107,6 @@ func StartOfWeek(t time.Time) time.Time {
 		weekday = 7 // Sunday is day 7
 	}
 	return time.Date(t.Year(), t.Month(), t.Day()-weekday+1, 0, 0, 0, 0, loc)
-}
-
-// StartOfMonth returns the start of the month (1st day 00:00:00) for the given time.
-func StartOfMonth(t time.Time) time.Time {
-	loc := Location()
-	t = t.In(loc)
-	return time.Date(t.Year(), t.Month(), 1, 0, 0, 0, 0, loc)
 }
 
 // ParseInLocation parses a time string in the configured timezone.
