@@ -68,7 +68,7 @@ func TestAccountTestService_OpenCodeGoSendsSessionHeader(t *testing.T) {
 		Concurrency: 1,
 		Credentials: map[string]any{
 			"api_key":  "oc_sk_test_key",
-			"base_url": "https://opencode.ai/zen/go/v1",
+			"base_url": "https://opencode.ai/inference/go/v1",
 		},
 	}
 
@@ -78,8 +78,8 @@ func TestAccountTestService_OpenCodeGoSendsSessionHeader(t *testing.T) {
 
 	require.NotEmpty(t, upstream.requests, "应发出测试请求")
 	req := upstream.requests[0]
-	require.Equal(t, "https://opencode.ai/zen/go/v1/chat/completions", req.URL.String(),
-		"DeepSeek Go 模型必须走 Chat Completions，而不是 Responses")
+	require.Equal(t, "https://opencode.ai/inference/go/openai/v1/chat/completions", req.URL.String(),
+		"DeepSeek Go 模型必须走当前官方 Chat Completions 端点")
 	require.NotEmpty(t, req.Header.Get(openCodeSessionHeader),
 		"官方 OpenCode 主机缺 x-opencode-session 会被上游 400 MissingSessionID")
 	require.Equal(t, openCodeUpstreamUserAgent, req.Header.Get("User-Agent"),

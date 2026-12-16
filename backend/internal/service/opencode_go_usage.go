@@ -22,23 +22,24 @@ import (
 // 所以这里只补用量查询，不引入新平台与多协议路由——后者是另一件事、
 // 且我们目前是「一平台一协议」的结构。
 //
-// 协议（对齐上游 v0.2.8 的 opencode_go_usage.go）：
+// 协议（现行官方 Go API）：
 //
-//	GET https://opencode.ai/zen/go/v1/usage
+//	GET https://opencode.ai/inference/go/v1/usage
 //	Authorization: Bearer <api_key>
 //
+// 账号仍可能保留历史 /zen/go 配置；出站请求始终使用当前官方端点。
 // 返回可能是 {"usage":{"rolling":…,"weekly":…,"monthly":…}}，也可能三个窗口直接放在顶层；
 // 缺字段按宽容策略降级为零值，只有"结构性非法 JSON"才算失败。
 //
 // 安全边界（**必须保持**）：
-//   - 只有当账号 base URL 的 **host+path 精确等于** 官方 Go 基址时才发请求——
+//   - 只有当账号 base URL 规范化后 **host+path 精确等于** 当前官方 Go 基址时才发请求——
 //     否则等于把别人的 API key 发给 opencode.ai；
 //   - 禁止跟随重定向，并在拿到响应后**再校验一次最终 URL**；
 //   - 只回填窗口数据与失败原因，**永不记录或回填 API key**。
 const (
-	openCodeGoUsageURL       = "https://opencode.ai/zen/go/v1/usage"
+	openCodeGoUsageURL       = "https://opencode.ai/inference/go/v1/usage"
 	openCodeGoBaseHost       = "opencode.ai"
-	openCodeGoBasePath       = "/zen/go/v1"
+	openCodeGoBasePath       = "/inference/go/v1"
 	openCodeGoUsageTimeout   = 15 * time.Second
 	openCodeGoUsageMaxBody   = 64 * 1024
 	openCodeGoUsageExtraKey  = "opencode_go_usage"
@@ -93,9 +94,10 @@ type openCodeGoUsageAPIResponse struct {
 	Usage *openCodeGoUsageAPIWindows `json:"usage"`
 }
 
-// isOpenCodeGoUsageURL 校验 host 与 path 精确等于官方 Go 基址（或其 /usage 端点）。
+// isOpenCodeGoUsageURL 校验 host 与 path 精确等于当前官方 Go 基址
+// （或其 /usage 端点）。旧 /zen 基址仅用于账号识别与请求重写。
 //
-// 只做前缀匹配是不够的：`https://opencode.ai.evil.example/zen/go/v1` 这类地址
+// 只做前缀匹配是不够的：`https://opencode.ai.evil.example/inference/go/v1` 这类地址
 // 会通过前缀检查却把 key 送到别处。
 func isOpenCodeGoUsageURL(raw string) bool {
 	parsed, err := url.Parse(strings.TrimSpace(raw))
@@ -110,6 +112,8 @@ func isOpenCodeGoUsageURL(raw string) bool {
 }
 
 // IsOpenCodeGoAccount 判断账号是否为「指向 OpenCode Go 官方基址的 API-key 账号」。
+// 既接受当前 /inference/go 配置，也接受历史 /zen/go 配置；实际出站 URL 由
+// normalizeOpenCodeBaseURL 统一改写到当前端点，避免依赖数据库迁移。
 // 这是唯一的触发条件，也是**唯一**会向 opencode.ai 发送该 key 的准入条件。
 func IsOpenCodeGoAccount(account *Account) bool {
 	if account == nil || !account.IsOpenAIApiKey() {
@@ -121,7 +125,7 @@ func IsOpenCodeGoAccount(account *Account) bool {
 	}
 	// GetOpenAIBaseURL 默认返回 https://api.openai.com（官方 OpenAI），
 	// 这不是 OpenCode，必须排除。
-	return isOpenCodeGoUsageURL(base)
+	return isOpenCodeGoBaseURL(base)
 }
 
 // openCodeGoUsageFromExtra 读出已存的用量快照；没有则返回 nil。

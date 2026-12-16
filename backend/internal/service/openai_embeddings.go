@@ -240,5 +240,5 @@ func firstPositiveGJSONInt(values ...gjson.Result) int {
 }
 
 func buildOpenAIEmbeddingsURL(base string) string {
-	return buildOpenAIEndpointURL(base, "/v1/embeddings")
+	return buildOpenAIInferenceEndpointURL(base, "/v1/embeddings")
 }

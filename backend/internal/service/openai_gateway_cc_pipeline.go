@@ -226,7 +226,7 @@ func (s *OpenAIGatewayService) sendCCUpstreamRequest(
 		applyKimiCodingHeaders(upstreamReq.Header, account)
 	}
 
-	// OpenCode 官方主机（含 api-key 账号直连 https://opencode.ai/zen/go）：
+	// OpenCode 官方主机（含 api-key 账号直连 https://opencode.ai/inference/go）：
 	// chat/completions 同样要求 x-opencode-session 与 opencode 客户端 UA。
 	// 是否生效由 targetURL 主机判定，其它主机 no-op。
 	applyOpenCodeUpstreamHeaders(upstreamReq.Header, account, targetURL, openCodeSessionSeedForClientRequest(c, body))

@@ -23,21 +23,21 @@ func openCodeGoTestAccount(baseURL string) *Account {
 func TestIsOpenCodeGoUsageURLAcceptsOnlyTheOfficialEndpoint(t *testing.T) {
 	t.Parallel()
 	ok := []string{
-		"https://opencode.ai/zen/go/v1",
-		"https://opencode.ai/zen/go/v1/",
-		"https://opencode.ai/zen/go/v1/usage",
+		"https://opencode.ai/inference/go/v1",
+		"https://opencode.ai/inference/go/v1/",
+		"https://opencode.ai/inference/go/v1/usage",
 	}
 	for _, raw := range ok {
 		require.True(t, isOpenCodeGoUsageURL(raw), raw)
 	}
 	bad := []string{
-		"", "http://opencode.ai/zen/go/v1", // 非 https
-		"https://opencode.ai/zen/go",                 // 缺 /v1
-		"https://opencode.ai/zen",                    // 缺 /go/v1
-		"https://opencode.ai/zen/go/v1x",             // 仅前缀相同
-		"https://opencode.ai.evil.example/zen/go/v1", // 前缀伪装：会把 key 送到别处
-		"https://evil.example/zen/go/v1",
-		"https://opencode.ai/zen/go/v1/../other",
+		"", "http://opencode.ai/inference/go/v1", // 非 https
+		"https://opencode.ai/inference/go",                 // 缺 /v1
+		"https://opencode.ai/inference",                    // 缺 /go/v1
+		"https://opencode.ai/inference/go/v1x",             // 仅前缀相同
+		"https://opencode.ai.evil.example/inference/go/v1", // 前缀伪装：会把 key 送到别处
+		"https://evil.example/inference/go/v1",
+		"https://opencode.ai/inference/go/v1/../other",
 	}
 	for _, raw := range bad {
 		require.False(t, isOpenCodeGoUsageURL(raw), raw)
@@ -46,11 +46,12 @@ func TestIsOpenCodeGoUsageURLAcceptsOnlyTheOfficialEndpoint(t *testing.T) {
 
 func TestIsOpenCodeGoAccountRequiresApiKeyAndOfficialBaseURL(t *testing.T) {
 	t.Parallel()
-	require.True(t, IsOpenCodeGoAccount(openCodeGoTestAccount("https://opencode.ai/zen/go/v1")))
+	require.True(t, IsOpenCodeGoAccount(openCodeGoTestAccount("https://opencode.ai/inference/go/v1")))
+	require.True(t, IsOpenCodeGoAccount(openCodeGoTestAccount("https://opencode.ai/zen/go/v1")), "保留旧配置并自动改道")
 	// 默认 OpenAI 官方地址不是 OpenCode
 	require.False(t, IsOpenCodeGoAccount(openCodeGoTestAccount("")))
 	// OAuth 账号不适用（用量端点是给 API key 的）
-	oauth := openCodeGoTestAccount("https://opencode.ai/zen/go/v1")
+	oauth := openCodeGoTestAccount("https://opencode.ai/inference/go/v1")
 	oauth.Type = AccountTypeOAuth
 	require.False(t, IsOpenCodeGoAccount(oauth))
 	// 别的中继地址不适用
@@ -104,7 +105,7 @@ func TestFetchOpenCodeGoUsagePersistsWindowsWithoutTheKey(t *testing.T) {
 	require.Empty(t, got.Error)
 
 	// 请求形状
-	require.Equal(t, openCodeGoUsageURL, upstream.lastReq.URL.String())
+	require.Equal(t, "https://opencode.ai/inference/go/v1/usage", upstream.lastReq.URL.String())
 	require.Equal(t, "Bearer sk-opencode-go-test-key", upstream.lastReq.Header.Get("Authorization"))
 	require.Equal(t, http.MethodGet, upstream.lastReq.Method)
 
@@ -152,7 +153,7 @@ func TestFetchOpenCodeGoUsageSkipsUnrelatedAccounts(t *testing.T) {
 	upstream := &httpUpstreamRecorder{resp: &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{}`))}}
 	svc := &OpenAIGatewayService{httpUpstream: upstream}
 
-	for _, base := range []string{"", "https://relay.example.com/v1", "https://opencode.ai/zen/go/v1x"} {
+	for _, base := range []string{"", "https://relay.example.com/v1", "https://opencode.ai/inference/go/v1x"} {
 		acc := openCodeGoTestAccount(base)
 		_, err := svc.FetchOpenCodeGoUsage(context.Background(), acc)
 		require.ErrorIs(t, err, ErrOpenCodeGoUsageNotApplicable, base)

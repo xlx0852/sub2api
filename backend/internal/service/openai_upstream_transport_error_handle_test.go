@@ -186,7 +186,7 @@ func TestHandleOpenAIUpstreamTransportError_DeadlineExceeded_StillFailsOver(t *t
 func TestForwardAsRawChatCompletions_TransportErrorFailsOver(t *testing.T) {
 	repo := &openaiTransportAccountRepoStub{}
 	upstream := &failingOpenAIHTTPUpstream{
-		err: errors.New(`Post "https://opencode.ai/zen/v1/chat/completions": EOF`),
+		err: errors.New(`Post "https://opencode.ai/inference/openai/v1/chat/completions": EOF`),
 	}
 	svc := &OpenAIGatewayService{
 		accountRepo:  repo,

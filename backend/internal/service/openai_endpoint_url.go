@@ -6,7 +6,24 @@ import (
 )
 
 func buildOpenAIEndpointURL(base string, endpoint string) string {
+	return buildOpenAIEndpointURLWithOpenCodePrefix(base, endpoint, false)
+}
+
+// buildOpenAIInferenceEndpointURL builds endpoints from an OpenAI-compatible
+// inference API. OpenCode serves those endpoints below /openai/v1, while its
+// model list stays at /v1/models; the former gets the extra /openai segment.
+func buildOpenAIInferenceEndpointURL(base string, endpoint string) string {
+	return buildOpenAIEndpointURLWithOpenCodePrefix(base, endpoint, true)
+}
+
+func buildOpenAIEndpointURLWithOpenCodePrefix(base string, endpoint string, openAIInference bool) string {
 	normalized := strings.TrimRight(strings.TrimSpace(base), "/")
+	if canonical, ok := normalizeOpenCodeBaseURL(normalized); ok {
+		normalized = canonical
+		if openAIInference {
+			normalized += "/openai"
+		}
+	}
 	endpoint = "/" + strings.TrimLeft(strings.TrimSpace(endpoint), "/")
 	relative := strings.TrimPrefix(endpoint, "/v1")
 	if strings.HasSuffix(normalized, endpoint) || strings.HasSuffix(normalized, relative) {
@@ -19,7 +36,7 @@ func buildOpenAIEndpointURL(base string, endpoint string) string {
 }
 
 func buildOpenAIResponsesInputTokensURL(base string) string {
-	return buildOpenAIEndpointURL(base, "/v1/responses/input_tokens")
+	return buildOpenAIInferenceEndpointURL(base, "/v1/responses/input_tokens")
 }
 
 func openAIBaseURLHasVersionSuffix(raw string) bool {

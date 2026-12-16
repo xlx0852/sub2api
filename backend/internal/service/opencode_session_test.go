@@ -11,10 +11,10 @@ import (
 
 func TestIsOfficialOpenCodeHost(t *testing.T) {
 	t.Parallel()
-	require.True(t, isOfficialOpenCodeHost("https://opencode.ai/zen/go/v1/responses"))
+	require.True(t, isOfficialOpenCodeHost("https://opencode.ai/inference/go/v1/responses"))
 	require.True(t, isOfficialOpenCodeHost("https://opencode.ai/anything"))
 	// 只比主机名：伪装的子域必须被排除
-	require.False(t, isOfficialOpenCodeHost("https://opencode.ai.evil.example/zen/go/v1"))
+	require.False(t, isOfficialOpenCodeHost("https://opencode.ai.evil.example/inference/go/v1"))
 	require.False(t, isOfficialOpenCodeHost("http://opencode.ai/zen/go/v1"))
 	require.False(t, isOfficialOpenCodeHost(""))
 }
@@ -22,10 +22,10 @@ func TestIsOfficialOpenCodeHost(t *testing.T) {
 // OpenCode Go 要求：官方主机必定要带 session 头；非官方主机不能被塞进去。
 func TestApplyOpenCodeUpstreamHeadersOnOfficialHost(t *testing.T) {
 	t.Parallel()
-	acc := openCodeGoTestAccount("https://opencode.ai/zen/go/v1")
+	acc := openCodeGoTestAccount("https://opencode.ai/inference/go/v1")
 
 	h := http.Header{}
-	applyOpenCodeUpstreamHeaders(h, acc, "https://opencode.ai/zen/go/v1/responses", "")
+	applyOpenCodeUpstreamHeaders(h, acc, "https://opencode.ai/inference/go/v1/responses", "")
 
 	require.NotEmpty(t, h.Get(openCodeSessionHeader), "官方主机必须带上 x-opencode-session")
 	require.Equal(t, openCodeUpstreamUserAgent, h.Get("user-agent"),
@@ -38,7 +38,7 @@ func TestApplyOpenCodeUpstreamHeadersSkipsOtherHosts(t *testing.T) {
 	acc := openCodeGoTestAccount("https://relay.example.com/v1") // 非 OpenCode 账号
 	for _, target := range []string{
 		"https://relay.example.com/v1/responses",
-		"https://opencode.ai.evil.example/zen/go/v1/responses",
+		"https://opencode.ai.evil.example/inference/go/v1/responses",
 		"https://api.openai.com/v1/responses",
 	} {
 		h := http.Header{}
@@ -65,22 +65,22 @@ func TestOpenCodeSessionValueIsStableForTheSameSeed(t *testing.T) {
 // 客户端自带且合法 → 原样沿用；非法（超长/含奇怪字符）→ 不反射给上游，改用派生值。
 func TestApplyOpenCodeUpstreamHeadersPrefersSanitizedClientValue(t *testing.T) {
 	t.Parallel()
-	acc := openCodeGoTestAccount("https://opencode.ai/zen/go/v1")
+	acc := openCodeGoTestAccount("https://opencode.ai/inference/go/v1")
 
 	sent := http.Header{}
 	sent.Set(openCodeSessionHeader, "client-provided-session-1")
-	applyOpenCodeUpstreamHeaders(sent, acc, "https://opencode.ai/zen/go/v1/responses", "seed-ignored")
+	applyOpenCodeUpstreamHeaders(sent, acc, "https://opencode.ai/inference/go/v1/responses", "seed-ignored")
 	require.Equal(t, "client-provided-session-1", sent.Get(openCodeSessionHeader))
 
 	bad := http.Header{}
 	bad.Set(openCodeSessionHeader, "bad value with spaces and \n newline")
-	applyOpenCodeUpstreamHeaders(bad, acc, "https://opencode.ai/zen/go/v1/responses", "seed-used")
+	applyOpenCodeUpstreamHeaders(bad, acc, "https://opencode.ai/inference/go/v1/responses", "seed-used")
 	require.NotContains(t, bad.Get(openCodeSessionHeader), " ")
 	require.Equal(t, openCodeSessionValue("seed-used"), bad.Get(openCodeSessionHeader))
 
 	// 既没有合法自带值、也没有种子 → 仍要有值（否则上游 MissingSessionID）
 	bare := http.Header{}
-	applyOpenCodeUpstreamHeaders(bare, acc, "https://opencode.ai/zen/go/v1/responses", "")
+	applyOpenCodeUpstreamHeaders(bare, acc, "https://opencode.ai/inference/go/v1/responses", "")
 	require.NotEmpty(t, bare.Get(openCodeSessionHeader))
 }
 

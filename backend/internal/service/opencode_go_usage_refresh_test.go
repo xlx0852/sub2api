@@ -15,7 +15,7 @@ import (
 
 func openCodeGoAccountWithSnapshot(t *testing.T, fetchedAt time.Time, errText string) *Account {
 	t.Helper()
-	acc := openCodeGoTestAccount("https://opencode.ai/zen/go/v1")
+	acc := openCodeGoTestAccount("https://opencode.ai/inference/go/v1")
 	snapshot := OpenCodeGoUsage{FetchedAt: fetchedAt, Error: errText}
 	raw, err := json.Marshal(snapshot)
 	require.NoError(t, err)
@@ -29,7 +29,7 @@ func TestOpenCodeGoUsageNeedsRefresh(t *testing.T) {
 	stale := openCodeGoUsageStaleAfter
 
 	// 没有快照 → 需要
-	require.True(t, openCodeGoUsageNeedsRefresh(openCodeGoTestAccount("https://opencode.ai/zen/go/v1"), now, stale))
+	require.True(t, openCodeGoUsageNeedsRefresh(openCodeGoTestAccount("https://opencode.ai/inference/go/v1"), now, stale))
 	// 刚查过 → 不需要
 	require.False(t, openCodeGoUsageNeedsRefresh(openCodeGoAccountWithSnapshot(t, now.Add(-2*time.Minute), ""), now, stale))
 	// 超过阈值 → 需要
@@ -45,12 +45,12 @@ func TestOpenCodeGoUsageNeedsRefresh(t *testing.T) {
 
 // 扫描必须只碰 OpenCode Go 账号：判定错了就会把别家的 key 发给 opencode.ai。
 func TestRefreshOpenCodeGoUsageOnlyTouchesMatchingAccounts(t *testing.T) {
-	opencode := openCodeGoTestAccount("https://opencode.ai/zen/go/v1")
+	opencode := openCodeGoTestAccount("https://opencode.ai/inference/go/v1")
 	opencode.ID = 1
 	relay := openCodeGoTestAccount("https://relay.example.com/v1")
 	relay.ID = 2
 	relay.Credentials["api_key"] = "sk-relay-should-never-be-sent"
-	oauth := openCodeGoTestAccount("https://opencode.ai/zen/go/v1")
+	oauth := openCodeGoTestAccount("https://opencode.ai/inference/go/v1")
 	oauth.ID = 3
 	oauth.Type = AccountTypeOAuth
 
