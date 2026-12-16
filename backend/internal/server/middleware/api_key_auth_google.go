@@ -13,10 +13,6 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// APIKeyAuthGoogle is a Google-style error wrapper for API key auth.
-func APIKeyAuthGoogle(apiKeyService *service.APIKeyService, cfg *config.Config) gin.HandlerFunc {
-	return APIKeyAuthWithSubscriptionGoogle(apiKeyService, cfg)
-}
 
 // APIKeyAuthWithSubscriptionGoogle keeps its historical name/signature for route compatibility,
 // but user subscription quota billing has retired and all requests use balance enforcement.
