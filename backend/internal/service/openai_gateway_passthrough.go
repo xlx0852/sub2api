@@ -600,7 +600,7 @@ func (s *OpenAIGatewayService) buildUpstreamRequestOpenAIPassthrough(
 	// OpenCode 官方主机同样可能由 api-key 账号承载（base_url=https://opencode.ai/zen/go），
 	// 因此不能只在 OAuth 分支里写会话头与 UA；是否生效由 openCodeRequiresSessionHeader
 	// 按目标主机判定，其它主机 no-op。
-	applyOpenCodeUpstreamHeaders(req.Header, account, targetURL, openCodeSessionSeedForRequest(req.Header, body))
+	applyOpenCodeUpstreamHeaders(req.Header, account, targetURL, openCodeSessionSeedForClientRequest(c, body))
 
 	if req.Header.Get("content-type") == "" {
 		req.Header.Set("content-type", "application/json")

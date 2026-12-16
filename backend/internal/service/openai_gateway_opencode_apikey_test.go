@@ -2,6 +2,7 @@ package service
 
 import (
 	"bytes"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -159,4 +160,70 @@ func TestBuildUpstreamRequestOpenCodeHeaderOverridesStillApply(t *testing.T) {
 	req, err := svc.buildUpstreamRequest(c.Request.Context(), c, account, []byte(`{"model":"deepseek-v4.1-flash"}`), "sk-test", true, "", false)
 	require.NoError(t, err)
 	require.Equal(t, "sub2api-oc-anthropic", headerValueFold(req.Header, openCodeSessionHeader))
+}
+
+// DeepSeek 经账号 153 的线上路径：base_url=https://opencode.ai/zen/go（无 /v1），
+// 因此 IsOpenCodeGoAccount 为 false，/responses 请求走 buildUpstreamRequest 直达
+// 上游 /v1/responses。客户端会话头 x-session-id 不在 openaiAllowedHeaders 白名单里，
+// 出站 req.Header 看不到；此前种子为空 → 每个请求随机 UUID → prompt cache 每轮换桶
+// （2026-12-15 线上事故）。回归：同一对话两轮必须发同一个 x-opencode-session。
+func TestForwardOpenCodeDeepSeekResponsesPathKeepsSessionStableAcrossTurns(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	account := openCodeAPIKeyAccount("https://opencode.ai/zen/go")
+	svc := &OpenAIGatewayService{
+		cfg: &config.Config{Security: config.SecurityConfig{
+			URLAllowlist: config.URLAllowlistConfig{Enabled: false, AllowInsecureHTTP: true},
+		}},
+	}
+
+	makeResp := func() *http.Response {
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     http.Header{"Content-Type": []string{"application/json"}, "x-request-id": []string{"rid_oc"}},
+			Body: io.NopCloser(strings.NewReader(
+				`{"id":"resp_oc","object":"response","model":"deepseek-v4.1-flash","status":"completed","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"ok"}],"status":"completed"}],"usage":{"input_tokens":3,"output_tokens":2,"total_tokens":5}}`,
+			)),
+		}
+	}
+
+	runTurn := func(upstream *httpUpstreamRecorder, body string, sessionHeader string) {
+		t.Helper()
+		upstream.resp = makeResp()
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", bytes.NewReader([]byte(body)))
+		c.Request.Header.Set("Content-Type", "application/json")
+		if sessionHeader != "" {
+			c.Request.Header.Set("x-session-id", sessionHeader)
+		}
+		_, err := svc.Forward(httptest.NewRequest(http.MethodPost, "/v1/responses", bytes.NewReader([]byte(body))).Context(), c, account, []byte(body))
+		require.NoError(t, err)
+	}
+
+	// 带 ZCode 会话头：两轮同一会话，x-opencode-session 必须一致。
+	upstream := &httpUpstreamRecorder{}
+	svc.httpUpstream = upstream
+	runTurn(upstream, `{"model":"deepseek-v4.1-flash","input":"hello","stream":false}`, "sess_zcode_conv_1")
+	runTurn(upstream, `{"model":"deepseek-v4.1-flash","input":[{"role":"user","content":"hello"},{"role":"assistant","content":"ok"},{"role":"user","content":"next"}],"stream":false}`, "sess_zcode_conv_1")
+	require.Len(t, upstream.requests, 2)
+	firstSession := headerValueFold(upstream.requests[0].Header, openCodeSessionHeader)
+	secondSession := headerValueFold(upstream.requests[1].Header, openCodeSessionHeader)
+	require.NotEmpty(t, firstSession)
+	require.Equal(t, "sess_zcode_conv_1", firstSession, "ZCode x-session-id 应作为上游会话标识")
+	require.Equal(t, firstSession, secondSession, "同一会话两轮必须复用同一个 x-opencode-session")
+	require.Equal(t, "https://opencode.ai/zen/go/v1/responses", upstream.requests[0].URL.String())
+	require.Equal(t, openCodeUpstreamUserAgent, headerValueFold(upstream.requests[0].Header, "user-agent"))
+
+	// 没有显式会话头时，靠请求内容派生稳定种子，也不能退化成随机 UUID。
+	upstreamNoHeader := &httpUpstreamRecorder{}
+	svc.httpUpstream = upstreamNoHeader
+	runTurn(upstreamNoHeader, `{"model":"deepseek-v4.1-flash","input":[{"role":"user","content":"same conversation"}],"stream":false}`, "")
+	runTurn(upstreamNoHeader, `{"model":"deepseek-v4.1-flash","input":[{"role":"user","content":"same conversation"},{"role":"assistant","content":"ok"},{"role":"user","content":"follow up"}],"stream":false}`, "")
+	require.Len(t, upstreamNoHeader.requests, 2)
+	s1 := headerValueFold(upstreamNoHeader.requests[0].Header, openCodeSessionHeader)
+	s2 := headerValueFold(upstreamNoHeader.requests[1].Header, openCodeSessionHeader)
+	require.NotEmpty(t, s1)
+	require.Equal(t, s1, s2, "无会话头时内容种子也必须跨轮稳定")
+	require.NotEqual(t, firstSession, s1)
 }

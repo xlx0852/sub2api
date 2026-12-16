@@ -2,8 +2,10 @@ package service
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"testing"
 
+	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 )
 
@@ -110,4 +112,52 @@ func TestOpenCodeGoProtocolDefaults(t *testing.T) {
 	for _, model := range []string{"gpt-5.6-luna", "grok-4.7", "muse-spark-1.3-contributor"} {
 		require.False(t, openCodeGoUsesChatCompletions(model), model)
 	}
+}
+
+func TestOpenCodeSessionSeedRecognizesZCodeSessionIDHeader(t *testing.T) {
+	t.Parallel()
+	h := http.Header{}
+	h.Set("x-session-id", "sess_01a0c48d57107c039065ced0ad8c374f")
+	require.Equal(t, "sess_01a0c48d57107c039065ced0ad8c374f", openCodeSessionSeedForRequest(h, nil))
+}
+
+func TestOpenCodeSessionSeedForClientRequestUsesClientHeadersWhenUpstreamHeadersAreFiltered(t *testing.T) {
+	t.Parallel()
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest(http.MethodPost, "/responses", nil)
+	c.Request.Header.Set("x-session-id", "sess_zcode_session")
+
+	// CC 出站头只有白名单字段（没有会话头）；种子仍必须从客户端原始请求头取到。
+	body := []byte(`{"model":"deepseek-v4.1-flash","messages":[{"role":"user","content":"hello"}]}`)
+	require.Equal(t, "sess_zcode_session", openCodeSessionSeedForClientRequest(c, body))
+}
+
+func TestOpenCodeSessionSeedForClientRequestStableAcrossTurnsWithoutSessionHeader(t *testing.T) {
+	t.Parallel()
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest(http.MethodPost, "/responses", nil)
+
+	turn1 := []byte(`{"model":"deepseek-v4.1-flash","messages":[{"role":"system","content":"You are a coding agent."},{"role":"user","content":"fix the bug"}]}`)
+	turn2 := []byte(`{"model":"deepseek-v4.1-flash","messages":[{"role":"system","content":"You are a coding agent."},{"role":"user","content":"fix the bug"},{"role":"assistant","content":"done"},{"role":"user","content":"add tests"}]}`)
+
+	s1 := openCodeSessionSeedForClientRequest(c, turn1)
+	s2 := openCodeSessionSeedForClientRequest(c, turn2)
+	require.NotEmpty(t, s1)
+	require.Equal(t, s1, s2, "同一对话后续轮次必须得到同一会话种子")
+	require.Equal(t, openCodeSessionValue(s1), openCodeSessionValue(s2))
+	require.NotContains(t, openCodeSessionValue(s1), " ", "派生 session 值必须能作为上游头值")
+}
+
+func TestOpenCodeSessionValueHashesNonSanitizableSeedDeterministically(t *testing.T) {
+	t.Parallel()
+	seed := "compat_cs_model=deepseek-v4.1-flash|first_user=hello world"
+	a := openCodeSessionValue(seed)
+	b := openCodeSessionValue(seed)
+	other := openCodeSessionValue("compat_cs_model=deepseek-v4.1-flash|first_user=other")
+	require.NotEmpty(t, a)
+	require.Equal(t, a, b, "非空但含非法字符的种子不能退化成随机 UUID")
+	require.NotEqual(t, a, other)
+	require.Equal(t, a, sanitizeOpenCodeSessionID(a))
 }

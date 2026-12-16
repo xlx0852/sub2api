@@ -83,7 +83,7 @@ func (s *OpenAIGatewayService) ForwardEmbeddings(
 	}
 
 	// OpenCode 官方主机的会话头与 UA（api-key 账号同样适用；其它主机 no-op）。
-	applyOpenCodeUpstreamHeaders(upstreamReq.Header, account, targetURL, openCodeSessionSeedForRequest(upstreamReq.Header, upstreamBody))
+	applyOpenCodeUpstreamHeaders(upstreamReq.Header, account, targetURL, openCodeSessionSeedForClientRequest(c, upstreamBody))
 
 	// 账号级请求头覆写（仅 openai api_key 账号启用时生效）
 	account.ApplyHeaderOverrides(upstreamReq.Header)

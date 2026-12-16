@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/tidwall/gjson"
 )
@@ -71,20 +72,71 @@ func sanitizeOpenCodeSessionID(raw string) string {
 	return raw
 }
 
-// openCodeSessionSeedForRequest 从入站头/体里挑一个**稳定**的会话标识作种子。
-// 稳定性是关键：同一会话每一轮必须得到同一个 session 值，否则上游 prompt cache 持续 miss。
-func openCodeSessionSeedForRequest(headers http.Header, body []byte) string {
-	if headers != nil {
-		for _, key := range []string{openCodeSessionHeader, "session-id", "thread-id", "x-client-request-id"} {
-			if v := sanitizeOpenCodeSessionID(headers.Get(key)); v != "" {
-				return v
+// openCodeSessionHeaderValue 按大小写不敏感方式取第一个合法的会话头值。
+// net/http 会把入站头规范化为 CanonicalMIMEHeaderKey；测试或中间层手工构造的
+// Header map 可能保留小写键，因此这里用 EqualFold 兜底，避免漏掉客户端会话。
+func openCodeSessionHeaderValue(headers http.Header, keys ...string) string {
+	if headers == nil {
+		return ""
+	}
+	for _, key := range keys {
+		for name, values := range headers {
+			if !strings.EqualFold(name, key) {
+				continue
+			}
+			for _, value := range values {
+				if v := sanitizeOpenCodeSessionID(value); v != "" {
+					return v
+				}
 			}
 		}
+	}
+	return ""
+}
+
+// openCodeSessionSeedForRequest 从入站头/体里挑一个**稳定**的会话标识作种子。
+// 稳定性是关键：同一会话每一轮必须得到同一个 session 值，否则上游 prompt cache 持续 miss。
+//
+// 头优先级：x-opencode-session（客户端已按上游约定携带）> x-session-id（ZCode 等
+// 客户端）> session-id/thread-id/conversation_id（Codex 等）> x-client-request-id；
+// 之后再看 body 里的 prompt_cache_key。
+func openCodeSessionSeedForRequest(headers http.Header, body []byte) string {
+	if v := openCodeSessionHeaderValue(headers,
+		openCodeSessionHeader,
+		"x-session-id",
+		"session-id",
+		"session_id",
+		"thread-id",
+		"thread_id",
+		"conversation_id",
+		"x-client-request-id",
+	); v != "" {
+		return v
 	}
 	if len(body) > 0 {
 		if v := sanitizeOpenCodeSessionID(gjson.GetBytes(body, "prompt_cache_key").String()); v != "" {
 			return v
 		}
+	}
+	return ""
+}
+
+// openCodeSessionSeedForClientRequest 从**客户端原始请求**推导稳定的会话种子。
+//
+// 不能只看出站 req.Header：CC 直转/回退路径的出站头只保留极小白名单
+// （accept-language、user-agent），客户端会话头在过滤时已丢失；Responses→Chat
+// 转换还会丢掉 prompt_cache_key。因此这里改用原始 gin 请求头，并在都缺失时
+// 用请求内容生成稳定种子（同一对话后续轮次不变），而不是每次退化成随机 UUID。
+func openCodeSessionSeedForClientRequest(c *gin.Context, body []byte) string {
+	var headers http.Header
+	if c != nil && c.Request != nil {
+		headers = c.Request.Header
+	}
+	if seed := openCodeSessionSeedForRequest(headers, body); seed != "" {
+		return seed
+	}
+	if contentSeed := deriveOpenAIContentSessionSeed(body); contentSeed != "" {
+		return contentSeed
 	}
 	return ""
 }
@@ -115,8 +167,14 @@ func openCodeGoUsesChatCompletions(model string) bool {
 // 反而丢失连续性；而每轮换一个随机值会持续 miss（上游注释明确警告过这一点）。
 // 只有拿不到任何稳定标识（例如后台探测没有客户端会话）时才退一次性 UUID。
 func openCodeSessionValue(seed string) string {
-	if seed = sanitizeOpenCodeSessionID(seed); seed != "" {
-		return seed
+	if clean := sanitizeOpenCodeSessionID(seed); clean != "" {
+		return clean
+	}
+	// 非空但含非法字符的种子（例如从请求内容派生的种子、带空格/换行的字符串）
+	// 也必须得到确定性值：绝不能把"有种子但格式不合法"退化成每次随机 UUID，
+	// 否则上游缓存命中会再次被彻底打散。
+	if trimmed := strings.TrimSpace(seed); trimmed != "" {
+		return "oc-" + generateSessionUUID(trimmed)
 	}
 	return uuid.NewString()
 }

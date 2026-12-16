@@ -229,7 +229,7 @@ func (s *OpenAIGatewayService) sendCCUpstreamRequest(
 	// OpenCode 官方主机（含 api-key 账号直连 https://opencode.ai/zen/go）：
 	// chat/completions 同样要求 x-opencode-session 与 opencode 客户端 UA。
 	// 是否生效由 targetURL 主机判定，其它主机 no-op。
-	applyOpenCodeUpstreamHeaders(upstreamReq.Header, account, targetURL, openCodeSessionSeedForRequest(upstreamReq.Header, body))
+	applyOpenCodeUpstreamHeaders(upstreamReq.Header, account, targetURL, openCodeSessionSeedForClientRequest(c, body))
 
 	// 账号级请求头覆写（OpenAI/Anthropic api_key + Grok api_key/oauth）
 	account.ApplyHeaderOverrides(upstreamReq.Header)

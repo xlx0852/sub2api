@@ -400,7 +400,7 @@ func (s *OpenAIGatewayService) buildUpstreamRequest(ctx context.Context, c *gin.
 	// 分支里调用，导致 apikey 账号每个推理请求都被上游 400 MissingSessionID。
 	// 是否真的写头由 openCodeRequiresSessionHeader 按「账号是 OpenCode Go 或
 	// 目标主机是官方 opencode.ai」判定，其它主机是 no-op。
-	applyOpenCodeUpstreamHeaders(req.Header, account, targetURL, openCodeSessionSeedForRequest(req.Header, body))
+	applyOpenCodeUpstreamHeaders(req.Header, account, targetURL, openCodeSessionSeedForClientRequest(c, body))
 
 	// Ensure required headers exist
 	if req.Header.Get("content-type") == "" {
