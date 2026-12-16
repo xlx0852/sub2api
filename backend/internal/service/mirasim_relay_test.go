@@ -20,17 +20,15 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"github.com/stretchr/testify/require"
+	"golang.org/x/crypto/chacha20poly1305"
+	"golang.org/x/crypto/hkdf"
 	"io"
 	"net/http"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
-
-	"github.com/Wei-Shaw/sub2api/internal/domain"
-	"github.com/stretchr/testify/require"
-	"golang.org/x/crypto/chacha20poly1305"
-	"golang.org/x/crypto/hkdf"
 )
 
 type mirasimRelayUpstreamFake struct {
@@ -80,10 +78,6 @@ func (u *mirasimRelayUpstreamFake) Do(req *http.Request, proxyURL string, accoun
 		Header:     make(http.Header),
 		Body:       io.NopCloser(strings.NewReader(payload)),
 	}, nil
-}
-
-func (u *mirasimRelayUpstreamFake) DoWithTLS(req *http.Request, proxyURL string, accountID int64, concurrency int, _ *domain.TLSFingerprintRuntimeProfile) (*http.Response, error) {
-	return u.Do(req, proxyURL, accountID, concurrency)
 }
 
 func (u *mirasimRelayUpstreamFake) snapshot() []mirasimRecordedRequest {

@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
-	"github.com/Wei-Shaw/sub2api/internal/domain"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 )
@@ -101,11 +100,6 @@ type ccRecordingUpstream struct {
 }
 
 func (u *ccRecordingUpstream) Do(req *http.Request, _ string, _ int64, _ int) (*http.Response, error) {
-	u.requests = append(u.requests, req)
-	return u.resp, nil
-}
-
-func (u *ccRecordingUpstream) DoWithTLS(req *http.Request, _ string, _ int64, _ int, _ *domain.TLSFingerprintRuntimeProfile) (*http.Response, error) {
 	u.requests = append(u.requests, req)
 	return u.resp, nil
 }

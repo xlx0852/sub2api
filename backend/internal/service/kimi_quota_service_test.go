@@ -12,7 +12,6 @@ import (
 	"time"
 
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
-	"github.com/Wei-Shaw/sub2api/internal/pkg/tlsfingerprint"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/usagestats"
 	"github.com/stretchr/testify/require"
 )
@@ -159,10 +158,6 @@ func (r *kimiQuotaHTTPRecorder) Do(req *http.Request, _ string, _ int64, account
 	response := r.responses[0]
 	r.responses = r.responses[1:]
 	return response, nil
-}
-
-func (r *kimiQuotaHTTPRecorder) DoWithTLS(req *http.Request, proxyURL string, accountID int64, accountConcurrency int, _ *tlsfingerprint.Profile) (*http.Response, error) {
-	return r.Do(req, proxyURL, accountID, accountConcurrency)
 }
 
 func (p *kimiQuotaTokenProviderStub) GetAccessToken(context.Context, *Account) (string, error) {

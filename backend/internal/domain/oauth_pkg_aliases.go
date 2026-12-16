@@ -3,7 +3,6 @@ package domain
 import (
 	"github.com/Wei-Shaw/sub2api/internal/pkg/kimi"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/openai"
-	"github.com/Wei-Shaw/sub2api/internal/pkg/tlsfingerprint"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/xai"
 )
 
@@ -21,5 +20,3 @@ type GrokDeviceTokenResponse = xai.DeviceTokenResponse
 type KimiDeviceCodeResponse = kimi.DeviceCodeResponse
 type KimiOAuthClientTokenResponse = kimi.TokenResponse
 type KimiDeviceHeaders = kimi.DeviceHeaders
-
-type TLSFingerprintRuntimeProfile = tlsfingerprint.Profile

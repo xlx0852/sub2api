@@ -359,8 +359,7 @@ func logSchedulingAccountDetails(ctx context.Context, accounts []Account) {
 			"name", account.Name,
 			"platform", account.Platform,
 			"type", account.Type,
-			"status", account.Status,
-			"tls_fingerprint", account.IsTLSFingerprintEnabled())
+			"status", account.Status)
 	}
 }
 

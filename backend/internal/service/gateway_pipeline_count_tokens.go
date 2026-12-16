@@ -166,7 +166,7 @@ func (s *GatewayService) forwardClaudeCountTokensTransport(ex *pipeline.Exchange
 		}
 	}
 
-	resp, err := s.httpUpstream.DoWithTLS(upstreamReq, st.proxyURL, account.ID, account.Concurrency, s.tlsFPProfileService.ResolveTLSProfile(account))
+	resp, err := s.httpUpstream.Do(upstreamReq, st.proxyURL, account.ID, account.Concurrency)
 	if err != nil {
 		setOpsUpstreamError(c, 0, sanitizeUpstreamErrorMessage(err.Error()), "")
 		s.countTokensError(c, http.StatusBadGateway, "upstream_error", "Request failed")
@@ -191,7 +191,7 @@ func (s *GatewayService) forwardClaudeCountTokensTransport(ex *pipeline.Exchange
 		filteredBody := FilterThinkingBlocksForRetry(st.body, st.reqModel)
 		retryReq, retryWireBody, buildErr := s.buildCountTokensRequest(ctx, c, account, filteredBody, token, tokenType, st.reqModel, st.shouldMimicClaudeCode)
 		if buildErr == nil {
-			retryResp, retryErr := s.httpUpstream.DoWithTLS(retryReq, st.proxyURL, account.ID, account.Concurrency, s.tlsFPProfileService.ResolveTLSProfile(account))
+			retryResp, retryErr := s.httpUpstream.Do(retryReq, st.proxyURL, account.ID, account.Concurrency)
 			if retryErr == nil {
 				if retryResp.StatusCode < 400 {
 					st.acceptedWireBody = retryWireBody

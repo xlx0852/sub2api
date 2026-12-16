@@ -312,7 +312,6 @@ type AccountUsageService struct {
 	quotaWindowLedger      *QuotaWindowLedger
 	cache                  *UsageCache
 	identityCache          IdentityCache
-	tlsFPProfileService    *TLSFingerprintProfileService
 	agentIdentityTaskMu    sync.Mutex
 	grokSnapshotMu         sync.Mutex
 	agentIdentityWS        agentIdentityWSConnectionInvalidator
@@ -335,18 +334,16 @@ func NewAccountUsageService(
 	openAIQuotaService *OpenAIQuotaService,
 	cache *UsageCache,
 	identityCache IdentityCache,
-	tlsFPProfileService *TLSFingerprintProfileService,
 ) *AccountUsageService {
 	return &AccountUsageService{
-		accountRepo:         accountRepo,
-		usageLogRepo:        usageLogRepo,
-		usageFetcher:        usageFetcher,
-		geminiQuotaService:  geminiQuotaService,
-		grokQuotaFetcher:    grokQuotaFetcher,
-		openAIQuotaService:  openAIQuotaService,
-		cache:               cache,
-		identityCache:       identityCache,
-		tlsFPProfileService: tlsFPProfileService,
+		accountRepo:        accountRepo,
+		usageLogRepo:       usageLogRepo,
+		usageFetcher:       usageFetcher,
+		geminiQuotaService: geminiQuotaService,
+		grokQuotaFetcher:   grokQuotaFetcher,
+		openAIQuotaService: openAIQuotaService,
+		cache:              cache,
+		identityCache:      identityCache,
 	}
 }
 
@@ -1996,7 +1993,6 @@ func (s *AccountUsageService) fetchOAuthUsageRaw(ctx context.Context, account *A
 		AccessToken: accessToken,
 		ProxyURL:    proxyURL,
 		AccountID:   account.ID,
-		TLSProfile:  s.tlsFPProfileService.ResolveTLSProfile(account),
 	}
 
 	// 尝试获取缓存的 Fingerprint（包含 User-Agent 等信息）

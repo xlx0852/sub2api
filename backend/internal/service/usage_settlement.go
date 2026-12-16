@@ -148,14 +148,6 @@ func (u *usageSettlementHTTPUpstream) Do(req *http.Request, proxyURL string, acc
 	return response, err
 }
 
-func (u *usageSettlementHTTPUpstream) DoWithTLS(req *http.Request, proxyURL string, accountID int64, accountConcurrency int, profile *domain.TLSFingerprintRuntimeProfile) (*http.Response, error) {
-	response, err := u.next.DoWithTLS(req, proxyURL, accountID, accountConcurrency, profile)
-	if err == nil && response != nil && response.StatusCode >= 200 && response.StatusCode < 300 {
-		notifyUsageSettlementUpstreamAccepted(req.Context())
-	}
-	return response, err
-}
-
 type UsageSettlementStartInput struct {
 	BillingIdentity     string
 	RequestPayloadHash  string

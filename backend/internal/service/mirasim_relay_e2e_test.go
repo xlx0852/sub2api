@@ -50,10 +50,6 @@ func (u *mirasimE2EUpstream) Do(req *http.Request, proxyURL string, accountID in
 	return u.client.Do(req)
 }
 
-func (u *mirasimE2EUpstream) DoWithTLS(req *http.Request, proxyURL string, accountID int64, concurrency int, _ *domain.TLSFingerprintRuntimeProfile) (*http.Response, error) {
-	return u.client.Do(req)
-}
-
 func mirasimE2EReadFile(t *testing.T, key string) string {
 	t.Helper()
 	path := strings.TrimSpace(os.Getenv(key))

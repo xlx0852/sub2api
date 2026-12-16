@@ -153,7 +153,6 @@ func ProvideAccountUsageService(
 	mirasimMetadataService *MirasimMetadataService,
 	cache *UsageCache,
 	identityCache IdentityCache,
-	tlsFPProfileService *TLSFingerprintProfileService,
 	openAIGatewayService *OpenAIGatewayService,
 	quotaWindowLedger *QuotaWindowLedger,
 ) *AccountUsageService {
@@ -166,7 +165,6 @@ func ProvideAccountUsageService(
 		openAIQuotaService,
 		cache,
 		identityCache,
-		tlsFPProfileService,
 	)
 	service.SetKimiQuotaService(kimiQuotaService)
 	service.SetGrokQuotaService(grokQuotaService)
@@ -198,7 +196,6 @@ func ProvideAccountTestService(
 	kimiTokenProvider *KimiTokenProvider,
 	httpUpstream HTTPUpstream,
 	cfg *config.Config,
-	tlsFPProfileService *TLSFingerprintProfileService,
 	openAIGatewayService *OpenAIGatewayService,
 	mirasimMetadataService *MirasimMetadataService,
 	typesafeGatewayService *TypesafeGatewayService,
@@ -210,7 +207,6 @@ func ProvideAccountTestService(
 		kimiTokenProvider,
 		httpUpstream,
 		cfg,
-		tlsFPProfileService,
 		mirasimRegistry,
 	)
 	service.agentIdentityWS = openAIGatewayService
@@ -651,14 +647,14 @@ func ProvideGatewayService(
 	billingService *BillingService, rateLimitService *RateLimitService, billingCacheService *BillingCacheService,
 	identityService *IdentityService, httpUpstream HTTPUpstream, deferredService *DeferredService,
 	digestStore *DigestSessionStore, settingService *SettingService,
-	tlsFPProfileService *TLSFingerprintProfileService, channelService *ChannelService,
+	channelService *ChannelService,
 	resolver *ModelPricingResolver, balanceNotifyService *BalanceNotifyService,
 	userPlatformQuotaRepo UserPlatformQuotaRepository, ttftTracker *AccountTTFTTracker,
 ) *GatewayService {
 	return NewGatewayService(accountRepo, groupRepo, usageLogRepo, usageBillingRepo, userRepo,
 		userGroupRateRepo, cache, cfg, schedulerSnapshot, concurrencyService, billingService, rateLimitService,
 		billingCacheService, identityService, httpUpstream, deferredService, digestStore, settingService,
-		tlsFPProfileService, channelService, resolver, balanceNotifyService, userPlatformQuotaRepo, ttftTracker, mirasimRegistry)
+		channelService, resolver, balanceNotifyService, userPlatformQuotaRepo, ttftTracker, mirasimRegistry)
 }
 
 // ProviderSet is the Wire provider set for all services
@@ -738,7 +734,6 @@ var ProviderSet = wire.NewSet(
 	NewGrokQuotaFetcher,
 	NewUsageCache,
 	NewErrorPassthroughService,
-	NewTLSFingerprintProfileService,
 	NewDigestSessionStore,
 	ProvideIdempotencyCoordinator,
 	ProvideSystemOperationLockService,

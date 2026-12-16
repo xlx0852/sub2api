@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/app/gateway/pipeline"
-	"github.com/Wei-Shaw/sub2api/internal/pkg/tlsfingerprint"
 	"github.com/gin-gonic/gin"
 )
 
@@ -25,7 +24,6 @@ type claudeForwardState struct {
 	token                 string
 	tokenType             string
 	proxyURL              string
-	tlsProfile            *tlsfingerprint.Profile
 	resp                  *http.Response
 	lastWireBody          []byte
 	usage                 *ClaudeUsage

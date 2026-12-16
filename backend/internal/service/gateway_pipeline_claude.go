@@ -196,10 +196,8 @@ func (s *GatewayService) forwardClaudeTransport(ex *pipeline.Exchange) error {
 		}
 	}
 
-	st.tlsProfile = s.tlsFPProfileService.ResolveTLSProfile(account)
-
-	logger.LegacyPrintf("service.gateway", "[Forward] Using account: ID=%d Name=%s Platform=%s Type=%s TLSFingerprint=%v Proxy=%s",
-		account.ID, account.Name, account.Platform, account.Type, st.tlsProfile, st.proxyURL)
+	logger.LegacyPrintf("service.gateway", "[Forward] Using account: ID=%d Name=%s Platform=%s Type=%s Proxy=%s",
+		account.ID, account.Name, account.Platform, account.Type, st.proxyURL)
 
 	var resp *http.Response
 	st.lastWireBody = st.body
@@ -213,7 +211,7 @@ func (s *GatewayService) forwardClaudeTransport(ex *pipeline.Exchange) error {
 		}
 		st.lastWireBody = wireBody
 
-		resp, err = s.httpUpstream.DoWithTLS(upstreamReq, st.proxyURL, account.ID, account.Concurrency, st.tlsProfile)
+		resp, err = s.httpUpstream.Do(upstreamReq, st.proxyURL, account.ID, account.Concurrency)
 		if err != nil {
 			if resp != nil && resp.Body != nil {
 				_ = resp.Body.Close()
@@ -286,7 +284,7 @@ func (s *GatewayService) forwardClaudeTransport(ex *pipeline.Exchange) error {
 					retryReq, retryWireBody, buildErr := s.buildUpstreamRequest(retryCtx, c, account, filteredBody, st.token, st.tokenType, st.reqModel, st.reqStream, st.shouldMimicClaudeCode)
 					releaseRetryCtx()
 					if buildErr == nil {
-						retryResp, retryErr := s.httpUpstream.DoWithTLS(retryReq, st.proxyURL, account.ID, account.Concurrency, st.tlsProfile)
+						retryResp, retryErr := s.httpUpstream.Do(retryReq, st.proxyURL, account.ID, account.Concurrency)
 						if retryErr == nil {
 							if retryResp.StatusCode < 400 {
 								st.lastWireBody = retryWireBody
@@ -326,7 +324,7 @@ func (s *GatewayService) forwardClaudeTransport(ex *pipeline.Exchange) error {
 									retryReq2, retryWireBody2, buildErr2 := s.buildUpstreamRequest(retryCtx2, c, account, filteredBody2, st.token, st.tokenType, st.reqModel, st.reqStream, st.shouldMimicClaudeCode)
 									releaseRetryCtx2()
 									if buildErr2 == nil {
-										retryResp2, retryErr2 := s.httpUpstream.DoWithTLS(retryReq2, st.proxyURL, account.ID, account.Concurrency, st.tlsProfile)
+										retryResp2, retryErr2 := s.httpUpstream.Do(retryReq2, st.proxyURL, account.ID, account.Concurrency)
 										if retryErr2 == nil {
 											if retryResp2.StatusCode < 400 {
 												st.lastWireBody = retryWireBody2
@@ -401,7 +399,7 @@ func (s *GatewayService) forwardClaudeTransport(ex *pipeline.Exchange) error {
 						budgetRetryReq, budgetWireBody, buildErr := s.buildUpstreamRequest(budgetRetryCtx, c, account, rectifiedBody, st.token, st.tokenType, st.reqModel, st.reqStream, st.shouldMimicClaudeCode)
 						releaseBudgetRetryCtx()
 						if buildErr == nil {
-							budgetRetryResp, retryErr := s.httpUpstream.DoWithTLS(budgetRetryReq, st.proxyURL, account.ID, account.Concurrency, st.tlsProfile)
+							budgetRetryResp, retryErr := s.httpUpstream.Do(budgetRetryReq, st.proxyURL, account.ID, account.Concurrency)
 							if retryErr == nil {
 								if budgetRetryResp.StatusCode < 400 {
 									st.lastWireBody = budgetWireBody

@@ -15,14 +15,12 @@ import (
 	"crypto/ecdh"
 	"crypto/rand"
 	"encoding/base64"
+	"github.com/stretchr/testify/require"
 	"io"
 	"net/http"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/Wei-Shaw/sub2api/internal/domain"
-	"github.com/stretchr/testify/require"
 )
 
 // mirasimStatusUpstream 按端点 + 指定状态序列回答，用于 ticket 降级/退避场景。
@@ -63,10 +61,6 @@ func (u *mirasimStatusUpstream) Do(req *http.Request, _ string, _ int64, _ int) 
 		return mirasimJSONResponse(status, payload), nil
 	}
 	return mirasimJSONResponse(http.StatusOK, `{}`), nil
-}
-
-func (u *mirasimStatusUpstream) DoWithTLS(req *http.Request, proxyURL string, accountID int64, concurrency int, _ *domain.TLSFingerprintRuntimeProfile) (*http.Response, error) {
-	return u.Do(req, proxyURL, accountID, concurrency)
 }
 
 func mirasimJSONResponse(status int, payload string) *http.Response {

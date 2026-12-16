@@ -94,7 +94,7 @@ func (s *GatewayService) forwardClaudeAsResponsesTransport(ex *pipeline.Exchange
 		return fmt.Errorf("build upstream request: %w", err)
 	}
 
-	resp, err := s.httpUpstream.DoWithTLS(upstreamReq, st.proxyURL, account.ID, account.Concurrency, s.tlsFPProfileService.ResolveTLSProfile(account))
+	resp, err := s.httpUpstream.Do(upstreamReq, st.proxyURL, account.ID, account.Concurrency)
 	if err != nil {
 		if resp != nil && resp.Body != nil {
 			_ = resp.Body.Close()

@@ -33,10 +33,6 @@ func (u *usageSettlementRecoveryHTTPUpstream) Do(req *http.Request, _ string, _ 
 	return &http.Response{StatusCode: u.status, Body: io.NopCloser(strings.NewReader(u.body)), Header: make(http.Header)}, nil
 }
 
-func (u *usageSettlementRecoveryHTTPUpstream) DoWithTLS(req *http.Request, proxy string, accountID int64, concurrency int, _ *domain.TLSFingerprintRuntimeProfile) (*http.Response, error) {
-	return u.Do(req, proxy, accountID, concurrency)
-}
-
 func TestUsageSettlementRecoveryRetrievesStoredResponseAndHandsOffReady(t *testing.T) {
 	user := &User{ID: 101}
 	apiKey := &APIKey{ID: 102, UserID: user.ID, User: user}

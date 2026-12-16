@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
-	"github.com/Wei-Shaw/sub2api/internal/domain"
 	"github.com/Wei-Shaw/sub2api/internal/ports"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
@@ -26,11 +25,6 @@ type openCodeTestUpstream struct {
 }
 
 func (u *openCodeTestUpstream) Do(_ *http.Request, _ string, _ int64, _ int) (*http.Response, error) {
-	return u.resp, nil
-}
-
-func (u *openCodeTestUpstream) DoWithTLS(req *http.Request, _ string, _ int64, _ int, _ *domain.TLSFingerprintRuntimeProfile) (*http.Response, error) {
-	u.requests = append(u.requests, req)
 	return u.resp, nil
 }
 

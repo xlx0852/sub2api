@@ -19,7 +19,7 @@ internal/domain -> internal/pkg/modelcatalog
 internal/domain -> internal/pkg/openai
 internal/domain -> internal/pkg/pagination
 internal/domain -> internal/pkg/timezone
-internal/domain -> internal/pkg/tlsfingerprint
+
 internal/domain -> internal/pkg/usagestats
 internal/domain -> internal/pkg/xai
 # requesttiming's output snapshot currently uses the domain billing/usage timing DTO;

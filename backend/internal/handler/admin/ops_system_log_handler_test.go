@@ -87,7 +87,7 @@ func TestOpsSystemLogHandler_ListInvalidAPIKeyID(t *testing.T) {
 
 func TestOpsSystemLogHandler_ListMonitoringDisabled(t *testing.T) {
 	svc := service.NewOpsService(nil, nil, &config.Config{
-		Ops: config.OpsConfig{Enabled: false}, }, nil, nil, nil, nil, nil, nil)
+		Ops: config.OpsConfig{Enabled: false}}, nil, nil, nil, nil, nil, nil)
 	h := NewOpsHandler(svc)
 	r := newOpsSystemLogTestRouter(h, false)
 
@@ -220,7 +220,7 @@ func TestOpsSystemLogHandler_CleanupInvalidAPIKeyID(t *testing.T) {
 
 func TestOpsSystemLogHandler_CleanupMonitoringDisabled(t *testing.T) {
 	svc := service.NewOpsService(nil, nil, &config.Config{
-		Ops: config.OpsConfig{Enabled: false}, }, nil, nil, nil, nil, nil, nil)
+		Ops: config.OpsConfig{Enabled: false}}, nil, nil, nil, nil, nil, nil)
 	h := NewOpsHandler(svc)
 	r := newOpsSystemLogTestRouter(h, true)
 
@@ -259,7 +259,7 @@ func TestOpsSystemLogHandler_HealthUnavailableAndMonitoringDisabled(t *testing.T
 	}
 
 	svc := service.NewOpsService(nil, nil, &config.Config{
-		Ops: config.OpsConfig{Enabled: false}, }, nil, nil, nil, nil, nil, nil)
+		Ops: config.OpsConfig{Enabled: false}}, nil, nil, nil, nil, nil, nil)
 	h = NewOpsHandler(svc)
 	r = newOpsSystemLogTestRouter(h, false)
 	w = httptest.NewRecorder()

@@ -21,6 +21,7 @@ import (
 	"crypto/ed25519"
 	"encoding/base64"
 	"fmt"
+	"github.com/stretchr/testify/require"
 	"io"
 	"log/slog"
 	"net/http"
@@ -29,9 +30,6 @@ import (
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/Wei-Shaw/sub2api/internal/domain"
-	"github.com/stretchr/testify/require"
 )
 
 // ---------------------------------------------------------------------------
@@ -107,10 +105,6 @@ func (f *mirasimMetaFake) Do(req *http.Request, proxyURL string, accountID int64
 		Header:     make(http.Header),
 		Body:       io.NopCloser(strings.NewReader(payload)),
 	}, nil
-}
-
-func (f *mirasimMetaFake) DoWithTLS(req *http.Request, proxyURL string, accountID int64, concurrency int, _ *domain.TLSFingerprintRuntimeProfile) (*http.Response, error) {
-	return f.Do(req, proxyURL, accountID, concurrency)
 }
 
 func (f *mirasimMetaFake) responderForLocked(path string) func(int) (int, string) {

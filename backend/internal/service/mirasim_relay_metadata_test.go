@@ -12,15 +12,13 @@ package service
 
 import (
 	"context"
+	"github.com/stretchr/testify/require"
 	"io"
 	"net/http"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/Wei-Shaw/sub2api/internal/domain"
-	"github.com/stretchr/testify/require"
 )
 
 func TestMirasimRelayAgentMapping(t *testing.T) {
@@ -178,8 +176,4 @@ func (u *mirasimTicketPayloadUpstream) Do(req *http.Request, _ string, _ int64, 
 		Header:     make(http.Header),
 		Body:       io.NopCloser(strings.NewReader(payload)),
 	}, nil
-}
-
-func (u *mirasimTicketPayloadUpstream) DoWithTLS(req *http.Request, proxyURL string, accountID int64, concurrency int, _ *domain.TLSFingerprintRuntimeProfile) (*http.Response, error) {
-	return u.Do(req, proxyURL, accountID, concurrency)
 }

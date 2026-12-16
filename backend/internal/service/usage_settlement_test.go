@@ -19,9 +19,6 @@ type usageSettlementUpstreamFake struct {
 func (f *usageSettlementUpstreamFake) Do(*http.Request, string, int64, int) (*http.Response, error) {
 	return &http.Response{StatusCode: f.status}, nil
 }
-func (f *usageSettlementUpstreamFake) DoWithTLS(*http.Request, string, int64, int, *domain.TLSFingerprintRuntimeProfile) (*http.Response, error) {
-	return &http.Response{StatusCode: f.status}, nil
-}
 
 type usageSettlementCoordinatorFake struct {
 	enabled       bool
@@ -199,8 +196,6 @@ func TestUsageSettlementHTTPUpstreamStartsOnceOnlyAfterAcceptedResponse(t *testi
 
 	accepted := withUsageSettlementHTTPUpstream(&usageSettlementUpstreamFake{status: http.StatusOK})
 	_, err = accepted.Do(request, "", 3, 1)
-	require.NoError(t, err)
-	_, err = accepted.DoWithTLS(request, "", 3, 1, nil)
 	require.NoError(t, err)
 	require.NotNil(t, coordinator.started)
 	require.Equal(t, "local:accepted-1", coordinator.started.BillingIdentity)

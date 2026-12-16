@@ -63,7 +63,7 @@ func TestTypesafeSystemOnePathOverride(t *testing.T) {
 
 func TestTypesafeModelsPathOverride(t *testing.T) {
 	acc := newTypesafeTestAccount(map[string]any{
-		"api_key":    "k",
+		"api_key":     "k",
 		"models_path": "/custom/models",
 	})
 	require.Equal(t, "/custom/models", TypesafeModelsPath(acc))
@@ -89,10 +89,6 @@ func (s *stubHTTPUpstream) Do(req *http.Request, _ string, _ int64, _ int) (*htt
 		s.gotBody, _ = io.ReadAll(req.Body)
 	}
 	return s.respond()
-}
-
-func (s *stubHTTPUpstream) DoWithTLS(req *http.Request, proxyURL string, accountID int64, concurrency int, _ *domain.TLSFingerprintRuntimeProfile) (*http.Response, error) {
-	return s.Do(req, proxyURL, accountID, concurrency)
 }
 
 func typesafeJSONResponse(status int, body string) func() (*http.Response, error) {

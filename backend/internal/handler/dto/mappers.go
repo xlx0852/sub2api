@@ -244,15 +244,6 @@ func AccountFromServiceShallow(a *service.Account) *Account {
 
 	// 提取 OAuth/SetupToken 专有调度配置（仅 Anthropic 账号有效）
 	if a.IsAnthropicOAuthOrSetupToken() {
-		// TLS指纹伪装开关
-		if a.IsTLSFingerprintEnabled() {
-			enabled := true
-			out.EnableTLSFingerprint = &enabled
-		}
-		// TLS指纹模板ID
-		if profileID := a.GetTLSFingerprintProfileID(); profileID > 0 {
-			out.TLSFingerprintProfileID = &profileID
-		}
 		// 会话ID伪装开关
 		if a.IsSessionIDMaskingEnabled() {
 			enabled := true
