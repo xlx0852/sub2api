@@ -460,7 +460,7 @@ export default {
         requestTypeStream: '流式',
         openCodeGo: {
           title: 'OpenCode Go 用量',
-          hint: 'OpenCode Go 官方用量窗口（余额/用量百分比）。仅在账号上游地址指向 opencode.ai/zen/go/v1 时可查。',
+          hint: 'OpenCode Go 官方用量窗口（余额/用量百分比）。仅在账号上游地址指向 opencode.ai/inference/go 时可查。',
           query: '查询',
           querying: '查询中…',
           failed: '查询失败：{reason}',
@@ -1214,51 +1214,6 @@ export default {
             retry: '重试',
             createAccount: '创建 Devin 账号'
           }
-        },
-        // Gemini specific
-        gemini: {
-          title: 'Gemini 账户授权',
-          followSteps: '请按照以下步骤完成 Gemini 账户的授权：',
-          step1GenerateUrl: '生成授权链接',
-          generateAuthUrl: '生成授权链接',
-          projectIdLabel: 'Project ID（可选）',
-          projectIdPlaceholder: '例如：my-gcp-project 或 cloud-ai-companion-xxxxx',
-          projectIdHint:
-            '留空则在兑换授权码后自动探测；若自动探测失败，可填写后重新生成授权链接再授权。',
-          howToGetProjectId: '如何获取',
-          step2OpenUrl: '在浏览器中打开链接并完成授权',
-          openUrlDesc: '请在新标签页中打开授权链接，登录您的 Google 账户并授权。',
-          step3EnterCode: '输入回调链接或 Code',
-          authCodeDesc:
-            '授权完成后，复制浏览器跳转后的回调链接（推荐）或仅复制 code，粘贴到下方即可。',
-          authCode: '回调链接或 Code',
-          authCodePlaceholder: '方式1（推荐）：粘贴回调链接\n方式2：仅粘贴 code 参数的值',
-          authCodeHint: '系统会自动从链接中解析 code/state。',
-          redirectUri: 'Redirect URI',
-          redirectUriHint: '需要在 Google OAuth Client 中配置，且必须与此处完全一致。',
-          confirmRedirectUri: '我已在 Google OAuth Client 中配置了该 Redirect URI（必须完全一致）',
-          invalidRedirectUri: 'Redirect URI 必须是合法的 http(s) URL',
-          redirectUriNotConfirmed: '请确认 Redirect URI 已在 Google OAuth Client 中正确配置',
-          missingRedirectUri: '缺少 Redirect URI',
-          failedToGenerateUrl: '生成 Gemini 授权链接失败',
-          missingExchangeParams: '缺少 code / session_id / state',
-          failedToExchangeCode: 'Gemini 授权码兑换失败',
-          missingProjectId:
-            'GCP Project ID 获取失败：您的 Google 账号未关联有效的 GCP 项目。请前往 Google Cloud Console 激活 GCP 并绑定信用卡，或在授权时手动填写 Project ID。',
-          modelPassthrough: 'Gemini 直接转发模型',
-          modelPassthroughDesc: '所有模型请求将直接转发至 Gemini API，不进行模型限制或映射。',
-          stateWarningTitle: '提示',
-          stateWarningDesc: '建议粘贴完整回调链接（包含 code 和 state）。',
-          oauthTypeLabel: 'OAuth 类型',
-          needsProjectId: '内置授权（Code Assist）',
-          needsProjectIdDesc: '需要 GCP 项目与 Project ID',
-          noProjectIdNeeded: '自定义授权（AI Studio）',
-          noProjectIdNeededDesc: '需管理员配置 OAuth Client',
-          aiStudioNotConfiguredShort: '未配置',
-          aiStudioNotConfiguredTip:
-            'AI Studio OAuth 未配置：请先设置 GEMINI_OAUTH_CLIENT_ID / GEMINI_OAUTH_CLIENT_SECRET，并在 Google OAuth Client 添加 Redirect URI：http://localhost:1455/auth/callback（Consent Screen scopes 需包含 https://www.googleapis.com/auth/generative-language.retriever）',
-          aiStudioNotConfigured:
-            'AI Studio OAuth 未配置：请先设置 GEMINI_OAUTH_CLIENT_ID / GEMINI_OAUTH_CLIENT_SECRET，并在 Google OAuth Client 添加 Redirect URI：http://localhost:1455/auth/callback'
         },
         // Antigravity specific
         antigravity: {

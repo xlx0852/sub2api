@@ -1652,7 +1652,6 @@
         :show-codex-session-import-option="form.platform === 'openai'"
         :show-codex-pat-option="form.platform === 'openai'"
         :platform="form.platform"
-        :show-project-id="geminiOAuthType === 'code_assist'"
         @generate-url="handleGenerateUrl"
         @validate-refresh-token="handleValidateRefreshToken"
         @validate-mobile-refresh-token="handleOpenAIValidateMobileRT"
@@ -1995,7 +1994,6 @@ import { adminAPI } from '@/api/admin'
 import { apiErrorMessage } from '@/api/client'
 import { useQuotaNotifyState } from '@/composables/useQuotaNotifyState'
 import { useOpenAIOAuth } from '@/composables/useOpenAIOAuth'
-import { useGeminiOAuth } from '@/composables/useGeminiOAuth'
 import { useAntigravityOAuth } from '@/composables/useAntigravityOAuth'
 import { useGrokOAuth } from '@/composables/useGrokOAuth'
 import { useKimiOAuth } from '@/composables/useKimiOAuth'
@@ -2074,7 +2072,6 @@ import type { MirasimOAuthIdentity } from '@/api/admin/mirasim'
 interface OAuthFlowExposed {
   authCode: string
   oauthState: string
-  projectId: string
   refreshToken: string
   sessionToken: string
   codexSession: string
@@ -2087,7 +2084,6 @@ const { t } = useI18n()
 
 const oauthStepTitle = computed(() => {
   if (form.platform === 'openai') return t('admin.accounts.oauth.openai.title')
-  if (form.platform === 'gemini') return t('admin.accounts.oauth.gemini.title')
   if (form.platform === 'antigravity') return t('admin.accounts.oauth.antigravity.title')
   if (form.platform === 'grok') return t('admin.accounts.oauth.grok.title')
   if (form.platform === 'kimi') return t('admin.accounts.oauth.kimi.title')
@@ -2115,7 +2111,6 @@ const appStore = useAppStore()
 
 // OAuth composables
 const openaiOAuth = useOpenAIOAuth() // For OpenAI OAuth
-const geminiOAuth = useGeminiOAuth() // For Gemini OAuth
 const antigravityOAuth = useAntigravityOAuth() // For Antigravity OAuth
 const grokOAuth = useGrokOAuth() // For Grok OAuth
 const kimiOAuth = useKimiOAuth()
@@ -2137,7 +2132,6 @@ watch(deviceAuthMode, (mode, previousMode) => {
 // Computed: current OAuth state for template binding
 const currentAuthUrl = computed(() => {
   if (form.platform === 'openai') return openaiOAuth.authUrl.value
-  if (form.platform === 'gemini') return geminiOAuth.authUrl.value
   if (form.platform === 'antigravity') return antigravityOAuth.authUrl.value
   if (form.platform === 'grok') return grokOAuth.authUrl.value
   return ''
@@ -2145,7 +2139,6 @@ const currentAuthUrl = computed(() => {
 
 const currentSessionId = computed(() => {
   if (form.platform === 'openai') return openaiOAuth.sessionId.value
-  if (form.platform === 'gemini') return geminiOAuth.sessionId.value
   if (form.platform === 'antigravity') return antigravityOAuth.sessionId.value
   if (form.platform === 'grok') return grokOAuth.sessionId.value
   return ''
@@ -2153,7 +2146,6 @@ const currentSessionId = computed(() => {
 
 const currentOAuthLoading = computed(() => {
   if (form.platform === 'openai') return openaiOAuth.loading.value
-  if (form.platform === 'gemini') return geminiOAuth.loading.value
   if (form.platform === 'antigravity') return antigravityOAuth.loading.value
   if (form.platform === 'grok') return grokOAuth.loading.value
   return false
@@ -2161,7 +2153,6 @@ const currentOAuthLoading = computed(() => {
 
 const currentOAuthError = computed(() => {
   if (form.platform === 'openai') return openaiOAuth.error.value
-  if (form.platform === 'gemini') return geminiOAuth.error.value
   if (form.platform === 'antigravity') return antigravityOAuth.error.value
   if (form.platform === 'grok') return grokOAuth.error.value
   return ''
@@ -2384,8 +2375,6 @@ const getHeaderOverrideRowKey = createStableObjectKeyResolver<HeaderOverrideRow>
 const getOpenAICompactModelMappingKey = createStableObjectKeyResolver<ModelMappingEntry>('create-openai-compact-model-mapping')
 const getAntigravityModelMappingKey = createStableObjectKeyResolver<ModelMappingEntry>('create-antigravity-model-mapping')
 const getTempUnschedRuleKey = createStableObjectKeyResolver<TempUnschedRuleForm>('create-temp-unsched-rule')
-const geminiOAuthType = ref<'code_assist' | 'google_one' | 'ai_studio'>('google_one')
-const geminiAIStudioOAuthEnabled = ref(false)
 const openAICompactModeOptions = computed(() => [
   { value: 'auto', label: t('admin.accounts.openai.compactModeAuto') },
   { value: 'force_on', label: t('admin.accounts.openai.compactModeForceOn') },
@@ -2454,23 +2443,8 @@ const mixedChannelWarningAction = ref<(() => Promise<void>) | null>(null)
 const antigravityMixedChannelConfirmed = ref(false)
 const showGeminiHelpDialog = ref(false)
 
-// Gemini tier selection (used as fallback when auto-detection is unavailable/fails)
-const geminiTierGoogleOne = ref<'google_one_free' | 'google_ai_pro' | 'google_ai_ultra'>('google_one_free')
-const geminiTierGcp = ref<'gcp_standard' | 'gcp_enterprise'>('gcp_standard')
+// Gemini API Key test tier fallback.
 const geminiTierAIStudio = ref<'aistudio_free' | 'aistudio_paid'>('aistudio_free')
-
-const geminiSelectedTier = computed(() => {
-  if (form.platform !== 'gemini') return ''
-  if (accountCategory.value === 'apikey') return geminiTierAIStudio.value
-  switch (geminiOAuthType.value) {
-    case 'google_one':
-      return geminiTierGoogleOne.value
-    case 'code_assist':
-      return geminiTierGcp.value
-    default:
-      return geminiTierAIStudio.value
-  }
-})
 
 const openAIWSModeOptions = computed(() => [
   { value: OPENAI_WS_MODE_OFF, label: t('admin.accounts.openai.wsModeOff') },
@@ -2589,9 +2563,6 @@ const canExchangeCode = computed(() => {
   const authCode = oauthFlowRef.value?.authCode || ''
   if (form.platform === 'openai') {
     return authCode.trim() && openaiOAuth.sessionId.value && !openaiOAuth.loading.value
-  }
-  if (form.platform === 'gemini') {
-    return authCode.trim() && geminiOAuth.sessionId.value && !geminiOAuth.loading.value
   }
   if (form.platform === 'antigravity') {
     return authCode.trim() && antigravityOAuth.sessionId.value && !antigravityOAuth.loading.value
@@ -2712,7 +2683,6 @@ watch(
     // Reset OAuth states
     openaiOAuth.resetState()
 
-    geminiOAuth.resetState()
     antigravityOAuth.resetState()
     grokOAuth.resetState()
     kimiOAuth.resetState()
@@ -2721,38 +2691,6 @@ watch(
     deviceAuthMode.value = newPlatform === 'openai' || newPlatform === 'grok' ? 'device' : 'browser'
   }
 )
-
-// Gemini AI Studio OAuth availability (requires operator-configured OAuth client)
-watch(
-  [accountCategory, () => form.platform],
-  ([category, platform]) => {
-    if (platform === 'openai' && category !== 'oauth-based') {
-    }
-    if (platform !== 'anthropic' || category !== 'apikey') {
-      anthropicPassthroughEnabled.value = false
-      anthropicAPIKeyAuthScheme.value = 'x_api_key'
-      webSearchEmulationMode.value = 'default'
-      resetMirasimRelayForm()
-    }
-  }
-)
-
-watch(
-  [() => props.show, () => form.platform, accountCategory],
-  async ([show, platform, category]) => {
-    if (!show || platform !== 'gemini' || category !== 'oauth-based') {
-      geminiAIStudioOAuthEnabled.value = false
-      return
-    }
-    const caps = await geminiOAuth.getCapabilities()
-    geminiAIStudioOAuthEnabled.value = !!caps?.ai_studio_oauth_enabled
-    if (!geminiAIStudioOAuthEnabled.value && geminiOAuthType.value === 'ai_studio') {
-      geminiOAuthType.value = 'code_assist'
-    }
-  },
-  { immediate: true }
-)
-
 
 // Auto-fill related models when switching to whitelist mode or changing platform
 watch(
@@ -3114,12 +3052,8 @@ const resetForm = () => {
   upstreamApiKey.value = ''
   tempUnschedEnabled.value = false
   tempUnschedRules.value = []
-  geminiOAuthType.value = 'code_assist'
-  geminiTierGoogleOne.value = 'google_one_free'
-  geminiTierGcp.value = 'gcp_standard'
   geminiTierAIStudio.value = 'aistudio_free'
   openaiOAuth.resetState()
-  geminiOAuth.resetState()
   antigravityOAuth.resetState()
   grokOAuth.resetState()
   kimiOAuth.resetState()
@@ -3386,7 +3320,6 @@ const handleSubmit = async () => {
 const goBackToBasicInfo = () => {
   step.value = 1
   openaiOAuth.resetState()
-  geminiOAuth.resetState()
   antigravityOAuth.resetState()
   grokOAuth.resetState()
   kimiOAuth.resetState()
@@ -3399,13 +3332,6 @@ const goBackToBasicInfo = () => {
 const handleGenerateUrl = async () => {
   if (form.platform === 'openai') {
     await openaiOAuth.generateAuthUrl(form.proxy_id)
-  } else if (form.platform === 'gemini') {
-    await geminiOAuth.generateAuthUrl(
-      form.proxy_id,
-      oauthFlowRef.value?.projectId,
-      geminiOAuthType.value,
-      geminiSelectedTier.value
-    )
   } else if (form.platform === 'antigravity') {
     await antigravityOAuth.generateAuthUrl(form.proxy_id)
   } else if (form.platform === 'grok') {
@@ -4156,43 +4082,6 @@ const handleAntigravityValidateRT = async (refreshTokenInput: string) => {
   }
 }
 
-// Gemini OAuth 授权码兑换
-const handleGeminiExchange = async (authCode: string) => {
-  if (!authCode.trim() || !geminiOAuth.sessionId.value) return
-
-  geminiOAuth.loading.value = true
-  geminiOAuth.error.value = ''
-
-  try {
-    const stateFromInput = oauthFlowRef.value?.oauthState || ''
-    const stateToUse = stateFromInput || geminiOAuth.state.value
-    if (!stateToUse) {
-      geminiOAuth.error.value = t('admin.accounts.oauth.authFailed')
-      appStore.showError(geminiOAuth.error.value)
-      return
-    }
-
-    const tokenInfo = await geminiOAuth.exchangeAuthCode({
-      code: authCode.trim(),
-      sessionId: geminiOAuth.sessionId.value,
-      state: stateToUse,
-      proxyId: form.proxy_id,
-      oauthType: geminiOAuthType.value,
-      tierId: geminiSelectedTier.value
-    })
-    if (!tokenInfo) return
-
-    const credentials = geminiOAuth.buildCredentials(tokenInfo)
-    const extra = geminiOAuth.buildExtraInfo(tokenInfo)
-    await createAccountAndFinish('gemini', 'oauth', credentials, extra)
-  } catch (error: any) {
-    geminiOAuth.error.value = apiErrorMessage(error, t('admin.accounts.oauth.authFailed'))
-    appStore.showError(geminiOAuth.error.value)
-  } finally {
-    geminiOAuth.loading.value = false
-  }
-}
-
 // Antigravity OAuth 授权码兑换
 const handleAntigravityExchange = async (authCode: string) => {
   if (!authCode.trim() || !antigravityOAuth.sessionId.value) return
@@ -4280,8 +4169,6 @@ const handleExchangeCode = async () => {
   switch (form.platform) {
     case 'openai':
       return handleOpenAIExchange(authCode)
-    case 'gemini':
-      return handleGeminiExchange(authCode)
     case 'antigravity':
       return handleAntigravityExchange(authCode)
     case 'grok':

@@ -407,8 +407,6 @@ export interface SystemSettings {
   account_quota_notify_enabled: boolean;
   account_quota_notify_emails: NotifyEmailEntry[];
 
-  // Channel Monitor feature switch
-
   // Affiliate (邀请返利) feature switch
   affiliate_enabled: boolean;
 
@@ -542,8 +540,6 @@ export interface UpdateSettingsRequest {
   balance_low_notify_recharge_url?: string;
   account_quota_notify_enabled?: boolean;
   account_quota_notify_emails?: NotifyEmailEntry[];
-
-  // Channel Monitor feature switch
 
   // Affiliate (邀请返利) feature switch
   affiliate_enabled?: boolean;

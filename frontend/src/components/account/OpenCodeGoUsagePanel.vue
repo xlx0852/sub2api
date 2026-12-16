@@ -63,7 +63,14 @@ const props = defineProps<{ account: Account; active?: boolean }>()
 const { t } = useI18n()
 
 const OPENCODE_GO_HOST = 'opencode.ai'
-const OPENCODE_GO_PATH = '/zen/go/v1'
+const OPENCODE_GO_BASE_PATHS = [
+  '/zen/go',
+  '/zen/go/v1',
+  '/inference/go',
+  '/inference/go/v1',
+  '/inference/go/openai',
+  '/inference/go/openai/v1'
+]
 
 // 本地先做一次轻量判断（host+path 精确匹配），服务端仍会再判一次并返回 applicable。
 // 目的只是"不是这类账号就不发请求、不显示空面板"。
@@ -74,7 +81,7 @@ const looksLikeOpenCodeGo = computed(() => {
     const parsed = new URL(base)
     const path = parsed.pathname.replace(/\/+$/, '')
     return parsed.protocol === 'https:' && parsed.hostname === OPENCODE_GO_HOST &&
-      (path === OPENCODE_GO_PATH || path === `${OPENCODE_GO_PATH}/usage`)
+      OPENCODE_GO_BASE_PATHS.includes(path)
   } catch {
     return false
   }

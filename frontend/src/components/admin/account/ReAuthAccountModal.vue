@@ -50,48 +50,7 @@
         </div>
       </div>
 
-      <!-- Gemini OAuth Type Display (read-only) -->
-      <div v-if="isGemini" class="rounded-lg border border-gray-200 bg-gray-50 p-4 dark:border-dark-600 dark:bg-dark-700">
-        <div class="mb-2 text-sm font-medium text-gray-700 dark:text-gray-300">
-          {{ t('admin.accounts.oauth.gemini.oauthTypeLabel') }}
-        </div>
-        <div class="flex items-center gap-3">
-          <div
-            :class="[
-              'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg',
-              geminiOAuthType === 'google_one'
-                ? 'bg-purple-500 text-white'
-                : geminiOAuthType === 'code_assist'
-                  ? 'bg-blue-500 text-white'
-                  : 'bg-amber-500 text-white'
-            ]"
-          >
-            <Icon v-if="geminiOAuthType === 'google_one'" name="user" size="sm" />
-            <Icon v-else-if="geminiOAuthType === 'code_assist'" name="cloud" size="sm" />
-            <Icon v-else name="sparkles" size="sm" />
-          </div>
-          <div>
-            <span class="block text-sm font-medium text-gray-900 dark:text-white">
-              {{
-                geminiOAuthType === 'google_one'
-                  ? 'Google One'
-                  : geminiOAuthType === 'code_assist'
-                    ? t('admin.accounts.gemini.oauthType.builtInTitle')
-                    : t('admin.accounts.gemini.oauthType.customTitle')
-              }}
-            </span>
-            <span class="text-xs text-gray-500 dark:text-gray-400">
-              {{
-                geminiOAuthType === 'google_one'
-                  ? t('admin.accounts.gemini.oauthType.googleOneDesc')
-                  : geminiOAuthType === 'code_assist'
-                    ? t('admin.accounts.gemini.oauthType.builtInDesc')
-                    : t('admin.accounts.gemini.oauthType.customDesc')
-              }}
-            </span>
-          </div>
-        </div>
-      </div>
+      <!-- Gemini account details are read-only: Gemini OAuth sign-in is retired. -->
 
       <div
         v-if="isOpenAI || isGrok"
@@ -139,22 +98,21 @@
       />
 
       <OAuthAuthorizationFlow
-        v-else-if="!isKimi"
+        v-else-if="!isKimi && !isGemini"
         ref="oauthFlowRef"
         :auth-url="currentAuthUrl"
         :session-id="currentSessionId"
         :loading="currentLoading"
         :error="currentError"
         :show-proxy-warning="isAnthropic"
-        :platform="isOpenAI ? 'openai' : isGemini ? 'gemini' : isAntigravity ? 'antigravity' : isGrok ? 'grok' : 'anthropic'"
-        :show-project-id="isGemini && geminiOAuthType === 'code_assist'"
+        :platform="isOpenAI ? 'openai' : isAntigravity ? 'antigravity' : isGrok ? 'grok' : 'anthropic'"
         @generate-url="handleGenerateUrl"
       />
 
     </div>
 
     <template #footer>
-      <div v-if="account && !isKimi && !isDeviceAuthMode" class="flex justify-between gap-3">
+      <div v-if="account && !isKimi && !isGemini && !isDeviceAuthMode" class="flex justify-between gap-3">
         <button type="button" class="btn btn-secondary" @click="handleClose">
           {{ t('common.cancel') }}
         </button>
@@ -203,7 +161,6 @@ import { useAppStore } from '@/stores/app'
 import { adminAPI } from '@/api/admin'
 import { apiErrorMessage } from '@/api/client'
 import { useOpenAIOAuth } from '@/composables/useOpenAIOAuth'
-import { useGeminiOAuth } from '@/composables/useGeminiOAuth'
 import { useAntigravityOAuth } from '@/composables/useAntigravityOAuth'
 import { useGrokOAuth } from '@/composables/useGrokOAuth'
 import { useKimiOAuth } from '@/composables/useKimiOAuth'
@@ -220,7 +177,6 @@ import DeviceAuthorizationFlow from '@/components/account/DeviceAuthorizationFlo
 interface OAuthFlowExposed {
   authCode: string
   oauthState: string
-  projectId: string
   inputMethod: OAuthInputMethod
   reset: () => void
 }
@@ -241,7 +197,6 @@ const { t } = useI18n()
 
 // OAuth composables
 const openaiOAuth = useOpenAIOAuth()
-const geminiOAuth = useGeminiOAuth()
 const antigravityOAuth = useAntigravityOAuth()
 const grokOAuth = useGrokOAuth()
 const kimiOAuth = useKimiOAuth()
@@ -252,7 +207,6 @@ const grokDeviceOAuth = useGrokDeviceOAuth()
 const oauthFlowRef = ref<OAuthFlowExposed | null>(null)
 
 // State
-const geminiOAuthType = ref<'code_assist' | 'google_one' | 'ai_studio'>('code_assist')
 const deviceAuthMode = ref<'browser' | 'device'>('browser')
 
 // Computed - check platform
@@ -276,28 +230,24 @@ watch(deviceAuthMode, (mode, previousMode) => {
 // Computed - current OAuth state based on platform
 const currentAuthUrl = computed(() => {
   if (isOpenAILike.value) return openaiOAuth.authUrl.value
-  if (isGemini.value) return geminiOAuth.authUrl.value
   if (isAntigravity.value) return antigravityOAuth.authUrl.value
   if (isGrok.value) return grokOAuth.authUrl.value
   return ''
 })
 const currentSessionId = computed(() => {
   if (isOpenAILike.value) return openaiOAuth.sessionId.value
-  if (isGemini.value) return geminiOAuth.sessionId.value
   if (isAntigravity.value) return antigravityOAuth.sessionId.value
   if (isGrok.value) return grokOAuth.sessionId.value
   return ''
 })
 const currentLoading = computed(() => {
   if (isOpenAILike.value) return openaiOAuth.loading.value
-  if (isGemini.value) return geminiOAuth.loading.value
   if (isAntigravity.value) return antigravityOAuth.loading.value
   if (isGrok.value) return grokOAuth.loading.value
   return false
 })
 const currentError = computed(() => {
   if (isOpenAILike.value) return openaiOAuth.error.value
-  if (isGemini.value) return geminiOAuth.error.value
   if (isAntigravity.value) return antigravityOAuth.error.value
   if (isGrok.value) return grokOAuth.error.value
   return ''
@@ -305,8 +255,8 @@ const currentError = computed(() => {
 
 // Computed
 const isManualInputMethod = computed(() => {
-  // OpenAI/Gemini/Antigravity always use manual input (no cookie auth option)
-  return isOpenAILike.value || isGemini.value || isAntigravity.value || isGrok.value || oauthFlowRef.value?.inputMethod === 'manual'
+  // OpenAI/Antigravity always use manual input (no cookie auth option)
+  return isOpenAILike.value || isAntigravity.value || isGrok.value || oauthFlowRef.value?.inputMethod === 'manual'
 })
 
 const canExchangeCode = computed(() => {
@@ -321,15 +271,6 @@ watch(
   () => props.show,
   (newVal) => {
     if (newVal && props.account) {
-      if (isGemini.value) {
-        const creds = (props.account.credentials || {}) as Record<string, unknown>
-        geminiOAuthType.value =
-          creds.oauth_type === 'google_one'
-            ? 'google_one'
-            : creds.oauth_type === 'ai_studio'
-              ? 'ai_studio'
-              : 'code_assist'
-      }
       deviceAuthMode.value = isOpenAI.value || isGrok.value ? 'device' : 'browser'
     } else {
       resetState()
@@ -339,9 +280,7 @@ watch(
 
 // Methods
 const resetState = () => {
-  geminiOAuthType.value = 'code_assist'
   openaiOAuth.resetState()
-  geminiOAuth.resetState()
   antigravityOAuth.resetState()
   grokOAuth.resetState()
   kimiOAuth.resetState()
@@ -449,11 +388,6 @@ const handleGenerateUrl = async () => {
 
   if (isOpenAILike.value) {
     await openaiOAuth.generateAuthUrl(props.account.proxy_id)
-  } else if (isGemini.value) {
-    const creds = (props.account.credentials || {}) as Record<string, unknown>
-    const tierId = typeof creds.tier_id === 'string' ? creds.tier_id : undefined
-    const projectId = geminiOAuthType.value === 'code_assist' ? oauthFlowRef.value?.projectId : undefined
-    await geminiOAuth.generateAuthUrl(props.account.proxy_id, projectId, geminiOAuthType.value, tierId)
   } else if (isAntigravity.value) {
     await antigravityOAuth.generateAuthUrl(props.account.proxy_id)
   } else if (isGrok.value) {
@@ -504,39 +438,6 @@ const handleExchangeCode = async () => {
     } catch (error: any) {
       oauthClient.error.value = apiErrorMessage(error, t('admin.accounts.oauth.authFailed'))
       appStore.showError(oauthClient.error.value)
-    }
-  } else if (isGemini.value) {
-    const sessionId = geminiOAuth.sessionId.value
-    if (!sessionId) return
-
-    const stateFromInput = oauthFlowRef.value?.oauthState || ''
-    const stateToUse = stateFromInput || geminiOAuth.state.value
-    if (!stateToUse) return
-
-    const tokenInfo = await geminiOAuth.exchangeAuthCode({
-      code: authCode.trim(),
-      sessionId,
-      state: stateToUse,
-      proxyId: props.account.proxy_id,
-      oauthType: geminiOAuthType.value,
-      tierId: typeof (props.account.credentials as any)?.tier_id === 'string' ? ((props.account.credentials as any).tier_id as string) : undefined
-    })
-    if (!tokenInfo) return
-
-    const credentials = geminiOAuth.buildCredentials(tokenInfo)
-
-    try {
-      await adminAPI.accounts.update(props.account.id, {
-        type: 'oauth',
-        credentials
-      })
-      const updatedAccount = await adminAPI.accounts.clearError(props.account.id)
-      appStore.showSuccess(t('admin.accounts.reAuthorizedSuccess'))
-      emit('reauthorized', updatedAccount)
-      handleClose()
-    } catch (error: any) {
-      geminiOAuth.error.value = apiErrorMessage(error, t('admin.accounts.oauth.authFailed'))
-      appStore.showError(geminiOAuth.error.value)
     }
   } else if (isAntigravity.value) {
     // Antigravity OAuth flow

@@ -44,6 +44,7 @@ describe('OpenCodeGoUsagePanel', () => {
     const wrapper = mount(OpenCodeGoUsagePanel, { props: { account: account('https://opencode.ai/zen/go/v1'), active: true } })
     await flushPromises()
     const text = wrapper.text()
+    expect(accountsMocks.getOpenCodeGoUsage).toHaveBeenCalledWith(120)
     expect(text).toContain('admin.accounts.usageDetails.openCodeGo.rolling')
     expect(text).toContain('admin.accounts.usageDetails.openCodeGo.weekly')
     expect(text).toContain('admin.accounts.usageDetails.openCodeGo.monthly')
@@ -78,6 +79,17 @@ describe('OpenCodeGoUsagePanel', () => {
     const wrapper = mount(OpenCodeGoUsagePanel, { props: { account: account('https://opencode.ai/zen/go/v1'), active: true } })
     await flushPromises()
     expect(wrapper.text()).toContain('Go subscription required (403)')
+  })
+
+  it('accepts the current inference/go base URL', async () => {
+    accountsMocks.getOpenCodeGoUsage.mockResolvedValue({
+      applicable: true,
+      usage: { rolling: { percent: 10 } }
+    })
+    const wrapper = mount(OpenCodeGoUsagePanel, { props: { account: account('https://opencode.ai/inference/go'), active: true } })
+    await flushPromises()
+    expect(accountsMocks.getOpenCodeGoUsage).toHaveBeenCalledWith(120)
+    expect(wrapper.text()).toContain('10.0%')
   })
 
   it('hides itself when the server says the account is not applicable', async () => {

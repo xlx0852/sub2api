@@ -12,7 +12,6 @@ import redeemAPI from './redeem'
 import settingsAPI from './settings'
 import systemAPI from './system'
 import usageAPI from './usage'
-import geminiAPI from './gemini'
 import antigravityAPI from './antigravity'
 import grokAPI from './grok'
 import kimiAPI from './kimi'
@@ -46,7 +45,6 @@ export const adminAPI = {
   settings: settingsAPI,
   system: systemAPI,
   usage: usageAPI,
-  gemini: geminiAPI,
   antigravity: antigravityAPI,
   grok: grokAPI,
   kimi: kimiAPI,
