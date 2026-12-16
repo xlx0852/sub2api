@@ -18,7 +18,6 @@ type SystemSettings struct {
 	PasswordResetEnabled             bool
 	FrontendURL                      string
 	InvitationCodeEnabled            bool
-	TotpEnabled                      bool // TOTP 双因素认证
 	LoginAgreementEnabled            bool
 	LoginAgreementMode               string
 	LoginAgreementUpdatedAt          string
@@ -162,7 +161,6 @@ type PublicSettings struct {
 	RegistrationEmailSuffixWhitelist []string
 	PasswordResetEnabled             bool
 	InvitationCodeEnabled            bool
-	TotpEnabled                      bool // TOTP 双因素认证
 	LoginAgreementEnabled            bool
 	LoginAgreementMode               string
 	LoginAgreementUpdatedAt          string

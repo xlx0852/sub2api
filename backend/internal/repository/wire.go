@@ -98,15 +98,11 @@ var ProviderSet = wire.NewSet(
 	ProvideSchedulerCache,
 	NewSchedulerOutboxRepository,
 	NewProxyLatencyCache,
-	NewTotpCache,
 	NewRefreshTokenCache,
 	NewReqClientPool,
 	NewKimiOAuthClient,
 	NewErrorPassthroughCache,
 	NewTLSFingerprintProfileCache,
-
-	// Encryptors
-	NewAESEncryptor,
 
 	// HTTP service ports (DI Strategy A: return interface directly)
 	NewTurnstileVerifier,

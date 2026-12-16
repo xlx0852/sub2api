@@ -23,19 +23,17 @@ type AuthHandler struct {
 	userService          *service.UserService
 	settingSvc           *service.SettingService
 	redeemService        *service.RedeemService
-	totpService          *service.TotpService
 	userAttributeService *service.UserAttributeService
 }
 
 // NewAuthHandler creates a new AuthHandler
-func NewAuthHandler(cfg *config.Config, authService *service.AuthService, userService *service.UserService, settingService *service.SettingService, redeemService *service.RedeemService, totpService *service.TotpService, userAttributeService *service.UserAttributeService) *AuthHandler {
+func NewAuthHandler(cfg *config.Config, authService *service.AuthService, userService *service.UserService, settingService *service.SettingService, redeemService *service.RedeemService, userAttributeService *service.UserAttributeService) *AuthHandler {
 	return &AuthHandler{
 		cfg:                  cfg,
 		authService:          authService,
 		userService:          userService,
 		settingSvc:           settingService,
 		redeemService:        redeemService,
-		totpService:          totpService,
 		userAttributeService: userAttributeService,
 	}
 }
@@ -234,104 +232,12 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		return
 	}
 
-	// Check if TOTP 2FA is enabled for this user
-	if h.totpService != nil && h.settingSvc.IsTotpEnabled(c.Request.Context()) && user.TotpEnabled {
-		// Create a temporary login session for 2FA
-		tempToken, err := h.totpService.CreateLoginSession(c.Request.Context(), user.ID, user.Email)
-		if err != nil {
-			response.InternalError(c, "Failed to create 2FA session")
-			return
-		}
-
-		response.Success(c, TotpLoginResponse{
-			Requires2FA:     true,
-			TempToken:       tempToken,
-			UserEmailMasked: service.MaskEmail(user.Email),
-		})
-		return
-	}
 
 	h.authService.RecordSuccessfulLogin(c.Request.Context(), user.ID)
 
 	h.respondWithTokenPair(c, user)
 }
 
-// TotpLoginResponse represents the response when 2FA is required
-type TotpLoginResponse struct {
-	Requires2FA     bool   `json:"requires_2fa"`
-	TempToken       string `json:"temp_token,omitempty"`
-	UserEmailMasked string `json:"user_email_masked,omitempty"`
-}
-
-// Login2FARequest represents the 2FA login request
-type Login2FARequest struct {
-	TempToken string `json:"temp_token" binding:"required"`
-	TotpCode  string `json:"totp_code" binding:"required,len=6"`
-}
-
-// Login2FA completes the login with 2FA verification
-// POST /api/v1/auth/login/2fa
-func (h *AuthHandler) Login2FA(c *gin.Context) {
-	var req Login2FARequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
-		return
-	}
-
-	slog.Debug("login_2fa_request",
-		"temp_token_len", len(req.TempToken),
-		"totp_code_len", len(req.TotpCode))
-
-	// Get the login session
-	session, err := h.totpService.GetLoginSession(c.Request.Context(), req.TempToken)
-	if err != nil || session == nil {
-		tokenPrefix := ""
-		if len(req.TempToken) >= 8 {
-			tokenPrefix = req.TempToken[:8]
-		}
-		slog.Debug("login_2fa_session_invalid",
-			"temp_token_prefix", tokenPrefix,
-			"error", err)
-		response.BadRequest(c, "Invalid or expired 2FA session")
-		return
-	}
-
-	slog.Debug("login_2fa_session_found",
-		"user_id", session.UserID,
-		"email", session.Email)
-
-	// Verify the TOTP code
-	if err := h.totpService.VerifyCode(c.Request.Context(), session.UserID, req.TotpCode); err != nil {
-		slog.Debug("login_2fa_verify_failed",
-			"user_id", session.UserID,
-			"error", err)
-		response.ErrorFrom(c, err)
-		return
-	}
-
-	// Get the user (before session deletion so we can check backend mode)
-	user, err := h.userService.GetByID(c.Request.Context(), session.UserID)
-	if err != nil {
-		response.ErrorFrom(c, err)
-		return
-	}
-	if err := ensureLoginUserActive(user); err != nil {
-		response.ErrorFrom(c, err)
-		return
-	}
-
-	if err := h.ensureBackendModeAllowsUser(c.Request.Context(), user); err != nil {
-		response.ErrorFrom(c, err)
-		return
-	}
-
-	// Delete the login session (only after all checks pass)
-	_ = h.totpService.DeleteLoginSession(c.Request.Context(), req.TempToken)
-
-	h.authService.RecordSuccessfulLogin(c.Request.Context(), user.ID)
-
-	h.respondWithTokenPair(c, user)
-}
 
 // GetCurrentUser handles getting current authenticated user
 // GET /api/v1/auth/me

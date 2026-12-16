@@ -43,7 +43,6 @@ type Handlers struct {
 	OpenAIGateway   *OpenAIGatewayHandler
 	TypesafeGateway *TypesafeGatewayHandler
 	Setting         *SettingHandler
-	Totp            *TotpHandler
 	Payment         *PaymentHandler
 	PaymentWebhook  *PaymentWebhookHandler
 }

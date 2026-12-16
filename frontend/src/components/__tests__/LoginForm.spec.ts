@@ -10,19 +10,16 @@ import { useAuthStore } from '@/stores/auth'
 
 // Mock 所有外部依赖
 const mockLogin = vi.fn()
-const mockLogin2FA = vi.fn()
 const mockPush = vi.fn()
 
 vi.mock('@/api', () => ({
   authAPI: {
     login: (...args: any[]) => mockLogin(...args),
-    login2FA: (...args: any[]) => mockLogin2FA(...args),
     logout: vi.fn(),
     getCurrentUser: vi.fn().mockResolvedValue({ data: {} }),
     register: vi.fn(),
     refreshToken: vi.fn(),
   },
-  isTotp2FARequired: (response: any) => response?.requires_2fa === true,
 }))
 
 vi.mock('@/api/auth', () => ({
@@ -131,22 +128,6 @@ describe('LoginForm 核心逻辑', () => {
     expect(mockLogin).not.toHaveBeenCalled()
   })
 
-  it('需要 2FA 时不跳转', async () => {
-    mockLogin.mockResolvedValue({
-      requires_2fa: true,
-      temp_token: 'temp-123',
-    })
-
-    const wrapper = mount(LoginFormTestComponent)
-
-    await wrapper.find('#email').setValue('test@example.com')
-    await wrapper.find('#password').setValue('password123')
-    await wrapper.find('form').trigger('submit')
-    await flushPromises()
-
-    expect(mockPush).not.toHaveBeenCalled()
-    expect(wrapper.find('.error').text()).toBe('需要 2FA 验证')
-  })
 
   it('提交过程中按钮被禁用', async () => {
     let resolveLogin: (v: any) => void

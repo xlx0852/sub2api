@@ -205,8 +205,6 @@ GET /api/v1/user/aff
 GET /api/v1/user/api-keys/:id/usage/daily
 GET /api/v1/user/platform-quotas
 GET /api/v1/user/profile
-GET /api/v1/user/totp/status
-GET /api/v1/user/totp/verification-method
 GET /backend-api/codex/models
 GET /backend-api/codex/responses
 GET /health
@@ -364,10 +362,6 @@ POST /api/v1/user/account-bindings/email/send-code
 POST /api/v1/user/aff/transfer
 POST /api/v1/user/notify-email/send-code
 POST /api/v1/user/notify-email/verify
-POST /api/v1/user/totp/disable
-POST /api/v1/user/totp/enable
-POST /api/v1/user/totp/send-code
-POST /api/v1/user/totp/setup
 POST /backend-api/codex/alpha/search
 POST /backend-api/codex/responses
 POST /backend-api/codex/responses/*subpath

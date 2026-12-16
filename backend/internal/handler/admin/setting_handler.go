@@ -112,8 +112,6 @@ func (h *SettingHandler) GetSettings(c *gin.Context) {
 		PasswordResetEnabled:                         settings.PasswordResetEnabled,
 		FrontendURL:                                  settings.FrontendURL,
 		InvitationCodeEnabled:                        settings.InvitationCodeEnabled,
-		TotpEnabled:                                  settings.TotpEnabled,
-		TotpEncryptionKeyConfigured:                  h.settingService.IsTotpEncryptionKeyConfigured(),
 		LoginAgreementEnabled:                        settings.LoginAgreementEnabled,
 		LoginAgreementMode:                           settings.LoginAgreementMode,
 		LoginAgreementUpdatedAt:                      settings.LoginAgreementUpdatedAt,

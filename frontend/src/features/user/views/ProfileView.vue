@@ -34,7 +34,6 @@
         :user-email="user.email"
       />
 
-      <ProfileTotpCard />
     </div>
   </AppLayout>
 </template>
@@ -47,7 +46,6 @@ import AppLayout from '@/components/layout/AppLayout.vue'
 import ProfileBalanceNotifyCard from '@/components/user/profile/ProfileBalanceNotifyCard.vue'
 import ProfileInfoCard from '@/components/user/profile/ProfileInfoCard.vue'
 import ProfilePasswordForm from '@/components/user/profile/ProfilePasswordForm.vue'
-import ProfileTotpCard from '@/components/user/profile/ProfileTotpCard.vue'
 import { useAppStore } from '@/stores/app'
 import { useAuthStore } from '@/stores/auth'
 

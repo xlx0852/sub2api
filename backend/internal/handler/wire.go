@@ -100,7 +100,6 @@ func ProvideHandlers(
 	openaiGatewayHandler *OpenAIGatewayHandler,
 	typesafeGatewayHandler *TypesafeGatewayHandler,
 	settingHandler *SettingHandler,
-	totpHandler *TotpHandler,
 	paymentHandler *PaymentHandler,
 	paymentWebhookHandler *PaymentWebhookHandler,
 	_ *service.IdempotencyCleanupService,
@@ -116,7 +115,6 @@ func ProvideHandlers(
 		OpenAIGateway:   openaiGatewayHandler,
 		TypesafeGateway: typesafeGatewayHandler,
 		Setting:         settingHandler,
-		Totp:            totpHandler,
 		Payment:         paymentHandler,
 		PaymentWebhook:  paymentWebhookHandler,
 	}
@@ -136,7 +134,6 @@ var ProviderSet = wire.NewSet(
 	NewRedeemHandler,
 	NewGatewayHandler,
 	NewOpenAIGatewayHandler,
-	NewTotpHandler,
 	ProvideSettingHandler,
 	NewPaymentHandler,
 	NewPaymentWebhookHandler,

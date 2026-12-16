@@ -288,8 +288,6 @@ const baseSettingsResponse = {
   registration_email_suffix_whitelist: [],
   invitation_code_enabled: false,
   password_reset_enabled: false,
-  totp_enabled: false,
-  totp_encryption_key_configured: false,
   default_balance: 0,
   default_concurrency: 1,
   site_name: "Sub2API",

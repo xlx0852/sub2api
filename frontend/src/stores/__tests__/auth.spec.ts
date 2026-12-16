@@ -4,7 +4,6 @@ import { useAuthStore } from '@/stores/auth'
 
 // Mock authAPI
 const mockLogin = vi.fn()
-const mockLogin2FA = vi.fn()
 const mockLogout = vi.fn()
 const mockGetCurrentUser = vi.fn()
 const mockRegister = vi.fn()
@@ -13,13 +12,11 @@ const mockRefreshToken = vi.fn()
 vi.mock('@/api', () => ({
   authAPI: {
     login: (...args: any[]) => mockLogin(...args),
-    login2FA: (...args: any[]) => mockLogin2FA(...args),
     logout: (...args: any[]) => mockLogout(...args),
     getCurrentUser: (...args: any[]) => mockGetCurrentUser(...args),
     register: (...args: any[]) => mockRegister(...args),
     refreshToken: (...args: any[]) => mockRefreshToken(...args),
   },
-  isTotp2FARequired: (response: any) => response?.requires_2fa === true,
 }))
 
 const fakeUser = {
@@ -92,17 +89,6 @@ describe('useAuthStore', () => {
       expect(store.isAuthenticated).toBe(false)
     })
 
-    it('需要 2FA 时返回响应但不设置认证状态', async () => {
-      const twoFAResponse = { requires_2fa: true, temp_token: 'temp-123' }
-      mockLogin.mockResolvedValue(twoFAResponse)
-      const store = useAuthStore()
-
-      const result = await store.login({ email: 'test@example.com', password: '123456' })
-
-      expect(result).toEqual(twoFAResponse)
-      expect(store.token).toBeNull()
-      expect(store.isAuthenticated).toBe(false)
-    })
   })
 
   // --- login2FA ---

@@ -35,7 +35,6 @@ vi.mock('@/api', () => ({
     getCurrentUser: vi.fn().mockResolvedValue({ data: {} }),
     logout: vi.fn(),
   },
-  isTotp2FARequired: () => false,
 }))
 
 vi.mock('@/api/auth', () => ({

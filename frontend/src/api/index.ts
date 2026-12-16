@@ -7,7 +7,7 @@
 export { apiClient } from './client'
 
 // Auth API
-export { authAPI, isTotp2FARequired, type LoginResponse } from './auth'
+export { authAPI, type LoginResponse } from './auth'
 
 // User APIs
 export { keysAPI } from './keys'
@@ -16,7 +16,6 @@ export { userAPI } from './user'
 export { redeemAPI, type RedeemHistoryItem } from './redeem'
 export { paymentAPI } from './payment'
 export { userGroupsAPI } from './groups'
-export { totpAPI } from './totp'
 
 // Admin APIs
 export { adminAPI } from './admin'

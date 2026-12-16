@@ -134,7 +134,6 @@ func (s *SettingService) parseSettings(settings map[string]string) *SystemSettin
 		PasswordResetEnabled:             auth.PasswordResetEnabled,
 		FrontendURL:                      settings[SettingKeyFrontendURL],
 		InvitationCodeEnabled:            auth.InvitationCodeEnabled,
-		TotpEnabled:                      auth.TotpEnabled,
 		LoginAgreementEnabled:            auth.LoginAgreementEnabled,
 		LoginAgreementMode:               auth.LoginAgreementMode,
 		LoginAgreementUpdatedAt:          auth.LoginAgreementUpdatedAt,

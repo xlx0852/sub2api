@@ -21,7 +21,6 @@ vi.mock('@/api', () => ({
     logout: vi.fn(),
     refreshToken: vi.fn(),
   },
-  isTotp2FARequired: () => false,
 }))
 
 vi.mock('@/api/auth', () => ({

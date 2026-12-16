@@ -254,8 +254,6 @@ const StatusAPIKeyQuotaExhausted = domain.StatusAPIKeyQuotaExhausted
 const StatusAPIKeyInactive = domain.StatusAPIKeyInactive
 
 type TempUnschedState = domain.TempUnschedState
-type TotpLoginSession = domain.TotpLoginSession
-type TotpSetupSession = domain.TotpSetupSession
 type TrafficAvailability = domain.TrafficAvailability
 type TrafficAvailabilityBucket = domain.TrafficAvailabilityBucket
 type TurnstileVerifyResponse = domain.TurnstileVerifyResponse

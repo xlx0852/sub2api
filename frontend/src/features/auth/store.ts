@@ -5,7 +5,7 @@
 
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
-import { authAPI, isTotp2FARequired, type LoginResponse } from '@/api'
+import { authAPI, type LoginResponse } from '@/api'
 import type { User, LoginRequest, RegisterRequest, AuthResponse } from '@/types'
 
 const AUTH_TOKEN_KEY = 'auth_token'
@@ -183,11 +183,6 @@ export const useAuthStore = defineStore('auth', () => {
     try {
       const response = await authAPI.login(credentials)
 
-      // If 2FA is required, return the response without setting auth state
-      if (isTotp2FARequired(response)) {
-        return response
-      }
-
       // Set auth state from the response
       setAuthFromResponse(response)
 
@@ -199,23 +194,6 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  /**
-   * Complete login with 2FA code
-   * @param tempToken - Temporary token from initial login
-   * @param totpCode - 6-digit TOTP code
-   * @returns Promise resolving to the authenticated user
-   * @throws Error if 2FA verification fails
-   */
-  async function login2FA(tempToken: string, totpCode: string): Promise<User> {
-    try {
-      const response = await authAPI.login2FA({ temp_token: tempToken, totp_code: totpCode })
-      setAuthFromResponse(response)
-      return user.value!
-    } catch (error) {
-      clearAuth()
-      throw error
-    }
-  }
 
   /**
    * Set auth state from an AuthResponse
@@ -389,7 +367,6 @@ export const useAuthStore = defineStore('auth', () => {
 
     // Actions
     login,
-    login2FA,
     register,
     setToken,
     logout,
