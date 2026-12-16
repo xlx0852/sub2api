@@ -161,7 +161,6 @@ import { useAppStore } from '@/stores/app'
 import { adminAPI } from '@/api/admin'
 import { apiErrorMessage } from '@/api/client'
 import { useOpenAIOAuth } from '@/composables/useOpenAIOAuth'
-import { useAntigravityOAuth } from '@/composables/useAntigravityOAuth'
 import { useGrokOAuth } from '@/composables/useGrokOAuth'
 import { useKimiOAuth } from '@/composables/useKimiOAuth'
 import { useOpenAIDeviceOAuth } from '@/composables/useOpenAIDeviceOAuth'
@@ -197,7 +196,6 @@ const { t } = useI18n()
 
 // OAuth composables
 const openaiOAuth = useOpenAIOAuth()
-const antigravityOAuth = useAntigravityOAuth()
 const grokOAuth = useGrokOAuth()
 const kimiOAuth = useKimiOAuth()
 const openaiDeviceOAuth = useOpenAIDeviceOAuth()
@@ -214,7 +212,7 @@ const isOpenAI = computed(() => props.account?.platform === 'openai')
 const isOpenAILike = computed(() => isOpenAI.value)
 const isGemini = computed(() => props.account?.platform === 'gemini')
 const isAnthropic = computed(() => props.account?.platform === 'anthropic')
-const isAntigravity = computed(() => props.account?.platform === 'antigravity')
+const isAntigravity = computed(() => false)
 const isGrok = computed(() => props.account?.platform === 'grok')
 const isKimi = computed(() => props.account?.platform === 'kimi')
 const isDeviceAuthMode = computed(
@@ -230,25 +228,21 @@ watch(deviceAuthMode, (mode, previousMode) => {
 // Computed - current OAuth state based on platform
 const currentAuthUrl = computed(() => {
   if (isOpenAILike.value) return openaiOAuth.authUrl.value
-  if (isAntigravity.value) return antigravityOAuth.authUrl.value
   if (isGrok.value) return grokOAuth.authUrl.value
   return ''
 })
 const currentSessionId = computed(() => {
   if (isOpenAILike.value) return openaiOAuth.sessionId.value
-  if (isAntigravity.value) return antigravityOAuth.sessionId.value
   if (isGrok.value) return grokOAuth.sessionId.value
   return ''
 })
 const currentLoading = computed(() => {
   if (isOpenAILike.value) return openaiOAuth.loading.value
-  if (isAntigravity.value) return antigravityOAuth.loading.value
   if (isGrok.value) return grokOAuth.loading.value
   return false
 })
 const currentError = computed(() => {
   if (isOpenAILike.value) return openaiOAuth.error.value
-  if (isAntigravity.value) return antigravityOAuth.error.value
   if (isGrok.value) return grokOAuth.error.value
   return ''
 })
@@ -281,7 +275,6 @@ watch(
 // Methods
 const resetState = () => {
   openaiOAuth.resetState()
-  antigravityOAuth.resetState()
   grokOAuth.resetState()
   kimiOAuth.resetState()
   openaiDeviceOAuth.resetState()
@@ -388,8 +381,6 @@ const handleGenerateUrl = async () => {
 
   if (isOpenAILike.value) {
     await openaiOAuth.generateAuthUrl(props.account.proxy_id)
-  } else if (isAntigravity.value) {
-    await antigravityOAuth.generateAuthUrl(props.account.proxy_id)
   } else if (isGrok.value) {
     await grokOAuth.generateAuthUrl(props.account.proxy_id)
   }
@@ -438,71 +429,6 @@ const handleExchangeCode = async () => {
     } catch (error: any) {
       oauthClient.error.value = apiErrorMessage(error, t('admin.accounts.oauth.authFailed'))
       appStore.showError(oauthClient.error.value)
-    }
-  } else if (isAntigravity.value) {
-    // Antigravity OAuth flow
-    const sessionId = antigravityOAuth.sessionId.value
-    if (!sessionId) return
-
-    const stateFromInput = oauthFlowRef.value?.oauthState || ''
-    const stateToUse = stateFromInput || antigravityOAuth.state.value
-    if (!stateToUse) return
-
-    const tokenInfo = await antigravityOAuth.exchangeAuthCode({
-      code: authCode.trim(),
-      sessionId,
-      state: stateToUse,
-      proxyId: props.account.proxy_id
-    })
-    if (!tokenInfo) return
-
-    const credentials = antigravityOAuth.buildCredentials(tokenInfo)
-
-    try {
-      await adminAPI.accounts.update(props.account.id, {
-        type: 'oauth',
-        credentials
-      })
-      const updatedAccount = await adminAPI.accounts.clearError(props.account.id)
-      appStore.showSuccess(t('admin.accounts.reAuthorizedSuccess'))
-      emit('reauthorized', updatedAccount)
-      handleClose()
-    } catch (error: any) {
-      antigravityOAuth.error.value = apiErrorMessage(error, t('admin.accounts.oauth.authFailed'))
-      appStore.showError(antigravityOAuth.error.value)
-    }
-  } else if (isGrok.value) {
-    const sessionId = grokOAuth.sessionId.value
-    if (!sessionId) return
-
-    const stateFromInput = oauthFlowRef.value?.oauthState || ''
-    const stateToUse = stateFromInput || grokOAuth.state.value
-    if (!stateToUse) return
-
-    const tokenInfo = await grokOAuth.exchangeAuthCode({
-      code: authCode.trim(),
-      sessionId,
-      state: stateToUse,
-      proxyId: props.account.proxy_id
-    })
-    if (!tokenInfo) return
-
-    const credentials = grokOAuth.buildCredentials(tokenInfo)
-    const extra = grokOAuth.buildExtraInfo(tokenInfo)
-
-    try {
-      const updatedAccount = await adminAPI.accounts.applyOAuthCredentials(props.account.id, {
-        type: 'oauth',
-        credentials,
-        extra
-      })
-
-      appStore.showSuccess(t('admin.accounts.reAuthorizedSuccess'))
-      emit('reauthorized', updatedAccount)
-      handleClose()
-    } catch (error: any) {
-      grokOAuth.error.value = apiErrorMessage(error, t('admin.accounts.oauth.authFailed'))
-      appStore.showError(grokOAuth.error.value)
     }
   }
 }
