@@ -3,9 +3,7 @@ package service
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -17,36 +15,20 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/pkg/openai_compat"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/requesttiming"
 	"github.com/gin-gonic/gin"
-	"github.com/tidwall/gjson"
+	"github.com/tidwall/sjson"
 )
 
 // Forward forwards request to OpenAI API.
 // Grok/Kimi and the main OpenAI/Codex HTTP path run dedicated pipelines.
-// Passthrough and WSv1 rejection stay at the entrance.
+// Passthrough is handled before the standard HTTP pipeline.
 func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, account *Account, body []byte) (*OpenAIForwardResult, error) {
 	startTime := time.Now()
 
-	normalizedBody, normalized, err := normalizeOpenAICodexCompactReasoningEffortForAccount(c, account, body)
-	if err != nil {
-		return nil, err
-	}
-	if normalized {
-		body = normalizedBody
-	}
-
-	// Resolve WS transport early so namespace flatten can skip when the request
-	// will actually ride WSv2 (egress relays events without HTTP restore).
-	earlyWSDecision := s.getOpenAIWSProtocolResolver().Resolve(account)
-	earlyWSDecision = resolveOpenAIWSDecisionByClientTransport(earlyWSDecision, GetOpenAIClientTransport(c), false)
-	if IsOpenAICompactRequest(c) {
-		earlyWSDecision = OpenAIWSProtocolDecision{
-			Transport: OpenAIUpstreamTransportHTTPSSE,
-			Reason:    "compact_request_forces_http",
+	if shouldFlattenOpenAIResponsesNamespaces(account) {
+		flattened, err := flattenOpenAIResponsesNamespaces(c, body)
+		if err == nil {
+			body = flattened
 		}
-	}
-	earlyPassthroughEnabled := account.IsOpenAIPassthroughEnabled()
-	if shouldFlattenOpenAIResponsesNamespaces(account, earlyWSDecision.Transport, earlyPassthroughEnabled) {
-		body, err = flattenOpenAIResponsesNamespaces(c, body)
 		if err != nil {
 			setOpsUpstreamError(c, http.StatusBadRequest, err.Error(), "")
 			c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{
@@ -88,6 +70,18 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 		if sanitizeErr != nil {
 			return nil, fmt.Errorf("sanitize OpenAI Responses input item IDs: %w", sanitizeErr)
 		}
+		// 仅为原生 Responses 补齐显式会话，避免覆盖客户端缓存键或污染 compact 请求。
+		if promptCacheKey == "" && !isOpenAICompactUpstreamRequest(c) && c != nil && c.Request != nil && c.Request.URL != nil && strings.HasSuffix(strings.TrimRight(c.Request.URL.Path, "/"), "/responses") {
+			session := firstNonEmptyHeader(c.Request.Header, "session-id", "session_id", "conversation-id", "conversation_id")
+			if keyID := getAPIKeyIDFromContext(c); keyID > 0 && session != "" {
+				key := isolateOpenAISessionID(keyID, session)
+				updated, err := sjson.SetBytes(sanitizedBody, "prompt_cache_key", key)
+				if err != nil {
+					return nil, fmt.Errorf("set Responses prompt cache key: %w", err)
+				}
+				sanitizedBody, changed = updated, true
+			}
+		}
 		if changed {
 			body = sanitizedBody
 			originalBody = sanitizedBody
@@ -105,53 +99,9 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 	if isCodexCLI {
 		codexImageGenerationExplicitToolPolicy = account.CodexImageGenerationExplicitToolPolicy()
 	}
-	wsDecision := s.getOpenAIWSProtocolResolver().Resolve(account)
-	clientTransport := GetOpenAIClientTransport(c)
-	// 仅允许 WS 入站请求走 WS 上游，避免出现 HTTP -> WS 协议混用。
-	wsDecision = resolveOpenAIWSDecisionByClientTransport(wsDecision, clientTransport, false)
-	if c != nil {
-		c.Set("openai_ws_transport_decision", string(wsDecision.Transport))
-		c.Set("openai_ws_transport_reason", wsDecision.Reason)
-	}
-	if wsDecision.Transport == OpenAIUpstreamTransportResponsesWebsocketV2 {
-		logOpenAIWSModeDebug(
-			"selected account_id=%d account_type=%s transport=%s reason=%s model=%s stream=%v",
-			account.ID,
-			account.Type,
-			normalizeOpenAIWSLogValue(string(wsDecision.Transport)),
-			normalizeOpenAIWSLogValue(wsDecision.Reason),
-			reqModel,
-			reqStream,
-		)
-	}
-	// 当前仅支持 WSv2；WSv1 命中时直接返回错误，避免出现“配置可开但行为不确定”。
-	if wsDecision.Transport == OpenAIUpstreamTransportResponsesWebsocket {
-		if c != nil {
-			MarkOpsClientBusinessLimited(c, OpsClientBusinessLimitedReasonLocalFeatureGate)
-			c.JSON(http.StatusBadRequest, gin.H{
-				"error": gin.H{
-					"type":    "invalid_request_error",
-					"message": "OpenAI WSv1 is temporarily unsupported. Please enable responses_websockets_v2.",
-				},
-			})
-		}
-		return nil, errors.New("openai ws v1 is temporarily unsupported; use ws v2")
-	}
 	bodySignalCompactV2 := IsOpenAIBodySignalCompactV2(c)
-	// Compact (legacy or body-signal v2) must not ride WSv2; keep HTTP compact contract.
-	if IsOpenAICompactRequest(c) {
-		wsDecision = OpenAIWSProtocolDecision{
-			Transport: OpenAIUpstreamTransportHTTPSSE,
-			Reason:    "compact_request_forces_http",
-		}
-		if c != nil {
-			c.Set("openai_ws_transport_decision", string(wsDecision.Transport))
-			c.Set("openai_ws_transport_reason", wsDecision.Reason)
-		}
-	}
-
 	// External bridge 仅在明确支持 Responses 时强制透传：bridge 本身就是 OpenAI 兼容上游，
-	// 再走 Codex/WS pipeline 既无收益，也会因 private host / 协议改写丢掉 usage。
+	// 再走 普通 pipeline 既无收益，也会因 private host / 协议改写丢掉 usage。
 	passthroughEnabled := account.IsOpenAIPassthroughEnabled() || externalBridgeResponses
 	// Body-signal v2 needs the compact SSE bridge; skip generic passthrough.
 	if passthroughEnabled && !bodySignalCompactV2 {
@@ -186,9 +136,9 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 		originalModel:                          originalModel,
 		isCodexCLI:                             isCodexCLI,
 		codexImageGenerationExplicitToolPolicy: codexImageGenerationExplicitToolPolicy,
-		wsDecision:                             wsDecision,
-		bodySignalCompactV2:                    bodySignalCompactV2,
-		compatMessagesBridge:                   compatMessagesBridge,
+
+		bodySignalCompactV2:  bodySignalCompactV2,
+		compatMessagesBridge: compatMessagesBridge,
 	}
 	ex := &pipeline.Exchange{
 		Ctx:            ctx,
@@ -209,13 +159,16 @@ func (s *OpenAIGatewayService) buildUpstreamRequest(ctx context.Context, c *gin.
 			collector.ObserveUpstreamBuild(time.Since(buildStarted))
 		}
 	}()
+	// 上游严格 schema 编译器不接受工具参数中的 uniqueItems；Responses 主链路
+	// 所有出站请求在这里统一清洗一次。
+	if sanitizedBody, changed, err := sanitizeOpenAIResponsesToolSchemas(body); err != nil {
+		return nil, fmt.Errorf("sanitize tool schemas: %w", err)
+	} else if changed {
+		body = sanitizedBody
+	}
 	// Determine target URL based on account type
 	var targetURL string
-	switch account.Type {
-	case AccountTypeOAuth:
-		// OAuth accounts use ChatGPT internal API
-		targetURL = chatgptCodexURL
-	case AccountTypeAPIKey:
+	if account.Type == AccountTypeAPIKey {
 		// API Key accounts use Platform API or custom base URL
 		baseURL := account.GetOpenAIBaseURL()
 		if baseURL == "" {
@@ -233,8 +186,6 @@ func (s *OpenAIGatewayService) buildUpstreamRequest(ctx context.Context, c *gin.
 			}
 			targetURL = buildOpenAIResponsesURL(validatedURL)
 		}
-	default:
-		targetURL = openaiPlatformAPIURL
 	}
 	suffix, suffixErr := openAIResponsesRequestPathSuffix(c)
 	if suffixErr != nil {
@@ -254,26 +205,7 @@ func (s *OpenAIGatewayService) buildUpstreamRequest(ctx context.Context, c *gin.
 		req = req.WithContext(domain.WithHTTPUpstreamPrivateHostsAllowed(req.Context()))
 	}
 
-	// Build authentication for this request. Agent Identity signs a fresh
-	// assertion here; OAuth/PAT/API-key keep their existing Bearer behavior.
-	authHeaders, err := s.buildOpenAIAuthenticationHeaders(ctx, account, token)
-	if err != nil {
-		return nil, fmt.Errorf("build openai authentication headers: %w", err)
-	}
-	for key, values := range authHeaders {
-		for _, value := range values {
-			req.Header.Add(key, value)
-		}
-	}
-
-	// Set headers specific to OAuth accounts (ChatGPT internal API)
-	if account.Type == AccountTypeOAuth {
-		// Required: set Host for ChatGPT API (must use req.Host, not Header.Set)
-		req.Host = "chatgpt.com"
-		if err := resolveAndSetOpenAIChatGPTAccountHeaders(ctx, s.accountRepo, req.Header, account); err != nil {
-			return nil, fmt.Errorf("resolve chatgpt account headers: %w", err)
-		}
-	}
+	req.Header.Set("Authorization", "Bearer "+token)
 
 	// Whitelist passthrough headers
 	for key, values := range c.Request.Header {
@@ -284,64 +216,14 @@ func (s *OpenAIGatewayService) buildUpstreamRequest(ctx context.Context, c *gin.
 			}
 		}
 	}
-	// 设备证明只对 ChatGPT 内部接口（OAuth）有意义：API-key 账号打的是 api.openai.com，
-	// 把 ChatGPT.app 的设备证明发过去既无意义也多余。
-	if account.Type != AccountTypeOAuth {
-		req.Header.Del(openaiAttestationHeader)
-	}
+	// 账号走标准 API Key 上游，不透传客户端设备证明头。
+	req.Header.Del(openaiAttestationHeader)
 	// Lite demotion rewrites body shape for non-lite upstream models; the matching
 	// internal header must not ride along or ChatGPT rejects the model.
 	if isOpenAIResponsesLiteDemoted(c) {
 		stripOpenAIResponsesLiteHeader(req.Header)
 	}
-	if account.Type == AccountTypeOAuth {
-		compatMessagesBridge := isOpenAICompatMessagesBridgeContext(c) || isOpenAICompatMessagesBridgeBody(body)
-		// 清除客户端透传的 session 头，后续用隔离后的值重新设置，防止跨用户会话碰撞。
-		// 兼容旧 session_id/conversation_id 与官方 0.144 session-id/thread-id。
-		clientConversationID := firstNonEmptyHeader(req.Header, "conversation_id", "thread-id", "thread_id")
-		req.Header.Del("conversation_id")
-		req.Header.Del("session_id")
-		req.Header.Del("session-id")
-		req.Header.Del("thread-id")
-		req.Header.Del("thread_id")
-
-		if compatMessagesBridge {
-			req.Header.Del("OpenAI-Beta")
-			req.Header.Del("originator")
-		} else {
-			// Codex 官方自 #5892 起已移除 HTTP OpenAI-Beta=responses=experimental。
-			// 仅透传客户端自带值；不要再强制注入旧 beta，降低非官方指纹。
-			req.Header.Set("originator", resolveOpenAIUpstreamOriginator(c, isCodexCLI))
-		}
-		apiKeyID := getAPIKeyIDFromContext(c)
-		// 不再发送 version 头：实测（142 条全量抓包，App/TUI/exec 三个入口）真实客户端
-		// 一律不发它。此前按「官方 provider 固定带 version」的注释补齐，是一个纯增量特征。
-		if isOpenAICompactUpstreamRequest(c) {
-			req.Header.Set("accept", "application/json")
-			compactSession := resolveOpenAICompactSessionID(c)
-			isolatedCompact := isolateOpenAISessionID(apiKeyID, compactSession)
-			setOpenAIIsolatedSessionHeaders(req.Header, isolatedCompact, true)
-			// 隔离必须同时覆盖会话元数据，否则上游仍能从 x-codex-turn-metadata 读到原始 thread。
-			alignCodexTurnMetadataWithIsolatedSession(req.Header, isolatedCompact, isolatedCompact,
-				func(raw string) string { return isolateOpenAISessionID(apiKeyID, raw) })
-		} else {
-			req.Header.Set("accept", "text/event-stream")
-		}
-		if promptCacheKey != "" {
-			isolated := isolateOpenAISessionID(apiKeyID, promptCacheKey)
-			withConversation := !compatMessagesBridge || clientConversationID != ""
-			setOpenAIIsolatedSessionHeaders(req.Header, isolated, withConversation)
-			alignCodexTurnMetadataWithIsolatedSession(req.Header, isolated, isolated,
-				func(raw string) string { return isolateOpenAISessionID(apiKeyID, raw) })
-		}
-		// x-codex-routing-hint：官方客户端（App / TUI / exec）在 /responses 上
-		// 100% 都会发送它，且实测与 body.model 严格相等（均为客户端请求的模型，
-		// 而非实际服务的模型）。网关此前从不发，是一条稳定的缺失特征。
-		// 这里取**出站 body 的 model**，保证与 body 自洽（网关可能已改写模型）。
-		if model := strings.TrimSpace(gjson.GetBytes(body, "model").String()); model != "" {
-			req.Header.Set("x-codex-routing-hint", "model="+model)
-		}
-	} else if isOpenAIResponsesCompactPath(c) {
+	if isOpenAIResponsesCompactPath(c) {
 		// compact 上游是 unary JSON 协议：API-key 账号也显式声明 Accept，
 		// 避免 OpenAI 兼容网关按 SSE 返回（#3777 期望行为 4）。
 		req.Header.Set("accept", "application/json")
@@ -353,32 +235,15 @@ func (s *OpenAIGatewayService) buildUpstreamRequest(ctx context.Context, c *gin.
 		req.Header.Set("user-agent", customUA)
 	}
 
-	// 请求体压缩：官方客户端走 Codex 后端时一律对 /responses 请求体做 zstd 压缩
-	// （codex-rs：enable_request_compression && auth.uses_codex_backend() && provider.is_openai()，
-	// 无尺寸阈值）。compact 走 unary JSON 协议，不在此列。
-	if account.Type == AccountTypeOAuth && !isOpenAICompactUpstreamRequest(c) {
-		if compressed, enc := compressOpenAIUpstreamBodyZstd(body); enc != "" {
-			req.Body = io.NopCloser(bytes.NewReader(compressed))
-			req.ContentLength = int64(len(compressed))
-			req.GetBody = func() (io.ReadCloser, error) {
-				return io.NopCloser(bytes.NewReader(compressed)), nil
-			}
-			req.Header.Set(openAIRequestCompressionHeader, enc)
-		}
-	}
 	// APIKey 账号（第三方 OpenAI 兼容中转）大请求体走 gzip：白名单 + 阈值见
-	// maybeGzipOpenAIUpstreamBody。OAuth 已走 zstd，这里只处理非 OAuth。
-	if account.Type != AccountTypeOAuth {
-		maybeCompressOpenAIUpstreamBody(req, body, account, s.cfg)
-	}
+	// maybeGzipOpenAIUpstreamBody。
+	maybeCompressOpenAIUpstreamBody(req, body, account, s.cfg)
 
 	// OpenCode 官方主机：UA 强制收敛为 opencode 客户端形态（CF 按 UA 拦，
 	// 403 会被计成凭据类故障），并带上官方要求的会话头。seed 取客户端会话标识，
 	// 保证同一会话每轮同值（否则上游 prompt cache 持续 miss）。
 	//
-	// 必须放在 OAuth 收口之外：opencode.ai 同时也是 **api-key 账号**的上游
-	// （openai + apikey + base_url=https://opencode.ai/inference/go），此前只在 OAuth
-	// 分支里调用，导致 apikey 账号每个推理请求都被上游 400 MissingSessionID。
+	// opencode.ai 由 api-key 账号承载（base_url=https://opencode.ai/inference/go）。
 	// 是否真的写头由 openCodeRequiresSessionHeader 按「账号是 OpenCode Go 或
 	// 目标主机是官方 opencode.ai」判定，其它主机是 no-op。
 	applyOpenCodeUpstreamHeaders(req.Header, account, targetURL, openCodeSessionSeedForClientRequest(c, body))
@@ -387,8 +252,6 @@ func (s *OpenAIGatewayService) buildUpstreamRequest(ctx context.Context, c *gin.
 	if req.Header.Get("content-type") == "" {
 		req.Header.Set("content-type", "application/json")
 	}
-
-	// 账号级请求头覆写（仅 openai api_key 账号启用时生效；OAuth 路径 no-op）
 
 	return req, nil
 }

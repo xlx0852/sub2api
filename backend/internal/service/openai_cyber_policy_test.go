@@ -42,24 +42,6 @@ func TestMarkOpsCyberPolicyNilContext(t *testing.T) {
 	require.Nil(t, GetOpsCyberPolicy(nil))
 }
 
-// TestClearOpsCyberPolicy_AllowsRemark verifies F1: after Clear, Get returns nil
-// and a subsequent Mark takes effect (per-turn lifecycle in WS connections).
-func TestClearOpsCyberPolicy_AllowsRemark(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	c, _ := gin.CreateTestContext(httptest.NewRecorder())
-
-	MarkOpsCyberPolicy(c, CyberPolicyMark{Message: "first", UpstreamStatus: 200})
-	require.NotNil(t, GetOpsCyberPolicy(c))
-
-	ClearOpsCyberPolicy(c)
-	require.Nil(t, GetOpsCyberPolicy(c), "mark must be invisible after Clear")
-
-	MarkOpsCyberPolicy(c, CyberPolicyMark{Message: "second", UpstreamStatus: 400})
-	got := GetOpsCyberPolicy(c)
-	require.NotNil(t, got, "re-mark after Clear must take effect")
-	require.Equal(t, "second", got.Message)
-}
-
 func TestDetectOpenAICyberPolicy(t *testing.T) {
 	cases := []struct {
 		name    string

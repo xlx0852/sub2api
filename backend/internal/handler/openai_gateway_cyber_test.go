@@ -74,27 +74,6 @@ func TestRecordCyberPolicyIfMarked_ForwardSuccessSkipsUsageLog(t *testing.T) {
 	require.True(t, c.GetBool(cyberPolicyRecordedKey))
 }
 
-// TestClearCyberPolicyTurnState verifies F1 at the handler level: after a turn
-// is finalized, both the mark and the recorded guard are reset so the next WS
-// turn detects/records independently.
-func TestClearCyberPolicyTurnState(t *testing.T) {
-	c := newTestGinContext()
-	h := &OpenAIGatewayHandler{}
-
-	service.MarkOpsCyberPolicy(c, service.CyberPolicyMark{Message: "turn1", UpstreamStatus: 200})
-	h.recordCyberPolicyIfMarked(c, nil, nil, "gpt-5", false, service.ChannelUsageFields{}, "")
-	require.True(t, c.GetBool(cyberPolicyRecordedKey))
-
-	clearCyberPolicyTurnState(c)
-	require.Nil(t, service.GetOpsCyberPolicy(c))
-	require.False(t, c.GetBool(cyberPolicyRecordedKey))
-
-	service.MarkOpsCyberPolicy(c, service.CyberPolicyMark{Message: "turn2", UpstreamStatus: 200})
-	h.recordCyberPolicyIfMarked(c, nil, nil, "gpt-5", false, service.ChannelUsageFields{}, "")
-	require.True(t, c.GetBool(cyberPolicyRecordedKey))
-	require.Equal(t, "turn2", service.GetOpsCyberPolicy(c).Message)
-}
-
 // TestBuildCyberPolicyOpsErrorEntry_StatusCode verifies F6: the ops error log
 // records the status the codex client actually received (400 non-stream / 200 stream),
 // not a hardcoded 403.

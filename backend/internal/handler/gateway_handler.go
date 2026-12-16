@@ -266,372 +266,361 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 	// 判断是否真的绑定了粘性会话：有 sessionKey 且已经绑定到某个账号
 	hasBoundSession := sessionKey != "" && sessionBoundAccountID > 0
 
-	currentAPIKey := apiKey
-	fallbackUsed := false
+	fs := NewFailoverState(h.maxAccountSwitches, hasBoundSession)
 
-	// 单账号分组提前设置 SingleAccountRetry 标记，让 Service 层首次 503 就不设模型限流标记。
-	// 避免单账号分组收到 503 (MODEL_CAPACITY_EXHAUSTED) 时设 29s 限流，导致后续请求连续快速失败。
 	for {
-		fs := NewFailoverState(h.maxAccountSwitches, hasBoundSession)
-		retryWithFallback := false
+		attemptParsedReq, err := parsedReq.CloneForBody(body)
+		if err != nil {
+			h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", "Failed to parse request body")
+			return
+		}
 
-		for {
-			attemptParsedReq, err := parsedReq.CloneForBody(body)
+		// 选择支持该模型的账号
+		reqLog.Info("sticky.selecting_account",
+			zap.String("session_key", sessionKey),
+			zap.Int64("sticky_bound_account_id", sessionBoundAccountID),
+			zap.Bool("has_bound_session", hasBoundSession),
+			zap.Int("failed_account_count", len(fs.FailedAccountIDs)),
+		)
+		timingSelectStarted := time.Now()
+		selection, err := service.AccountSelectionFromScheduling(h.accountSelector.Select(c.Request.Context(), scheduling.Request{
+			GroupID:        apiKey.GroupID,
+			StickyKey:      sessionKey,
+			RequestedModel: reqModel,
+			ExcludedIDs:    fs.FailedAccountIDs,
+			MetadataUserID: parsedReq.MetadataUserID,
+			Sub2APIUserID:  subject.UserID,
+		}))
+		if collector := requesttiming.FromContext(c.Request.Context()); collector != nil {
+			collector.SetAccountSelectMs(time.Since(timingSelectStarted))
+		}
+		if err != nil {
+			if len(fs.FailedAccountIDs) == 0 {
+				cls := classifyNoAccountErrorFromGin(c, h.gatewayService, apiKey, reqModel, reqModel, platform)
+				if !cls.ModelNotFound {
+					markOpsRoutingCapacityLimitedIfNoAvailable(c, err)
+				}
+				reqLog.Warn("gateway.select_account_no_available",
+					zap.String("model", reqModel),
+					zap.Int64p("group_id", apiKey.GroupID),
+					zap.String("platform", platform),
+
+					zap.Bool("model_not_found", cls.ModelNotFound),
+					zap.Error(err),
+				)
+				message := cls.Message
+				if !cls.ModelNotFound {
+					message = "No available accounts: " + err.Error()
+				}
+				h.handleStreamingAwareError(c, cls.Status, cls.ErrType, message, streamStarted)
+				return
+			}
+			action := fs.HandleSelectionExhausted(c.Request.Context())
+			switch action {
+			case FailoverContinue:
+				ctx := service.WithSingleAccountRetry(c.Request.Context(), true, h.metadataBridgeEnabled())
+				c.Request = c.Request.WithContext(ctx)
+				continue
+			case FailoverCanceled:
+				return
+			default: // FailoverExhausted
+				if fs.LastFailoverErr != nil {
+					h.handleFailoverExhausted(c, fs.LastFailoverErr, platform, streamStarted)
+				} else {
+					h.handleFailoverExhaustedSimple(c, 502, streamStarted)
+				}
+				return
+			}
+		}
+		account := selection.Account
+		setOpsSelectedAccount(c, account.ID, account.Platform)
+
+		// [DEBUG-STICKY] 打印账号选择结果
+		reqLog.Info("sticky.account_selected",
+			zap.Int64("selected_account_id", account.ID),
+			zap.String("account_name", account.Name),
+			zap.Bool("slot_acquired", selection.Acquired),
+			zap.Bool("has_wait_plan", selection.WaitPlan != nil),
+			zap.Int64("sticky_bound_account_id", sessionBoundAccountID),
+			zap.Bool("sticky_honored", sessionBoundAccountID > 0 && sessionBoundAccountID == account.ID),
+		)
+
+		// 检查请求拦截（预热请求、SUGGESTION MODE等）
+		if account.IsInterceptWarmupEnabled() {
+			interceptType := detectInterceptType(body, reqModel, parsedReq.MaxTokens, isClaudeCodeClient)
+			if interceptType != InterceptTypeNone {
+				if selection.Acquired && selection.ReleaseFunc != nil {
+					selection.Release()
+				}
+				if reqStream {
+					sendMockInterceptStream(c, reqModel, interceptType)
+				} else {
+					sendMockInterceptResponse(c, reqModel, interceptType)
+				}
+				return
+			}
+		}
+
+		// 3. 获取账号并发槽位
+		accountReleaseFunc := selection.ReleaseCallback()
+		if !selection.Acquired {
+			if selection.ModelLimited {
+				// 模型级并发预算已满：直接 429 让路，不进入账号等待队列。
+				reqLog.Warn("gateway.select_account_model_capacity_limited",
+					zap.Int64("account_id", account.ID),
+					zap.String("model", reqModel),
+					zap.String("platform", platform),
+				)
+				writeModelCapacityLimitHeader(c)
+				status, errType, msg := modelCapacityLimitResponse(reqModel)
+				h.handleStreamingAwareError(c, status, errType, msg, streamStarted)
+				return
+			}
+			if selection.WaitPlan == nil {
+				markOpsRoutingCapacityLimited(c)
+				reqLog.Warn("gateway.select_account_no_slot_no_wait_plan",
+					zap.Int64("account_id", account.ID),
+					zap.String("model", reqModel),
+					zap.String("platform", platform),
+				)
+				h.handleStreamingAwareError(c, http.StatusServiceUnavailable, "api_error", "No available accounts", streamStarted)
+				return
+			}
+			accountWaitCounted := false
+			canWait, err := h.concurrencyHelper.IncrementAccountWaitCount(c.Request.Context(), account.ID, selection.WaitPlan.MaxWaiting)
 			if err != nil {
+				reqLog.Warn("gateway.account_wait_counter_increment_failed", zap.Int64("account_id", account.ID), zap.Error(err))
+			} else if !canWait {
+				reqLog.Info("gateway.account_wait_queue_full",
+					zap.Int64("account_id", account.ID),
+					zap.Int("max_waiting", selection.WaitPlan.MaxWaiting),
+				)
+				h.handleStreamingAwareError(c, http.StatusTooManyRequests, "rate_limit_error", "Too many pending requests, please retry later", streamStarted)
+				return
+			}
+			if err == nil && canWait {
+				accountWaitCounted = true
+			}
+			releaseWait := func() {
+				if accountWaitCounted {
+					h.concurrencyHelper.DecrementAccountWaitCount(c.Request.Context(), account.ID)
+					accountWaitCounted = false
+				}
+			}
+
+			accountReleaseFunc, err = h.concurrencyHelper.AcquireAccountSlotWithWaitTimeout(
+				c,
+				account.ID,
+				selection.WaitPlan.MaxConcurrency,
+				selection.WaitPlan.Timeout,
+				reqStream,
+				&streamStarted,
+			)
+			if err != nil {
+				reqLog.Warn("gateway.account_slot_acquire_failed", zap.Int64("account_id", account.ID), zap.Error(err))
+				releaseWait()
+				h.handleConcurrencyError(c, err, "account", streamStarted)
+				return
+			}
+			// Slot acquired: no longer waiting in queue.
+			releaseWait()
+			reqLog.Info("sticky.bind_after_wait",
+				zap.String("session_key", sessionKey),
+				zap.Int64("account_id", account.ID),
+			)
+			if err := h.gatewayService.BindStickySession(c.Request.Context(), apiKey.GroupID, sessionKey, account.ID); err != nil {
+				reqLog.Warn("gateway.bind_sticky_session_failed", zap.Int64("account_id", account.ID), zap.Error(err))
+			}
+		}
+		// 账号槽位/等待计数需要在超时或断开时安全回收
+		accountReleaseFunc = wrapReleaseOnDone(c.Request.Context(), accountReleaseFunc)
+
+		// 注入回调到 ParsedRequest：使用外层 wrapper 以便提前清理 AfterFunc
+		attemptParsedReq.OnUpstreamAccepted = func() {
+			requestType := service.RequestTypeSync
+			if reqStream {
+				requestType = service.RequestTypeStream
+			}
+			if startErr := h.gatewayService.StartUsageSettlementAttempt(c.Request.Context(), service.UsageSettlementStartInput{
+				RequestPayloadHash: service.HashUsageRequestPayload(attemptParsedReq.Body.Bytes()),
+				APIKey:             apiKey,
+				User:               apiKey.User,
+				Account:            account,
+				RequestType:        requestType,
+				InboundEndpoint:    GetInboundEndpoint(c),
+				UpstreamEndpoint:   GetUpstreamEndpoint(c, account.Platform),
+			}); startErr != nil {
+				reqLog.Error("gateway.usage_settlement_start_failed",
+					zap.Int64("account_id", account.ID),
+					zap.Error(startErr),
+				)
+			}
+		}
+		// ===== 用户消息串行队列 END =====
+
+		// 渠道模型映射只作用于本次账号尝试，避免 failover 后污染原始 ParsedRequest。
+		if channelMapping.Mapped {
+			attemptParsedReq.Model = channelMapping.MappedModel
+			if err := attemptParsedReq.ReplaceBody(h.gatewayService.ReplaceModelInBody(attemptParsedReq.Body.Bytes(), channelMapping.MappedModel)); err != nil {
 				h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", "Failed to parse request body")
 				return
 			}
+		}
+		upstreamBillingModel := account.GetMappedModel(attemptParsedReq.Model)
+		if err := h.gatewayService.ValidatePricingAdmission(c.Request.Context(), apiKey.GroupID, channelMapping.BillingModelSource, reqModel, attemptParsedReq.Model, upstreamBillingModel); err != nil {
+			status, code, message, _ := billingErrorDetails(err)
+			h.errorResponse(c, status, code, message)
+			return
+		}
 
-			// 选择支持该模型的账号
-			reqLog.Info("sticky.selecting_account",
-				zap.String("session_key", sessionKey),
-				zap.Int64("sticky_bound_account_id", sessionBoundAccountID),
-				zap.Bool("has_bound_session", hasBoundSession),
-				zap.Int("failed_account_count", len(fs.FailedAccountIDs)),
-			)
-			timingSelectStarted := time.Now()
-			selection, err := service.AccountSelectionFromScheduling(h.accountSelector.Select(c.Request.Context(), scheduling.Request{
-				GroupID:        currentAPIKey.GroupID,
-				StickyKey:      sessionKey,
-				RequestedModel: reqModel,
-				ExcludedIDs:    fs.FailedAccountIDs,
-				MetadataUserID: parsedReq.MetadataUserID,
-				Sub2APIUserID:  subject.UserID,
-			}))
-			if collector := requesttiming.FromContext(c.Request.Context()); collector != nil {
-				collector.SetAccountSelectMs(time.Since(timingSelectStarted))
+		// 转发请求 - 根据账号平台分流
+		c.Set("parsed_request", attemptParsedReq)
+		var result *service.ForwardResult
+		requestCtx := c.Request.Context()
+		if fs.SwitchCount > 0 {
+			requestCtx = service.WithAccountSwitchCount(requestCtx, fs.SwitchCount, h.metadataBridgeEnabled())
+		}
+		// 记录 Forward 前已写入字节数，Forward 后若增加则说明 SSE 内容已发，禁止 failover
+		writerSizeBeforeForward := c.Writer.Size()
+		// GatewayService consumes ParsedRequest.OnUpstreamAccepted after its
+		// final model/body rewrite, so do not also register the earlier HTTP
+		// context callback: the two request hashes can legitimately differ.
+		result, err = h.gatewayService.Forward(requestCtx, c, account, attemptParsedReq)
+
+		// 清理回调引用，防止 failover 重试时旧回调被错误调用
+		attemptParsedReq.OnUpstreamAccepted = nil
+
+		if accountReleaseFunc != nil {
+			accountReleaseFunc()
+		}
+		if err != nil {
+			// Beta policy block: return 400 immediately, no failover
+			var betaBlockedErr *service.BetaBlockedError
+			if errors.As(err, &betaBlockedErr) {
+				service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalPolicyDenied)
+				h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", betaBlockedErr.Message)
+				return
 			}
-			if err != nil {
-				if len(fs.FailedAccountIDs) == 0 {
-					cls := classifyNoAccountErrorFromGin(c, h.gatewayService, currentAPIKey, reqModel, reqModel, platform)
-					if !cls.ModelNotFound {
-						markOpsRoutingCapacityLimitedIfNoAvailable(c, err)
-					}
-					reqLog.Warn("gateway.select_account_no_available",
-						zap.String("model", reqModel),
-						zap.Int64p("group_id", currentAPIKey.GroupID),
-						zap.String("platform", platform),
-						zap.Bool("fallback_used", fallbackUsed),
-						zap.Bool("model_not_found", cls.ModelNotFound),
-						zap.Error(err),
-					)
-					message := cls.Message
-					if !cls.ModelNotFound {
-						message = "No available accounts: " + err.Error()
-					}
-					h.handleStreamingAwareError(c, cls.Status, cls.ErrType, message, streamStarted)
+			// Mirasim relay：thinking 形态/effort 无法映射到该模型时必须本地 400，
+			// 不得转给上游再被拒（与官方客户端一致）。
+			var mirasimThinkingErr *service.MirasimThinkingConfigError
+			if errors.As(err, &mirasimThinkingErr) {
+				h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", mirasimThinkingErr.Error())
+				return
+			}
+			h.gatewayService.ReportGatewayAccountScheduleResult(account.ID, false, nil)
+
+			var failoverErr *service.UpstreamFailoverError
+			if errors.As(err, &failoverErr) {
+				// 流式内容已写入客户端，无法撤销，禁止 failover 以防止流拼接腐化
+				if c.Writer.Size() != writerSizeBeforeForward {
+					h.handleFailoverExhausted(c, failoverErr, account.Platform, true)
 					return
 				}
-				action := fs.HandleSelectionExhausted(c.Request.Context())
+				action := fs.HandleFailoverError(c.Request.Context(), h.gatewayService, account.ID, account.Platform, account.GetPoolModeRetryCount(), failoverErr)
 				switch action {
 				case FailoverContinue:
-					ctx := service.WithSingleAccountRetry(c.Request.Context(), true, h.metadataBridgeEnabled())
-					c.Request = c.Request.WithContext(ctx)
 					continue
+				case FailoverExhausted:
+					h.handleFailoverExhausted(c, fs.LastFailoverErr, account.Platform, streamStarted)
+					return
 				case FailoverCanceled:
 					return
-				default: // FailoverExhausted
-					if fs.LastFailoverErr != nil {
-						h.handleFailoverExhausted(c, fs.LastFailoverErr, platform, streamStarted)
-					} else {
-						h.handleFailoverExhaustedSimple(c, 502, streamStarted)
-					}
-					return
 				}
 			}
-			account := selection.Account
-			setOpsSelectedAccount(c, account.ID, account.Platform)
-
-			// [DEBUG-STICKY] 打印账号选择结果
-			reqLog.Info("sticky.account_selected",
-				zap.Int64("selected_account_id", account.ID),
+			upstreamErrorAlreadyCommunicated := gatewayForwardErrorAlreadyCommunicated(c, writerSizeBeforeForward, err)
+			wroteFallback := false
+			if !upstreamErrorAlreadyCommunicated {
+				wroteFallback = h.ensureForwardErrorResponse(c, streamStarted)
+			}
+			forwardFailedFields := []zap.Field{
+				zap.Int64("account_id", account.ID),
 				zap.String("account_name", account.Name),
-				zap.Bool("slot_acquired", selection.Acquired),
-				zap.Bool("has_wait_plan", selection.WaitPlan != nil),
-				zap.Int64("sticky_bound_account_id", sessionBoundAccountID),
-				zap.Bool("sticky_honored", sessionBoundAccountID > 0 && sessionBoundAccountID == account.ID),
-			)
-
-			// 检查请求拦截（预热请求、SUGGESTION MODE等）
-			if account.IsInterceptWarmupEnabled() {
-				interceptType := detectInterceptType(body, reqModel, parsedReq.MaxTokens, isClaudeCodeClient)
-				if interceptType != InterceptTypeNone {
-					if selection.Acquired && selection.ReleaseFunc != nil {
-						selection.Release()
-					}
-					if reqStream {
-						sendMockInterceptStream(c, reqModel, interceptType)
-					} else {
-						sendMockInterceptResponse(c, reqModel, interceptType)
-					}
-					return
-				}
+				zap.String("account_platform", account.Platform),
+				zap.Bool("fallback_error_response_written", wroteFallback),
+				zap.Bool("upstream_error_response_already_written", upstreamErrorAlreadyCommunicated),
+				zap.Error(err),
 			}
-
-			// 3. 获取账号并发槽位
-			accountReleaseFunc := selection.ReleaseCallback()
-			if !selection.Acquired {
-				if selection.ModelLimited {
-					// 模型级并发预算已满：直接 429 让路，不进入账号等待队列。
-					reqLog.Warn("gateway.select_account_model_capacity_limited",
-						zap.Int64("account_id", account.ID),
-						zap.String("model", reqModel),
-						zap.String("platform", platform),
-					)
-					writeModelCapacityLimitHeader(c)
-					status, errType, msg := modelCapacityLimitResponse(reqModel)
-					h.handleStreamingAwareError(c, status, errType, msg, streamStarted)
-					return
-				}
-				if selection.WaitPlan == nil {
-					markOpsRoutingCapacityLimited(c)
-					reqLog.Warn("gateway.select_account_no_slot_no_wait_plan",
-						zap.Int64("account_id", account.ID),
-						zap.String("model", reqModel),
-						zap.String("platform", platform),
-					)
-					h.handleStreamingAwareError(c, http.StatusServiceUnavailable, "api_error", "No available accounts", streamStarted)
-					return
-				}
-				accountWaitCounted := false
-				canWait, err := h.concurrencyHelper.IncrementAccountWaitCount(c.Request.Context(), account.ID, selection.WaitPlan.MaxWaiting)
-				if err != nil {
-					reqLog.Warn("gateway.account_wait_counter_increment_failed", zap.Int64("account_id", account.ID), zap.Error(err))
-				} else if !canWait {
-					reqLog.Info("gateway.account_wait_queue_full",
-						zap.Int64("account_id", account.ID),
-						zap.Int("max_waiting", selection.WaitPlan.MaxWaiting),
-					)
-					h.handleStreamingAwareError(c, http.StatusTooManyRequests, "rate_limit_error", "Too many pending requests, please retry later", streamStarted)
-					return
-				}
-				if err == nil && canWait {
-					accountWaitCounted = true
-				}
-				releaseWait := func() {
-					if accountWaitCounted {
-						h.concurrencyHelper.DecrementAccountWaitCount(c.Request.Context(), account.ID)
-						accountWaitCounted = false
-					}
-				}
-
-				accountReleaseFunc, err = h.concurrencyHelper.AcquireAccountSlotWithWaitTimeout(
-					c,
-					account.ID,
-					selection.WaitPlan.MaxConcurrency,
-					selection.WaitPlan.Timeout,
-					reqStream,
-					&streamStarted,
+			if account.Proxy != nil {
+				forwardFailedFields = append(forwardFailedFields,
+					zap.Int64("proxy_id", account.Proxy.ID),
+					zap.String("proxy_name", account.Proxy.Name),
+					zap.String("proxy_host", account.Proxy.Host),
+					zap.Int("proxy_port", account.Proxy.Port),
 				)
-				if err != nil {
-					reqLog.Warn("gateway.account_slot_acquire_failed", zap.Int64("account_id", account.ID), zap.Error(err))
-					releaseWait()
-					h.handleConcurrencyError(c, err, "account", streamStarted)
-					return
-				}
-				// Slot acquired: no longer waiting in queue.
-				releaseWait()
-				reqLog.Info("sticky.bind_after_wait",
-					zap.String("session_key", sessionKey),
-					zap.Int64("account_id", account.ID),
-				)
-				if err := h.gatewayService.BindStickySession(c.Request.Context(), currentAPIKey.GroupID, sessionKey, account.ID); err != nil {
-					reqLog.Warn("gateway.bind_sticky_session_failed", zap.Int64("account_id", account.ID), zap.Error(err))
-				}
+			} else if account.ProxyID != nil {
+				forwardFailedFields = append(forwardFailedFields, zap.Int64p("proxy_id", account.ProxyID))
 			}
-			// 账号槽位/等待计数需要在超时或断开时安全回收
-			accountReleaseFunc = wrapReleaseOnDone(c.Request.Context(), accountReleaseFunc)
-
-			// 注入回调到 ParsedRequest：使用外层 wrapper 以便提前清理 AfterFunc
-			attemptParsedReq.OnUpstreamAccepted = func() {
-				requestType := service.RequestTypeSync
-				if reqStream {
-					requestType = service.RequestTypeStream
-				}
-				if startErr := h.gatewayService.StartUsageSettlementAttempt(c.Request.Context(), service.UsageSettlementStartInput{
-					RequestPayloadHash: service.HashUsageRequestPayload(attemptParsedReq.Body.Bytes()),
-					APIKey:             currentAPIKey,
-					User:               currentAPIKey.User,
-					Account:            account,
-					RequestType:        requestType,
-					InboundEndpoint:    GetInboundEndpoint(c),
-					UpstreamEndpoint:   GetUpstreamEndpoint(c, account.Platform),
-				}); startErr != nil {
-					reqLog.Error("gateway.usage_settlement_start_failed",
-						zap.Int64("account_id", account.ID),
-						zap.Error(startErr),
-					)
-				}
-			}
-			// ===== 用户消息串行队列 END =====
-
-			// 渠道模型映射只作用于本次账号尝试，避免 failover 后污染原始 ParsedRequest。
-			if channelMapping.Mapped {
-				attemptParsedReq.Model = channelMapping.MappedModel
-				if err := attemptParsedReq.ReplaceBody(h.gatewayService.ReplaceModelInBody(attemptParsedReq.Body.Bytes(), channelMapping.MappedModel)); err != nil {
-					h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", "Failed to parse request body")
-					return
-				}
-			}
-			upstreamBillingModel := account.GetMappedModel(attemptParsedReq.Model)
-			if err := h.gatewayService.ValidatePricingAdmission(c.Request.Context(), currentAPIKey.GroupID, channelMapping.BillingModelSource, reqModel, attemptParsedReq.Model, upstreamBillingModel); err != nil {
-				status, code, message, _ := billingErrorDetails(err)
-				h.errorResponse(c, status, code, message)
-				return
-			}
-
-			// 转发请求 - 根据账号平台分流
-			c.Set("parsed_request", attemptParsedReq)
-			var result *service.ForwardResult
-			requestCtx := c.Request.Context()
-			if fs.SwitchCount > 0 {
-				requestCtx = service.WithAccountSwitchCount(requestCtx, fs.SwitchCount, h.metadataBridgeEnabled())
-			}
-			// 记录 Forward 前已写入字节数，Forward 后若增加则说明 SSE 内容已发，禁止 failover
-			writerSizeBeforeForward := c.Writer.Size()
-			// GatewayService consumes ParsedRequest.OnUpstreamAccepted after its
-			// final model/body rewrite, so do not also register the earlier HTTP
-			// context callback: the two request hashes can legitimately differ.
-			result, err = h.gatewayService.Forward(requestCtx, c, account, attemptParsedReq)
-
-			// 清理回调引用，防止 failover 重试时旧回调被错误调用
-			attemptParsedReq.OnUpstreamAccepted = nil
-
-			if accountReleaseFunc != nil {
-				accountReleaseFunc()
-			}
-			if err != nil {
-				// Beta policy block: return 400 immediately, no failover
-				var betaBlockedErr *service.BetaBlockedError
-				if errors.As(err, &betaBlockedErr) {
-					service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalPolicyDenied)
-					h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", betaBlockedErr.Message)
-					return
-				}
-				// Mirasim relay：thinking 形态/effort 无法映射到该模型时必须本地 400，
-				// 不得转给上游再被拒（与官方客户端一致）。
-				var mirasimThinkingErr *service.MirasimThinkingConfigError
-				if errors.As(err, &mirasimThinkingErr) {
-					h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", mirasimThinkingErr.Error())
-					return
-				}
-				h.gatewayService.ReportGatewayAccountScheduleResult(account.ID, false, nil)
-
-				var failoverErr *service.UpstreamFailoverError
-				if errors.As(err, &failoverErr) {
-					// 流式内容已写入客户端，无法撤销，禁止 failover 以防止流拼接腐化
-					if c.Writer.Size() != writerSizeBeforeForward {
-						h.handleFailoverExhausted(c, failoverErr, account.Platform, true)
-						return
-					}
-					action := fs.HandleFailoverError(c.Request.Context(), h.gatewayService, account.ID, account.Platform, account.GetPoolModeRetryCount(), failoverErr)
-					switch action {
-					case FailoverContinue:
-						continue
-					case FailoverExhausted:
-						h.handleFailoverExhausted(c, fs.LastFailoverErr, account.Platform, streamStarted)
-						return
-					case FailoverCanceled:
-						return
-					}
-				}
-				upstreamErrorAlreadyCommunicated := gatewayForwardErrorAlreadyCommunicated(c, writerSizeBeforeForward, err)
-				wroteFallback := false
-				if !upstreamErrorAlreadyCommunicated {
-					wroteFallback = h.ensureForwardErrorResponse(c, streamStarted)
-				}
-				forwardFailedFields := []zap.Field{
-					zap.Int64("account_id", account.ID),
-					zap.String("account_name", account.Name),
-					zap.String("account_platform", account.Platform),
-					zap.Bool("fallback_error_response_written", wroteFallback),
-					zap.Bool("upstream_error_response_already_written", upstreamErrorAlreadyCommunicated),
-					zap.Error(err),
-				}
-				if account.Proxy != nil {
-					forwardFailedFields = append(forwardFailedFields,
-						zap.Int64("proxy_id", account.Proxy.ID),
-						zap.String("proxy_name", account.Proxy.Name),
-						zap.String("proxy_host", account.Proxy.Host),
-						zap.Int("proxy_port", account.Proxy.Port),
-					)
-				} else if account.ProxyID != nil {
-					forwardFailedFields = append(forwardFailedFields, zap.Int64p("proxy_id", account.ProxyID))
-				}
-				reqLog.Error("gateway.forward_failed", forwardFailedFields...)
-				return
-			}
-			h.gatewayService.ReportGatewayAccountScheduleResult(account.ID, true, result.FirstTokenMs)
-
-			// 绑定粘性会话（成功转发后绑定/刷新）
-			// - 无现有绑定（首次请求）：创建绑定
-			// - 选中账号与粘性账号一致：刷新 TTL
-			// - 粘性账号因负载/RPM 被跳过、选中了其他账号：不覆盖原绑定，
-			//   下次请求粘性账号恢复后仍可命中
-			if sessionKey != "" && (sessionBoundAccountID == 0 || sessionBoundAccountID == account.ID) {
-				if err := h.gatewayService.BindStickySession(c.Request.Context(), currentAPIKey.GroupID, sessionKey, account.ID); err != nil {
-					reqLog.Warn("gateway.bind_sticky_session_failed", zap.Int64("account_id", account.ID), zap.Error(err))
-				}
-			}
-
-			// 捕获请求信息（用于异步记录，避免在 goroutine 中访问 gin.Context）
-			userAgent := c.GetHeader("User-Agent")
-			clientIP := ip.GetClientIP(c)
-			// Forward 内部可能继续改写 body，usage 去重指纹必须使用最终上游接受的当前 body。
-			requestPayloadHash := service.HashUsageRequestPayload(attemptParsedReq.Body.Bytes())
-			inboundEndpoint := GetInboundEndpoint(c)
-			upstreamEndpoint := GetUpstreamEndpoint(c, account.Platform)
-
-			if result.ReasoningEffort == nil {
-				result.ReasoningEffort = service.NormalizeClaudeOutputEffort(attemptParsedReq.OutputEffort)
-			}
-			// 同上（重试路径中的对称填充）。详见非重试路径同名注释。
-			if result.ReasoningEffort == nil && attemptParsedReq.ThinkingEnabled {
-				protocolModel := result.UpstreamModel
-				if protocolModel == "" {
-					protocolModel = result.Model
-				}
-				result.ReasoningEffort = service.DefaultEffortForThinkingEnabled(protocolModel)
-			}
-
-			// 使用量记录通过有界 worker 池提交，避免请求热路径创建无界 goroutine。
-			// ForceCacheBilling 提前拍成标量，避免 worker 闭包保活 failover 状态里的响应体。
-			forceCacheBilling := fs.ForceCacheBilling
-			quotaPlatform := service.QuotaPlatform(c.Request.Context(), currentAPIKey)
-			markRequestTimingOutcome(c, "success")
-			// 请求耗时详情：异步落库用的是 Background context，采集器必须在入队前同步合并。
-			result.FirstOutputStages = mergeRequestTiming(result.FirstOutputStages, c)
-			h.submitUsageRecordTask(usageSettlementTaskContext(c), func(ctx context.Context) {
-				if err := h.gatewayService.RecordUsage(ctx, &service.RecordUsageInput{
-					Result:             result,
-					QuotaPlatform:      quotaPlatform,
-					APIKey:             currentAPIKey,
-					User:               currentAPIKey.User,
-					Account:            account,
-					InboundEndpoint:    inboundEndpoint,
-					UpstreamEndpoint:   upstreamEndpoint,
-					UserAgent:          userAgent,
-					IPAddress:          clientIP,
-					RequestPayloadHash: requestPayloadHash,
-					ForceCacheBilling:  forceCacheBilling,
-					APIKeyService:      h.apiKeyService,
-					ChannelUsageFields: channelMapping.ToUsageFields(reqModel, result.UpstreamModel),
-				}); err != nil {
-					logger.L().With(
-						zap.String("component", "handler.gateway.messages"),
-						zap.Int64("user_id", subject.UserID),
-						zap.Int64("api_key_id", currentAPIKey.ID),
-						zap.Any("group_id", currentAPIKey.GroupID),
-						zap.String("model", reqModel),
-						zap.Int64("account_id", account.ID),
-					).Error("gateway.record_usage_failed", zap.Error(err))
-				}
-			})
+			reqLog.Error("gateway.forward_failed", forwardFailedFields...)
 			return
 		}
-		if !retryWithFallback {
-			return
+		h.gatewayService.ReportGatewayAccountScheduleResult(account.ID, true, result.FirstTokenMs)
+
+		// 绑定粘性会话（成功转发后绑定/刷新）
+		// - 无现有绑定（首次请求）：创建绑定
+		// - 选中账号与粘性账号一致：刷新 TTL
+		// - 粘性账号因负载/RPM 被跳过、选中了其他账号：不覆盖原绑定，
+		//   下次请求粘性账号恢复后仍可命中
+		if sessionKey != "" && (sessionBoundAccountID == 0 || sessionBoundAccountID == account.ID) {
+			if err := h.gatewayService.BindStickySession(c.Request.Context(), apiKey.GroupID, sessionKey, account.ID); err != nil {
+				reqLog.Warn("gateway.bind_sticky_session_failed", zap.Int64("account_id", account.ID), zap.Error(err))
+			}
 		}
+
+		// 捕获请求信息（用于异步记录，避免在 goroutine 中访问 gin.Context）
+		userAgent := c.GetHeader("User-Agent")
+		clientIP := ip.GetClientIP(c)
+		// Forward 内部可能继续改写 body，usage 去重指纹必须使用最终上游接受的当前 body。
+		requestPayloadHash := service.HashUsageRequestPayload(attemptParsedReq.Body.Bytes())
+		inboundEndpoint := GetInboundEndpoint(c)
+		upstreamEndpoint := GetUpstreamEndpoint(c, account.Platform)
+
+		if result.ReasoningEffort == nil {
+			result.ReasoningEffort = service.NormalizeClaudeOutputEffort(attemptParsedReq.OutputEffort)
+		}
+		// 同上（重试路径中的对称填充）。详见非重试路径同名注释。
+		if result.ReasoningEffort == nil && attemptParsedReq.ThinkingEnabled {
+			protocolModel := result.UpstreamModel
+			if protocolModel == "" {
+				protocolModel = result.Model
+			}
+			result.ReasoningEffort = service.DefaultEffortForThinkingEnabled(protocolModel)
+		}
+
+		// 使用量记录通过有界 worker 池提交，避免请求热路径创建无界 goroutine。
+		// ForceCacheBilling 提前拍成标量，避免 worker 闭包保活 failover 状态里的响应体。
+		forceCacheBilling := fs.ForceCacheBilling
+		quotaPlatform := service.QuotaPlatform(c.Request.Context(), apiKey)
+		markRequestTimingOutcome(c, "success")
+		// 请求耗时详情：异步落库用的是 Background context，采集器必须在入队前同步合并。
+		result.FirstOutputStages = mergeRequestTiming(result.FirstOutputStages, c)
+		h.submitUsageRecordTask(usageSettlementTaskContext(c), func(ctx context.Context) {
+			if err := h.gatewayService.RecordUsage(ctx, &service.RecordUsageInput{
+				Result:             result,
+				QuotaPlatform:      quotaPlatform,
+				APIKey:             apiKey,
+				User:               apiKey.User,
+				Account:            account,
+				InboundEndpoint:    inboundEndpoint,
+				UpstreamEndpoint:   upstreamEndpoint,
+				UserAgent:          userAgent,
+				IPAddress:          clientIP,
+				RequestPayloadHash: requestPayloadHash,
+				ForceCacheBilling:  forceCacheBilling,
+				APIKeyService:      h.apiKeyService,
+				ChannelUsageFields: channelMapping.ToUsageFields(reqModel, result.UpstreamModel),
+			}); err != nil {
+				logger.L().With(
+					zap.String("component", "handler.gateway.messages"),
+					zap.Int64("user_id", subject.UserID),
+					zap.Int64("api_key_id", apiKey.ID),
+					zap.Any("group_id", apiKey.GroupID),
+					zap.String("model", reqModel),
+					zap.Int64("account_id", account.ID),
+				).Error("gateway.record_usage_failed", zap.Error(err))
+			}
+		})
+		return
 	}
 }
 
@@ -1443,7 +1432,7 @@ func (h *GatewayHandler) metadataBridgeEnabled() bool {
 	if h == nil || h.cfg == nil {
 		return true
 	}
-	return h.cfg.Gateway.OpenAIWS.MetadataBridgeEnabled
+	return h.cfg.Gateway.OpenAIScheduler.MetadataBridgeEnabled
 }
 
 func (h *GatewayHandler) maybeLogCompatibilityFallbackMetrics(reqLog *zap.Logger) {

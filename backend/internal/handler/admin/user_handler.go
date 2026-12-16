@@ -104,10 +104,10 @@ func (h *UserHandler) List(c *gin.Context) {
 	}
 
 	filters := service.UserListFilters{
-		Status:     c.Query("status"),
-		Role:       c.Query("role"),
-		Search:     search,
-		GroupName:  strings.TrimSpace(c.Query("group_name")),
+		Status:    c.Query("status"),
+		Role:      c.Query("role"),
+		Search:    search,
+		GroupName: strings.TrimSpace(c.Query("group_name")),
 	}
 	if raw := strings.TrimSpace(c.Query("api_key_group_id")); raw != "" {
 		if id, parseErr := strconv.ParseInt(raw, 10, 64); parseErr == nil && id > 0 {
@@ -149,7 +149,6 @@ func (h *UserHandler) List(c *gin.Context) {
 
 	response.Paginated(c, out, total, page, pageSize)
 }
-
 
 // GetByID handles getting a user by ID
 // GET /api/v1/admin/users/:id

@@ -204,23 +204,6 @@ func (h *ConcurrencyHelper) TryAcquireUserSlot(ctx context.Context, userID int64
 	return result.ReleaseFunc, true, nil
 }
 
-func (h *ConcurrencyHelper) TryAcquireUserSlotForAPIKey(ctx context.Context, userID int64, maxConcurrency int, apiKeyID int64) (func(), bool, error) {
-	releaseFunc, acquired, err := h.TryAcquireUserSlot(ctx, userID, maxConcurrency)
-	if err != nil || !acquired {
-		return releaseFunc, acquired, err
-	}
-	return h.withAPIKeySlot(ctx, apiKeyID, releaseFunc), true, nil
-}
-
-// AcquireOpenAIWSIngressLease bounds the whole client WebSocket lifecycle,
-// independently from per-turn user and account slots.
-func (h *ConcurrencyHelper) AcquireOpenAIWSIngressLease(ctx context.Context, apiKeyID int64, maxConnections int) (*service.OpenAIWSIngressLease, bool, error) {
-	if h == nil || h.concurrencyService == nil {
-		return nil, false, fmt.Errorf("concurrency service is unavailable")
-	}
-	return h.concurrencyService.AcquireOpenAIWSIngressLease(ctx, apiKeyID, maxConnections)
-}
-
 // TryAcquireAccountSlot 尝试立即获取账号并发槽位。
 // 返回值: (releaseFunc, acquired, error)
 func (h *ConcurrencyHelper) TryAcquireAccountSlot(ctx context.Context, accountID int64, maxConcurrency int) (func(), bool, error) {
@@ -236,7 +219,7 @@ func (h *ConcurrencyHelper) TryAcquireAccountSlot(ctx context.Context, accountID
 
 // TryAcquireModelAwareAccountSlot 尝试获取模型级并发预算槽位 + 账号槽位。
 // 返回值: (releaseFunc, acquired, modelLimited, error)
-// modelLimited 表示模型级全局并发预算已满：调用方应直接让路（HTTP 429 / WS 1013），
+// modelLimited 表示模型级全局并发预算已满：调用方应直接让路（HTTP 429），
 // 不应进入账号等待队列，避免低利润模型抢占其它模型的账号并发。
 func (h *ConcurrencyHelper) TryAcquireModelAwareAccountSlot(ctx context.Context, requestedModel string, accountID int64, maxConcurrency int) (func(), bool, bool, error) {
 	if h == nil || h.concurrencyService == nil {

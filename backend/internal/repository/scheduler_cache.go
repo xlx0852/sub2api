@@ -552,7 +552,6 @@ func filterSchedulerCredentials(credentials map[string]any) map[string]any {
 		"api_key",
 		"base_url",
 		"project_id",
-		"oauth_type",
 		"plan_type",
 	}
 	filtered := make(map[string]any)
@@ -573,13 +572,6 @@ func filterSchedulerExtra(extra map[string]any) map[string]any {
 	}
 	keys := []string{
 		"mixed_scheduling",
-		"openai_oauth_responses_websockets_v2_enabled",
-		"openai_oauth_responses_websockets_v2_mode",
-		"openai_apikey_responses_websockets_v2_enabled",
-		"openai_apikey_responses_websockets_v2_mode",
-		"responses_websockets_v2_enabled",
-		"openai_ws_enabled",
-		"openai_ws_force_http",
 		"ignore_upstream_401",
 		"openai_responses_mode",
 		"openai_responses_supported",

@@ -41,7 +41,6 @@ func modelsFromCatalog() []Model {
 			SupportsParallelToolCalls:   e.SupportsParallelToolCalls,
 			SupportsImageDetailOriginal: e.SupportsImageDetailOriginal,
 			TruncationLimit:             e.TruncationLimit,
-			PreferWebsockets:            e.PreferWebsockets,
 			MinimalClientVersion:        e.MinimalClientVersion,
 			SupportedInAPI:              e.SupportedInAPI,
 		})

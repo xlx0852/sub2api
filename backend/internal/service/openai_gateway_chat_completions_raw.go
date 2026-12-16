@@ -21,7 +21,7 @@ import (
 //
 // **关键**：不能复用 openaiAllowedHeaders——后者含 Codex 客户端专属 header
 // （originator / session_id / x-codex-turn-state / x-codex-turn-metadata / conversation_id），
-// 这些在 ChatGPT OAuth 上游是必需的，但透传给 DeepSeek/Kimi/GLM 等第三方
+// 这些头透传给 DeepSeek/Kimi/GLM 等第三方
 // OpenAI 兼容上游会造成：
 //   - 完全忽略（多数友好厂商）——隐性污染上游统计
 //   - 400 "unknown parameter"（严格上游）——可见错误
@@ -48,8 +48,6 @@ var openaiCCRawAllowedHeaders = map[string]bool{
 //   - 上游 URL 拼到 /v1/chat/completions 而非 /v1/responses
 //   - 流式响应 SSE 直接透传给客户端（上游 chunk 已是 CC 格式）
 //   - 非流式响应 JSON 直接透传，仅按需提取 usage
-//   - 不应用 codex OAuth transform（APIKey 路径无 OAuth）
-//   - 不注入 prompt_cache_key（OAuth 专属机制）
 //
 // 调用入口：openai_gateway_chat_completions.go::ForwardAsChatCompletions
 // 在函数顶部按 openai_compat.ShouldUseResponsesAPI 分流。
@@ -124,13 +122,8 @@ func (s *OpenAIGatewayService) forwardAsRawChatCompletions(
 	// can describe the images first. Bridge only this exact failure mode.
 	var token string
 	var tokenKind string
-	var credential grokCredentialDescriptor
 	var err error
-	if account.Platform == PlatformGrok {
-		token, tokenKind, credential, err = s.getGrokAccessTokenWithDescriptor(ctx, account)
-	} else {
-		token, tokenKind, err = s.GetAccessToken(ctx, account)
-	}
+	token, tokenKind, err = s.GetAccessToken(ctx, account)
 	if err != nil {
 		return nil, err
 	}
@@ -200,12 +193,12 @@ func (s *OpenAIGatewayService) forwardAsRawChatCompletions(
 	if err != nil {
 		return nil, err
 	}
-	SetActualOpenAIUpstreamEndpoint(c, grokChatRawEndpoint)
+	SetActualOpenAIUpstreamEndpoint(c, "/v1/chat/completions")
 	customUA := account.GetOpenAIUserAgent()
 	if customUA == "" && account.Platform == PlatformGrok {
 		customUA = "grok-proxy/1.0"
 	}
-	resp, err := s.sendCCUpstreamRequestWithKimiRefresh(ctx, c, account, targetURL, upstreamBody, clientStream, token, customUA, grokCacheIdentity)
+	resp, err := s.sendCCUpstreamRequest(ctx, c, account, targetURL, upstreamBody, clientStream, token, customUA, grokCacheIdentity)
 	if err != nil {
 		return nil, err
 	}
@@ -216,7 +209,6 @@ func (s *OpenAIGatewayService) forwardAsRawChatCompletions(
 		respBody, upstreamMsg := s.readOpenAIUpstreamError(resp)
 		if account.Platform == PlatformGrok {
 			s.updateGrokUsageSnapshot(ctx, account, xai.ParseQuotaHeaders(resp.Header, resp.StatusCode))
-			attribution := s.attributeGrokUnauthorized(ctx, c, account, resp.StatusCode, credential)
 			retryDisabled := grokUpstreamExplicitlyDisablesRetry(resp.Header)
 			if retryDisabled {
 				return s.handleChatCompletionsErrorResponse(resp, c, account, billingModel)
@@ -230,10 +222,9 @@ func (s *OpenAIGatewayService) forwardAsRawChatCompletions(
 				Kind:               "failover",
 				Message:            upstreamMsg,
 			}
-			applyGrokUnauthorizedAttribution(&opsEvent, attribution)
 			appendOpsUpstreamError(c, opsEvent)
 			grokSameAccountRetry := s.isGrokSameAccountRetry(c, resp.StatusCode)
-			penalizeAccount := shouldPenalizeGrokUnauthorized(resp.StatusCode, attribution)
+			penalizeAccount := true
 			if !grokSameAccountRetry && penalizeAccount {
 				s.handleGrokAccountUpstreamError(ctx, account, resp.StatusCode, resp.Header, respBody)
 			}
@@ -270,7 +261,7 @@ func (s *OpenAIGatewayService) forwardAsRawChatCompletions(
 	}
 	if result != nil {
 		addOpenAIUsage(&result.Usage, bridgeUsage)
-		result.UpstreamEndpoint = grokChatRawEndpoint
+		result.UpstreamEndpoint = "/v1/chat/completions"
 	}
 	return result, forwardErr
 }

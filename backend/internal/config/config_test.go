@@ -95,7 +95,7 @@ func TestLoadDefaultSchedulingConfig(t *testing.T) {
 	}
 }
 
-func TestLoadDefaultOpenAIWSConfig(t *testing.T) {
+func TestLoadDefaultOpenAISchedulerConfig(t *testing.T) {
 	resetViperWithJWTSecret(t)
 
 	cfg, err := Load()
@@ -103,29 +103,8 @@ func TestLoadDefaultOpenAIWSConfig(t *testing.T) {
 		t.Fatalf("Load() error: %v", err)
 	}
 
-	if !cfg.Gateway.OpenAIWS.Enabled {
-		t.Fatalf("Gateway.OpenAIWS.Enabled = false, want true")
-	}
-	if !cfg.Gateway.OpenAIWS.ResponsesWebsocketsV2 {
-		t.Fatalf("Gateway.OpenAIWS.ResponsesWebsocketsV2 = false, want true")
-	}
-	if cfg.Gateway.OpenAIWS.ResponsesWebsockets {
-		t.Fatalf("Gateway.OpenAIWS.ResponsesWebsockets = true, want false")
-	}
-	if !cfg.Gateway.OpenAIWS.CodexSessionExclusiveEnabled {
-		t.Fatalf("Gateway.OpenAIWS.CodexSessionExclusiveEnabled = false, want true")
-	}
-	if !cfg.Gateway.OpenAIWS.DynamicMaxConnsByAccountConcurrencyEnabled {
-		t.Fatalf("Gateway.OpenAIWS.DynamicMaxConnsByAccountConcurrencyEnabled = false, want true")
-	}
-	if cfg.Gateway.OpenAIWS.OAuthMaxConnsFactor != 1.0 {
-		t.Fatalf("Gateway.OpenAIWS.OAuthMaxConnsFactor = %v, want 1.0", cfg.Gateway.OpenAIWS.OAuthMaxConnsFactor)
-	}
-	if cfg.Gateway.OpenAIWS.APIKeyMaxConnsFactor != 1.0 {
-		t.Fatalf("Gateway.OpenAIWS.APIKeyMaxConnsFactor = %v, want 1.0", cfg.Gateway.OpenAIWS.APIKeyMaxConnsFactor)
-	}
-	if cfg.Gateway.OpenAIWS.StickySessionTTLSeconds != 3600 {
-		t.Fatalf("Gateway.OpenAIWS.StickySessionTTLSeconds = %d, want 3600", cfg.Gateway.OpenAIWS.StickySessionTTLSeconds)
+	if cfg.Gateway.OpenAIScheduler.StickySessionTTLSeconds != 3600 {
+		t.Fatalf("Gateway.OpenAIScheduler.StickySessionTTLSeconds = %d, want 3600", cfg.Gateway.OpenAIScheduler.StickySessionTTLSeconds)
 	}
 	if !cfg.Gateway.OpenAIScheduler.StickyEscapeEnabled {
 		t.Fatalf("Gateway.OpenAIScheduler.StickyEscapeEnabled = false, want true")
@@ -136,91 +115,21 @@ func TestLoadDefaultOpenAIWSConfig(t *testing.T) {
 	if cfg.Gateway.OpenAIScheduler.StickyEscapeErrorRate != 0.5 {
 		t.Fatalf("Gateway.OpenAIScheduler.StickyEscapeErrorRate = %v, want 0.5", cfg.Gateway.OpenAIScheduler.StickyEscapeErrorRate)
 	}
-	if !cfg.Gateway.OpenAIWS.SessionHashReadOldFallback {
-		t.Fatalf("Gateway.OpenAIWS.SessionHashReadOldFallback = false, want true")
+	if !cfg.Gateway.OpenAIScheduler.SessionHashReadOldFallback {
+		t.Fatalf("Gateway.OpenAIScheduler.SessionHashReadOldFallback = false, want true")
 	}
-	if !cfg.Gateway.OpenAIWS.SessionHashDualWriteOld {
-		t.Fatalf("Gateway.OpenAIWS.SessionHashDualWriteOld = false, want true")
+	if !cfg.Gateway.OpenAIScheduler.SessionHashDualWriteOld {
+		t.Fatalf("Gateway.OpenAIScheduler.SessionHashDualWriteOld = false, want true")
 	}
-	if !cfg.Gateway.OpenAIWS.MetadataBridgeEnabled {
-		t.Fatalf("Gateway.OpenAIWS.MetadataBridgeEnabled = false, want true")
+	if !cfg.Gateway.OpenAIScheduler.MetadataBridgeEnabled {
+		t.Fatalf("Gateway.OpenAIScheduler.MetadataBridgeEnabled = false, want true")
 	}
-	if cfg.Gateway.OpenAIWS.StickyResponseIDTTLSeconds != 3600 {
-		t.Fatalf("Gateway.OpenAIWS.StickyResponseIDTTLSeconds = %d, want 3600", cfg.Gateway.OpenAIWS.StickyResponseIDTTLSeconds)
+	if cfg.Gateway.OpenAIScheduler.StickyResponseIDTTLSeconds != 3600 {
+		t.Fatalf("Gateway.OpenAIScheduler.StickyResponseIDTTLSeconds = %d, want 3600", cfg.Gateway.OpenAIScheduler.StickyResponseIDTTLSeconds)
 	}
-	if cfg.Gateway.OpenAIWS.FallbackCooldownSeconds != 30 {
-		t.Fatalf("Gateway.OpenAIWS.FallbackCooldownSeconds = %d, want 30", cfg.Gateway.OpenAIWS.FallbackCooldownSeconds)
+	if cfg.Gateway.OpenAIScheduler.SchedulerScoreWeights.QuotaHeadroom != 0 {
+		t.Fatalf("Gateway.OpenAIScheduler.SchedulerScoreWeights.QuotaHeadroom = %v, want 0", cfg.Gateway.OpenAIScheduler.SchedulerScoreWeights.QuotaHeadroom)
 	}
-	if cfg.Gateway.OpenAIWS.EventFlushBatchSize != 1 {
-		t.Fatalf("Gateway.OpenAIWS.EventFlushBatchSize = %d, want 1", cfg.Gateway.OpenAIWS.EventFlushBatchSize)
-	}
-	if cfg.Gateway.OpenAIWS.EventFlushIntervalMS != 10 {
-		t.Fatalf("Gateway.OpenAIWS.EventFlushIntervalMS = %d, want 10", cfg.Gateway.OpenAIWS.EventFlushIntervalMS)
-	}
-	if cfg.Gateway.OpenAIWS.PrewarmCooldownMS != 300 {
-		t.Fatalf("Gateway.OpenAIWS.PrewarmCooldownMS = %d, want 300", cfg.Gateway.OpenAIWS.PrewarmCooldownMS)
-	}
-	if cfg.Gateway.OpenAIWS.ClientReadLimitBytes != 64*1024*1024 {
-		t.Fatalf("Gateway.OpenAIWS.ClientReadLimitBytes = %d, want %d", cfg.Gateway.OpenAIWS.ClientReadLimitBytes, 64*1024*1024)
-	}
-	if !cfg.Gateway.OpenAIWS.HTTPBridgeEnabled {
-		t.Fatalf("Gateway.OpenAIWS.HTTPBridgeEnabled = false, want true")
-	}
-	if cfg.Gateway.OpenAIWS.HTTPBridgeThresholdBytes != 15*1024*1024 {
-		t.Fatalf("Gateway.OpenAIWS.HTTPBridgeThresholdBytes = %d, want %d", cfg.Gateway.OpenAIWS.HTTPBridgeThresholdBytes, 15*1024*1024)
-	}
-	if cfg.Gateway.OpenAIWS.RetryBackoffInitialMS != 120 {
-		t.Fatalf("Gateway.OpenAIWS.RetryBackoffInitialMS = %d, want 120", cfg.Gateway.OpenAIWS.RetryBackoffInitialMS)
-	}
-	if cfg.Gateway.OpenAIWS.RetryBackoffMaxMS != 2000 {
-		t.Fatalf("Gateway.OpenAIWS.RetryBackoffMaxMS = %d, want 2000", cfg.Gateway.OpenAIWS.RetryBackoffMaxMS)
-	}
-	if cfg.Gateway.OpenAIWS.RetryJitterRatio != 0.2 {
-		t.Fatalf("Gateway.OpenAIWS.RetryJitterRatio = %v, want 0.2", cfg.Gateway.OpenAIWS.RetryJitterRatio)
-	}
-	if cfg.Gateway.OpenAIWS.RetryTotalBudgetMS != 5000 {
-		t.Fatalf("Gateway.OpenAIWS.RetryTotalBudgetMS = %d, want 5000", cfg.Gateway.OpenAIWS.RetryTotalBudgetMS)
-	}
-	if cfg.Gateway.OpenAIWS.PayloadLogSampleRate != 0.2 {
-		t.Fatalf("Gateway.OpenAIWS.PayloadLogSampleRate = %v, want 0.2", cfg.Gateway.OpenAIWS.PayloadLogSampleRate)
-	}
-	if cfg.Gateway.OpenAIWS.SchedulerScoreWeights.QuotaHeadroom != 0 {
-		t.Fatalf("Gateway.OpenAIWS.SchedulerScoreWeights.QuotaHeadroom = %v, want 0", cfg.Gateway.OpenAIWS.SchedulerScoreWeights.QuotaHeadroom)
-	}
-	if !cfg.Gateway.OpenAIWS.StoreDisabledForceNewConn {
-		t.Fatalf("Gateway.OpenAIWS.StoreDisabledForceNewConn = false, want true")
-	}
-	if cfg.Gateway.OpenAIWS.StoreDisabledConnMode != "strict" {
-		t.Fatalf("Gateway.OpenAIWS.StoreDisabledConnMode = %q, want %q", cfg.Gateway.OpenAIWS.StoreDisabledConnMode, "strict")
-	}
-	if !cfg.Gateway.OpenAIWS.ModeRouterV2Enabled {
-		t.Fatalf("Gateway.OpenAIWS.ModeRouterV2Enabled = false, want true")
-	}
-	if cfg.Gateway.OpenAIWS.IngressModeDefault != "ctx_pool" {
-		t.Fatalf("Gateway.OpenAIWS.IngressModeDefault = %q, want %q", cfg.Gateway.OpenAIWS.IngressModeDefault, "ctx_pool")
-	}
-	if cfg.Gateway.OpenAIWS.ClientFirstMessageTimeoutSeconds != DefaultOpenAIWSClientFirstMessageTimeoutSeconds {
-		t.Fatalf(
-			"Gateway.OpenAIWS.ClientFirstMessageTimeoutSeconds = %d, want %d",
-			cfg.Gateway.OpenAIWS.ClientFirstMessageTimeoutSeconds,
-			DefaultOpenAIWSClientFirstMessageTimeoutSeconds,
-		)
-	}
-	if cfg.Gateway.OpenAIWS.IngressInterTurnIdleTimeoutSeconds != 300 {
-		t.Fatalf("Gateway.OpenAIWS.IngressInterTurnIdleTimeoutSeconds = %d, want 300", cfg.Gateway.OpenAIWS.IngressInterTurnIdleTimeoutSeconds)
-	}
-	if cfg.Gateway.OpenAIWS.MaxIngressConnectionsPerAPIKey != 64 {
-		t.Fatalf("Gateway.OpenAIWS.MaxIngressConnectionsPerAPIKey = %d, want 64", cfg.Gateway.OpenAIWS.MaxIngressConnectionsPerAPIKey)
-	}
-}
-
-func TestLoadOpenAIWSClientFirstMessageTimeoutFromEnv(t *testing.T) {
-	resetViperWithJWTSecret(t)
-	t.Setenv("GATEWAY_OPENAI_WS_CLIENT_FIRST_MESSAGE_TIMEOUT_SECONDS", "120")
-
-	cfg, err := Load()
-	require.NoError(t, err)
-	require.Equal(t, 120, cfg.Gateway.OpenAIWS.ClientFirstMessageTimeoutSeconds)
 }
 
 func TestLoadDefaultOpenAICompactModel(t *testing.T) {
@@ -288,19 +197,26 @@ func TestLoadOpenAIResponseHeaderTimeoutFromEnv(t *testing.T) {
 	require.Equal(t, 1800, cfg.Gateway.OpenAIResponseHeaderTimeout)
 }
 
-func TestLoadOpenAIWSStickyTTLCompatibility(t *testing.T) {
+func TestLoadOpenAISchedulerFromEnv(t *testing.T) {
 	resetViperWithJWTSecret(t)
-	t.Setenv("GATEWAY_OPENAI_WS_STICKY_RESPONSE_ID_TTL_SECONDS", "0")
-	t.Setenv("GATEWAY_OPENAI_WS_STICKY_PREVIOUS_RESPONSE_TTL_SECONDS", "7200")
+	t.Setenv("GATEWAY_OPENAI_SCHEDULER_STICKY_SESSION_TTL_SECONDS", "1800")
+	t.Setenv("GATEWAY_OPENAI_SCHEDULER_STICKY_RESPONSE_ID_TTL_SECONDS", "7200")
+	t.Setenv("GATEWAY_OPENAI_SCHEDULER_SESSION_HASH_READ_OLD_FALLBACK", "false")
+	t.Setenv("GATEWAY_OPENAI_SCHEDULER_SESSION_HASH_DUAL_WRITE_OLD", "false")
+	t.Setenv("GATEWAY_OPENAI_SCHEDULER_METADATA_BRIDGE_ENABLED", "false")
+	t.Setenv("GATEWAY_OPENAI_SCHEDULER_LB_TOP_K", "9")
+	t.Setenv("GATEWAY_OPENAI_SCHEDULER_SCHEDULER_SCORE_WEIGHTS_COMPACT_ERROR", "0")
 
 	cfg, err := Load()
-	if err != nil {
-		t.Fatalf("Load() error: %v", err)
-	}
-
-	if cfg.Gateway.OpenAIWS.StickyResponseIDTTLSeconds != 7200 {
-		t.Fatalf("StickyResponseIDTTLSeconds = %d, want 7200", cfg.Gateway.OpenAIWS.StickyResponseIDTTLSeconds)
-	}
+	require.NoError(t, err)
+	scheduler := cfg.Gateway.OpenAIScheduler
+	require.Equal(t, 1800, scheduler.StickySessionTTLSeconds)
+	require.Equal(t, 7200, scheduler.StickyResponseIDTTLSeconds)
+	require.False(t, scheduler.SessionHashReadOldFallback)
+	require.False(t, scheduler.SessionHashDualWriteOld)
+	require.False(t, scheduler.MetadataBridgeEnabled)
+	require.Equal(t, 9, scheduler.LBTopK)
+	require.Zero(t, scheduler.SchedulerScoreWeights.CompactError)
 }
 
 func TestLoadDefaultIdempotencyConfig(t *testing.T) {
@@ -1257,16 +1173,6 @@ func TestValidateConfigErrors(t *testing.T) {
 			wantErr: "gateway.stream_keepalive_interval",
 		},
 		{
-			name:    "gateway openai ws oauth max conns factor",
-			mutate:  func(c *Config) { c.Gateway.OpenAIWS.OAuthMaxConnsFactor = 0 },
-			wantErr: "gateway.openai_ws.oauth_max_conns_factor",
-		},
-		{
-			name:    "gateway openai ws apikey max conns factor",
-			mutate:  func(c *Config) { c.Gateway.OpenAIWS.APIKeyMaxConnsFactor = 0 },
-			wantErr: "gateway.openai_ws.apikey_max_conns_factor",
-		},
-		{
 			name:    "gateway openai http2 fallback threshold",
 			mutate:  func(c *Config) { c.Gateway.OpenAIHTTP2.FallbackErrorThreshold = -1 },
 			wantErr: "gateway.openai_http2.fallback_error_threshold",
@@ -1507,7 +1413,7 @@ func TestValidateConfigErrors(t *testing.T) {
 	}
 }
 
-func TestValidateConfig_OpenAIWSRules(t *testing.T) {
+func TestValidateConfig_OpenAISchedulerRules(t *testing.T) {
 	buildValid := func(t *testing.T) *Config {
 		t.Helper()
 		resetViperWithJWTSecret(t)
@@ -1516,165 +1422,46 @@ func TestValidateConfig_OpenAIWSRules(t *testing.T) {
 		return cfg
 	}
 
-	t.Run("sticky response id ttl 兼容旧键回填", func(t *testing.T) {
-		cfg := buildValid(t)
-		cfg.Gateway.OpenAIWS.StickyResponseIDTTLSeconds = 0
-		cfg.Gateway.OpenAIWS.StickyPreviousResponseTTLSeconds = 7200
-
-		require.NoError(t, cfg.Validate())
-		require.Equal(t, 7200, cfg.Gateway.OpenAIWS.StickyResponseIDTTLSeconds)
-	})
-
 	cases := []struct {
 		name    string
 		mutate  func(*Config)
 		wantErr string
 	}{
 		{
-			name:    "max_conns_per_account 必须为正数",
-			mutate:  func(c *Config) { c.Gateway.OpenAIWS.MaxConnsPerAccount = 0 },
-			wantErr: "gateway.openai_ws.max_conns_per_account",
-		},
-		{
-			name:    "client_first_message_timeout_seconds 必须为正数",
-			mutate:  func(c *Config) { c.Gateway.OpenAIWS.ClientFirstMessageTimeoutSeconds = 0 },
-			wantErr: "gateway.openai_ws.client_first_message_timeout_seconds",
-		},
-		{
-			name:    "client_first_message_timeout_seconds 不能为负数",
-			mutate:  func(c *Config) { c.Gateway.OpenAIWS.ClientFirstMessageTimeoutSeconds = -1 },
-			wantErr: "gateway.openai_ws.client_first_message_timeout_seconds",
-		},
-		{
-			name:    "ingress_inter_turn_idle_timeout_seconds 不能为负数",
-			mutate:  func(c *Config) { c.Gateway.OpenAIWS.IngressInterTurnIdleTimeoutSeconds = -1 },
-			wantErr: "gateway.openai_ws.ingress_inter_turn_idle_timeout_seconds",
-		},
-		{
-			name:    "max_ingress_connections_per_api_key 不能为负数",
-			mutate:  func(c *Config) { c.Gateway.OpenAIWS.MaxIngressConnectionsPerAPIKey = -1 },
-			wantErr: "gateway.openai_ws.max_ingress_connections_per_api_key",
-		},
-		{
-			name:    "min_idle_per_account 不能为负数",
-			mutate:  func(c *Config) { c.Gateway.OpenAIWS.MinIdlePerAccount = -1 },
-			wantErr: "gateway.openai_ws.min_idle_per_account",
-		},
-		{
-			name:    "max_idle_per_account 不能为负数",
-			mutate:  func(c *Config) { c.Gateway.OpenAIWS.MaxIdlePerAccount = -1 },
-			wantErr: "gateway.openai_ws.max_idle_per_account",
-		},
-		{
-			name: "min_idle_per_account 不能大于 max_idle_per_account",
-			mutate: func(c *Config) {
-				c.Gateway.OpenAIWS.MinIdlePerAccount = 3
-				c.Gateway.OpenAIWS.MaxIdlePerAccount = 2
-			},
-			wantErr: "gateway.openai_ws.min_idle_per_account must be <= max_idle_per_account",
-		},
-		{
-			name: "max_idle_per_account 不能大于 max_conns_per_account",
-			mutate: func(c *Config) {
-				c.Gateway.OpenAIWS.MaxConnsPerAccount = 2
-				c.Gateway.OpenAIWS.MinIdlePerAccount = 1
-				c.Gateway.OpenAIWS.MaxIdlePerAccount = 3
-			},
-			wantErr: "gateway.openai_ws.max_idle_per_account must be <= max_conns_per_account",
-		},
-		{
-			name:    "dial_timeout_seconds 必须为正数",
-			mutate:  func(c *Config) { c.Gateway.OpenAIWS.DialTimeoutSeconds = 0 },
-			wantErr: "gateway.openai_ws.dial_timeout_seconds",
-		},
-		{
-			name:    "read_timeout_seconds 必须为正数",
-			mutate:  func(c *Config) { c.Gateway.OpenAIWS.ReadTimeoutSeconds = 0 },
-			wantErr: "gateway.openai_ws.read_timeout_seconds",
-		},
-		{
-			name:    "write_timeout_seconds 必须为正数",
-			mutate:  func(c *Config) { c.Gateway.OpenAIWS.WriteTimeoutSeconds = 0 },
-			wantErr: "gateway.openai_ws.write_timeout_seconds",
-		},
-		{
-			name:    "pool_target_utilization 必须在 (0,1]",
-			mutate:  func(c *Config) { c.Gateway.OpenAIWS.PoolTargetUtilization = 0 },
-			wantErr: "gateway.openai_ws.pool_target_utilization",
-		},
-		{
-			name:    "queue_limit_per_conn 必须为正数",
-			mutate:  func(c *Config) { c.Gateway.OpenAIWS.QueueLimitPerConn = 0 },
-			wantErr: "gateway.openai_ws.queue_limit_per_conn",
-		},
-		{
-			name:    "fallback_cooldown_seconds 不能为负数",
-			mutate:  func(c *Config) { c.Gateway.OpenAIWS.FallbackCooldownSeconds = -1 },
-			wantErr: "gateway.openai_ws.fallback_cooldown_seconds",
-		},
-		{
-			name:    "store_disabled_conn_mode 必须为 strict|adaptive|off",
-			mutate:  func(c *Config) { c.Gateway.OpenAIWS.StoreDisabledConnMode = "invalid" },
-			wantErr: "gateway.openai_ws.store_disabled_conn_mode",
-		},
-		{
-			name:    "ingress_mode_default 必须为 off|ctx_pool|passthrough|http_bridge",
-			mutate:  func(c *Config) { c.Gateway.OpenAIWS.IngressModeDefault = "invalid" },
-			wantErr: "gateway.openai_ws.ingress_mode_default",
-		},
-		{
-			name:    "payload_log_sample_rate 必须在 [0,1] 范围内",
-			mutate:  func(c *Config) { c.Gateway.OpenAIWS.PayloadLogSampleRate = 1.2 },
-			wantErr: "gateway.openai_ws.payload_log_sample_rate",
-		},
-		{
-			name:    "retry_total_budget_ms 不能为负数",
-			mutate:  func(c *Config) { c.Gateway.OpenAIWS.RetryTotalBudgetMS = -1 },
-			wantErr: "gateway.openai_ws.retry_total_budget_ms",
-		},
-		{
 			name:    "lb_top_k 必须为正数",
-			mutate:  func(c *Config) { c.Gateway.OpenAIWS.LBTopK = 0 },
-			wantErr: "gateway.openai_ws.lb_top_k",
+			mutate:  func(c *Config) { c.Gateway.OpenAIScheduler.LBTopK = 0 },
+			wantErr: "gateway.openai_scheduler.lb_top_k",
 		},
 		{
 			name:    "sticky_session_ttl_seconds 必须为正数",
-			mutate:  func(c *Config) { c.Gateway.OpenAIWS.StickySessionTTLSeconds = 0 },
-			wantErr: "gateway.openai_ws.sticky_session_ttl_seconds",
+			mutate:  func(c *Config) { c.Gateway.OpenAIScheduler.StickySessionTTLSeconds = 0 },
+			wantErr: "gateway.openai_scheduler.sticky_session_ttl_seconds",
 		},
 		{
-			name: "sticky_response_id_ttl_seconds 必须为正数",
-			mutate: func(c *Config) {
-				c.Gateway.OpenAIWS.StickyResponseIDTTLSeconds = 0
-				c.Gateway.OpenAIWS.StickyPreviousResponseTTLSeconds = 0
-			},
-			wantErr: "gateway.openai_ws.sticky_response_id_ttl_seconds",
-		},
-		{
-			name:    "sticky_previous_response_ttl_seconds 不能为负数",
-			mutate:  func(c *Config) { c.Gateway.OpenAIWS.StickyPreviousResponseTTLSeconds = -1 },
-			wantErr: "gateway.openai_ws.sticky_previous_response_ttl_seconds",
+			name:    "sticky_response_id_ttl_seconds 必须为正数",
+			mutate:  func(c *Config) { c.Gateway.OpenAIScheduler.StickyResponseIDTTLSeconds = 0 },
+			wantErr: "gateway.openai_scheduler.sticky_response_id_ttl_seconds",
 		},
 		{
 			name:    "scheduler_score_weights 不能为负数",
-			mutate:  func(c *Config) { c.Gateway.OpenAIWS.SchedulerScoreWeights.Queue = -0.1 },
-			wantErr: "gateway.openai_ws.scheduler_score_weights.* must be non-negative",
+			mutate:  func(c *Config) { c.Gateway.OpenAIScheduler.SchedulerScoreWeights.Queue = -0.1 },
+			wantErr: "gateway.openai_scheduler.scheduler_score_weights.* must be non-negative",
 		},
 		{
 			name:    "scheduler_score_weights quota_headroom 不能为负数",
-			mutate:  func(c *Config) { c.Gateway.OpenAIWS.SchedulerScoreWeights.QuotaHeadroom = -0.1 },
-			wantErr: "gateway.openai_ws.scheduler_score_weights.* must be non-negative",
+			mutate:  func(c *Config) { c.Gateway.OpenAIScheduler.SchedulerScoreWeights.QuotaHeadroom = -0.1 },
+			wantErr: "gateway.openai_scheduler.scheduler_score_weights.* must be non-negative",
 		},
 		{
 			name: "scheduler_score_weights 不能全为 0",
 			mutate: func(c *Config) {
-				c.Gateway.OpenAIWS.SchedulerScoreWeights.Priority = 0
-				c.Gateway.OpenAIWS.SchedulerScoreWeights.Load = 0
-				c.Gateway.OpenAIWS.SchedulerScoreWeights.Queue = 0
-				c.Gateway.OpenAIWS.SchedulerScoreWeights.ErrorRate = 0
-				c.Gateway.OpenAIWS.SchedulerScoreWeights.TTFT = 0
+				c.Gateway.OpenAIScheduler.SchedulerScoreWeights.Priority = 0
+				c.Gateway.OpenAIScheduler.SchedulerScoreWeights.Load = 0
+				c.Gateway.OpenAIScheduler.SchedulerScoreWeights.Queue = 0
+				c.Gateway.OpenAIScheduler.SchedulerScoreWeights.ErrorRate = 0
+				c.Gateway.OpenAIScheduler.SchedulerScoreWeights.TTFT = 0
 			},
-			wantErr: "gateway.openai_ws.scheduler_score_weights must not all be zero",
+			wantErr: "gateway.openai_scheduler.scheduler_score_weights must not all be zero",
 		},
 		{
 			name:    "sticky_escape_ttft_ms 必须为正数",
@@ -1707,12 +1494,12 @@ func TestValidateConfig_OpenAIWSRules(t *testing.T) {
 
 	t.Run("quota_headroom 可作为唯一有效调度权重", func(t *testing.T) {
 		cfg := buildValid(t)
-		cfg.Gateway.OpenAIWS.SchedulerScoreWeights.Priority = 0
-		cfg.Gateway.OpenAIWS.SchedulerScoreWeights.Load = 0
-		cfg.Gateway.OpenAIWS.SchedulerScoreWeights.Queue = 0
-		cfg.Gateway.OpenAIWS.SchedulerScoreWeights.ErrorRate = 0
-		cfg.Gateway.OpenAIWS.SchedulerScoreWeights.TTFT = 0
-		cfg.Gateway.OpenAIWS.SchedulerScoreWeights.QuotaHeadroom = 0.1
+		cfg.Gateway.OpenAIScheduler.SchedulerScoreWeights.Priority = 0
+		cfg.Gateway.OpenAIScheduler.SchedulerScoreWeights.Load = 0
+		cfg.Gateway.OpenAIScheduler.SchedulerScoreWeights.Queue = 0
+		cfg.Gateway.OpenAIScheduler.SchedulerScoreWeights.ErrorRate = 0
+		cfg.Gateway.OpenAIScheduler.SchedulerScoreWeights.TTFT = 0
+		cfg.Gateway.OpenAIScheduler.SchedulerScoreWeights.QuotaHeadroom = 0.1
 
 		require.NoError(t, cfg.Validate())
 	})

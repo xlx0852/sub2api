@@ -10,8 +10,8 @@ import (
 )
 
 // markOpenAIStreamTerminalError records a client-visible terminal error carried
-// inside an otherwise successful HTTP/WS transport. OpenAI Responses streams
-// commonly open with HTTP 200 (or WS 101) and only later emit response.failed
+// inside an otherwise successful HTTP transport. OpenAI Responses streams
+// commonly open with HTTP 200 and only later emit response.failed
 // or error, so status-based middleware cannot discover the failure by itself.
 func (s *OpenAIGatewayService) markOpenAIStreamTerminalError(
 	c *gin.Context,

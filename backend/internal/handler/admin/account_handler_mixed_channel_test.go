@@ -15,7 +15,7 @@ import (
 func setupAccountMixedChannelRouter(adminSvc *stubAdminService) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
-	accountHandler := NewAccountHandler(adminSvc, nil, nil, nil, nil, nil, nil, nil)
+	accountHandler := NewAccountHandler(adminSvc, nil, nil, nil, nil, nil)
 	router.POST("/api/v1/admin/accounts/check-mixed-channel", accountHandler.CheckMixedChannel)
 	router.POST("/api/v1/admin/accounts", accountHandler.Create)
 	router.PUT("/api/v1/admin/accounts/:id", accountHandler.Update)
@@ -96,10 +96,10 @@ func TestAccountHandlerCreateMixedChannelConflictSimplifiedResponse(t *testing.T
 	router := setupAccountMixedChannelRouter(adminSvc)
 
 	body, _ := json.Marshal(map[string]any{
-		"name":        "ag-oauth-1",
+		"name":        "ag-apikey-1",
 		"platform":    "antigravity",
-		"type":        "oauth",
-		"credentials": map[string]any{"refresh_token": "rt"},
+		"type":        "apikey",
+		"credentials": map[string]any{"api_key": "key"},
 		"group_ids":   []int64{27},
 	})
 	rec := httptest.NewRecorder()
@@ -203,12 +203,11 @@ func TestBulkUpdateAcceptsFilterTargetRequest(t *testing.T) {
 
 	body, _ := json.Marshal(map[string]any{
 		"filters": map[string]any{
-			"platform":     "openai",
-			"type":         "oauth",
-			"status":       "active",
-			"group":        "12",
-			"privacy_mode": "blocked",
-			"search":       "bulk-target",
+			"platform": "openai",
+			"type":     "apikey",
+			"status":   "active",
+			"group":    "12",
+			"search":   "bulk-target",
 		},
 		"schedulable": true,
 	})

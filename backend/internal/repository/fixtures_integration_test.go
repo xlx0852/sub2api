@@ -171,7 +171,7 @@ func mustCreateAccount(t *testing.T, client *dbent.Client, a *domain.Account) *d
 		a.Platform = domain.PlatformAnthropic
 	}
 	if a.Type == "" {
-		a.Type = domain.AccountTypeOAuth
+		a.Type = domain.AccountTypeAPIKey
 	}
 	if a.Status == "" {
 		a.Status = domain.StatusActive

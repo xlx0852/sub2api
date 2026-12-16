@@ -26,7 +26,6 @@ const (
 	openAIQuotaHeadroomNeutralFactor      = 0.5
 	openAIQuotaHeadroomSecondaryLowRemain = 0.10
 	openAIQuotaHeadroomSnapshotStaleAfter = 8 * time.Hour
-	grokQuotaHeadroomSnapshotStaleAfter   = 24 * time.Hour
 )
 
 const (
@@ -35,7 +34,6 @@ const (
 )
 
 type OpenAIAccountScheduleRequest struct {
-	simpleGroup             *Group
 	GroupID                 *int64
 	Platform                string
 	SessionHash             string
@@ -43,7 +41,6 @@ type OpenAIAccountScheduleRequest struct {
 	PreviousResponseID      string
 	PreviousResponseCanMove bool
 	RequestedModel          string
-	RequiredTransport       OpenAIUpstreamTransport
 	RequiredCapability      OpenAIEndpointCapability
 	RequiredImageCapability OpenAIImagesCapability
 	RequireCompact          bool
@@ -326,16 +323,6 @@ func (s *defaultOpenAIAccountScheduler) Select(
 	if class := openAICredentialFailoverClass(ctx); class != OpenAICredentialClassUnspecified {
 		req.RequiredCredentialClass = class
 	}
-	if req.GroupID != nil && s.service.schedulerSnapshot != nil {
-		group, err := s.service.schedulerSnapshot.GetGroupByID(ctx, *req.GroupID)
-		if err != nil {
-			return nil, decision, err
-		}
-		if group == nil {
-			return nil, decision, noAvailableOpenAISelectionErrorWithReason(req.RequestedModel, "group_unavailable", false)
-		}
-		req.simpleGroup = group
-	}
 	originalPin := req.UserPinAccountID
 	s.prepareSimplePreferences(ctx, &req)
 	if originalPin > 0 && req.UserPinAccountID == 0 {
@@ -407,6 +394,8 @@ func (s *defaultOpenAIAccountScheduler) Select(
 		decision.UserPinHit = req.UserPinAccountID > 0 && selection.Account.ID == req.UserPinAccountID
 		if decision.UserPinHit {
 			s.service.refreshUserPinTTL(ctx, req.GroupID, req.APIKeyID)
+		} else if selection.Acquired && selection.Account.IsOpenAIApiKey() {
+			s.service.bindUserPinAccount(ctx, req.GroupID, req.APIKeyID, selection.Account.ID)
 		}
 		decision.StickySessionHit = req.StickyAccountID > 0 && selection.Account.ID == req.StickyAccountID
 		if decision.UserPinHit {
@@ -492,11 +481,11 @@ func (s *defaultOpenAIAccountScheduler) selectByLoadBalance(
 
 	filtered := make([]*Account, 0, len(accounts))
 	loadReq := make([]AccountWithConcurrency, 0, len(accounts))
-	shadowPolicyTrace := make([]scheduling.CandidatePolicyTrace, 0, len(accounts))
+	policyTrace := make([]scheduling.CandidatePolicyTrace, 0, len(accounts))
 	for i := range accounts {
 		account := &accounts[i]
 		d := s.simpleCandidateDecision(ctx, account, req)
-		shadowPolicyTrace = append(shadowPolicyTrace, scheduling.CandidatePolicyTrace{AccountID: account.ID, Allowed: d.Allowed, RejectedPolicy: d.RejectedPolicy})
+		policyTrace = append(policyTrace, scheduling.CandidatePolicyTrace{AccountID: account.ID, Allowed: d.Allowed, RejectedPolicy: d.RejectedPolicy})
 		if d.Allowed {
 			filtered = append(filtered, account)
 			loadReq = append(loadReq, AccountWithConcurrency{ID: account.ID, MaxConcurrency: account.Concurrency})
@@ -511,14 +500,13 @@ func (s *defaultOpenAIAccountScheduler) selectByLoadBalance(
 			"model", req.RequestedModel,
 			"require_compact", req.RequireCompact,
 			"required_capability", string(req.RequiredCapability),
-			"required_transport", string(req.RequiredTransport),
 			"raw_candidate_count", len(accounts),
-			"reject_trace", shadowPolicyTrace,
+			"reject_trace", policyTrace,
 		)
 		return nil, 0, 0, 0, noAvailableOpenAISelectionErrorWithReason(req.RequestedModel, "filtered_all", false)
 	}
 
-	// 请求级预取:对全部候选(含 shadow 母账号)做一次性 GetByIDs,供 recheck / parent
+	// 请求级预取:对全部候选做一次性 GetByIDs,供 recheck / parent
 	// 解析查 map,替代 tryAcquireOpenAISelectionOrder / finishLoadBalanceSelectionFallback
 	// 循环内逐候选裸 GetByID(N+1)。失败或快照不可用时跳过,各调用点回退逐账号查询。
 	ctx = s.service.prefetchOpenAIAccountsForRequest(ctx, filtered)
@@ -648,35 +636,6 @@ func (s *defaultOpenAIAccountScheduler) finishLoadBalanceSelectionFallback(
 	return nil, candidateCount, topK, loadSkew, noAvailableOpenAISelectionErrorWithReason(req.RequestedModel, "acquire_or_recheck_failed", compactBlocked)
 }
 
-func (s *defaultOpenAIAccountScheduler) isAccountTransportCompatible(account *Account, requiredTransport OpenAIUpstreamTransport) bool {
-	var service *OpenAIGatewayService
-	if s != nil {
-		service = s.service
-	}
-	return scheduling.EvaluateCandidate(
-		context.Background(),
-		account,
-		scheduling.Request{RequiredTransport: string(requiredTransport)},
-		openAITransportPolicy{service: service},
-	).Allowed
-}
-
-func (s *defaultOpenAIAccountScheduler) lookupShadowParentAccount(ctx context.Context, id int64) *Account {
-	if s == nil || s.service == nil {
-		return nil
-	}
-	if s.service.schedulerSnapshot != nil {
-		if account, err := s.service.schedulerSnapshot.GetAccount(ctx, id); err == nil && account != nil {
-			return account
-		}
-	}
-	if s.service.accountRepo == nil {
-		return nil
-	}
-	account, _ := s.service.accountRepo.GetByID(ctx, id)
-	return account
-}
-
 func (s *defaultOpenAIAccountScheduler) isAccountRequestCompatible(ctx context.Context, account *Account, req OpenAIAccountScheduleRequest) bool {
 	return s.accountRequestPolicyDecision(ctx, account, req).Allowed
 }
@@ -690,7 +649,6 @@ func (s *defaultOpenAIAccountScheduler) accountRequestPolicyDecision(ctx context
 		account,
 		openAICandidatePolicyRequest(req),
 		openAIRuntimePolicy{service: s.service},
-		openAIShadowParentPolicy{scheduler: s},
 		openAIRequestedModelPolicy,
 		openAIUpstreamChannelPolicy{service: s.service},
 		openAIAllCapabilitiesPolicy,
@@ -775,10 +733,9 @@ func (s *OpenAIGatewayService) SelectAccountWithScheduler(
 	sessionHash string,
 	requestedModel string,
 	excludedIDs map[int64]struct{},
-	requiredTransport OpenAIUpstreamTransport,
 	requireCompact bool,
 ) (*AccountSelectionResult, OpenAIAccountScheduleDecision, error) {
-	return s.selectAccountThroughEngine(ctx, groupID, previousResponseID, sessionHash, requestedModel, excludedIDs, requiredTransport, "", "", requireCompact, PlatformOpenAI, false)
+	return s.selectAccountThroughEngine(ctx, groupID, previousResponseID, sessionHash, requestedModel, excludedIDs, "", "", requireCompact, PlatformOpenAI, false)
 }
 
 // SelectAccountWithSchedulerForCapability 按能力要求调度账号。
@@ -791,7 +748,6 @@ func (s *OpenAIGatewayService) SelectAccountWithSchedulerForCapability(
 	sessionHash string,
 	requestedModel string,
 	excludedIDs map[int64]struct{},
-	requiredTransport OpenAIUpstreamTransport,
 	requiredCapability OpenAIEndpointCapability,
 	requireCompact bool,
 	previousResponseCanMove bool,
@@ -801,7 +757,7 @@ func (s *OpenAIGatewayService) SelectAccountWithSchedulerForCapability(
 	if len(platformOverride) > 0 {
 		platform = platformOverride[0]
 	}
-	return s.selectAccountThroughEngine(ctx, groupID, previousResponseID, sessionHash, requestedModel, excludedIDs, requiredTransport, requiredCapability, "", requireCompact, platform, previousResponseCanMove)
+	return s.selectAccountThroughEngine(ctx, groupID, previousResponseID, sessionHash, requestedModel, excludedIDs, requiredCapability, "", requireCompact, platform, previousResponseCanMove)
 }
 
 func (s *OpenAIGatewayService) SelectAccountWithSchedulerForImages(
@@ -812,13 +768,13 @@ func (s *OpenAIGatewayService) SelectAccountWithSchedulerForImages(
 	excludedIDs map[int64]struct{},
 	requiredCapability OpenAIImagesCapability,
 ) (*AccountSelectionResult, OpenAIAccountScheduleDecision, error) {
-	selection, decision, err := s.selectAccountThroughEngine(ctx, groupID, "", sessionHash, requestedModel, excludedIDs, OpenAIUpstreamTransportHTTPSSE, "", requiredCapability, false, PlatformOpenAI, false)
+	selection, decision, err := s.selectAccountThroughEngine(ctx, groupID, "", sessionHash, requestedModel, excludedIDs, "", requiredCapability, false, PlatformOpenAI, false)
 	if err == nil && selection != nil && selection.Account != nil {
 		return selection, decision, nil
 	}
-	// 如果要求 native 能力（如指定了模型）但没有可用的 APIKey 账号，回退到 basic（OAuth 账号）
+	// 如果要求 native 能力（如指定了模型）但没有可用的 APIKey 账号，回退到 basic
 	if requiredCapability == OpenAIImagesCapabilityNative {
-		return s.selectAccountThroughEngine(ctx, groupID, "", sessionHash, requestedModel, excludedIDs, OpenAIUpstreamTransportHTTPSSE, "", OpenAIImagesCapabilityBasic, false, PlatformOpenAI, false)
+		return s.selectAccountThroughEngine(ctx, groupID, "", sessionHash, requestedModel, excludedIDs, "", OpenAIImagesCapabilityBasic, false, PlatformOpenAI, false)
 	}
 	return selection, decision, err
 }
@@ -830,7 +786,6 @@ func (s *OpenAIGatewayService) selectAccountWithSchedulerStrategy(
 	sessionHash string,
 	requestedModel string,
 	excludedIDs map[int64]struct{},
-	requiredTransport OpenAIUpstreamTransport,
 	requiredCapability OpenAIEndpointCapability,
 	requiredImageCapability OpenAIImagesCapability,
 	requireCompact bool,
@@ -872,7 +827,6 @@ func (s *OpenAIGatewayService) selectAccountWithSchedulerStrategy(
 		PreviousResponseID:      previousResponseID,
 		PreviousResponseCanMove: previousResponseCanMove,
 		RequestedModel:          requestedModel,
-		RequiredTransport:       requiredTransport,
 		RequiredCapability:      requiredCapability,
 		RequiredImageCapability: requiredImageCapability,
 		RequireCompact:          requireCompact,
@@ -881,12 +835,6 @@ func (s *OpenAIGatewayService) selectAccountWithSchedulerStrategy(
 		APIKeyID:                userPinAPIKeyID,
 		UserPinAccountID:        userPinAccountID,
 	})
-	// 钉号绑定收口：最终选中的账号（钉号命中或负载均衡新选）都重钉/续钉。
-	// 只钉 OAuth 号——API Key 池账号无共享指纹问题，不值得为之牺牲负载均衡。
-	if err == nil && selection != nil && selection.Account != nil &&
-		!decision.UserPinHit && userPinAPIKeyID > 0 && selection.Account.IsOpenAIOAuth() {
-		s.bindUserPinAccount(ctx, groupID, userPinAPIKeyID, selection.Account.ID)
-	}
 	return selection, decision, err
 }
 
@@ -896,28 +844,6 @@ func accountSupportsOpenAICapabilities(account *Account, requiredCapability Open
 	}
 	return account.SupportsOpenAIEndpointCapability(requiredCapability) &&
 		account.SupportsOpenAIImageCapability(requiredImageCapability)
-}
-
-func (s *OpenAIGatewayService) isOpenAIAccountTransportCompatible(account *Account, requiredTransport OpenAIUpstreamTransport) bool {
-	if requiredTransport == OpenAIUpstreamTransportAny || requiredTransport == OpenAIUpstreamTransportHTTPSSE {
-		return true
-	}
-	if s == nil || account == nil {
-		return false
-	}
-	if requiredTransport == OpenAIUpstreamTransportResponsesWebsocketV2Ingress {
-		if s.cfg == nil || !s.cfg.Gateway.OpenAIWS.ModeRouterV2Enabled {
-			return s.getOpenAIWSProtocolResolver().Resolve(account).Transport == OpenAIUpstreamTransportResponsesWebsocketV2
-		}
-		mode := account.ResolveOpenAIResponsesWebSocketV2Mode(s.cfg.Gateway.OpenAIWS.IngressModeDefault)
-		switch mode {
-		case OpenAIWSIngressModeCtxPool, OpenAIWSIngressModePassthrough, OpenAIWSIngressModeHTTPBridge, OpenAIWSIngressModeShared, OpenAIWSIngressModeDedicated:
-			return true
-		default:
-			return false
-		}
-	}
-	return s.getOpenAIWSProtocolResolver().Resolve(account).Transport == requiredTransport
 }
 
 func (s *OpenAIGatewayService) ReportOpenAIAccountScheduleResult(accountID int64, success bool, firstTokenMs *int) {
@@ -950,13 +876,6 @@ func (s *OpenAIGatewayService) SnapshotOpenAIAccountSchedulerMetrics() OpenAIAcc
 		return OpenAIAccountSchedulerMetricsSnapshot{}
 	}
 	return scheduler.SnapshotMetrics()
-}
-
-func (s *OpenAIGatewayService) openAIWSSessionStickyTTL() time.Duration {
-	if s != nil && s.cfg != nil && s.cfg.Gateway.OpenAIWS.StickySessionTTLSeconds > 0 {
-		return time.Duration(s.cfg.Gateway.OpenAIWS.StickySessionTTLSeconds) * time.Second
-	}
-	return openaiStickySessionTTL
 }
 
 type OpenAIAccountSchedulerScoreSnapshot struct {

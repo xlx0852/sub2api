@@ -9,8 +9,8 @@ import (
 
 func TestOpsServiceGetOpenAICompatibilityFallbackMetrics(t *testing.T) {
 	svc := &OpsService{cfg: &config.Config{}}
-	svc.cfg.Gateway.OpenAIWS.SessionHashReadOldFallback = true
-	svc.cfg.Gateway.OpenAIWS.SessionHashDualWriteOld = false
+	svc.cfg.Gateway.OpenAIScheduler.SessionHashReadOldFallback = true
+	svc.cfg.Gateway.OpenAIScheduler.SessionHashDualWriteOld = false
 
 	got := svc.GetOpenAICompatibilityFallbackMetrics()
 

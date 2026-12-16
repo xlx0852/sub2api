@@ -227,6 +227,9 @@ func (s *ScheduledTestRunnerService) runDiagnosticsChain(ctx context.Context, pl
 	models := []string{strings.TrimSpace(plan.ModelID)}
 	if s.accountRepo != nil {
 		if account, err := s.accountRepo.GetByID(ctx, plan.AccountID); err == nil && account != nil {
+			if retired := rejectRetiredSupplyAccount(account); retired != nil {
+				return &ScheduledTestResult{Status: "failed", ErrorMessage: retired.Error(), StartedAt: startedAt, FinishedAt: time.Now()}
+			}
 			models = ResolveScheduledDiagnosticsModels(account, plan.ModelID)
 		}
 	}

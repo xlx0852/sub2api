@@ -94,4 +94,3 @@ func TestApplyRegistryPricingOverridesAndFailsClosed(t *testing.T) {
 	resolver.applyRegistryPricing(context.Background(), PricingInput{Model: "unknown-model", GroupID: &groupID}, missing)
 	require.Nil(t, missing.BasePricing, "注册表里没有价时必须 fail-closed")
 }
-

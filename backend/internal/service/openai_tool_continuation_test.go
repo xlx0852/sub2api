@@ -39,7 +39,7 @@ func TestNeedsToolContinuationSignals(t *testing.T) {
 }
 
 func TestHasFunctionCallOutput(t *testing.T) {
-	// 所有 Codex 工具输出都应视为续链输出，避免 WS 续链时丢失 previous_response_id。
+	// 所有 Codex 工具输出都应视为续链输出，避免 HTTP 续链时丢失 previous_response_id。
 	require.False(t, HasFunctionCallOutput(nil))
 	for _, typ := range []string{
 		"function_call_output",

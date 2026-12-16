@@ -24,14 +24,14 @@ func TestCredentialFailoverExhaustionReturnsFixedSafe503(t *testing.T) {
 	h.handleFailoverExhausted(c, &service.UpstreamFailoverError{
 		Stage:             service.GatewayFailureStageAccountAuth,
 		Scope:             service.GatewayFailureScopeAccount,
-		Reason:            service.GrokCredentialReasonRevoked,
+		Reason:            "grok_apikey_credential_revoked",
 		NextAccountAction: service.NextAccountRetry,
 		ClientStatusCode:  http.StatusTeapot,
 		ClientMessage:     "invalid_grant refresh_token=must-not-leak",
 	}, false)
 
 	require.Equal(t, http.StatusServiceUnavailable, recorder.Code)
-	require.Contains(t, recorder.Body.String(), service.GrokCredentialUnavailableClientMessage)
+	require.Contains(t, recorder.Body.String(), credentialUnavailableClientMessage)
 	require.NotContains(t, strings.ToLower(recorder.Body.String()), "invalid_grant")
 	require.NotContains(t, strings.ToLower(recorder.Body.String()), "refresh_token")
 	require.NotContains(t, recorder.Body.String(), "must-not-leak")
@@ -47,7 +47,7 @@ func TestCredentialFailoverExhaustionReturnsGenericSafe503ForNonGrok(t *testing.
 	h.handleFailoverExhausted(c, &service.UpstreamFailoverError{
 		Stage:             service.GatewayFailureStageAccountAuth,
 		Scope:             service.GatewayFailureScopeAccount,
-		Reason:            "openai_oauth_credential_revoked",
+		Reason:            "openai_apikey_credential_revoked",
 		NextAccountAction: service.NextAccountRetry,
 		ClientStatusCode:  http.StatusTeapot,
 		ClientMessage:     "invalid_grant refresh_token=must-not-leak",
@@ -55,7 +55,7 @@ func TestCredentialFailoverExhaustionReturnsGenericSafe503ForNonGrok(t *testing.
 
 	require.Equal(t, http.StatusServiceUnavailable, recorder.Code)
 	require.Contains(t, recorder.Body.String(), credentialUnavailableClientMessage)
-	require.NotContains(t, recorder.Body.String(), service.GrokCredentialUnavailableClientMessage)
+	require.NotContains(t, recorder.Body.String(), "Grok")
 	require.NotContains(t, strings.ToLower(recorder.Body.String()), "invalid_grant")
 	require.NotContains(t, recorder.Body.String(), "must-not-leak")
 }
@@ -104,7 +104,7 @@ func TestUpstreamFailoverErrorCredentialHelpers(t *testing.T) {
 	stop := &service.UpstreamFailoverError{
 		Stage:             service.GatewayFailureStageAccountAuth,
 		Scope:             service.GatewayFailureScopeProvider,
-		Reason:            service.GrokCredentialReasonProviderConfig,
+		Reason:            "grok_apikey_provider_config",
 		NextAccountAction: service.NextAccountStop,
 	}
 	require.True(t, stop.IsCredentialFailure())
@@ -114,7 +114,7 @@ func TestUpstreamFailoverErrorCredentialHelpers(t *testing.T) {
 	retry := &service.UpstreamFailoverError{
 		Stage:             service.GatewayFailureStageAccountAuth,
 		Scope:             service.GatewayFailureScopeAccount,
-		Reason:            service.GrokCredentialReasonRevoked,
+		Reason:            "grok_apikey_credential_revoked",
 		NextAccountAction: service.NextAccountRetry,
 	}
 	require.True(t, retry.ShouldRetryNextAccount())

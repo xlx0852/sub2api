@@ -18,11 +18,10 @@ type dataResponse struct {
 }
 
 type dataPayload struct {
-	Type           string        `json:"type"`
-	Version        int           `json:"version"`
-	Proxies        []dataProxy   `json:"proxies"`
-	Accounts       []dataAccount `json:"accounts"`
-	SkippedShadows int           `json:"skipped_shadows"`
+	Type     string        `json:"type"`
+	Version  int           `json:"version"`
+	Proxies  []dataProxy   `json:"proxies"`
+	Accounts []dataAccount `json:"accounts"`
 }
 
 type dataProxy struct {
@@ -52,7 +51,7 @@ func setupAccountDataRouter() (*gin.Engine, *stubAdminService) {
 	router := gin.New()
 	adminSvc := newStubAdminService()
 
-	h := NewAccountHandler(adminSvc, nil, nil, nil, nil, nil, nil, nil)
+	h := NewAccountHandler(adminSvc, nil, nil, nil, nil, nil)
 
 	router.GET("/api/v1/admin/accounts/data", h.ExportData)
 	router.POST("/api/v1/admin/accounts/data", h.ImportData)
@@ -90,13 +89,21 @@ func TestExportDataIncludesSecrets(t *testing.T) {
 			ID:          21,
 			Name:        "account",
 			Platform:    service.PlatformOpenAI,
-			Type:        service.AccountTypeOAuth,
-			Credentials: map[string]any{"token": "secret"},
-			Extra:       map[string]any{"note": "x"},
+			Type:        service.AccountTypeAPIKey,
+			Credentials: map[string]any{"api_key": "secret"},
+			Extra:       map[string]any{"note": "x", "openai_codex_turn_state": "legacy"},
 			ProxyID:     &proxyID,
 			Concurrency: 3,
 			Priority:    50,
 			Status:      service.StatusDisabled,
+		},
+		{
+			ID:          22,
+			Name:        "retired",
+			Platform:    service.PlatformOpenAI,
+			Type:        "oauth",
+			Credentials: map[string]any{"access_token": "legacy"},
+			ProxyID:     &adminSvc.proxies[1].ID,
 		},
 	}
 
@@ -113,7 +120,52 @@ func TestExportDataIncludesSecrets(t *testing.T) {
 	require.Len(t, resp.Data.Proxies, 1)
 	require.Equal(t, "pass", resp.Data.Proxies[0].Password)
 	require.Len(t, resp.Data.Accounts, 1)
-	require.Equal(t, "secret", resp.Data.Accounts[0].Credentials["token"])
+	require.Equal(t, "secret", resp.Data.Accounts[0].Credentials["api_key"])
+	require.Equal(t, map[string]any{"note": "x"}, resp.Data.Accounts[0].Extra)
+	require.NotContains(t, rec.Body.String(), "legacy")
+}
+
+func TestAccountSupplyTypes(t *testing.T) {
+	for _, tc := range []struct {
+		kind    string
+		allowed bool
+	}{
+		{"apikey", true},
+		{"upstream", true},
+		{"oauth", false},
+		{"setup-token", false},
+	} {
+		t.Run(tc.kind, func(t *testing.T) {
+			item := DataAccount{Name: "test", Platform: service.PlatformOpenAI, Type: tc.kind, Credentials: map[string]any{"api_key": "fixture"}}
+			body, err := json.Marshal(item)
+			require.NoError(t, err)
+			for _, req := range []any{&CreateAccountRequest{}, &UpdateAccountRequest{}} {
+				c, _ := gin.CreateTestContext(httptest.NewRecorder())
+				c.Request = httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(body))
+				require.Equal(t, tc.allowed, c.ShouldBindJSON(req) == nil, "%T", req)
+			}
+			require.Equal(t, tc.allowed, validateDataAccount(item) == nil)
+		})
+	}
+}
+
+func TestBatchCreateRejectsOnlyRetiredSupply(t *testing.T) {
+	adminSvc := newStubAdminService()
+	h := NewAccountHandler(adminSvc, nil, nil, nil, nil, nil)
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/admin/accounts/batch", bytes.NewBufferString(`{"accounts":[
+		{"name":"old","platform":"openai","type":"oauth","credentials":{"api_key":"unused"}},
+		{"name":"old-2","platform":"anthropic","type":"setup-token","credentials":{"api_key":"unused"}},
+		{"name":"relay","platform":"openai","type":"upstream","credentials":{"api_key":"fixture"}}
+	]}`))
+	c.Request.Header.Set("Content-Type", "application/json")
+	h.BatchCreate(c)
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.Contains(t, rec.Body.String(), `"failed":2`)
+	require.Contains(t, rec.Body.String(), `"success":1`)
+	require.Len(t, adminSvc.createdAccounts, 1)
+	require.Equal(t, service.AccountTypeUpstream, adminSvc.createdAccounts[0].Type)
 }
 
 func TestExportDataWithoutProxies(t *testing.T) {
@@ -137,8 +189,8 @@ func TestExportDataWithoutProxies(t *testing.T) {
 			ID:          21,
 			Name:        "account",
 			Platform:    service.PlatformOpenAI,
-			Type:        service.AccountTypeOAuth,
-			Credentials: map[string]any{"token": "secret"},
+			Type:        service.AccountTypeAPIKey,
+			Credentials: map[string]any{"api_key": "secret"},
 			ProxyID:     &proxyID,
 			Concurrency: 3,
 			Priority:    50,
@@ -159,46 +211,6 @@ func TestExportDataWithoutProxies(t *testing.T) {
 	require.Nil(t, resp.Data.Accounts[0].ProxyKey)
 }
 
-// TestExportDataExcludesSparkShadow 验证外审第5轮 P1/P2:导出时排除 spark 影子账号
-// (影子无凭据、导入侧强制 credentials 非空,混入会产出无法还原的坏备份),并透出跳过计数。
-func TestExportDataExcludesSparkShadow(t *testing.T) {
-	router, adminSvc := setupAccountDataRouter()
-
-	parentID := int64(21)
-	adminSvc.accounts = []service.Account{
-		{
-			ID:          parentID,
-			Name:        "mother",
-			Platform:    service.PlatformOpenAI,
-			Type:        service.AccountTypeOAuth,
-			Credentials: map[string]any{"token": "secret"},
-			Status:      service.StatusActive,
-		},
-		{
-			ID:              22,
-			Name:            "mother (Spark)",
-			Platform:        service.PlatformOpenAI,
-			Type:            service.AccountTypeOAuth,
-			Credentials:     map[string]any{}, // 影子恒空凭据
-			ParentAccountID: &parentID,        // 影子标记
-			QuotaDimension:  service.QuotaDimensionSpark,
-			Status:          service.StatusActive,
-		},
-	}
-
-	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/admin/accounts/data?include_proxies=false", nil)
-	router.ServeHTTP(rec, req)
-	require.Equal(t, http.StatusOK, rec.Code)
-
-	var resp dataResponse
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
-	require.Equal(t, 0, resp.Code)
-	require.Len(t, resp.Data.Accounts, 1, "影子应被排除,仅导出母账号")
-	require.Equal(t, "mother", resp.Data.Accounts[0].Name)
-	require.Equal(t, 1, resp.Data.SkippedShadows, "跳过的影子数量应透出")
-}
-
 func TestExportDataPassesAccountFiltersAndSort(t *testing.T) {
 	router, adminSvc := setupAccountDataRouter()
 	adminSvc.accounts = []service.Account{
@@ -208,7 +220,7 @@ func TestExportDataPassesAccountFiltersAndSort(t *testing.T) {
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(
 		http.MethodGet,
-		"/api/v1/admin/accounts/data?platform=openai&type=oauth&status=active&group=12&privacy_mode=blocked&search=keyword&sort_by=priority&sort_order=desc",
+		"/api/v1/admin/accounts/data?platform=openai&type=apikey&status=active&group=12&search=keyword&sort_by=priority&sort_order=desc",
 		nil,
 	)
 	router.ServeHTTP(rec, req)
@@ -216,10 +228,9 @@ func TestExportDataPassesAccountFiltersAndSort(t *testing.T) {
 
 	require.Equal(t, 1, adminSvc.lastListAccounts.calls)
 	require.Equal(t, "openai", adminSvc.lastListAccounts.platform)
-	require.Equal(t, "oauth", adminSvc.lastListAccounts.accountType)
+	require.Equal(t, "apikey", adminSvc.lastListAccounts.accountType)
 	require.Equal(t, "active", adminSvc.lastListAccounts.status)
 	require.Equal(t, int64(12), adminSvc.lastListAccounts.groupID)
-	require.Equal(t, "blocked", adminSvc.lastListAccounts.privacyMode)
 	require.Equal(t, "keyword", adminSvc.lastListAccounts.search)
 	require.Equal(t, "priority", adminSvc.lastListAccounts.sortBy)
 	require.Equal(t, "desc", adminSvc.lastListAccounts.sortOrder)
@@ -280,8 +291,8 @@ func TestImportDataReusesProxyAndSkipsDefaultGroup(t *testing.T) {
 				{
 					"name":        "acc",
 					"platform":    service.PlatformOpenAI,
-					"type":        service.AccountTypeOAuth,
-					"credentials": map[string]any{"token": "x"},
+					"type":        service.AccountTypeAPIKey,
+					"credentials": map[string]any{"api_key": "x"},
 					"proxy_key":   "socks5|1.2.3.4|1080|u|p",
 					"concurrency": 3,
 					"priority":    50,

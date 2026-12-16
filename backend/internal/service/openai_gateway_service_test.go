@@ -15,7 +15,6 @@ import (
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/model"
-	"github.com/Wei-Shaw/sub2api/internal/pkg/openai"
 	"github.com/cespare/xxhash/v2"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
@@ -275,7 +274,7 @@ func TestOpenAIGatewayService_BindHTTPResponseAccount(t *testing.T) {
 	account := &Account{ID: 37001, Platform: PlatformOpenAI, Type: AccountTypeAPIKey}
 	svc.bindHTTPResponseAccount(context.Background(), c, account, "resp_http_001")
 
-	got, err := svc.getOpenAIWSStateStore().GetResponseAccount(context.Background(), groupID, "resp_http_001")
+	got, err := svc.getOpenAIResponseStore().GetResponseAccount(context.Background(), groupID, "resp_http_001")
 	require.NoError(t, err)
 	require.Equal(t, account.ID, got)
 }
@@ -322,7 +321,7 @@ func TestOpenAIGatewayService_GenerateSessionHashWithFallback(t *testing.T) {
 	c.Request = httptest.NewRequest(http.MethodPost, "/openai/v1/responses", nil)
 
 	svc := &OpenAIGatewayService{}
-	seed := "openai_ws_ingress:9:100:200"
+	seed := "openai_session:9:100:200"
 
 	got := svc.GenerateSessionHashWithFallback(c, []byte(`{}`), seed)
 	want := fmt.Sprintf("%016x", xxhash.Sum64String(seed))
@@ -2676,40 +2675,40 @@ func TestOpenAIBuildUpstreamRequestOpenAIPassthroughPreservesCompactPath(t *test
 	c, _ := gin.CreateTestContext(rec)
 	c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses/compact", bytes.NewReader([]byte(`{"model":"gpt-5"}`)))
 
-	svc := &OpenAIGatewayService{}
-	account := &Account{Type: AccountTypeOAuth}
+	svc := &OpenAIGatewayService{cfg: &config.Config{}}
+	account := &Account{Platform: PlatformOpenAI, Type: AccountTypeAPIKey}
 
 	req, err := svc.buildUpstreamRequestOpenAIPassthrough(c.Request.Context(), c, account, []byte(`{"model":"gpt-5"}`), "token")
 	require.NoError(t, err)
-	require.Equal(t, chatgptCodexURL+"/compact", req.URL.String())
+	require.Equal(t, openaiPlatformAPIURL+"/compact", req.URL.String())
 	require.Equal(t, "application/json", req.Header.Get("Accept"))
 	require.Empty(t, req.Header.Get("Version"), "真实客户端不发 version 头")
-	require.NotEmpty(t, req.Header.Get("Session-Id"))
+	require.Empty(t, req.Header.Get("Session-Id"))
 	require.Equal(t, HTTPUpstreamProfileOpenAI, HTTPUpstreamProfileFromContext(req.Context()))
 }
 
-func TestOpenAIBuildUpstreamRequestCompactForcesJSONAcceptForOAuth(t *testing.T) {
+func TestOpenAIBuildUpstreamRequestCompactForcesJSONAcceptForAPIKey(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	rec := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(rec)
 	c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses/compact", bytes.NewReader([]byte(`{"model":"gpt-5"}`)))
 
-	svc := &OpenAIGatewayService{}
-	account := &Account{
-		Type:        AccountTypeOAuth,
-		Credentials: map[string]any{"chatgpt_account_id": "chatgpt-acc"},
+	svc := &OpenAIGatewayService{cfg: &config.Config{}}
+	account := &Account{Platform: PlatformOpenAI,
+		Type:        AccountTypeAPIKey,
+		Credentials: map[string]any{"api_key": "test-key"},
 	}
 
 	req, err := svc.buildUpstreamRequest(c.Request.Context(), c, account, []byte(`{"model":"gpt-5"}`), "token", false, "", true)
 	require.NoError(t, err)
-	require.Equal(t, chatgptCodexURL+"/compact", req.URL.String())
+	require.Equal(t, openaiPlatformAPIURL+"/compact", req.URL.String())
 	require.Equal(t, "application/json", req.Header.Get("Accept"))
 	require.Empty(t, req.Header.Get("Version"), "真实客户端不发 version 头")
-	require.NotEmpty(t, req.Header.Get("Session-Id"))
+	require.Empty(t, req.Header.Get("Session-Id"))
 	require.Equal(t, HTTPUpstreamProfileOpenAI, HTTPUpstreamProfileFromContext(req.Context()))
 }
 
-func TestOpenAIBuildUpstreamRequestOAuthMessagesBridgeUsesSessionOnly(t *testing.T) {
+func TestOpenAIBuildUpstreamRequestAPIKeyPreservesClientHeaders(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	rec := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(rec)
@@ -2718,18 +2717,18 @@ func TestOpenAIBuildUpstreamRequestOAuthMessagesBridgeUsesSessionOnly(t *testing
 	c.Request.Header.Set("OpenAI-Beta", "responses=experimental")
 	c.Request.Header.Set("originator", "codex_cli_rs")
 
-	svc := &OpenAIGatewayService{}
-	account := &Account{
-		Type:        AccountTypeOAuth,
-		Credentials: map[string]any{"chatgpt_account_id": "chatgpt-acc"},
+	svc := &OpenAIGatewayService{cfg: &config.Config{}}
+	account := &Account{Platform: PlatformOpenAI,
+		Type:        AccountTypeAPIKey,
+		Credentials: map[string]any{"api_key": "test-key"},
 	}
 
 	req, err := svc.buildUpstreamRequest(c.Request.Context(), c, account, body, "token", true, "anthropic-metadata-session-1", false)
 	require.NoError(t, err)
-	require.NotEmpty(t, req.Header.Get("Session-Id"))
+	require.Empty(t, req.Header.Get("Session-Id"))
 	require.Empty(t, req.Header.Get("Conversation_Id"))
-	require.Empty(t, req.Header.Get("OpenAI-Beta"))
-	require.Empty(t, req.Header.Get("originator"))
+	require.Equal(t, "responses=experimental", req.Header.Get("OpenAI-Beta"))
+	require.Equal(t, "codex_cli_rs", req.Header.Get("originator"))
 }
 
 func TestOpenAIBuildUpstreamRequestPreservesCompactPathForAPIKeyBaseURL(t *testing.T) {
@@ -2754,77 +2753,6 @@ func TestOpenAIBuildUpstreamRequestPreservesCompactPathForAPIKeyBaseURL(t *testi
 	require.Equal(t, "https://example.com/v1/responses/compact", req.URL.String())
 }
 
-func TestOpenAIBuildUpstreamRequestOAuthOfficialClientOriginatorCompatibility(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-
-	// 上游要求 originator 与最终 User-Agent 首段配套（issue #3901）。
-	//
-	// 出站身份规则（2026-09-22 调整）：
-	//   - 入站 UA 属于**官方 Codex 家族** → 镜像该家族（originator 取自 UA 首段，
-	//     UA 形状/平台/终端指纹沿用客户端），版本段仍由规范版本重建以免被钉在陈旧版本；
-	//   - 第三方或无法识别的 UA → 整体回退规范 Codex CLI 身份。
-	//
-	// 之所以改为镜像：App 与 CLI 的 turn-metadata 内容不同且由客户端原样带出，
-	// 固定发某一种身份会让另一类流量出现「头说 CLI、元数据说 Desktop」的自相矛盾。
-	// 原安全目标不变：任何请求都不得带第三方或陈旧身份出站。
-	tests := []struct {
-		name         string
-		userAgent    string
-		originator   string
-		wantMirrored bool
-		wantOrigin   string // wantMirrored=true 时忽略，改由 UA 首段推导
-	}{
-		{name: "官方 App UA 镜像", userAgent: "Codex Desktop/1.2.3 (Mac OS 27.0.0; arm64) unknown (Codex Desktop; 26.915.31945)", wantMirrored: true},
-		{name: "官方 TUI UA 镜像", userAgent: "codex-tui/0.140.2 (Mac OS X 14.0; arm64) iTerm (codex-tui; 0.140.2)", wantMirrored: true},
-		{name: "originator 与 UA 不符时按 UA 修正", userAgent: "codex-tui/0.140.2 (Mac OS X 14.0; arm64) iTerm (codex-tui; 0.140.2)", originator: "codex_cli_rs", wantMirrored: true},
-		{name: "只有官方 originator 无 UA 时回退规范身份", originator: "codex_vscode", wantOrigin: "codex_cli_rs"},
-		{name: "第三方 UA 回退规范身份", userAgent: "luna/1.2.0", wantOrigin: "codex_cli_rs"},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			rec := httptest.NewRecorder()
-			c, _ := gin.CreateTestContext(rec)
-			c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", bytes.NewReader([]byte(`{"model":"gpt-5"}`)))
-			if tt.userAgent != "" {
-				c.Request.Header.Set("User-Agent", tt.userAgent)
-			}
-			if tt.originator != "" {
-				c.Request.Header.Set("originator", tt.originator)
-			}
-
-			svc := &OpenAIGatewayService{}
-			account := &Account{
-				Type:        AccountTypeOAuth,
-				Credentials: map[string]any{"chatgpt_account_id": "chatgpt-acc"},
-			}
-
-			isCodexCLI := openai.IsCodexOfficialClientByHeaders(c.GetHeader("User-Agent"), c.GetHeader("originator"))
-			req, err := svc.buildUpstreamRequest(c.Request.Context(), c, account, []byte(`{"model":"gpt-5"}`), "token", false, "", isCodexCLI)
-			require.NoError(t, err)
-
-			gotUA := req.Header.Get("User-Agent")
-			gotOrigin := req.Header.Get("originator")
-			if tt.wantMirrored {
-				family := strings.TrimSpace(tt.userAgent)
-				if i := strings.IndexByte(family, '/'); i > 0 {
-					family = family[:i]
-				}
-				require.Equal(t, family, gotOrigin, "官方家族应镜像为客户端自身身份")
-				require.True(t, strings.HasPrefix(gotUA, family+"/"), "UA 首段必须与 originator 配套：ua=%q", gotUA)
-				require.Contains(t, gotUA, "("+family+"; ", "官方家族 UA 必须带 (originator; 版本) 尾段：ua=%q", gotUA)
-			} else {
-				require.Equal(t, tt.wantOrigin, gotOrigin)
-				require.Equal(t, codexCLIUserAgent, gotUA)
-			}
-			require.NotContains(t, gotUA, "luna/", "第三方身份绝不外发")
-		})
-	}
-}
-
-// ==================== P1-08 修复：model 替换性能优化测试 ====================
-
-// ==================== P1-08 修复：model 替换性能优化测试 =============
 func TestReplaceModelInSSELine(t *testing.T) {
 	svc := &OpenAIGatewayService{}
 
@@ -3090,7 +3018,7 @@ func TestParseSSEUsage_SelectiveParsing(t *testing.T) {
 	require.Equal(t, 15, usage.OutputTokens)
 	require.Equal(t, 4, usage.CacheReadInputTokens)
 
-	// failed 事件在部分上游路径也会携带已消耗 usage，应与 WS/passthrough 保持一致
+	// failed 事件在部分上游路径也会携带已消耗 usage，应与 passthrough 保持一致
 	svc.parseSSEUsage(`{"type":"response.failed","response":{"usage":{"input_tokens":17,"output_tokens":19,"input_tokens_details":{"cached_tokens":6}}}}`, usage)
 	require.Equal(t, 17, usage.InputTokens)
 	require.Equal(t, 19, usage.OutputTokens)
@@ -3212,7 +3140,7 @@ func TestHandleNonStreamingResponse_APIKeyFallsBackToSSEBodyWhenContentTypeIsWro
 	require.Equal(t, "hello", gjson.Get(rec.Body.String(), "output.0.content.0.text").String())
 }
 
-func TestHandleNonStreamingResponse_OAuthJSONBodyWithDataEventTextKeepsJSONUsage(t *testing.T) {
+func TestHandleNonStreamingResponse_APIKeyJSONBodyWithDataEventTextKeepsJSONUsage(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	rec := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(rec)
@@ -3223,7 +3151,7 @@ func TestHandleNonStreamingResponse_OAuthJSONBodyWithDataEventTextKeepsJSONUsage
 	// literal substrings "data:" and "event:" (e.g. echoing shell/log output).
 	// This must NOT be misdetected as SSE framing: it has a top-level usage
 	// object and no upstream text/event-stream Content-Type.
-	jsonBody := `{"id":"resp_oauth_compact","object":"response","model":"gpt-5.4","status":"completed",` +
+	jsonBody := `{"id":"resp_apikey_compact","object":"response","model":"gpt-5.4","status":"completed",` +
 		`"output":[{"type":"message","content":[{"type":"output_text",` +
 		`"text":"processing data: 1,2,3 then event: click finished"}]}],` +
 		`"usage":{"input_tokens":11,"output_tokens":22,"total_tokens":33}}`
@@ -3232,7 +3160,7 @@ func TestHandleNonStreamingResponse_OAuthJSONBodyWithDataEventTextKeepsJSONUsage
 		Header:     http.Header{"Content-Type": []string{"application/json"}},
 		Body:       io.NopCloser(strings.NewReader(jsonBody)),
 	}
-	account := &Account{ID: 146, Type: AccountTypeOAuth}
+	account := &Account{ID: 146, Type: AccountTypeAPIKey}
 
 	result, err := svc.handleNonStreamingResponse(context.Background(), resp, c, account, "gpt-5.4", "gpt-5.4")
 	require.NoError(t, err)
@@ -3242,7 +3170,7 @@ func TestHandleNonStreamingResponse_OAuthJSONBodyWithDataEventTextKeepsJSONUsage
 	// Response must remain the original JSON body (not routed through the SSE
 	// path, which would rewrite/lose the body or usage).
 	require.Equal(t, "application/json", rec.Header().Get("Content-Type"))
-	require.Equal(t, "resp_oauth_compact", gjson.Get(rec.Body.String(), "id").String())
+	require.Equal(t, "resp_apikey_compact", gjson.Get(rec.Body.String(), "id").String())
 	require.Equal(t, int64(33), gjson.Get(rec.Body.String(), "usage.total_tokens").Int())
 	require.Contains(t, rec.Body.String(), "processing data: 1,2,3 then event: click finished")
 }

@@ -38,6 +38,7 @@ func newAuthRoutesTestRouter(redisClient *redis.Client) *gin.Engine {
 func TestAuthRoutesRateLimitFailCloseWhenRedisUnavailable(t *testing.T) {
 	rdb := redis.NewClient(&redis.Options{
 		Addr:         "127.0.0.1:1",
+		MaxRetries:   -1,
 		DialTimeout:  50 * time.Millisecond,
 		ReadTimeout:  50 * time.Millisecond,
 		WriteTimeout: 50 * time.Millisecond,
@@ -50,8 +51,11 @@ func TestAuthRoutesRateLimitFailCloseWhenRedisUnavailable(t *testing.T) {
 	paths := []string{
 		"/api/v1/auth/register",
 		"/api/v1/auth/login",
-		"/api/v1/auth/login/2fa",
 		"/api/v1/auth/send-verify-code",
+		"/api/v1/auth/refresh",
+		"/api/v1/auth/validate-invitation-code",
+		"/api/v1/auth/forgot-password",
+		"/api/v1/auth/reset-password",
 	}
 
 	for _, path := range paths {

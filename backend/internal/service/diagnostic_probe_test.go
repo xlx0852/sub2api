@@ -89,15 +89,13 @@ func TestDiagnosticPayloadsUseTheProbe(t *testing.T) {
 		t.Errorf("chat completions default prompt is not the probe: %+v", chat)
 	}
 
-	responses := createOpenAIDiagnosticPayload("gpt-5.5", true)
+	responses := createOpenAIDiagnosticPayload("gpt-5.5")
 	if !strings.Contains(stringifyPayload(t, responses), "3, 7, 15, 31") {
 		t.Errorf("responses diagnostic payload is not the probe: %+v", responses)
 	}
 
-	// The usage/quota probe must stay cheap.
-	usage := createOpenAITestPayload("gpt-5.5", true)
-	if strings.Contains(stringifyPayload(t, usage), "3, 7, 15, 31") {
-		t.Error("usage probe must keep the trivial prompt")
+	if _, ok := responses["store"]; ok {
+		t.Error("API key diagnostics should not inject ChatGPT-specific store settings")
 	}
 }
 

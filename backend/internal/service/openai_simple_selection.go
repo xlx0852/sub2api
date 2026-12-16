@@ -22,16 +22,12 @@ func (s *defaultOpenAIAccountScheduler) simpleCandidateDecision(ctx context.Cont
 	r.IncludeFlatGroupIDs = true
 	return scheduling.EvaluateCandidate(ctx, account, r,
 		scheduling.NotExcludedPolicy, scheduling.PlatformPolicy, scheduling.GroupMembershipPolicy,
-		scheduling.SchedulableForModelPolicy, openAICompatiblePolicy, providerQuotaPolicy,
+		scheduling.SchedulableForModelPolicy, openAICompatiblePolicy,
 		scheduling.NewCandidatePolicy("credential_class", func(_ context.Context, a *Account, _ scheduling.Request) bool {
 			return OpenAICredentialClassMatches(a, req.RequiredCredentialClass)
 		}),
-		openAIRuntimePolicy{service: s.service}, openAIShadowParentPolicy{scheduler: s},
+		openAIRuntimePolicy{service: s.service},
 		openAIRequestedModelPolicy, openAIUpstreamChannelPolicy{service: s.service}, openAIAllCapabilitiesPolicy,
-		openAITransportPolicy{service: s.service},
-		scheduling.NewCandidatePolicy("privacy", func(_ context.Context, a *Account, _ scheduling.Request) bool {
-			return req.simpleGroup == nil || !req.simpleGroup.RequirePrivacySet || a.IsPrivacySet()
-		}),
 	)
 }
 
@@ -137,7 +133,7 @@ func (s *defaultOpenAIAccountScheduler) buildSimpleLoadPlan(req OpenAIAccountSch
 }
 
 func (s *defaultOpenAIAccountScheduler) selectSimplePreviousResponse(ctx context.Context, req OpenAIAccountScheduleRequest) (*AccountSelectionResult, error) {
-	_, a, responseID, store := s.service.resolveAccountByPreviousResponseIDForCapability(ctx, req.GroupID, req.PreviousResponseID, req.RequestedModel, req.ExcludedIDs, req.RequiredCapability, req.RequireCompact)
+	_, a, responseID, _ := s.service.resolveAccountByPreviousResponseIDForCapability(ctx, req.GroupID, req.PreviousResponseID, req.RequestedModel, req.ExcludedIDs, req.RequiredCapability, req.RequireCompact)
 	a = s.recheckSimpleCandidate(ctx, a, req)
 	if a == nil || (req.RequireCompact && openAICompactSupportTier(a) == 0) {
 		if req.PreviousResponseCanMove {
@@ -151,9 +147,7 @@ func (s *defaultOpenAIAccountScheduler) selectSimplePreviousResponse(ctx context
 	}
 	if result != nil && (result.Acquired || result.ModelLimited) {
 		if result.Acquired {
-			if store != nil {
-				logOpenAIWSBindResponseAccountWarn(derefGroupID(req.GroupID), a.ID, responseID, store.BindResponseAccount(ctx, derefGroupID(req.GroupID), responseID, a.ID, s.service.openAIWSResponseStickyTTL()))
-			}
+			s.service.bindResponseAccount(ctx, derefGroupID(req.GroupID), responseID, a.ID)
 			if req.SessionHash != "" {
 				_ = s.service.BindStickySession(ctx, req.GroupID, req.SessionHash, a.ID)
 			}

@@ -48,12 +48,6 @@ type APIKeyConcurrencyCache interface {
 	GetAPIKeyConcurrencyBatch(ctx context.Context, apiKeyIDs []int64) (map[int64]int, error)
 }
 
-type OpenAIWSIngressLeaseCache interface {
-	AcquireOpenAIWSIngressLease(ctx context.Context, apiKeyID int64, maxConnections int, leaseID string) (bool, error)
-	RefreshOpenAIWSIngressLease(ctx context.Context, apiKeyID int64, leaseID string) (bool, error)
-	ReleaseOpenAIWSIngressLease(ctx context.Context, apiKeyID int64, leaseID string) error
-}
-
 type ModelConcurrencyCache interface {
 	AcquireModelSlot(ctx context.Context, modelKey string, maxConcurrency int, requestID string) (bool, error)
 	ReleaseModelSlot(ctx context.Context, modelKey string, requestID string) error

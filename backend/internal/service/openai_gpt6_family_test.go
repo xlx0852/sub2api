@@ -106,14 +106,6 @@ func TestReasoningEffortPredicatesStaySeparate(t *testing.T) {
 		require.Equal(t, "max", normalizeOpenAIReasoningEffortForModel("max", model))
 	}
 
-	// compact 降级集合保持原样，新 GPT-6 型号不在其中。
-	for _, model := range []string{"gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra"} {
-		require.Falsef(t, isOpenAIGPT56Model(model), "%s must not join the compact downgrade set", model)
-	}
-	for _, model := range []string{"gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "gpt-6-astra"} {
-		require.Truef(t, isOpenAIGPT56Model(model), "%s must keep the compact downgrade set", model)
-	}
-
 	// 不支持 max 的模型仍然归一为 xhigh。
 	require.Equal(t, "xhigh", normalizeOpenAIReasoningEffortForModel("max", "gpt-5.4"))
 	require.Equal(t, "xhigh", normalizeOpenAIReasoningEffortForModel("max", "deepseek-v4-pro"))

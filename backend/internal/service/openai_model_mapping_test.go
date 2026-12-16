@@ -250,46 +250,16 @@ func TestNormalizeOpenAIModelForUpstream(t *testing.T) {
 		want    string
 	}{
 		{
-			name:    "oauth routes bare GPT-5.6 alias to Sol",
-			account: &Account{Type: AccountTypeOAuth},
-			model:   "gpt-5.6",
-			want:    "gpt-5.6-sol",
-		},
-		{
-			name:    "oauth routes provider-prefixed GPT-5.6 alias to Sol",
-			account: &Account{Type: AccountTypeOAuth},
+			name:    "apikey preserves provider-prefixed alias",
+			account: &Account{Type: AccountTypeAPIKey},
 			model:   "openai/gpt-5.6",
-			want:    "gpt-5.6-sol",
+			want:    "openai/gpt-5.6",
 		},
 		{
-			name:    "oauth preserves unknown non codex model",
-			account: &Account{Type: AccountTypeOAuth},
-			model:   "gemini-3-flash-preview",
-			want:    "gemini-3-flash-preview",
-		},
-		{
-			name:    "oauth preserves invalid gpt model",
-			account: &Account{Type: AccountTypeOAuth},
-			model:   "gpt6",
-			want:    "gpt6",
-		},
-		{
-			name:    "oauth normalizes known codex alias",
-			account: &Account{Type: AccountTypeOAuth},
+			name:    "apikey preserves effort suffix",
+			account: &Account{Type: AccountTypeAPIKey},
 			model:   "gpt-5.4-high",
-			want:    "gpt-5.4",
-		},
-		{
-			name:    "oauth preserves GPT-5.5 Pro model",
-			account: &Account{Type: AccountTypeOAuth},
-			model:   "openai/gpt-5.5-pro",
-			want:    "gpt-5.5-pro",
-		},
-		{
-			name:    "oauth preserves codex auto review model",
-			account: &Account{Type: AccountTypeOAuth},
-			model:   "codex-auto-review",
-			want:    "codex-auto-review",
+			want:    "gpt-5.4-high",
 		},
 		{
 			name:    "apikey preserves official bare GPT-5.6 alias",

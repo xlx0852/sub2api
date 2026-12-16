@@ -65,4 +65,3 @@ func TestCustomModelsListDisabledReturnsMappedOnly(t *testing.T) {
 		t.Fatalf("got %v want %v", got, mapped)
 	}
 }
-

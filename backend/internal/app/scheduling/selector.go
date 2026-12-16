@@ -22,7 +22,6 @@ type Request struct {
 	RequireCompact          bool
 	RequiredCapability      string
 	RequiredImageCapability string
-	RequiredTransport       string
 	MetadataUserID          string
 	Sub2APIUserID           int64
 	ForcePlatform           string

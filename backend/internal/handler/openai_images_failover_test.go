@@ -34,6 +34,10 @@ func (r openAIImagesFailoverAccountRepo) GetByID(_ context.Context, id int64) (*
 	return nil, service.ErrNoAvailableAccounts
 }
 
+func (r openAIImagesFailoverAccountRepo) ListByPlatform(_ context.Context, platform string) ([]service.Account, error) {
+	return r.accountsForPlatform(platform), nil
+}
+
 func (r openAIImagesFailoverAccountRepo) ListSchedulableByGroupIDAndPlatform(_ context.Context, _ int64, platform string) ([]service.Account, error) {
 	return r.accountsForPlatform(platform), nil
 }
@@ -67,13 +71,13 @@ func (u *openAIImagesFailoverHTTPUpstream) Do(_ *http.Request, _ string, account
 	u.accountIDs = append(u.accountIDs, accountID)
 	u.mu.Unlock()
 	return &http.Response{
-		StatusCode: http.StatusOK,
+		StatusCode: http.StatusServiceUnavailable,
 		Header: http.Header{
-			"Content-Type": []string{"text/event-stream"},
+			"Content-Type": []string{"application/json"},
 			"X-Request-Id": []string{"req_img_failover"},
 		},
 		Body: io.NopCloser(bytes.NewBufferString(
-			"data: {\"type\":\"error\",\"error\":{\"type\":\"server_error\",\"code\":\"server_error\",\"message\":\"image backend unavailable\"}}\n\n",
+			`{"error":{"type":"server_error","code":"server_error","message":"image backend unavailable"}}`,
 		)),
 	}, nil
 }
@@ -91,54 +95,33 @@ func TestOpenAIGatewayHandlerImages_ServerErrorFailsOverAndReturnsClearErrorWhen
 		{
 			ID:          1,
 			Name:        "image-account-1",
+			GroupIDs:    []int64{groupID},
 			Platform:    service.PlatformOpenAI,
-			Type:        service.AccountTypeOAuth,
+			Type:        service.AccountTypeAPIKey,
 			Status:      service.StatusActive,
 			Schedulable: true,
 			Concurrency: 0,
 			Priority:    0,
-			Credentials: map[string]any{"access_token": "token-1"},
+			Credentials: map[string]any{"api_key": "token-1"},
 		},
 		{
 			ID:          2,
 			Name:        "image-account-2",
+			GroupIDs:    []int64{groupID},
 			Platform:    service.PlatformOpenAI,
-			Type:        service.AccountTypeOAuth,
+			Type:        service.AccountTypeAPIKey,
 			Status:      service.StatusActive,
 			Schedulable: true,
 			Concurrency: 0,
 			Priority:    1,
-			Credentials: map[string]any{"access_token": "token-2"},
+			Credentials: map[string]any{"api_key": "token-2"},
 		},
 	}
 	accountRepo := openAIImagesFailoverAccountRepo{accounts: accounts}
 	upstream := &openAIImagesFailoverHTTPUpstream{}
 	cfg := &config.Config{RunMode: config.RunModeStandard}
-	gatewayService := service.NewOpenAIGatewayService(
-		accountRepo,
-		nil,
-		nil,
-		nil, // kimiTokenProvider
-		nil,
-		nil,
-		cfg,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		upstream,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-	)
+	gatewayService := service.NewOpenAIGatewayService(accountRepo, nil, nil, nil, // kimiTokenProvider
+		nil, nil, cfg, nil, nil, nil, nil, nil, upstream, nil, nil, nil, nil, nil, nil, nil)
 	billingService := newBillingEligibleCache(t, cfg)
 	concurrencyService := service.NewConcurrencyService(nil)
 	handler := NewOpenAIGatewayHandler(

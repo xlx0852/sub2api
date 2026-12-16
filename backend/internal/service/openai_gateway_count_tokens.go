@@ -20,7 +20,6 @@ import (
 const (
 	openAIResponsesInputItemTokenOverhead = 3
 	openAIResponsesContentPartOverhead    = 1
-	openAIInputTokensFallbackMinimum      = 1
 )
 
 type openAIInputTokensCountRequest struct {
@@ -106,11 +105,6 @@ func (s *OpenAIGatewayService) ForwardCountTokensAsAnthropic(
 
 	if resp.StatusCode >= 400 {
 		upstreamMsg := sanitizeUpstreamErrorMessage(strings.TrimSpace(extractUpstreamErrorMessage(respBody)))
-		if account.Type == AccountTypeOAuth && isOpenAIOAuthInputTokensUnsupported(resp.StatusCode, respBody) {
-			writeOpenAIOAuthInputTokensFallback(c, account, prepared, resp.StatusCode)
-			return nil
-		}
-
 		if s.rateLimitService != nil {
 			s.rateLimitService.HandleUpstreamError(ctx, account, resp.StatusCode, resp.Header, respBody)
 		}
@@ -215,15 +209,7 @@ func (s *OpenAIGatewayService) buildInputTokensUpstreamRequest(
 		return nil, err
 	}
 	req = req.WithContext(WithHTTPUpstreamProfile(req.Context(), HTTPUpstreamProfileOpenAI))
-	authHeaders, err := s.buildOpenAIAuthenticationHeaders(ctx, account, token)
-	if err != nil {
-		return nil, err
-	}
-	for key, values := range authHeaders {
-		for _, value := range values {
-			req.Header.Add(key, value)
-		}
-	}
+	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("content-type", "application/json")
 	req.Header.Set("accept", "application/json")
 
@@ -241,8 +227,6 @@ func (s *OpenAIGatewayService) buildInputTokensUpstreamRequest(
 
 	// OpenCode 官方主机的会话头与 UA（api-key 账号同样适用；其它主机 no-op）。
 	applyOpenCodeUpstreamHeaders(req.Header, account, targetURL, openCodeSessionSeedForClientRequest(c, body))
-
-	// 账号级请求头覆写（仅 openai api_key 账号启用时生效；OAuth 路径 no-op）
 
 	return req, nil
 }
@@ -263,61 +247,6 @@ func isOpenAIInputTokensUnsupported(statusCode int, body []byte) bool {
 	}
 	msg := strings.ToLower(strings.TrimSpace(extractUpstreamErrorMessage(body)))
 	return strings.Contains(msg, "input_tokens") && strings.Contains(msg, "not found")
-}
-
-func writeOpenAIOAuthInputTokensFallback(c *gin.Context, account *Account, prepared *openAIInputTokensCountPrepared, statusCode int) {
-	estimated := openAIInputTokensFallbackMinimum
-	if got, err := estimateOpenAIInputTokens(prepared.Request); err == nil {
-		if got > 0 {
-			estimated = got
-		}
-		logger.L().Info("openai count_tokens: oauth fallback to local tiktoken estimate",
-			zap.Int64("account_id", account.ID),
-			zap.Int("upstream_status", statusCode),
-			zap.Int("estimated_input_tokens", estimated),
-			zap.String("upstream_model", prepared.UpstreamModel),
-		)
-	} else {
-		logger.L().Warn("openai count_tokens: oauth local tiktoken fallback failed, using minimum estimate",
-			zap.Int64("account_id", account.ID),
-			zap.Int("upstream_status", statusCode),
-			zap.Int("estimated_input_tokens", estimated),
-			zap.String("upstream_model", prepared.UpstreamModel),
-			zap.Error(err),
-		)
-	}
-
-	c.JSON(http.StatusOK, gin.H{
-		"input_tokens": estimated,
-	})
-}
-
-func isOpenAIOAuthInputTokensUnsupported(statusCode int, body []byte) bool {
-	switch statusCode {
-	case http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound:
-	default:
-		return false
-	}
-
-	bodyLower := strings.ToLower(string(body))
-	msg := strings.ToLower(strings.TrimSpace(extractUpstreamErrorMessage(body)))
-	code := strings.ToLower(strings.TrimSpace(extractUpstreamErrorCode(body)))
-
-	if code == "missing_scope" ||
-		strings.Contains(bodyLower, "api.responses.write") ||
-		strings.Contains(bodyLower, "missing scopes") ||
-		strings.Contains(bodyLower, "insufficient_scope") {
-		return true
-	}
-
-	if statusCode == http.StatusNotFound && isOpenAIInputTokensUnsupported(statusCode, body) {
-		return true
-	}
-
-	return strings.Contains(msg, "input_tokens") &&
-		(strings.Contains(msg, "not found") ||
-			strings.Contains(msg, "not supported") ||
-			strings.Contains(msg, "unsupported"))
 }
 
 func estimateOpenAIInputTokens(req openAIInputTokensCountRequest) (int, error) {

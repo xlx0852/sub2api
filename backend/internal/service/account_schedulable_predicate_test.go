@@ -79,9 +79,16 @@ func TestIsSchedulable_Matrix(t *testing.T) {
 		require.True(t, under.IsSchedulable())
 
 		// 非 API Key 型账号不受该维度影响。
-		oauth := &domain.Account{Status: domain.StatusActive, Schedulable: true}
-		oauth.Extra = map[string]any{"quota_limit": 10.0, "quota_used": 10.0}
-		require.True(t, oauth.IsSchedulable(), "配额维度只作用于 API Key 型账号")
+		upstream := &domain.Account{Type: domain.AccountTypeUpstream, Status: domain.StatusActive, Schedulable: true}
+		upstream.Extra = map[string]any{"quota_limit": 10.0, "quota_used": 10.0}
+		require.True(t, upstream.IsSchedulable(), "配额维度只作用于 API Key 型账号")
+	})
+
+	t.Run("retired_supply", func(t *testing.T) {
+		for _, typ := range []string{AccountTypeOAuth, AccountTypeSetupToken} {
+			account := &domain.Account{Type: typ, Platform: PlatformOpenAI, Status: StatusActive, Schedulable: true}
+			require.False(t, account.IsSchedulable())
+		}
 	})
 }
 
@@ -101,7 +108,8 @@ func TestOpsAvailabilityMatchesSchedulablePredicate(t *testing.T) {
 
 	healthy := domain.Account{
 		ID:          2,
-		Name:        "healthy-oauth",
+		Name:        "healthy-apikey",
+		Type:        domain.AccountTypeAPIKey,
 		Platform:    "openai",
 		Status:      domain.StatusActive,
 		Schedulable: true,

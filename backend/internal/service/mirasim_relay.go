@@ -197,9 +197,7 @@ func mirasimRelayConfigForAccount(account *Account) (mirasimRelayConfig, error) 
 // 否则 token 走代理、模型请求直连（或反之）会触发上游风控。
 func mirasimAccountProxyURL(account *Account) string {
 	if account.ProxyID != nil && account.Proxy != nil {
-		if !account.IsCustomBaseURLEnabled() || account.GetCustomBaseURL() == "" {
-			return account.Proxy.URL()
-		}
+		return account.Proxy.URL()
 	}
 	return ""
 }

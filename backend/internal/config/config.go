@@ -156,11 +156,11 @@ func load(allowMissingJWTSecret bool) (*Config, error) {
 	if cfg.Gateway.OpenAIScheduler.CodexCompactSoftTimeoutMs == 0 {
 		cfg.Gateway.OpenAIScheduler.CodexCompactSoftTimeoutMs = 45000
 	}
-	if cfg.Gateway.OpenAIWS.SchedulerScoreWeights.CompactError == 0 && !viper.IsSet("gateway.openai_ws.scheduler_score_weights.compact_error") {
-		cfg.Gateway.OpenAIWS.SchedulerScoreWeights.CompactError = 1.0
+	if cfg.Gateway.OpenAIScheduler.SchedulerScoreWeights.CompactError == 0 && !viper.IsSet("gateway.openai_scheduler.scheduler_score_weights.compact_error") {
+		cfg.Gateway.OpenAIScheduler.SchedulerScoreWeights.CompactError = 1.0
 	}
-	if cfg.Gateway.OpenAIWS.SchedulerScoreWeights.CompactLatency == 0 && !viper.IsSet("gateway.openai_ws.scheduler_score_weights.compact_latency") {
-		cfg.Gateway.OpenAIWS.SchedulerScoreWeights.CompactLatency = 0.5
+	if cfg.Gateway.OpenAIScheduler.SchedulerScoreWeights.CompactLatency == 0 && !viper.IsSet("gateway.openai_scheduler.scheduler_score_weights.compact_latency") {
+		cfg.Gateway.OpenAIScheduler.SchedulerScoreWeights.CompactLatency = 0.5
 	}
 
 	if err := ValidateRunMode(cfg.RunMode); err != nil {
@@ -194,12 +194,6 @@ func load(allowMissingJWTSecret bool) (*Config, error) {
 			return nil, fmt.Errorf("read forced codex instructions template %q: %w", cfg.Gateway.ForcedCodexInstructionsTemplateFile, err)
 		}
 		cfg.Gateway.ForcedCodexInstructionsTemplate = string(content)
-	}
-
-	// 兼容旧键 gateway.openai_ws.sticky_previous_response_ttl_seconds。
-	// 新键未配置（<=0）时回退旧键；新键优先。
-	if cfg.Gateway.OpenAIWS.StickyResponseIDTTLSeconds <= 0 && cfg.Gateway.OpenAIWS.StickyPreviousResponseTTLSeconds > 0 {
-		cfg.Gateway.OpenAIWS.StickyResponseIDTTLSeconds = cfg.Gateway.OpenAIWS.StickyPreviousResponseTTLSeconds
 	}
 
 	// Auto-generate TOTP encryption key if not set (32 bytes = 64 hex chars for AES-256)
@@ -505,65 +499,23 @@ func setDefaults() {
 	viper.SetDefault("gateway.codex_image_generation_bridge_enabled", false)
 	viper.SetDefault("gateway.openai_passthrough_allow_timeout_headers", false)
 	viper.SetDefault("gateway.openai_compact_model", "gpt-5.5")
-	// OpenAI Responses WebSocket（默认开启；可通过 force_http 紧急回滚）
-	viper.SetDefault("gateway.openai_ws.enabled", true)
-	viper.SetDefault("gateway.openai_ws.mode_router_v2_enabled", true)
-	viper.SetDefault("gateway.openai_ws.ingress_mode_default", "ctx_pool")
-	viper.SetDefault("gateway.openai_ws.client_first_message_timeout_seconds", DefaultOpenAIWSClientFirstMessageTimeoutSeconds)
-	viper.SetDefault("gateway.openai_ws.ingress_inter_turn_idle_timeout_seconds", 300)
-	viper.SetDefault("gateway.openai_ws.max_ingress_connections_per_api_key", 64)
-	viper.SetDefault("gateway.openai_ws.oauth_enabled", true)
-	viper.SetDefault("gateway.openai_ws.apikey_enabled", true)
-	viper.SetDefault("gateway.openai_ws.force_http", false)
-	viper.SetDefault("gateway.openai_ws.allow_store_recovery", false)
-	viper.SetDefault("gateway.openai_ws.ingress_previous_response_recovery_enabled", true)
-	viper.SetDefault("gateway.openai_ws.store_disabled_conn_mode", "strict")
-	viper.SetDefault("gateway.openai_ws.store_disabled_force_new_conn", true)
-	viper.SetDefault("gateway.openai_ws.prewarm_generate_enabled", false)
-	viper.SetDefault("gateway.openai_ws.codex_session_exclusive_enabled", true)
-	viper.SetDefault("gateway.openai_ws.client_read_limit_bytes", 64*1024*1024)
-	viper.SetDefault("gateway.openai_ws.http_bridge_enabled", true)
-	viper.SetDefault("gateway.openai_ws.http_bridge_threshold_bytes", 15*1024*1024)
-	viper.SetDefault("gateway.openai_ws.responses_websockets", false)
-	viper.SetDefault("gateway.openai_ws.responses_websockets_v2", true)
-	viper.SetDefault("gateway.openai_ws.max_conns_per_account", 128)
-	viper.SetDefault("gateway.openai_ws.min_idle_per_account", 4)
-	viper.SetDefault("gateway.openai_ws.max_idle_per_account", 12)
-	viper.SetDefault("gateway.openai_ws.dynamic_max_conns_by_account_concurrency_enabled", true)
-	viper.SetDefault("gateway.openai_ws.oauth_max_conns_factor", 1.0)
-	viper.SetDefault("gateway.openai_ws.apikey_max_conns_factor", 1.0)
-	viper.SetDefault("gateway.openai_ws.dial_timeout_seconds", 10)
-	viper.SetDefault("gateway.openai_ws.read_timeout_seconds", 900)
-	viper.SetDefault("gateway.openai_ws.write_timeout_seconds", 120)
-	viper.SetDefault("gateway.openai_ws.pool_target_utilization", 0.7)
-	viper.SetDefault("gateway.openai_ws.queue_limit_per_conn", 64)
-	viper.SetDefault("gateway.openai_ws.event_flush_batch_size", 1)
-	viper.SetDefault("gateway.openai_ws.event_flush_interval_ms", 10)
-	viper.SetDefault("gateway.openai_ws.prewarm_cooldown_ms", 300)
-	viper.SetDefault("gateway.openai_ws.fallback_cooldown_seconds", 30)
-	viper.SetDefault("gateway.openai_ws.retry_backoff_initial_ms", 120)
-	viper.SetDefault("gateway.openai_ws.retry_backoff_max_ms", 2000)
-	viper.SetDefault("gateway.openai_ws.retry_jitter_ratio", 0.2)
-	viper.SetDefault("gateway.openai_ws.retry_total_budget_ms", 5000)
-	viper.SetDefault("gateway.openai_ws.payload_log_sample_rate", 0.2)
-	viper.SetDefault("gateway.openai_ws.lb_top_k", 7)
-	viper.SetDefault("gateway.openai_ws.sticky_session_ttl_seconds", 3600)
-	viper.SetDefault("gateway.openai_ws.session_hash_read_old_fallback", true)
-	viper.SetDefault("gateway.openai_ws.session_hash_dual_write_old", true)
-	viper.SetDefault("gateway.openai_ws.metadata_bridge_enabled", true)
-	viper.SetDefault("gateway.openai_ws.sticky_response_id_ttl_seconds", 3600)
-	viper.SetDefault("gateway.openai_ws.sticky_previous_response_ttl_seconds", 3600)
-	viper.SetDefault("gateway.openai_ws.scheduler_score_weights.priority", 1.0)
-	viper.SetDefault("gateway.openai_ws.scheduler_score_weights.load", 1.0)
-	viper.SetDefault("gateway.openai_ws.scheduler_score_weights.queue", 0.7)
-	viper.SetDefault("gateway.openai_ws.scheduler_score_weights.error_rate", 0.8)
-	viper.SetDefault("gateway.openai_ws.scheduler_score_weights.ttft", 0.5)
-	viper.SetDefault("gateway.openai_ws.scheduler_score_weights.reset", 0.0)
-	viper.SetDefault("gateway.openai_ws.scheduler_score_weights.quota_headroom", 0.0)
-	viper.SetDefault("gateway.openai_ws.scheduler_score_weights.previous_response", 5.0)
-	viper.SetDefault("gateway.openai_ws.scheduler_score_weights.session_sticky", 3.0)
-	viper.SetDefault("gateway.openai_ws.scheduler_score_weights.compact_error", 1.0)
-	viper.SetDefault("gateway.openai_ws.scheduler_score_weights.compact_latency", 0.5)
+	viper.SetDefault("gateway.openai_scheduler.lb_top_k", 7)
+	viper.SetDefault("gateway.openai_scheduler.sticky_session_ttl_seconds", 3600)
+	viper.SetDefault("gateway.openai_scheduler.session_hash_read_old_fallback", true)
+	viper.SetDefault("gateway.openai_scheduler.session_hash_dual_write_old", true)
+	viper.SetDefault("gateway.openai_scheduler.metadata_bridge_enabled", true)
+	viper.SetDefault("gateway.openai_scheduler.sticky_response_id_ttl_seconds", 3600)
+	viper.SetDefault("gateway.openai_scheduler.scheduler_score_weights.priority", 1.0)
+	viper.SetDefault("gateway.openai_scheduler.scheduler_score_weights.load", 1.0)
+	viper.SetDefault("gateway.openai_scheduler.scheduler_score_weights.queue", 0.7)
+	viper.SetDefault("gateway.openai_scheduler.scheduler_score_weights.error_rate", 0.8)
+	viper.SetDefault("gateway.openai_scheduler.scheduler_score_weights.ttft", 0.5)
+	viper.SetDefault("gateway.openai_scheduler.scheduler_score_weights.reset", 0.0)
+	viper.SetDefault("gateway.openai_scheduler.scheduler_score_weights.quota_headroom", 0.0)
+	viper.SetDefault("gateway.openai_scheduler.scheduler_score_weights.previous_response", 5.0)
+	viper.SetDefault("gateway.openai_scheduler.scheduler_score_weights.session_sticky", 3.0)
+	viper.SetDefault("gateway.openai_scheduler.scheduler_score_weights.compact_error", 1.0)
+	viper.SetDefault("gateway.openai_scheduler.scheduler_score_weights.compact_latency", 0.5)
 	viper.SetDefault("gateway.openai_scheduler.sticky_escape_enabled", true)
 	viper.SetDefault("gateway.openai_scheduler.sticky_escape_ttft_ms", 15000)
 	viper.SetDefault("gateway.openai_scheduler.sticky_escape_error_rate", 0.5)
@@ -1129,122 +1081,14 @@ func (c *Config) Validate() error {
 		(c.Gateway.ImageStreamKeepaliveInterval < 5 || c.Gateway.ImageStreamKeepaliveInterval > 60) {
 		return fmt.Errorf("gateway.image_stream_keepalive_interval must be 0 or between 5-60 seconds")
 	}
-	// 兼容旧键 sticky_previous_response_ttl_seconds
-	if c.Gateway.OpenAIWS.StickyResponseIDTTLSeconds <= 0 && c.Gateway.OpenAIWS.StickyPreviousResponseTTLSeconds > 0 {
-		c.Gateway.OpenAIWS.StickyResponseIDTTLSeconds = c.Gateway.OpenAIWS.StickyPreviousResponseTTLSeconds
+	if c.Gateway.OpenAIScheduler.LBTopK <= 0 {
+		return fmt.Errorf("gateway.openai_scheduler.lb_top_k must be positive")
 	}
-	if c.Gateway.OpenAIWS.MaxConnsPerAccount <= 0 {
-		return fmt.Errorf("gateway.openai_ws.max_conns_per_account must be positive")
+	if c.Gateway.OpenAIScheduler.StickySessionTTLSeconds <= 0 {
+		return fmt.Errorf("gateway.openai_scheduler.sticky_session_ttl_seconds must be positive")
 	}
-	if c.Gateway.OpenAIWS.ClientFirstMessageTimeoutSeconds <= 0 {
-		return fmt.Errorf("gateway.openai_ws.client_first_message_timeout_seconds must be positive")
-	}
-	if c.Gateway.OpenAIWS.IngressInterTurnIdleTimeoutSeconds < 0 {
-		return fmt.Errorf("gateway.openai_ws.ingress_inter_turn_idle_timeout_seconds must be non-negative")
-	}
-	if c.Gateway.OpenAIWS.MaxIngressConnectionsPerAPIKey < 0 {
-		return fmt.Errorf("gateway.openai_ws.max_ingress_connections_per_api_key must be non-negative")
-	}
-	if c.Gateway.OpenAIWS.MinIdlePerAccount < 0 {
-		return fmt.Errorf("gateway.openai_ws.min_idle_per_account must be non-negative")
-	}
-	if c.Gateway.OpenAIWS.MaxIdlePerAccount < 0 {
-		return fmt.Errorf("gateway.openai_ws.max_idle_per_account must be non-negative")
-	}
-	if c.Gateway.OpenAIWS.MinIdlePerAccount > c.Gateway.OpenAIWS.MaxIdlePerAccount {
-		return fmt.Errorf("gateway.openai_ws.min_idle_per_account must be <= max_idle_per_account")
-	}
-	if c.Gateway.OpenAIWS.MaxIdlePerAccount > c.Gateway.OpenAIWS.MaxConnsPerAccount {
-		return fmt.Errorf("gateway.openai_ws.max_idle_per_account must be <= max_conns_per_account")
-	}
-	if c.Gateway.OpenAIWS.OAuthMaxConnsFactor <= 0 {
-		return fmt.Errorf("gateway.openai_ws.oauth_max_conns_factor must be positive")
-	}
-	if c.Gateway.OpenAIWS.APIKeyMaxConnsFactor <= 0 {
-		return fmt.Errorf("gateway.openai_ws.apikey_max_conns_factor must be positive")
-	}
-	if c.Gateway.OpenAIWS.DialTimeoutSeconds <= 0 {
-		return fmt.Errorf("gateway.openai_ws.dial_timeout_seconds must be positive")
-	}
-	if c.Gateway.OpenAIWS.ReadTimeoutSeconds <= 0 {
-		return fmt.Errorf("gateway.openai_ws.read_timeout_seconds must be positive")
-	}
-	if c.Gateway.OpenAIWS.WriteTimeoutSeconds <= 0 {
-		return fmt.Errorf("gateway.openai_ws.write_timeout_seconds must be positive")
-	}
-	if c.Gateway.OpenAIWS.PoolTargetUtilization <= 0 || c.Gateway.OpenAIWS.PoolTargetUtilization > 1 {
-		return fmt.Errorf("gateway.openai_ws.pool_target_utilization must be within (0,1]")
-	}
-	if c.Gateway.OpenAIWS.QueueLimitPerConn <= 0 {
-		return fmt.Errorf("gateway.openai_ws.queue_limit_per_conn must be positive")
-	}
-	if c.Gateway.OpenAIWS.EventFlushBatchSize <= 0 {
-		return fmt.Errorf("gateway.openai_ws.event_flush_batch_size must be positive")
-	}
-	if c.Gateway.OpenAIWS.EventFlushIntervalMS < 0 {
-		return fmt.Errorf("gateway.openai_ws.event_flush_interval_ms must be non-negative")
-	}
-	if c.Gateway.OpenAIWS.PrewarmCooldownMS < 0 {
-		return fmt.Errorf("gateway.openai_ws.prewarm_cooldown_ms must be non-negative")
-	}
-	if c.Gateway.OpenAIWS.ClientReadLimitBytes <= 0 {
-		return fmt.Errorf("gateway.openai_ws.client_read_limit_bytes must be positive")
-	}
-	if c.Gateway.OpenAIWS.HTTPBridgeThresholdBytes < 0 {
-		return fmt.Errorf("gateway.openai_ws.http_bridge_threshold_bytes must be non-negative")
-	}
-	if c.Gateway.OpenAIWS.HTTPBridgeEnabled && c.Gateway.OpenAIWS.HTTPBridgeThresholdBytes == 0 {
-		return fmt.Errorf("gateway.openai_ws.http_bridge_threshold_bytes must be positive when http_bridge_enabled is true")
-	}
-	if c.Gateway.OpenAIWS.FallbackCooldownSeconds < 0 {
-		return fmt.Errorf("gateway.openai_ws.fallback_cooldown_seconds must be non-negative")
-	}
-	if c.Gateway.OpenAIWS.RetryBackoffInitialMS < 0 {
-		return fmt.Errorf("gateway.openai_ws.retry_backoff_initial_ms must be non-negative")
-	}
-	if c.Gateway.OpenAIWS.RetryBackoffMaxMS < 0 {
-		return fmt.Errorf("gateway.openai_ws.retry_backoff_max_ms must be non-negative")
-	}
-	if c.Gateway.OpenAIWS.RetryBackoffInitialMS > 0 && c.Gateway.OpenAIWS.RetryBackoffMaxMS > 0 &&
-		c.Gateway.OpenAIWS.RetryBackoffMaxMS < c.Gateway.OpenAIWS.RetryBackoffInitialMS {
-		return fmt.Errorf("gateway.openai_ws.retry_backoff_max_ms must be >= retry_backoff_initial_ms")
-	}
-	if c.Gateway.OpenAIWS.RetryJitterRatio < 0 || c.Gateway.OpenAIWS.RetryJitterRatio > 1 {
-		return fmt.Errorf("gateway.openai_ws.retry_jitter_ratio must be within [0,1]")
-	}
-	if c.Gateway.OpenAIWS.RetryTotalBudgetMS < 0 {
-		return fmt.Errorf("gateway.openai_ws.retry_total_budget_ms must be non-negative")
-	}
-	if mode := strings.ToLower(strings.TrimSpace(c.Gateway.OpenAIWS.IngressModeDefault)); mode != "" {
-		switch mode {
-		case "off", "ctx_pool", "passthrough", "http_bridge":
-		case "shared", "dedicated":
-			slog.Warn("gateway.openai_ws.ingress_mode_default is deprecated, treating as ctx_pool; please update to off|ctx_pool|passthrough|http_bridge", "value", mode)
-		default:
-			return fmt.Errorf("gateway.openai_ws.ingress_mode_default must be one of off|ctx_pool|passthrough|http_bridge")
-		}
-	}
-	if mode := strings.ToLower(strings.TrimSpace(c.Gateway.OpenAIWS.StoreDisabledConnMode)); mode != "" {
-		switch mode {
-		case "strict", "adaptive", "off":
-		default:
-			return fmt.Errorf("gateway.openai_ws.store_disabled_conn_mode must be one of strict|adaptive|off")
-		}
-	}
-	if c.Gateway.OpenAIWS.PayloadLogSampleRate < 0 || c.Gateway.OpenAIWS.PayloadLogSampleRate > 1 {
-		return fmt.Errorf("gateway.openai_ws.payload_log_sample_rate must be within [0,1]")
-	}
-	if c.Gateway.OpenAIWS.LBTopK <= 0 {
-		return fmt.Errorf("gateway.openai_ws.lb_top_k must be positive")
-	}
-	if c.Gateway.OpenAIWS.StickySessionTTLSeconds <= 0 {
-		return fmt.Errorf("gateway.openai_ws.sticky_session_ttl_seconds must be positive")
-	}
-	if c.Gateway.OpenAIWS.StickyResponseIDTTLSeconds <= 0 {
-		return fmt.Errorf("gateway.openai_ws.sticky_response_id_ttl_seconds must be positive")
-	}
-	if c.Gateway.OpenAIWS.StickyPreviousResponseTTLSeconds < 0 {
-		return fmt.Errorf("gateway.openai_ws.sticky_previous_response_ttl_seconds must be non-negative")
+	if c.Gateway.OpenAIScheduler.StickyResponseIDTTLSeconds <= 0 {
+		return fmt.Errorf("gateway.openai_scheduler.sticky_response_id_ttl_seconds must be positive")
 	}
 	if c.Gateway.OpenAIHTTP2.FallbackErrorThreshold < 0 {
 		return fmt.Errorf("gateway.openai_http2.fallback_error_threshold must be non-negative")
@@ -1255,26 +1099,26 @@ func (c *Config) Validate() error {
 	if c.Gateway.OpenAIHTTP2.FallbackTTLSeconds < 0 {
 		return fmt.Errorf("gateway.openai_http2.fallback_ttl_seconds must be non-negative")
 	}
-	if c.Gateway.OpenAIWS.SchedulerScoreWeights.Priority < 0 ||
-		c.Gateway.OpenAIWS.SchedulerScoreWeights.Load < 0 ||
-		c.Gateway.OpenAIWS.SchedulerScoreWeights.Queue < 0 ||
-		c.Gateway.OpenAIWS.SchedulerScoreWeights.ErrorRate < 0 ||
-		c.Gateway.OpenAIWS.SchedulerScoreWeights.TTFT < 0 ||
-		c.Gateway.OpenAIWS.SchedulerScoreWeights.QuotaHeadroom < 0 ||
-		c.Gateway.OpenAIWS.SchedulerScoreWeights.CompactError < 0 ||
-		c.Gateway.OpenAIWS.SchedulerScoreWeights.CompactLatency < 0 ||
-		c.Gateway.OpenAIWS.SchedulerScoreWeights.PreviousResponse < 0 ||
-		c.Gateway.OpenAIWS.SchedulerScoreWeights.SessionSticky < 0 {
-		return fmt.Errorf("gateway.openai_ws.scheduler_score_weights.* must be non-negative")
+	if c.Gateway.OpenAIScheduler.SchedulerScoreWeights.Priority < 0 ||
+		c.Gateway.OpenAIScheduler.SchedulerScoreWeights.Load < 0 ||
+		c.Gateway.OpenAIScheduler.SchedulerScoreWeights.Queue < 0 ||
+		c.Gateway.OpenAIScheduler.SchedulerScoreWeights.ErrorRate < 0 ||
+		c.Gateway.OpenAIScheduler.SchedulerScoreWeights.TTFT < 0 ||
+		c.Gateway.OpenAIScheduler.SchedulerScoreWeights.QuotaHeadroom < 0 ||
+		c.Gateway.OpenAIScheduler.SchedulerScoreWeights.CompactError < 0 ||
+		c.Gateway.OpenAIScheduler.SchedulerScoreWeights.CompactLatency < 0 ||
+		c.Gateway.OpenAIScheduler.SchedulerScoreWeights.PreviousResponse < 0 ||
+		c.Gateway.OpenAIScheduler.SchedulerScoreWeights.SessionSticky < 0 {
+		return fmt.Errorf("gateway.openai_scheduler.scheduler_score_weights.* must be non-negative")
 	}
-	weightSum := c.Gateway.OpenAIWS.SchedulerScoreWeights.Priority +
-		c.Gateway.OpenAIWS.SchedulerScoreWeights.Load +
-		c.Gateway.OpenAIWS.SchedulerScoreWeights.Queue +
-		c.Gateway.OpenAIWS.SchedulerScoreWeights.ErrorRate +
-		c.Gateway.OpenAIWS.SchedulerScoreWeights.TTFT +
-		c.Gateway.OpenAIWS.SchedulerScoreWeights.QuotaHeadroom
+	weightSum := c.Gateway.OpenAIScheduler.SchedulerScoreWeights.Priority +
+		c.Gateway.OpenAIScheduler.SchedulerScoreWeights.Load +
+		c.Gateway.OpenAIScheduler.SchedulerScoreWeights.Queue +
+		c.Gateway.OpenAIScheduler.SchedulerScoreWeights.ErrorRate +
+		c.Gateway.OpenAIScheduler.SchedulerScoreWeights.TTFT +
+		c.Gateway.OpenAIScheduler.SchedulerScoreWeights.QuotaHeadroom
 	if weightSum <= 0 {
-		return fmt.Errorf("gateway.openai_ws.scheduler_score_weights must not all be zero")
+		return fmt.Errorf("gateway.openai_scheduler.scheduler_score_weights must not all be zero")
 	}
 	if c.Gateway.OpenAIScheduler.StickyEscapeTTFTMs <= 0 {
 		return fmt.Errorf("gateway.openai_scheduler.sticky_escape_ttft_ms must be positive")

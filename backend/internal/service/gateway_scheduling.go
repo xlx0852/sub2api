@@ -108,7 +108,7 @@ func (s *GatewayService) selectGatewayAccountOnce(ctx context.Context, groupID *
 		ch, e := s.channelService.GetChannelForGroup(ctx, *groupID)
 		checkUpstream = e == nil && ch != nil && ch.RestrictModels && ch.BillingModelSource == BillingModelSourceUpstream
 	}
-	policies := s.gatewayCandidatePoliciesFor(gatewayCandidatePolicyOptions{group: group, checkUpstreamChannel: checkUpstream})
+	policies := s.gatewayCandidatePoliciesFor(gatewayCandidatePolicyOptions{checkUpstreamChannel: checkUpstream})
 	allowed := func(a *Account) bool {
 		r := req
 		r.Sticky = a != nil && a.ID == stickyID && !shouldClearStickySession(a, requestedModel)
@@ -514,7 +514,6 @@ func (s *GatewayService) isModelSupportedByAccount(account *Account, requestedMo
 	if account.Platform == PlatformOpenAI && account.IsOpenAIPassthroughEnabled() {
 		return true
 	}
-	// OAuth/SetupToken 账号使用 Anthropic 标准映射（短ID → 长ID）
 	if account.Platform == PlatformAnthropic && account.Type != AccountTypeAPIKey {
 		requestedModel = claude.NormalizeModelID(requestedModel)
 	}

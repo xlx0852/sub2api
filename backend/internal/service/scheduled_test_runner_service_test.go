@@ -72,6 +72,25 @@ func (r *stubScheduledPlanRepo) UpdateAfterRun(ctx context.Context, id int64, la
 	return nil
 }
 
+func TestScheduledDiagnosticsRejectRetiredSupply(t *testing.T) {
+	ctx := context.Background()
+	account := Account{ID: 4, Type: AccountTypeOAuth, Platform: PlatformOpenAI}
+	repo := &stubOpenAIAccountRepo{accounts: []Account{account}}
+	svc := NewScheduledTestService(&stubScheduledPlanRepo{}, nil, repo)
+	plan := &ScheduledTestPlan{ID: 3, AccountID: account.ID, CronExpression: "0 * * * *", Enabled: true}
+	_, err := svc.CreatePlan(ctx, plan)
+	require.ErrorIs(t, err, account.RetiredSupplyError())
+	_, err = svc.UpdatePlan(ctx, plan)
+	require.ErrorIs(t, err, account.RetiredSupplyError())
+	runner := &ScheduledTestRunnerService{accountRepo: repo}
+	result := runner.runDiagnosticsChain(ctx, plan)
+	require.Equal(t, "failed", result.Status)
+	require.Equal(t, account.RetiredSupplyError().Error(), result.ErrorMessage)
+	plan.Enabled = false
+	_, err = svc.UpdatePlan(ctx, plan)
+	require.NoError(t, err)
+}
+
 func TestScheduledTestRunnerSkipsOverlappingTicks(t *testing.T) {
 	repo := &stubScheduledPlanRepo{}
 	runner := &ScheduledTestRunnerService{planRepo: repo}

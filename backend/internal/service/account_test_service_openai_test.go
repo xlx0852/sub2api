@@ -4,7 +4,6 @@ package service
 
 import (
 	"context"
-	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -20,16 +19,6 @@ import (
 )
 
 // --- shared test helpers ---
-
-type queuedHTTPUpstream struct {
-	responses []*http.Response
-	requests  []*http.Request
-	tlsFlags  []bool
-}
-
-func (u *queuedHTTPUpstream) Do(_ *http.Request, _ string, _ int64, _ int) (*http.Response, error) {
-	return nil, fmt.Errorf("unexpected Do call")
-}
 
 func newJSONResponse(status int, body string) *http.Response {
 	return &http.Response{
@@ -109,19 +98,21 @@ func TestAccountTestService_OpenAISuccessPersistsSnapshotFromHeaders(t *testing.
 	resp.Header.Set("x-codex-secondary-window-minutes", "300")
 
 	repo := &openAIAccountTestRepo{}
-	upstream := &queuedHTTPUpstream{responses: []*http.Response{resp}}
-	svc := &AccountTestService{accountRepo: repo, httpUpstream: upstream}
+	upstream := &httpUpstreamRecorder{resp: resp}
+	svc := &AccountTestService{accountRepo: repo, httpUpstream: upstream, cfg: &config.Config{}}
 	account := &Account{
 		ID:          89,
 		Platform:    PlatformOpenAI,
-		Type:        AccountTypeOAuth,
+		Type:        AccountTypeAPIKey,
 		Concurrency: 1,
-		Credentials: map[string]any{"access_token": "test-token"},
+		Credentials: map[string]any{"api_key": "test-token"},
 	}
 
 	err := svc.testOpenAIAccountConnection(ctx, account, "gpt-5.4", "", "")
 	require.NoError(t, err)
 	require.Len(t, upstream.requests, 1)
+	require.Equal(t, "Bearer test-token", upstream.lastReq.Header.Get("Authorization"))
+	require.False(t, gjson.GetBytes(upstream.lastBody, "store").Exists())
 	require.Equal(t, HTTPUpstreamProfileOpenAI, HTTPUpstreamProfileFromContext(upstream.requests[0].Context()))
 	require.NotEmpty(t, repo.updatedExtra)
 	require.Equal(t, 42.0, repo.updatedExtra["codex_5h_used_percent"])
@@ -129,7 +120,7 @@ func TestAccountTestService_OpenAISuccessPersistsSnapshotFromHeaders(t *testing.
 	require.Contains(t, recorder.Body.String(), "test_complete")
 }
 
-func TestAccountTestService_OpenAIShadowUsesParentCredentialsAndShadowModel(t *testing.T) {
+func TestAccountTestService_OpenAIShadowCannotUseParentCredentials(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	ctx, recorder := newTestContext()
 
@@ -142,17 +133,16 @@ func TestAccountTestService_OpenAIShadowUsesParentCredentialsAndShadowModel(t *t
 	parent := &Account{
 		ID:       parentID,
 		Platform: PlatformOpenAI,
-		Type:     AccountTypeOAuth,
+		Type:     AccountTypeAPIKey,
 		Status:   StatusActive,
 		Credentials: map[string]any{
-			"access_token":       "parent-token",
-			"chatgpt_account_id": "org-parent",
+			"api_key": "parent-key",
 		},
 	}
 	shadow := &Account{
 		ID:              200,
 		Platform:        PlatformOpenAI,
-		Type:            AccountTypeOAuth,
+		Type:            AccountTypeAPIKey,
 		Status:          StatusActive,
 		ParentAccountID: &parentID,
 		QuotaDimension:  QuotaDimensionSpark,
@@ -172,19 +162,14 @@ func TestAccountTestService_OpenAIShadowUsesParentCredentialsAndShadowModel(t *t
 			},
 		},
 	}
-	upstream := &queuedHTTPUpstream{responses: []*http.Response{resp}}
-	svc := &AccountTestService{accountRepo: repo, httpUpstream: upstream}
+	upstream := &httpUpstreamRecorder{resp: resp}
+	svc := &AccountTestService{accountRepo: repo, httpUpstream: upstream, cfg: &config.Config{}}
 
 	err := svc.TestAccountConnection(ctx, shadow.ID, "gpt-5.3-codex-spark", "", "")
-	require.NoError(t, err)
-	require.Len(t, upstream.requests, 1)
-	req := upstream.requests[0]
-	require.Equal(t, "Bearer parent-token", req.Header.Get("Authorization"))
-	require.Equal(t, "org-parent", req.Header.Get("chatgpt-account-id"))
-	body, err := io.ReadAll(req.Body)
-	require.NoError(t, err)
-	require.Equal(t, "gpt-5.3-codex-spark", gjson.GetBytes(body, "model").String())
-	require.Contains(t, recorder.Body.String(), `"success":true`)
+	require.EqualError(t, err, shadow.RetiredSupplyError().Error())
+	require.Empty(t, upstream.requests)
+	require.Contains(t, recorder.Body.String(), `"type":"error"`)
+	require.NotContains(t, recorder.Body.String(), `"success":true`)
 }
 
 func TestAccountTestService_OpenAIStreamEOFBeforeCompletedFails(t *testing.T) {
@@ -196,14 +181,14 @@ func TestAccountTestService_OpenAIStreamEOFBeforeCompletedFails(t *testing.T) {
 
 `))
 
-	upstream := &queuedHTTPUpstream{responses: []*http.Response{resp}}
-	svc := &AccountTestService{httpUpstream: upstream}
+	upstream := &httpUpstreamRecorder{resp: resp}
+	svc := &AccountTestService{httpUpstream: upstream, cfg: &config.Config{}}
 	account := &Account{
 		ID:          90,
 		Platform:    PlatformOpenAI,
-		Type:        AccountTypeOAuth,
+		Type:        AccountTypeAPIKey,
 		Concurrency: 1,
-		Credentials: map[string]any{"access_token": "test-token"},
+		Credentials: map[string]any{"api_key": "test-token"},
 	}
 
 	err := svc.testOpenAIAccountConnection(ctx, account, "gpt-5.4", "", "")
@@ -225,15 +210,15 @@ func TestAccountTestService_OpenAI429PersistsSnapshotAndRateLimitState(t *testin
 	resp.Header.Set("x-codex-secondary-window-minutes", "300")
 
 	repo := &openAIAccountTestRepo{}
-	upstream := &queuedHTTPUpstream{responses: []*http.Response{resp}}
-	svc := &AccountTestService{accountRepo: repo, httpUpstream: upstream}
+	upstream := &httpUpstreamRecorder{resp: resp}
+	svc := &AccountTestService{accountRepo: repo, httpUpstream: upstream, cfg: &config.Config{}}
 	account := &Account{
 		ID:          88,
 		Platform:    PlatformOpenAI,
-		Type:        AccountTypeOAuth,
+		Type:        AccountTypeAPIKey,
 		Status:      StatusError,
 		Concurrency: 1,
-		Credentials: map[string]any{"access_token": "test-token"},
+		Credentials: map[string]any{"api_key": "test-token"},
 	}
 
 	err := svc.testOpenAIAccountConnection(ctx, account, "gpt-5.4", "", "")
@@ -255,16 +240,16 @@ func TestAccountTestService_OpenAI429BodyOnlyPersistsRateLimitAndClearsStaleErro
 	resp := newJSONResponse(http.StatusTooManyRequests, `{"error":{"type":"usage_limit_reached","message":"limit reached","resets_at":"1777283883"}}`)
 
 	repo := &openAIAccountTestRepo{}
-	upstream := &queuedHTTPUpstream{responses: []*http.Response{resp}}
-	svc := &AccountTestService{accountRepo: repo, httpUpstream: upstream}
+	upstream := &httpUpstreamRecorder{resp: resp}
+	svc := &AccountTestService{accountRepo: repo, httpUpstream: upstream, cfg: &config.Config{}}
 	account := &Account{
 		ID:           77,
 		Platform:     PlatformOpenAI,
-		Type:         AccountTypeOAuth,
+		Type:         AccountTypeAPIKey,
 		Status:       StatusError,
 		ErrorMessage: "Access forbidden (403): account may be suspended or lack permissions",
 		Concurrency:  1,
-		Credentials:  map[string]any{"access_token": "test-token"},
+		Credentials:  map[string]any{"api_key": "test-token"},
 	}
 
 	err := svc.testOpenAIAccountConnection(ctx, account, "gpt-5.4", "", "")
@@ -286,15 +271,15 @@ func TestAccountTestService_OpenAI429SyncsObservedPlanType(t *testing.T) {
 	resp := newJSONResponse(http.StatusTooManyRequests, `{"error":{"type":"usage_limit_reached","message":"limit reached","plan_type":"free","resets_at":1777283883}}`)
 
 	repo := &openAIAccountTestRepo{}
-	upstream := &queuedHTTPUpstream{responses: []*http.Response{resp}}
-	svc := &AccountTestService{accountRepo: repo, httpUpstream: upstream}
+	upstream := &httpUpstreamRecorder{resp: resp}
+	svc := &AccountTestService{accountRepo: repo, httpUpstream: upstream, cfg: &config.Config{}}
 	account := &Account{
 		ID:          81,
 		Platform:    PlatformOpenAI,
-		Type:        AccountTypeOAuth,
+		Type:        AccountTypeAPIKey,
 		Status:      StatusActive,
 		Concurrency: 1,
-		Credentials: map[string]any{"access_token": "test-token", "plan_type": "plus"},
+		Credentials: map[string]any{"api_key": "test-token", "plan_type": "plus"},
 	}
 
 	err := svc.testOpenAIAccountConnection(ctx, account, "gpt-5.4", "", "")
@@ -313,15 +298,15 @@ func TestAccountTestService_OpenAI429ActiveAccountDoesNotClearError(t *testing.T
 	resp := newJSONResponse(http.StatusTooManyRequests, `{"error":{"type":"usage_limit_reached","message":"limit reached","resets_in_seconds":3600}}`)
 
 	repo := &openAIAccountTestRepo{}
-	upstream := &queuedHTTPUpstream{responses: []*http.Response{resp}}
-	svc := &AccountTestService{accountRepo: repo, httpUpstream: upstream}
+	upstream := &httpUpstreamRecorder{resp: resp}
+	svc := &AccountTestService{accountRepo: repo, httpUpstream: upstream, cfg: &config.Config{}}
 	account := &Account{
 		ID:          78,
 		Platform:    PlatformOpenAI,
-		Type:        AccountTypeOAuth,
+		Type:        AccountTypeAPIKey,
 		Status:      StatusActive,
 		Concurrency: 1,
-		Credentials: map[string]any{"access_token": "test-token"},
+		Credentials: map[string]any{"api_key": "test-token"},
 	}
 
 	err := svc.testOpenAIAccountConnection(ctx, account, "gpt-5.4", "", "")
@@ -340,20 +325,20 @@ func TestAccountTestService_OpenAI429WithoutResetSignalDoesNotMutateRuntimeState
 	resp := newJSONResponse(http.StatusTooManyRequests, `{"error":{"type":"usage_limit_reached","message":"limit reached"}}`)
 
 	repo := &openAIAccountTestRepo{}
-	upstream := &queuedHTTPUpstream{responses: []*http.Response{resp}}
-	svc := &AccountTestService{accountRepo: repo, httpUpstream: upstream}
+	upstream := &httpUpstreamRecorder{resp: resp}
+	svc := &AccountTestService{accountRepo: repo, httpUpstream: upstream, cfg: &config.Config{}}
 	account := &Account{
 		ID:           79,
 		Platform:     PlatformOpenAI,
-		Type:         AccountTypeOAuth,
+		Type:         AccountTypeAPIKey,
 		Status:       StatusError,
 		ErrorMessage: "stale 403",
 		Concurrency:  1,
-		Credentials:  map[string]any{"access_token": "test-token"},
+		Credentials:  map[string]any{"api_key": "test-token"},
 	}
 
 	err := svc.testOpenAIAccountConnection(ctx, account, "gpt-5.4", "", "")
-	require.Error(t, err)
+	require.ErrorContains(t, err, "API returned 429")
 	require.Zero(t, repo.rateLimitedID)
 	require.Nil(t, repo.rateLimitedAt)
 	require.Zero(t, repo.clearedErrorID)
@@ -369,15 +354,15 @@ func TestAccountTestService_OpenAI401SetsPermanentErrorOnly(t *testing.T) {
 	resp := newJSONResponse(http.StatusUnauthorized, `{"error":"bad token"}`)
 
 	repo := &openAIAccountTestRepo{}
-	upstream := &queuedHTTPUpstream{responses: []*http.Response{resp}}
-	svc := &AccountTestService{accountRepo: repo, httpUpstream: upstream}
+	upstream := &httpUpstreamRecorder{resp: resp}
+	svc := &AccountTestService{accountRepo: repo, httpUpstream: upstream, cfg: &config.Config{}}
 	account := &Account{
 		ID:          80,
 		Platform:    PlatformOpenAI,
-		Type:        AccountTypeOAuth,
+		Type:        AccountTypeAPIKey,
 		Status:      StatusActive,
 		Concurrency: 1,
-		Credentials: map[string]any{"access_token": "test-token"},
+		Credentials: map[string]any{"api_key": "test-token"},
 	}
 
 	err := svc.testOpenAIAccountConnection(ctx, account, "gpt-5.4", "", "")
@@ -539,16 +524,16 @@ func TestAccountTestService_OpenAI429PlanLimitedDetailMarksFullUsage(t *testing.
 	resp := newJSONResponse(http.StatusTooManyRequests, `{"detail":"Your plan is currently limited. Please wait 10 minutes before trying again. If you have additional needs, please contact OpenAI support at help.openai.com"}`)
 
 	repo := &openAIAccountTestRepo{}
-	upstream := &queuedHTTPUpstream{responses: []*http.Response{resp}}
-	svc := &AccountTestService{accountRepo: repo, httpUpstream: upstream}
+	upstream := &httpUpstreamRecorder{resp: resp}
+	svc := &AccountTestService{accountRepo: repo, httpUpstream: upstream, cfg: &config.Config{}}
 	account := &Account{
 		ID:           82,
 		Platform:     PlatformOpenAI,
-		Type:         AccountTypeOAuth,
+		Type:         AccountTypeAPIKey,
 		Status:       StatusError,
 		ErrorMessage: "stale error",
 		Concurrency:  1,
-		Credentials:  map[string]any{"access_token": "test-token"},
+		Credentials:  map[string]any{"api_key": "test-token"},
 	}
 
 	err := svc.testOpenAIAccountConnection(ctx, account, "gpt-5.4", "", "")

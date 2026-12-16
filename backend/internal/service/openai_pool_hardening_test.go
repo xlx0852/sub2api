@@ -10,12 +10,12 @@ import (
 )
 
 func TestOpenAICredentialClassFilterInLoadBalance(t *testing.T) {
-	oauth := &Account{ID: 1, Platform: PlatformOpenAI, Type: AccountTypeOAuth}
+	unsupported := &Account{ID: 1, Platform: PlatformOpenAI, Type: "retired"}
 	apiKey := &Account{ID: 2, Platform: PlatformOpenAI, Type: AccountTypeAPIKey}
-	require.True(t, OpenAICredentialClassMatches(oauth, OpenAICredentialClassOAuth))
-	require.False(t, OpenAICredentialClassMatches(apiKey, OpenAICredentialClassOAuth))
+	require.False(t, OpenAICredentialClassMatches(unsupported, OpenAICredentialClassAPIKey))
+	require.False(t, OpenAICredentialClassMatches(apiKey, "retired"))
 	require.True(t, OpenAICredentialClassMatches(apiKey, OpenAICredentialClassAPIKey))
-	require.Equal(t, OpenAICredentialClassOAuth, OpenAIAccountCredentialClass(oauth))
+	require.Equal(t, OpenAICredentialClassUnspecified, OpenAIAccountCredentialClass(unsupported))
 	require.Equal(t, OpenAICredentialClassAPIKey, OpenAIAccountCredentialClass(apiKey))
 }
 
@@ -57,7 +57,7 @@ func TestOpenAIAccountCredentialGenerationUsesExtraThenUpdatedAt(t *testing.T) {
 }
 
 func TestBumpOpenAIAccountStickyEpochInvalidatesMatch(t *testing.T) {
-	account := &Account{ID: 42, Platform: PlatformOpenAI, Type: AccountTypeOAuth}
+	account := &Account{ID: 42, Platform: PlatformOpenAI, Type: AccountTypeAPIKey}
 	// Ensure deterministic baseline.
 	openAIStickyInvalidEpoch.Store(account.ID, int64(0))
 	before := OpenAIAccountStickyEpoch(account)

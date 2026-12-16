@@ -28,7 +28,7 @@ func TestSchedulerCacheSnapshotUsesSlimMetadataButKeepsFullAccount(t *testing.T)
 		ID:          101,
 		Name:        "gemini-heavy",
 		Platform:    domain.PlatformGemini,
-		Type:        domain.AccountTypeOAuth,
+		Type:        domain.AccountTypeAPIKey,
 		Status:      domain.StatusActive,
 		Schedulable: true,
 		Concurrency: 3,
@@ -43,8 +43,8 @@ func TestSchedulerCacheSnapshotUsesSlimMetadataButKeepsFullAccount(t *testing.T)
 			"huge_blob":     strings.Repeat("x", 4096),
 		},
 		Extra: map[string]any{
-			"mixed_scheduling":             true,
-			"unused_large_field":           strings.Repeat("y", 4096),
+			"mixed_scheduling":   true,
+			"unused_large_field": strings.Repeat("y", 4096),
 		},
 		RateLimitResetAt:       &limitReset,
 		OverloadUntil:          &overloadUntil,
@@ -74,7 +74,7 @@ func TestSchedulerCacheSnapshotUsesSlimMetadataButKeepsFullAccount(t *testing.T)
 	require.NotNil(t, got)
 	require.Equal(t, "gemini-api-key", got.GetCredential("api_key"))
 	require.Equal(t, "proj-1", got.GetCredential("project_id"))
-	require.Equal(t, "ai_studio", got.GetCredential("oauth_type"))
+	require.Empty(t, got.GetCredential("oauth_type"))
 	require.NotEmpty(t, got.GetModelMapping())
 	require.Empty(t, got.GetCredential("access_token"))
 	require.Empty(t, got.GetCredential("huge_blob"))

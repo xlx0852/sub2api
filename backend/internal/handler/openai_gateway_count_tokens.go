@@ -105,7 +105,6 @@ func (h *OpenAIGatewayHandler) CountTokens(c *gin.Context) {
 		sessionHash,
 		currentRoutingModel,
 		nil,
-		service.OpenAIUpstreamTransportAny,
 		service.OpenAIEndpointCapabilityChatCompletions,
 		false,
 		false,

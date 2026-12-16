@@ -21,12 +21,11 @@ const (
 	UpstreamOutcomeUnknown    UpstreamOutcomeClass = "unknown"
 )
 
-// OpenAICredentialClass isolates OAuth/ChatGPT-login pools from API-key pools.
+// OpenAICredentialClass restricts failover to compatible credentials.
 type OpenAICredentialClass string
 
 const (
 	OpenAICredentialClassUnspecified OpenAICredentialClass = ""
-	OpenAICredentialClassOAuth       OpenAICredentialClass = "oauth_chatgpt"
 	OpenAICredentialClassAPIKey      OpenAICredentialClass = "api_key"
 )
 
@@ -97,7 +96,6 @@ func recordOpenAIUpstreamOutcome(class UpstreamOutcomeClass) {
 	}
 }
 
-
 // ParseRetryAfterDuration parses Retry-After as delta-seconds or HTTP-date.
 func ParseRetryAfterDuration(value string, now time.Time) (time.Duration, bool) {
 	text := strings.TrimSpace(value)
@@ -146,17 +144,11 @@ func OpenAIAccountCredentialClass(account *Account) OpenAICredentialClass {
 	if account == nil {
 		return OpenAICredentialClassUnspecified
 	}
-	if account.IsOpenAIOAuth() {
-		return OpenAICredentialClassOAuth
-	}
 	if account.IsOpenAI() && account.Type == AccountTypeAPIKey {
 		return OpenAICredentialClassAPIKey
 	}
 	if account.IsOpenAICompatible() && account.Type == AccountTypeAPIKey {
 		return OpenAICredentialClassAPIKey
-	}
-	if account.IsOpenAICompatible() && account.IsOAuth() {
-		return OpenAICredentialClassOAuth
 	}
 	return OpenAICredentialClassUnspecified
 }

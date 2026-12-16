@@ -158,9 +158,7 @@ func (s *GatewayService) forwardClaudeCountTokensTransport(ex *pipeline.Exchange
 	st.acceptedWireBody = wireBody
 
 	if account.ProxyID != nil && account.Proxy != nil {
-		if !account.IsCustomBaseURLEnabled() || account.GetCustomBaseURL() == "" {
-			st.proxyURL = account.Proxy.URL()
-		}
+		st.proxyURL = account.Proxy.URL()
 	}
 
 	resp, err := s.httpUpstream.Do(upstreamReq, st.proxyURL, account.ID, account.Concurrency)

@@ -18,11 +18,11 @@ func TestAccountIsSchedulable_QuotaExceeded(t *testing.T) {
 		want    bool
 	}{
 		{
-			name: "expired subscription remains schedulable",
+			name: "expired subscription timestamp alone does not block an API key",
 			account: &Account{
 				Status:             StatusActive,
 				Schedulable:        true,
-				Type:               AccountTypeOAuth,
+				Type:               AccountTypeAPIKey,
 				ExpiresAt:          func() *time.Time { v := now.Add(-time.Hour); return &v }(),
 				AutoPauseOnExpired: true,
 			},
@@ -98,11 +98,11 @@ func TestAccountIsSchedulable_QuotaExceeded(t *testing.T) {
 			want: true,
 		},
 		{
-			name: "oauth ignores quota exceeded",
+			name: "upstream account ignores API key quota",
 			account: &Account{
 				Status:      StatusActive,
 				Schedulable: true,
-				Type:        AccountTypeOAuth,
+				Type:        AccountTypeUpstream,
 				Extra: map[string]any{
 					"quota_daily_limit": 10.0,
 					"quota_daily_used":  10.0,

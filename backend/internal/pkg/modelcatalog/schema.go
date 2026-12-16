@@ -51,7 +51,6 @@ type ModelEntry struct {
 	SupportsParallelToolCalls   bool            `json:"supports_parallel_tool_calls,omitempty"`
 	SupportsImageDetailOriginal bool            `json:"supports_image_detail_original,omitempty"`
 	TruncationLimit             int             `json:"truncation_limit,omitempty"`
-	PreferWebsockets            bool            `json:"prefer_websockets,omitempty"`
 	MinimalClientVersion        string          `json:"minimal_client_version,omitempty"`
 	SupportedInAPI              bool            `json:"supported_in_api,omitempty"`
 }

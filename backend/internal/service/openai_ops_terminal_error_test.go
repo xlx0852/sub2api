@@ -88,16 +88,3 @@ func TestMarkOpenAIStreamTerminalError_CyberUsesDedicatedSink(t *testing.T) {
 	_, ok = c.Get(OpsUpstreamErrorsKey)
 	require.False(t, ok)
 }
-
-func TestClearOpsStreamError_AllowsNextWebSocketTurn(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	rec := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(rec)
-	MarkOpsStreamError(c, "upstream_error", "first", http.StatusBadGateway)
-	ClearOpsStreamError(c)
-	MarkOpsStreamError(c, "invalid_request_error", "second", http.StatusBadRequest)
-
-	streamErr, ok := GetOpsStreamError(c)
-	require.True(t, ok)
-	require.Equal(t, "second", streamErr.Message)
-}

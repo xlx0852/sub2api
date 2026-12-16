@@ -255,10 +255,10 @@ func captureLegacyGatewayReplayWithRollout(t *testing.T, mode scheduling.Rollout
 	cfg.Gateway.Scheduling.FallbackSelectionMode = "last_used"
 	cfg.Gateway.Scheduling.FallbackWaitTimeout = 9 * time.Second
 	cfg.Gateway.Scheduling.FallbackMaxWaiting = 4
-	cfg.Gateway.OpenAIWS.LBTopK = 2
-	cfg.Gateway.OpenAIWS.SchedulerScoreWeights.Priority = 1
-	cfg.Gateway.OpenAIWS.SchedulerScoreWeights.Load = 1
-	cfg.Gateway.OpenAIWS.SchedulerScoreWeights.Queue = 0.7
+	cfg.Gateway.OpenAIScheduler.LBTopK = 2
+	cfg.Gateway.OpenAIScheduler.SchedulerScoreWeights.Priority = 1
+	cfg.Gateway.OpenAIScheduler.SchedulerScoreWeights.Load = 1
+	cfg.Gateway.OpenAIScheduler.SchedulerScoreWeights.Queue = 0.7
 	settingRepo := &openAIAdvancedSchedulerSettingRepoStub{values: map[string]string{
 		SettingKeySchedulerScoringRollout: fmt.Sprintf(`{"platforms":{"anthropic":%q}}`, mode),
 	}}
@@ -337,12 +337,10 @@ func captureOpenAIReplayWithRollout(t *testing.T, mode scheduling.RolloutMode) l
 	cfg.Gateway.Scheduling.LoadBatchEnabled = true
 	cfg.Gateway.Scheduling.FallbackWaitTimeout = 11 * time.Second
 	cfg.Gateway.Scheduling.FallbackMaxWaiting = 5
-	cfg.Gateway.OpenAIWS.LBTopK = 1
-	cfg.Gateway.OpenAIWS.APIKeyEnabled = true
-	cfg.Gateway.OpenAIWS.OAuthEnabled = true
-	cfg.Gateway.OpenAIWS.SchedulerScoreWeights.Priority = 1
-	cfg.Gateway.OpenAIWS.SchedulerScoreWeights.Load = 1
-	cfg.Gateway.OpenAIWS.SchedulerScoreWeights.Queue = 1
+	cfg.Gateway.OpenAIScheduler.LBTopK = 1
+	cfg.Gateway.OpenAIScheduler.SchedulerScoreWeights.Priority = 1
+	cfg.Gateway.OpenAIScheduler.SchedulerScoreWeights.Load = 1
+	cfg.Gateway.OpenAIScheduler.SchedulerScoreWeights.Queue = 1
 	settingRepo := &openAIAdvancedSchedulerSettingRepoStub{values: map[string]string{
 		openAIAdvancedSchedulerSettingKey: "true",
 		SettingKeySchedulerScoringRollout: fmt.Sprintf(`{"platforms":{"openai":%q}}`, mode),
@@ -357,7 +355,7 @@ func captureOpenAIReplayWithRollout(t *testing.T, mode scheduling.RolloutMode) l
 
 	selection, decision, err := service.SelectAccountWithScheduler(
 		context.Background(), &groupID, "", "legacy-replay-openai", "gpt-5.1", nil,
-		OpenAIUpstreamTransportAny, false,
+		false,
 	)
 	require.NoError(t, err)
 	require.NotNil(t, selection)
@@ -410,8 +408,6 @@ func TestOpenAISingleAccountWithoutRequestedModelFailsIdenticallyAcrossRolloutMo
 			cache := &legacyReplayGatewayCache{}
 			concurrency := &legacyReplayConcurrencyCache{}
 			cfg := &config.Config{RunMode: config.RunModeStandard}
-			cfg.Gateway.OpenAIWS.APIKeyEnabled = true
-			cfg.Gateway.OpenAIWS.OAuthEnabled = true
 			settingRepo := &openAIAdvancedSchedulerSettingRepoStub{values: map[string]string{
 				openAIAdvancedSchedulerSettingKey: "true",
 				SettingKeySchedulerScoringRollout: fmt.Sprintf(`{"platforms":{"openai":%q}}`, mode),
@@ -426,7 +422,7 @@ func TestOpenAISingleAccountWithoutRequestedModelFailsIdenticallyAcrossRolloutMo
 
 			selection, _, err := service.SelectAccountWithSchedulerForCapability(
 				context.Background(), &groupID, "", "group-20-luna", "gpt-5.6-luna", nil,
-				OpenAIUpstreamTransportAny, OpenAIEndpointCapabilityChatCompletions,
+				OpenAIEndpointCapabilityChatCompletions,
 				false, false,
 			)
 			require.Nil(t, selection)

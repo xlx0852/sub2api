@@ -77,28 +77,22 @@ func TestSchedulerCacheUpdateLastUsedClearsUnencodablePayload(t *testing.T) {
 	require.Nil(t, cached)
 }
 
-func TestBuildSchedulerMetadataAccount_KeepsOpenAIWSFlags(t *testing.T) {
+func TestBuildSchedulerMetadataAccount_KeepsOpenAIHTTPFlags(t *testing.T) {
 	account := domain.Account{
 		ID:       42,
 		Platform: domain.PlatformOpenAI,
 		Type:     domain.AccountTypeOAuth,
 		Extra: map[string]any{
-			"openai_oauth_responses_websockets_v2_enabled": true,
-			"openai_oauth_responses_websockets_v2_mode":    domain.OpenAIWSIngressModePassthrough,
-			"openai_ws_force_http":                         true,
-			"ignore_upstream_401":                          true,
-			"openai_responses_mode":                        "force_chat_completions",
-			"openai_responses_supported":                   false,
-			"mixed_scheduling":                             true,
-			"unused_large_field":                           "drop-me",
+			"ignore_upstream_401":        true,
+			"openai_responses_mode":      "force_chat_completions",
+			"openai_responses_supported": false,
+			"mixed_scheduling":           true,
+			"unused_large_field":         "drop-me",
 		},
 	}
 
 	got := buildSchedulerMetadataAccount(account)
 
-	require.Equal(t, true, got.Extra["openai_oauth_responses_websockets_v2_enabled"])
-	require.Equal(t, domain.OpenAIWSIngressModePassthrough, got.Extra["openai_oauth_responses_websockets_v2_mode"])
-	require.Equal(t, true, got.Extra["openai_ws_force_http"])
 	require.Equal(t, true, got.Extra["ignore_upstream_401"])
 	require.Equal(t, "force_chat_completions", got.Extra["openai_responses_mode"])
 	require.Equal(t, false, got.Extra["openai_responses_supported"])

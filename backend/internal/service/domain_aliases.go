@@ -24,7 +24,6 @@ type AccountBulkUpdate = domain.AccountBulkUpdate
 const AccountListGroupUngrouped = domain.AccountListGroupUngrouped
 const AccountListStatusDeleted = domain.AccountListStatusDeleted
 const AccountListStatusTrash = domain.AccountListStatusTrash
-const AccountPrivacyModeUnsetFilter = domain.AccountPrivacyModeUnsetFilter
 
 type AccountQuotaState = domain.AccountQuotaState
 type AccountQuotaUsageObservation = domain.AccountQuotaUsageObservation
@@ -47,8 +46,6 @@ const BillingModeToken = domain.BillingModeToken
 const BillingModeVideo = domain.BillingModeVideo
 
 type ChannelModelPricing = domain.ChannelModelPricing
-type ClaudeUsageResponse = domain.ClaudeUsageResponse
-type ClaudeUsageWindow = domain.ClaudeUsageWindow
 type DeletedKeyAuditResult = domain.DeletedKeyAuditResult
 
 const DingTalkConnectSyntheticEmailDomain = domain.DingTalkConnectSyntheticEmailDomain
@@ -63,6 +60,7 @@ var ErrRetiredBedrockAccount = domain.ErrRetiredBedrockAccount
 var ErrRetiredVertexServiceAccount = domain.ErrRetiredVertexServiceAccount
 var ErrRetiredGeminiOAuthAccount = domain.ErrRetiredGeminiOAuthAccount
 var ErrRetiredClaudeOAuthAccount = domain.ErrRetiredClaudeOAuthAccount
+var ErrRetiredOAuthAccount = domain.ErrRetiredOAuthAccount
 
 // ErrVertexServiceAccountOnboardingDisabled is retained as an alias for existing tests and call sites.
 var ErrVertexServiceAccountOnboardingDisabled = domain.ErrRetiredVertexServiceAccount
@@ -112,10 +110,6 @@ type IdempotencyRecord = domain.IdempotencyRecord
 const IdempotencyStatusFailedRetryable = domain.IdempotencyStatusFailedRetryable
 const IdempotencyStatusProcessing = domain.IdempotencyStatusProcessing
 const IdempotencyStatusSucceeded = domain.IdempotencyStatusSucceeded
-
-type KimiDevicePollLease = domain.KimiDevicePollLease
-type KimiDeviceSession = domain.KimiDeviceSession
-type KimiOAuthTokenInfo = domain.KimiOAuthTokenInfo
 
 const LinuxDoConnectSyntheticEmailDomain = domain.LinuxDoConnectSyntheticEmailDomain
 
@@ -188,19 +182,6 @@ type OpsUpstreamErrorEvent = domain.OpsUpstreamErrorEvent
 type OpsWindowStats = domain.OpsWindowStats
 type PasswordResetTokenData = domain.PasswordResetTokenData
 type PricingInterval = domain.PricingInterval
-
-const ProviderOAuthFlowAuthorizationCode = domain.ProviderOAuthFlowAuthorizationCode
-const ProviderOAuthFlowDeviceCode = domain.ProviderOAuthFlowDeviceCode
-
-type ProviderOAuthSession = domain.ProviderOAuthSession
-
-const ProviderOAuthSessionAuthorized = domain.ProviderOAuthSessionAuthorized
-const ProviderOAuthSessionCancelled = domain.ProviderOAuthSessionCancelled
-const ProviderOAuthSessionDenied = domain.ProviderOAuthSessionDenied
-
-type ProviderOAuthSessionLease = domain.ProviderOAuthSessionLease
-
-const ProviderOAuthSessionPending = domain.ProviderOAuthSessionPending
 
 type Proxy = domain.Proxy
 type ProxyAccountSummary = domain.ProxyAccountSummary

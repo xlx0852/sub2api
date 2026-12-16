@@ -10,21 +10,21 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 )
 
-// compatCyberOAuthAccount 是 compat cyber 测试共用的 OAuth 账号。
-func compatCyberOAuthAccount() *Account {
+// compatCyberAPIKeyAccount 是 compat cyber 测试共用的 APIKey 账号。
+func compatCyberAPIKeyAccount() *Account {
 	return &Account{
 		ID:          1,
-		Name:        "openai-oauth",
+		Name:        "openai-apikey",
 		Platform:    PlatformOpenAI,
-		Type:        AccountTypeOAuth,
+		Type:        AccountTypeAPIKey,
 		Concurrency: 1,
 		Credentials: map[string]any{
-			"access_token":       "oauth-token",
-			"chatgpt_account_id": "chatgpt-acc",
+			"api_key": "apikey-token",
 		},
 	}
 }
@@ -58,9 +58,9 @@ func TestForwardAsChatCompletions_BufferedCyberPolicyNoFailover(t *testing.T) {
 	c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", bytes.NewReader(body))
 	c.Request.Header.Set("Content-Type", "application/json")
 
-	svc := &OpenAIGatewayService{httpUpstream: compatCyberUpstreamRecorder()}
+	svc := &OpenAIGatewayService{cfg: &config.Config{}, httpUpstream: compatCyberUpstreamRecorder()}
 
-	result, err := svc.ForwardAsChatCompletions(context.Background(), c, compatCyberOAuthAccount(), body, "", "gpt-5.5")
+	result, err := svc.ForwardAsChatCompletions(context.Background(), c, compatCyberAPIKeyAccount(), body, "", "gpt-5.5")
 	require.Error(t, err)
 	require.Nil(t, result, "cyber must drop result so handler writes tokens=0 free row, not RecordUsage")
 	var failoverErr *UpstreamFailoverError
@@ -81,9 +81,9 @@ func TestForwardAsChatCompletions_StreamCyberPolicyDropsResult(t *testing.T) {
 	c.Request = httptest.NewRequest(http.MethodPost, "/v1/chat/completions", bytes.NewReader(body))
 	c.Request.Header.Set("Content-Type", "application/json")
 
-	svc := &OpenAIGatewayService{httpUpstream: compatCyberUpstreamRecorder()}
+	svc := &OpenAIGatewayService{cfg: &config.Config{}, httpUpstream: compatCyberUpstreamRecorder()}
 
-	result, err := svc.ForwardAsChatCompletions(context.Background(), c, compatCyberOAuthAccount(), body, "", "gpt-5.5")
+	result, err := svc.ForwardAsChatCompletions(context.Background(), c, compatCyberAPIKeyAccount(), body, "", "gpt-5.5")
 	require.Error(t, err)
 	require.Nil(t, result, "cyber must drop result so handler does not bill via RecordUsage")
 	var failoverErr *UpstreamFailoverError
@@ -101,9 +101,9 @@ func TestForwardAsAnthropic_BufferedCyberPolicyNoFailover(t *testing.T) {
 	c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", bytes.NewReader(body))
 	c.Request.Header.Set("Content-Type", "application/json")
 
-	svc := &OpenAIGatewayService{httpUpstream: compatCyberUpstreamRecorder()}
+	svc := &OpenAIGatewayService{cfg: &config.Config{}, httpUpstream: compatCyberUpstreamRecorder()}
 
-	result, err := svc.ForwardAsAnthropic(context.Background(), c, compatCyberOAuthAccount(), body, "", "gpt-5.5")
+	result, err := svc.ForwardAsAnthropic(context.Background(), c, compatCyberAPIKeyAccount(), body, "", "gpt-5.5")
 	require.Error(t, err)
 	require.Nil(t, result, "cyber must drop result so handler writes tokens=0 free row")
 	var failoverErr *UpstreamFailoverError
@@ -124,9 +124,9 @@ func TestForwardAsAnthropic_StreamCyberPolicyNoFailover(t *testing.T) {
 	c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", bytes.NewReader(body))
 	c.Request.Header.Set("Content-Type", "application/json")
 
-	svc := &OpenAIGatewayService{httpUpstream: compatCyberUpstreamRecorder()}
+	svc := &OpenAIGatewayService{cfg: &config.Config{}, httpUpstream: compatCyberUpstreamRecorder()}
 
-	result, err := svc.ForwardAsAnthropic(context.Background(), c, compatCyberOAuthAccount(), body, "", "gpt-5.5")
+	result, err := svc.ForwardAsAnthropic(context.Background(), c, compatCyberAPIKeyAccount(), body, "", "gpt-5.5")
 	require.Error(t, err)
 	require.Nil(t, result, "cyber must drop result so handler does not bill via RecordUsage")
 	var failoverErr *UpstreamFailoverError

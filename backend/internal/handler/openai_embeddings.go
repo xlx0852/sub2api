@@ -113,7 +113,6 @@ func (h *OpenAIGatewayHandler) Embeddings(c *gin.Context) {
 			"",
 			reqModel,
 			failedAccountIDs,
-			service.OpenAIUpstreamTransportHTTPSSE,
 			service.OpenAIEndpointCapabilityEmbeddings,
 			false,
 			false,

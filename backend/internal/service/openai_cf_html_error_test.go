@@ -65,7 +65,7 @@ func TestMapOpenAIUpstreamErrorStatus_Includes524(t *testing.T) {
 func TestShouldFailoverOpenAIPassthroughResponse_5xx(t *testing.T) {
 	t.Parallel()
 
-	// OAuth/nil: capacity-class only. JSON 5xx stay raw-proxied for Codex-like clients.
+	// nil: capacity-class only. JSON 5xx stay raw-proxied for Codex-like clients.
 	require.True(t, shouldFailoverOpenAIPassthroughResponse(nil, http.StatusTooManyRequests, nil))
 	require.True(t, shouldFailoverOpenAIPassthroughResponse(nil, 529, nil))
 	require.False(t, shouldFailoverOpenAIPassthroughResponse(nil, 500, nil))

@@ -76,13 +76,6 @@ func (m *sessionWindowMockRepo) GetByCRSAccountID(context.Context, string) (*Acc
 func (m *sessionWindowMockRepo) FindByExtraField(context.Context, string, any) ([]Account, error) {
 	panic("unexpected")
 }
-func (m *sessionWindowMockRepo) FindOAuthByPlatformEmail(context.Context, string, string, bool) ([]Account, error) {
-	panic("unexpected")
-}
-
-func (m *sessionWindowMockRepo) ListOAuthIncludingDeleted(context.Context) ([]Account, error) {
-	panic("unexpected")
-}
 func (m *sessionWindowMockRepo) ListCRSAccountIDs(context.Context) (map[string]int64, error) {
 	panic("unexpected")
 }
@@ -96,19 +89,16 @@ func (m *sessionWindowMockRepo) ReassignAccountReferences(context.Context, int64
 func (m *sessionWindowMockRepo) List(context.Context, pagination.PaginationParams) ([]Account, *pagination.PaginationResult, error) {
 	panic("unexpected")
 }
-func (m *sessionWindowMockRepo) ListWithFilters(context.Context, pagination.PaginationParams, string, string, string, string, int64, string) ([]Account, *pagination.PaginationResult, error) {
+func (m *sessionWindowMockRepo) ListWithFilters(context.Context, pagination.PaginationParams, string, string, string, string, int64) ([]Account, *pagination.PaginationResult, error) {
 	panic("unexpected")
 }
-func (m *sessionWindowMockRepo) ListAllWithFilters(context.Context, string, string, string, string, int64, string) ([]Account, error) {
+func (m *sessionWindowMockRepo) ListAllWithFilters(context.Context, string, string, string, string, int64) ([]Account, error) {
 	panic("unexpected")
 }
 func (m *sessionWindowMockRepo) ListByGroup(context.Context, int64) ([]Account, error) {
 	panic("unexpected")
 }
 func (m *sessionWindowMockRepo) ListActive(context.Context) ([]Account, error) {
-	panic("unexpected")
-}
-func (m *sessionWindowMockRepo) ListOAuthRefreshCandidates(context.Context) ([]Account, error) {
 	panic("unexpected")
 }
 func (m *sessionWindowMockRepo) ListByPlatform(context.Context, string) ([]Account, error) {

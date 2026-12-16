@@ -16,7 +16,7 @@ func newUserPinTestService(t *testing.T, cache *schedulerTestGatewayCache, pinEn
 		{
 			ID:          38001,
 			Platform:    PlatformOpenAI,
-			Type:        AccountTypeOAuth,
+			Type:        AccountTypeAPIKey,
 			Status:      StatusActive,
 			Schedulable: true,
 			Concurrency: 1,
@@ -26,7 +26,7 @@ func newUserPinTestService(t *testing.T, cache *schedulerTestGatewayCache, pinEn
 		{
 			ID:          38002,
 			Platform:    PlatformOpenAI,
-			Type:        AccountTypeOAuth,
+			Type:        AccountTypeAPIKey,
 			Status:      StatusActive,
 			Schedulable: true,
 			Concurrency: 1,
@@ -58,7 +58,7 @@ func TestOpenAIAccountScheduler_UserPinHitOverridesLoadBalance(t *testing.T) {
 	require.NotNil(t, svc.getOpenAIAccountScheduler(ctx))
 
 	// 38002 优先级更高（100 vs 0），负载均衡本应选它；钉号命中必须压过 LB。
-	selection, decision, err := svc.SelectAccountWithScheduler(ctx, &groupID, "", "", "gpt-5.1", nil, OpenAIUpstreamTransportAny, false)
+	selection, decision, err := svc.SelectAccountWithScheduler(ctx, &groupID, "", "", "gpt-5.1", nil, false)
 	require.NoError(t, err)
 	require.NotNil(t, selection)
 	require.NotNil(t, selection.Account)
@@ -82,7 +82,7 @@ func TestOpenAIAccountScheduler_UserPinBrokenByFailoverRebindsToNextAccount(t *t
 	excluded := map[int64]struct{}{38001: {}}
 
 	// failover 已把钉住的 38001 排除：应拆钉、落回负载均衡选 38002，并把钉重绑到 38002。
-	selection, decision, err := svc.SelectAccountWithScheduler(ctx, &groupID, "", "", "gpt-5.1", excluded, OpenAIUpstreamTransportAny, false)
+	selection, decision, err := svc.SelectAccountWithScheduler(ctx, &groupID, "", "", "gpt-5.1", excluded, false)
 	require.NoError(t, err)
 	require.NotNil(t, selection)
 	require.NotNil(t, selection.Account)
@@ -106,7 +106,7 @@ func TestOpenAIAccountScheduler_UserPinDisabledFallsBackToLoadBalance(t *testing
 
 	// 功能关闭：即使 Redis 里有旧钉也不读——不出现 user_pin 层、不命中钉号。
 	// 具体选哪台由负载均衡决定，这里只验证钉号未被消费。
-	selection, decision, err := svc.SelectAccountWithScheduler(ctx, &groupID, "", "", "gpt-5.1", nil, OpenAIUpstreamTransportAny, false)
+	selection, decision, err := svc.SelectAccountWithScheduler(ctx, &groupID, "", "", "gpt-5.1", nil, false)
 	require.NoError(t, err)
 	require.NotNil(t, selection)
 	require.NotNil(t, selection.Account)

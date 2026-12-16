@@ -24,8 +24,8 @@ func TestBackfilledDefaultRowsReproduceLegacyPrices(t *testing.T) {
 	var payload struct {
 		Data struct {
 			Entries []struct {
-				Model       string  `json:"model"`
-				Status      string  `json:"status"`
+				Model       string `json:"model"`
+				Status      string `json:"status"`
 				LegacyPrice *struct {
 					InputPerToken       float64 `json:"input_per_token"`
 					OutputPerToken      float64 `json:"output_per_token"`

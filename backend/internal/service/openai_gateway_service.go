@@ -4,11 +4,9 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
-	"math/rand"
 	"net/http"
 	"strings"
 	"sync"
@@ -24,8 +22,6 @@ import (
 )
 
 const (
-	// ChatGPT internal API for OAuth accounts
-	chatgptCodexURL = "https://chatgpt.com/backend-api/codex/responses"
 	// OpenAI Platform API for API Key accounts (fallback)
 	openaiPlatformAPIURL            = "https://api.openai.com/v1/responses"
 	openaiPlatformAPIInputTokensURL = "https://api.openai.com/v1/responses/input_tokens"
@@ -54,17 +50,10 @@ const (
 	// 各自硬编码会漂移成互相矛盾的身份。
 	codexCLIUserAgent = "codex_cli_rs/" + codexCLIVersion + codexCLIUserAgentSuffix + codexUserAgentTrailer
 
-	// OpenAI WS Mode 失败后的重连次数上限（不含首次尝试）。
-	// 与 Codex 客户端保持一致：失败后最多重连 5 次。
-	openAIWSReconnectRetryLimit = 5
 	// 上游错误体只需要提取错误 JSON/日志摘要，默认 512KiB 避免错误风暴叠加大请求体。
 	openAIUpstreamErrorBodyReadLimit int64 = 512 << 10
-	// OpenAI WS Mode 重连退避默认值（可由配置覆盖）。
-	openAIWSRetryBackoffInitialDefault = 120 * time.Millisecond
-	openAIWSRetryBackoffMaxDefault     = 2 * time.Second
-	openAIWSRetryJitterRatioDefault    = 0.2
-	openAICompactSessionSeedKey        = "openai_compact_session_seed"
-	openAIUpstreamEndpointContextKey   = "openai_actual_upstream_endpoint"
+	openAICompactSessionSeedKey            = "openai_compact_session_seed"
+	openAIUpstreamEndpointContextKey       = "openai_actual_upstream_endpoint"
 	// Codex 限额快照仅用于后台展示/诊断，不需要每个成功请求都立即落库。
 	openAICodexSnapshotPersistMinInterval = 30 * time.Second
 	grokQuotaPauseStaleAfter              = 2 * time.Hour
@@ -272,17 +261,11 @@ type OpenAIForwardResult struct {
 	// Stored for usage records display; nil means not provided / not applicable.
 	ReasoningEffort       *string
 	Stream                bool
-	OpenAIWSMode          bool
 	ResponseHeaders       http.Header
 	Duration              time.Duration
 	FirstTokenMs          *int
 	FirstOutputStages     *domain.FirstOutputStages
 	ClientDisconnect      bool
-	WSPayloadBytes        *int64
-	WSEventCount          *int
-	WSConnReused          *bool
-	WSConnPickMs          *int
-	WSQueueWaitMs         *int
 	Compact               bool
 	CompactPayloadBytes   *int64
 	CompactRetryCount     int
@@ -298,9 +281,6 @@ type OpenAIForwardResult struct {
 	VideoResolution       string
 	// VideoDurationSeconds 是提交时请求的生成时长（xAI 按输出秒数计费），已归一化到 1-15 秒。
 	VideoDurationSeconds int
-
-	wsReplayInput       []json.RawMessage
-	wsReplayInputExists bool
 }
 
 // SetActualOpenAIUpstreamEndpoint records the endpoint selected by the current
@@ -329,13 +309,6 @@ func GetActualOpenAIUpstreamEndpoint(c *gin.Context) string {
 	return strings.TrimSpace(endpoint)
 }
 
-type OpenAIWSRetryMetricsSnapshot struct {
-	RetryAttemptsTotal            int64 `json:"retry_attempts_total"`
-	RetryBackoffMsTotal           int64 `json:"retry_backoff_ms_total"`
-	RetryExhaustedTotal           int64 `json:"retry_exhausted_total"`
-	NonRetryableFastFallbackTotal int64 `json:"non_retryable_fast_fallback_total"`
-}
-
 type OpenAICompatibilityFallbackMetricsSnapshot struct {
 	SessionHashLegacyReadFallbackTotal int64   `json:"session_hash_legacy_read_fallback_total"`
 	SessionHashLegacyReadFallbackHit   int64   `json:"session_hash_legacy_read_fallback_hit"`
@@ -349,13 +322,6 @@ type OpenAICompatibilityFallbackMetricsSnapshot struct {
 	MetadataLegacyFallbackSingleAccountRetryTotal  int64 `json:"metadata_legacy_fallback_single_account_retry_total"`
 	MetadataLegacyFallbackAccountSwitchCountTotal  int64 `json:"metadata_legacy_fallback_account_switch_count_total"`
 	MetadataLegacyFallbackTotal                    int64 `json:"metadata_legacy_fallback_total"`
-}
-
-type openAIWSRetryMetrics struct {
-	retryAttempts            atomic.Int64
-	retryBackoffMs           atomic.Int64
-	retryExhausted           atomic.Int64
-	nonRetryableFastFallback atomic.Int64
 }
 
 type accountWriteThrottle struct {
@@ -420,14 +386,8 @@ type OpenAIGatewayService struct {
 	userGroupRateResolver *userGroupRateResolver
 	httpUpstream          HTTPUpstream
 	deferredService       *DeferredService
-	openAITokenProvider   *OpenAITokenProvider
-	grokTokenProvider     *GrokTokenProvider
-	kimiTokenProvider     *KimiTokenProvider
-	kimiQuotaService      KimiQuotaQuerier
-	grokQuotaService      GrokQuotaProber
 	quotaWindowLedger     *QuotaWindowLedger
 	toolCorrector         *CodexToolCorrector
-	openaiWSResolver      OpenAIWSProtocolResolver
 	resolver              *ModelPricingResolver
 	channelService        *ChannelService
 	balanceNotifyService  *BalanceNotifyService
@@ -436,23 +396,14 @@ type OpenAIGatewayService struct {
 	usageSettlement       ports.UsageSettlementCoordinator
 	accountSelector       *scheduling.Engine
 
-	openaiWSPoolOnce              sync.Once
-	openaiWSStateStoreOnce        sync.Once
-	openaiSchedulerOnce           sync.Once
-	openaiWSPassthroughDialerOnce sync.Once
-	agentIdentityTaskMu           sync.Mutex
-	openaiWSPool                  *openAIWSConnPool
-	openaiWSStateStore            OpenAIWSStateStore
-	openaiScheduler               OpenAIAccountScheduler
-	openaiWSPassthroughDialer     openAIWSClientDialer
-	openaiAccountStats            *openAIAccountRuntimeStats
+	openaiResponseStoreOnce sync.Once
+	openaiSchedulerOnce     sync.Once
+	openaiResponseStore     *openAIResponseStore
+	openaiScheduler         OpenAIAccountScheduler
+	openaiAccountStats      *openAIAccountRuntimeStats
 
-	openaiWSFallbackUntil               sync.Map // key: int64(accountID), value: time.Time
 	openaiAccountRuntimeBlockUntil      sync.Map // key: int64(accountID), value: time.Time
-	openaiOAuth429WindowStartUnixNano   atomic.Int64
-	openaiOAuth429WindowCount           atomic.Int64
 	openAICapacityABDumpOKSeq           atomic.Uint64
-	openaiWSRetryMetrics                openAIWSRetryMetrics
 	responseHeaderFilter                *responseheaders.CompiledHeaderFilter
 	codexSnapshotThrottle               *accountWriteThrottle
 	openCodeGoUsageRefreshOnce          sync.Once
@@ -464,18 +415,6 @@ type OpenAIGatewayService struct {
 func (s *OpenAIGatewayService) SetUsageSettlementCoordinator(coordinator ports.UsageSettlementCoordinator) {
 	if s != nil {
 		s.usageSettlement = coordinator
-	}
-}
-
-func (s *OpenAIGatewayService) SetKimiQuotaService(service KimiQuotaQuerier) {
-	if s != nil {
-		s.kimiQuotaService = service
-	}
-}
-
-func (s *OpenAIGatewayService) SetGrokQuotaService(service GrokQuotaProber) {
-	if s != nil {
-		s.grokQuotaService = service
 	}
 }
 
@@ -501,9 +440,6 @@ func NewOpenAIGatewayService(
 	billingCacheService *BillingCacheService,
 	httpUpstream HTTPUpstream,
 	deferredService *DeferredService,
-	openAITokenProvider *OpenAITokenProvider,
-	grokTokenProvider *GrokTokenProvider,
-	kimiTokenProvider *KimiTokenProvider,
 	resolver *ModelPricingResolver,
 	channelService *ChannelService,
 	balanceNotifyService *BalanceNotifyService,
@@ -533,11 +469,7 @@ func NewOpenAIGatewayService(
 		),
 		httpUpstream:          withUsageSettlementHTTPUpstream(httpUpstream),
 		deferredService:       deferredService,
-		openAITokenProvider:   openAITokenProvider,
-		grokTokenProvider:     grokTokenProvider,
-		kimiTokenProvider:     kimiTokenProvider,
 		toolCorrector:         NewCodexToolCorrector(),
-		openaiWSResolver:      NewOpenAIWSProtocolResolver(cfg),
 		resolver:              resolver,
 		channelService:        channelService,
 		balanceNotifyService:  balanceNotifyService,
@@ -549,11 +481,7 @@ func NewOpenAIGatewayService(
 	if rateLimitService != nil {
 		rateLimitService.SetAccountRuntimeBlocker(svc)
 	}
-	if openAITokenProvider != nil {
-		openAITokenProvider.SetAccountRuntimeBlocker(svc)
-	}
 	svc.accountSelector = NewOpenAIAccountSelector(svc)
-	svc.logOpenAIWSModeBootstrap()
 	svc.startOpenCodeGoUsageRefresher()
 	if svc.cfg != nil {
 		slog.Info("gateway_upstream_gzip_config",
@@ -657,341 +585,6 @@ func (s *OpenAIGatewayService) billingDeps() *billingDeps {
 	}
 }
 
-// CloseOpenAIWSPool 关闭 OpenAI WebSocket 连接池的后台 worker 和空闲连接。
-// 应在应用优雅关闭时调用。
-func (s *OpenAIGatewayService) CloseOpenAIWSPool() {
-	if s != nil && s.openaiWSPool != nil {
-		s.openaiWSPool.Close()
-	}
-}
-
-func (s *OpenAIGatewayService) InvalidateAgentIdentityWSConnections(accountID int64) {
-	if pool := s.getOpenAIWSConnPool(); pool != nil {
-		pool.ClearAccount(accountID)
-	}
-}
-
-func (s *OpenAIGatewayService) logOpenAIWSModeBootstrap() {
-	if s == nil || s.cfg == nil {
-		return
-	}
-	wsCfg := s.cfg.Gateway.OpenAIWS
-	logOpenAIWSModeInfo(
-		"bootstrap enabled=%v oauth_enabled=%v apikey_enabled=%v force_http=%v responses_websockets_v2=%v responses_websockets=%v codex_session_exclusive_enabled=%v payload_log_sample_rate=%.3f event_flush_batch_size=%d event_flush_interval_ms=%d prewarm_cooldown_ms=%d retry_backoff_initial_ms=%d retry_backoff_max_ms=%d retry_jitter_ratio=%.3f retry_total_budget_ms=%d ws_read_limit_bytes=%d",
-		wsCfg.Enabled,
-		wsCfg.OAuthEnabled,
-		wsCfg.APIKeyEnabled,
-		wsCfg.ForceHTTP,
-		wsCfg.ResponsesWebsocketsV2,
-		wsCfg.ResponsesWebsockets,
-		wsCfg.CodexSessionExclusiveEnabled,
-		wsCfg.PayloadLogSampleRate,
-		wsCfg.EventFlushBatchSize,
-		wsCfg.EventFlushIntervalMS,
-		wsCfg.PrewarmCooldownMS,
-		wsCfg.RetryBackoffInitialMS,
-		wsCfg.RetryBackoffMaxMS,
-		wsCfg.RetryJitterRatio,
-		wsCfg.RetryTotalBudgetMS,
-		openAIWSMessageReadLimitBytes,
-	)
-}
-
-func (s *OpenAIGatewayService) getOpenAIWSProtocolResolver() OpenAIWSProtocolResolver {
-	if s != nil && s.openaiWSResolver != nil {
-		return s.openaiWSResolver
-	}
-	var cfg *config.Config
-	if s != nil {
-		cfg = s.cfg
-	}
-	return NewOpenAIWSProtocolResolver(cfg)
-}
-
-func classifyOpenAIWSReconnectReason(err error) (string, bool) {
-	if err == nil {
-		return "", false
-	}
-	var fallbackErr *openAIWSFallbackError
-	if !errors.As(err, &fallbackErr) || fallbackErr == nil {
-		return "", false
-	}
-	reason := strings.TrimSpace(fallbackErr.Reason)
-	if reason == "" {
-		return "", false
-	}
-
-	baseReason := strings.TrimPrefix(reason, "prewarm_")
-
-	switch baseReason {
-	case "policy_violation",
-		"message_too_big",
-		"upgrade_required",
-		"ws_unsupported",
-		"auth_failed",
-		"invalid_encrypted_content",
-		"previous_response_not_found":
-		return reason, false
-	}
-
-	switch baseReason {
-	case "read_event",
-		"write_request",
-		"write",
-		"acquire_timeout",
-		"acquire_conn",
-		"conn_queue_full",
-		"dial_failed",
-		"upstream_5xx",
-		"server_overloaded",
-		"event_error",
-		"error_event",
-		"upstream_error_event",
-		"ws_connection_limit_reached",
-		"missing_final_response":
-		return reason, true
-	default:
-		return reason, false
-	}
-}
-
-func resolveOpenAIWSFallbackErrorResponse(err error) (statusCode int, errType string, clientMessage string, upstreamMessage string, ok bool) {
-	if err == nil {
-		return 0, "", "", "", false
-	}
-	var fallbackErr *openAIWSFallbackError
-	if !errors.As(err, &fallbackErr) || fallbackErr == nil {
-		return 0, "", "", "", false
-	}
-
-	reason := strings.TrimSpace(fallbackErr.Reason)
-	reason = strings.TrimPrefix(reason, "prewarm_")
-	if reason == "" {
-		return 0, "", "", "", false
-	}
-
-	var dialErr *openAIWSDialError
-	if fallbackErr.Err != nil && errors.As(fallbackErr.Err, &dialErr) && dialErr != nil {
-		if dialErr.StatusCode > 0 {
-			statusCode = dialErr.StatusCode
-		}
-		if dialErr.Err != nil {
-			upstreamMessage = sanitizeUpstreamErrorMessage(strings.TrimSpace(dialErr.Err.Error()))
-		}
-	}
-
-	switch reason {
-	case "invalid_encrypted_content":
-		if statusCode == 0 {
-			statusCode = http.StatusBadRequest
-		}
-		errType = "invalid_request_error"
-		if upstreamMessage == "" {
-			upstreamMessage = "encrypted content could not be verified"
-		}
-	case "previous_response_not_found":
-		if statusCode == 0 {
-			statusCode = http.StatusBadRequest
-		}
-		errType = "invalid_request_error"
-		if upstreamMessage == "" {
-			upstreamMessage = "previous response not found"
-		}
-	case "upgrade_required":
-		if statusCode == 0 {
-			statusCode = http.StatusUpgradeRequired
-		}
-	case "ws_unsupported":
-		if statusCode == 0 {
-			statusCode = http.StatusBadRequest
-		}
-	case "auth_failed":
-		if statusCode == 0 {
-			statusCode = http.StatusUnauthorized
-		}
-	case "upstream_rate_limited":
-		if statusCode == 0 {
-			statusCode = http.StatusTooManyRequests
-		}
-	default:
-		if statusCode == 0 {
-			return 0, "", "", "", false
-		}
-	}
-
-	if upstreamMessage == "" && fallbackErr.Err != nil {
-		upstreamMessage = sanitizeUpstreamErrorMessage(strings.TrimSpace(fallbackErr.Err.Error()))
-	}
-	if upstreamMessage == "" {
-		switch reason {
-		case "upgrade_required":
-			upstreamMessage = "upstream websocket upgrade required"
-		case "ws_unsupported":
-			upstreamMessage = "upstream websocket not supported"
-		case "auth_failed":
-			upstreamMessage = "upstream authentication failed"
-		case "upstream_rate_limited":
-			upstreamMessage = "upstream rate limit exceeded, please retry later"
-		default:
-			upstreamMessage = "Upstream request failed"
-		}
-	}
-
-	if errType == "" {
-		if statusCode == http.StatusTooManyRequests {
-			errType = "rate_limit_error"
-		} else {
-			errType = "upstream_error"
-		}
-	}
-	clientMessage = upstreamMessage
-	return statusCode, errType, clientMessage, upstreamMessage, true
-}
-
-func (s *OpenAIGatewayService) writeOpenAIWSFallbackErrorResponse(c *gin.Context, account *Account, wsErr error) bool {
-	if c == nil || c.Writer == nil || c.Writer.Written() {
-		return false
-	}
-	statusCode, errType, clientMessage, upstreamMessage, ok := resolveOpenAIWSFallbackErrorResponse(wsErr)
-	if !ok {
-		return false
-	}
-	if strings.TrimSpace(clientMessage) == "" {
-		clientMessage = "Upstream request failed"
-	}
-	if strings.TrimSpace(upstreamMessage) == "" {
-		upstreamMessage = clientMessage
-	}
-
-	setOpsUpstreamError(c, statusCode, upstreamMessage, "")
-	if account != nil {
-		appendOpsUpstreamError(c, OpsUpstreamErrorEvent{
-			Platform:           account.Platform,
-			AccountID:          account.ID,
-			AccountName:        account.Name,
-			UpstreamStatusCode: statusCode,
-			Kind:               "ws_error",
-			Message:            upstreamMessage,
-		})
-	}
-	c.JSON(statusCode, gin.H{
-		"error": gin.H{
-			"type":    errType,
-			"message": clientMessage,
-		},
-	})
-	return true
-}
-
-func (s *OpenAIGatewayService) openAIWSRetryBackoff(attempt int) time.Duration {
-	if attempt <= 0 {
-		return 0
-	}
-
-	initial := openAIWSRetryBackoffInitialDefault
-	maxBackoff := openAIWSRetryBackoffMaxDefault
-	jitterRatio := openAIWSRetryJitterRatioDefault
-	if s != nil && s.cfg != nil {
-		wsCfg := s.cfg.Gateway.OpenAIWS
-		if wsCfg.RetryBackoffInitialMS > 0 {
-			initial = time.Duration(wsCfg.RetryBackoffInitialMS) * time.Millisecond
-		}
-		if wsCfg.RetryBackoffMaxMS > 0 {
-			maxBackoff = time.Duration(wsCfg.RetryBackoffMaxMS) * time.Millisecond
-		}
-		if wsCfg.RetryJitterRatio >= 0 {
-			jitterRatio = wsCfg.RetryJitterRatio
-		}
-	}
-	if initial <= 0 {
-		return 0
-	}
-	if maxBackoff <= 0 {
-		maxBackoff = initial
-	}
-	if maxBackoff < initial {
-		maxBackoff = initial
-	}
-	if jitterRatio < 0 {
-		jitterRatio = 0
-	}
-	if jitterRatio > 1 {
-		jitterRatio = 1
-	}
-
-	shift := attempt - 1
-	if shift < 0 {
-		shift = 0
-	}
-	backoff := initial
-	if shift > 0 {
-		backoff = initial * time.Duration(1<<shift)
-	}
-	if backoff > maxBackoff {
-		backoff = maxBackoff
-	}
-	if jitterRatio <= 0 {
-		return backoff
-	}
-	jitter := time.Duration(float64(backoff) * jitterRatio)
-	if jitter <= 0 {
-		return backoff
-	}
-	delta := time.Duration(rand.Int63n(int64(jitter)*2+1)) - jitter
-	withJitter := backoff + delta
-	if withJitter < 0 {
-		return 0
-	}
-	return withJitter
-}
-
-func (s *OpenAIGatewayService) openAIWSRetryTotalBudget() time.Duration {
-	if s != nil && s.cfg != nil {
-		ms := s.cfg.Gateway.OpenAIWS.RetryTotalBudgetMS
-		if ms <= 0 {
-			return 0
-		}
-		return time.Duration(ms) * time.Millisecond
-	}
-	return 0
-}
-
-func (s *OpenAIGatewayService) recordOpenAIWSRetryAttempt(backoff time.Duration) {
-	if s == nil {
-		return
-	}
-	s.openaiWSRetryMetrics.retryAttempts.Add(1)
-	if backoff > 0 {
-		s.openaiWSRetryMetrics.retryBackoffMs.Add(backoff.Milliseconds())
-	}
-}
-
-func (s *OpenAIGatewayService) recordOpenAIWSRetryExhausted() {
-	if s == nil {
-		return
-	}
-	s.openaiWSRetryMetrics.retryExhausted.Add(1)
-}
-
-func (s *OpenAIGatewayService) recordOpenAIWSNonRetryableFastFallback() {
-	if s == nil {
-		return
-	}
-	s.openaiWSRetryMetrics.nonRetryableFastFallback.Add(1)
-}
-
-func (s *OpenAIGatewayService) SnapshotOpenAIWSRetryMetrics() OpenAIWSRetryMetricsSnapshot {
-	if s == nil {
-		return OpenAIWSRetryMetricsSnapshot{}
-	}
-	return OpenAIWSRetryMetricsSnapshot{
-		RetryAttemptsTotal:            s.openaiWSRetryMetrics.retryAttempts.Load(),
-		RetryBackoffMsTotal:           s.openaiWSRetryMetrics.retryBackoffMs.Load(),
-		RetryExhaustedTotal:           s.openaiWSRetryMetrics.retryExhausted.Load(),
-		NonRetryableFastFallbackTotal: s.openaiWSRetryMetrics.nonRetryableFastFallback.Load(),
-	}
-}
-
 func SnapshotOpenAICompatibilityFallbackMetrics() OpenAICompatibilityFallbackMetricsSnapshot {
 	legacyReadFallbackTotal, legacyReadFallbackHit, legacyDualWriteTotal := openAIStickyCompatStats()
 	isMaxTokensOneHaiku, thinkingEnabled, prefetchedStickyAccount, prefetchedStickyGroup, singleAccountRetry, accountSwitchCount := RequestMetadataFallbackStats()
@@ -1090,71 +683,21 @@ func hashSensitiveValueForLog(raw string) string {
 	return hex.EncodeToString(sum[:8])
 }
 
-// GetAccessToken gets the access token for an OpenAI account
-func (s *OpenAIGatewayService) GetAccessToken(ctx context.Context, account *Account) (string, string, error) {
-	if account != nil && account.IsExternalBridge() {
+// GetAccessToken returns the API key used for upstream requests.
+func (s *OpenAIGatewayService) GetAccessToken(_ context.Context, account *Account) (string, string, error) {
+	if err := account.RetiredSupplyError(); err != nil {
+		return "", "", err
+	}
+	if account.IsExternalBridge() {
 		token := account.GetOpenAIApiKey()
 		if token == "" {
 			return "", "", errors.New("external bridge api_key not found in credentials")
 		}
 		return token, "apikey", nil
 	}
-	if account.IsShadow() {
-		credAccount, err := resolveCredentialAccount(ctx, s.accountRepo, account)
-		if err != nil {
-			return "", "", err
-		}
-		account = credAccount
-	}
 	switch account.Type {
-	case AccountTypeOAuth:
-		if account.IsOpenAIAgentIdentity() {
-			return "", OpenAIAuthModeAgentIdentity, nil
-		}
-		if account.Platform == PlatformGrok {
-			if s.grokTokenProvider != nil {
-				accessToken, err := s.grokTokenProvider.GetAccessToken(ctx, account)
-				if err != nil {
-					return "", "", s.wrapGrokOAuthCredentialError(account, err)
-				}
-				return accessToken, "oauth", nil
-			}
-			accessToken := account.GetGrokAccessToken()
-			if accessToken == "" {
-				return "", "", s.wrapGrokOAuthCredentialError(account, errors.New("access_token not found in credentials"))
-			}
-			return accessToken, "oauth", nil
-		}
-		if account.Platform == PlatformKimi {
-			if s.kimiTokenProvider != nil {
-				accessToken, err := s.kimiTokenProvider.GetAccessToken(ctx, account)
-				if err != nil {
-					return "", "", err
-				}
-				return accessToken, "oauth", nil
-			}
-			accessToken := strings.TrimSpace(account.GetCredential("access_token"))
-			if accessToken == "" {
-				return "", "", errors.New("kimi access_token not found in credentials")
-			}
-			return accessToken, "oauth", nil
-		}
-		// 使用 TokenProvider 获取缓存的 token
-		if s.openAITokenProvider != nil {
-			accessToken, err := s.openAITokenProvider.GetAccessToken(ctx, account)
-			if err != nil {
-				return "", "", err
-			}
-			return accessToken, "oauth", nil
-		}
-		// 降级：TokenProvider 未配置时直接从账号读取
-		accessToken := account.GetOpenAIAccessToken()
-		if accessToken == "" {
-			return "", "", errors.New("access_token not found in credentials")
-		}
-		return accessToken, "oauth", nil
 	case AccountTypeAPIKey:
-		if account.Platform == PlatformGrok {
+		if account.Platform == PlatformGrok || account.Platform == PlatformKimi {
 			apiKey := strings.TrimSpace(account.GetCredential("api_key"))
 			if apiKey == "" {
 				return "", "", errors.New("api_key not found in credentials")

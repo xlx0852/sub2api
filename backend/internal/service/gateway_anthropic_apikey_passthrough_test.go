@@ -992,7 +992,7 @@ func TestGatewayService_AnthropicAPIKeyPassthrough_ForwardDirect_InvalidTokenTyp
 	c, _ := gin.CreateTestContext(rec)
 	c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", nil)
 
-	// Anthropic OAuth 已退役，此处用其它平台的 oauth 类供给来保持该分支的覆盖。
+	// 其他平台的旧供给也必须在请求上游前被拒绝。
 	account := &Account{
 		ID:       202,
 		Name:     "antigravity-setup-token",
@@ -1007,7 +1007,7 @@ func TestGatewayService_AnthropicAPIKeyPassthrough_ForwardDirect_InvalidTokenTyp
 	result, err := svc.forwardAnthropicAPIKeyPassthrough(context.Background(), c, account, []byte(`{}`), "claude-3-5-sonnet-latest", "claude-3-5-sonnet-latest", false, time.Now())
 	require.Nil(t, result)
 	require.Error(t, err)
-	require.Contains(t, err.Error(), "requires apikey token")
+	require.ErrorIs(t, err, ErrRetiredOAuthAccount)
 }
 
 func TestGatewayService_AnthropicAPIKeyPassthrough_ForwardDirect_UpstreamRequestError(t *testing.T) {

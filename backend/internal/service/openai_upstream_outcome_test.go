@@ -111,10 +111,10 @@ func TestComputeOpenAIUsageScore(t *testing.T) {
 }
 
 func TestOpenAICredentialClassMatches(t *testing.T) {
-	oauth := &Account{Platform: PlatformOpenAI, Type: AccountTypeOAuth}
+	unsupported := &Account{Platform: PlatformOpenAI, Type: "retired"}
 	apiKey := &Account{Platform: PlatformOpenAI, Type: AccountTypeAPIKey}
-	require.True(t, OpenAICredentialClassMatches(oauth, OpenAICredentialClassOAuth))
-	require.False(t, OpenAICredentialClassMatches(oauth, OpenAICredentialClassAPIKey))
+	require.True(t, OpenAICredentialClassMatches(unsupported, OpenAICredentialClassUnspecified))
+	require.False(t, OpenAICredentialClassMatches(unsupported, OpenAICredentialClassAPIKey))
 	require.True(t, OpenAICredentialClassMatches(apiKey, OpenAICredentialClassAPIKey))
 	require.True(t, OpenAICredentialClassMatches(apiKey, OpenAICredentialClassUnspecified))
 }

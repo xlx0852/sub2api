@@ -3,7 +3,6 @@ package service
 import (
 	"bytes"
 	"context"
-	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -31,16 +30,6 @@ func (s *GatewayService) buildUpstreamRequest(ctx context.Context, c *gin.Contex
 			}
 			targetURL = validatedURL + "/v1/messages?beta=true"
 		}
-	} else if account.IsCustomBaseURLEnabled() {
-		customURL := account.GetCustomBaseURL()
-		if customURL == "" {
-			return nil, nil, fmt.Errorf("custom_base_url is enabled but not configured for account %d", account.ID)
-		}
-		validatedURL, err := s.validateUpstreamBaseURL(customURL)
-		if err != nil {
-			return nil, nil, err
-		}
-		targetURL = s.buildCustomRelayURL(validatedURL, "/v1/messages", account)
 	}
 
 	clientHeaders := http.Header{}
@@ -73,11 +62,7 @@ func (s *GatewayService) buildUpstreamRequest(ctx context.Context, c *gin.Contex
 	}
 
 	// 设置认证头（保持原始大小写）
-	if tokenType == "oauth" {
-		req.Header.Set("authorization", "Bearer "+token)
-	} else {
-		setAnthropicAPIKeyAuthHeader(req.Header, account, token)
-	}
+	setAnthropicAPIKeyAuthHeader(req.Header, account, token)
 
 	// 白名单透传 headers
 	for key, values := range clientHeaders {
@@ -211,10 +196,9 @@ func (s *GatewayService) evaluateBetaPolicy(ctx context.Context, betaHeader stri
 	if err != nil || settings == nil {
 		return betaPolicyResult{}
 	}
-	isOAuth := account.IsOAuth()
 	var result betaPolicyResult
 	for _, rule := range settings.Rules {
-		if !betaPolicyScopeMatches(rule.Scope, isOAuth) {
+		if !betaPolicyScopeMatches(rule.Scope) {
 			continue
 		}
 		effectiveAction, effectiveErrMsg := resolveRuleAction(rule, model)
@@ -275,19 +259,8 @@ func (s *GatewayService) getBetaPolicyFilterSet(ctx context.Context, c *gin.Cont
 }
 
 // betaPolicyScopeMatches checks whether a rule's scope matches the current account type.
-func betaPolicyScopeMatches(scope string, isOAuth bool) bool {
-	switch scope {
-	case BetaPolicyScopeAll:
-		return true
-	case BetaPolicyScopeOAuth:
-		return isOAuth
-	case BetaPolicyScopeAPIKey:
-		return !isOAuth
-	case BetaPolicyScopeBedrock:
-		return false
-	default:
-		return true // unknown scope → match all (fail-open)
-	}
+func betaPolicyScopeMatches(scope string) bool {
+	return scope == BetaPolicyScopeAll || scope == BetaPolicyScopeAPIKey
 }
 
 // matchModelWhitelist checks if a model matches any pattern in the whitelist.

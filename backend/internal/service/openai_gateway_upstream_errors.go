@@ -343,7 +343,6 @@ func (s *OpenAIGatewayService) handleErrorResponse(
 	requestedModel ...string,
 ) (*OpenAIForwardResult, error) {
 	body := s.readUpstreamErrorBody(resp)
-	body = s.redactAgentIdentitySensitiveBody(ctx, account, body)
 
 	// Body-signal v2 may already have committed 200 text/event-stream (keepalives
 	// from a prior soft-timeout attempt). JSON c.Data/c.JSON would corrupt the
@@ -472,7 +471,6 @@ func (s *OpenAIGatewayService) handleErrorResponse(
 			Message:            upstreamMsg,
 			Detail:             upstreamDetail,
 		}
-		applyGrokUnauthorizedAttributionFromContext(c, &opsEvent)
 		appendOpsUpstreamError(c, opsEvent)
 		MarkResponseCommitted(c)
 		c.JSON(http.StatusInternalServerError, gin.H{
@@ -513,7 +511,6 @@ func (s *OpenAIGatewayService) handleErrorResponse(
 		Message:            upstreamMsg,
 		Detail:             upstreamDetail,
 	}
-	applyGrokUnauthorizedAttributionFromContext(c, &opsEvent)
 	appendOpsUpstreamError(c, opsEvent)
 	if shouldDisable {
 		return nil, &UpstreamFailoverError{
@@ -586,7 +583,6 @@ func (s *OpenAIGatewayService) handleCompatErrorResponse(
 	requestedModel ...string,
 ) (*OpenAIForwardResult, error) {
 	body := s.readUpstreamErrorBody(resp)
-	body = s.redactAgentIdentitySensitiveBody(context.Background(), account, body)
 
 	// cyber_policy：兼容路径（Chat Completions / Anthropic）以各自格式回写错误，
 	// 不原样透传 responses 格式的 cyber body（否则对下游格式不合法）。cyber 是上游网络
@@ -656,7 +652,6 @@ func (s *OpenAIGatewayService) handleCompatErrorResponse(
 			Message:            upstreamMsg,
 			Detail:             upstreamDetail,
 		}
-		applyGrokUnauthorizedAttributionFromContext(c, &opsEvent)
 		appendOpsUpstreamError(c, opsEvent)
 		MarkResponseCommitted(c)
 		writeError(c, http.StatusInternalServerError, "api_error", "Upstream gateway error")
@@ -691,7 +686,6 @@ func (s *OpenAIGatewayService) handleCompatErrorResponse(
 		Message:            upstreamMsg,
 		Detail:             upstreamDetail,
 	}
-	applyGrokUnauthorizedAttributionFromContext(c, &opsEvent)
 	appendOpsUpstreamError(c, opsEvent)
 	if shouldDisable {
 		return nil, &UpstreamFailoverError{

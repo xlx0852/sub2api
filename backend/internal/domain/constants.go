@@ -36,15 +36,6 @@ const (
 	PlatformTypesafe = "typesafe"
 )
 
-// Privacy mode markers stored on account extra.
-const (
-	PrivacyModeTrainingOff   = "training_off"
-	PrivacyModeFailed        = "training_set_failed"
-	PrivacyModeCFBlocked     = "training_set_cf_blocked"
-	AntigravityPrivacySet    = "privacy_set"
-	AntigravityPrivacyFailed = "privacy_set_failed"
-)
-
 type OpenAIImagesCapability string
 
 const (
@@ -60,8 +51,8 @@ const (
 
 // Account type constants
 const (
-	AccountTypeOAuth          = "oauth"           // OAuth类型账号（full scope: profile + inference）
-	AccountTypeSetupToken     = "setup-token"     // Setup Token类型账号（inference only scope）
+	AccountTypeOAuth          = "oauth"           // Historical supply type, not schedulable.
+	AccountTypeSetupToken     = "setup-token"     // Historical supply type, not schedulable.
 	AccountTypeAPIKey         = "apikey"          // API Key类型账号
 	AccountTypeUpstream       = "upstream"        // 上游透传类型账号（通过 Base URL + API Key 连接上游）
 	AccountTypeServiceAccount = "service_account" // Google Service Account 类型账号（用于 Vertex AI）
@@ -69,9 +60,9 @@ const (
 
 // Redeem type constants
 const (
-	RedeemTypeBalance      = "balance"
-	RedeemTypeConcurrency  = "concurrency"
-	RedeemTypeInvitation   = "invitation"
+	RedeemTypeBalance     = "balance"
+	RedeemTypeConcurrency = "concurrency"
+	RedeemTypeInvitation  = "invitation"
 )
 
 // Admin adjustment type constants

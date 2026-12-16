@@ -16,7 +16,6 @@ import (
 )
 
 const (
-	chatgptCodexAlphaSearchURL   = "https://chatgpt.com/backend-api/codex/alpha/search"
 	openAIPlatformAlphaSearchURL = "https://api.openai.com/v1/alpha/search"
 )
 
@@ -82,9 +81,7 @@ func (s *OpenAIGatewayService) ForwardAlphaSearch(ctx context.Context, c *gin.Co
 		}
 	}
 
-	if !account.IsShadow() {
-		s.UpdateCodexUsageSnapshotFromHeaders(ctx, account.ID, resp.Header)
-	}
+	s.UpdateCodexUsageSnapshotFromHeaders(ctx, account.ID, resp.Header)
 	writeOpenAIPassthroughResponseHeaders(c.Writer.Header(), resp.Header, s.responseHeaderFilter)
 	contentType := resp.Header.Get("Content-Type")
 	if contentType == "" {
@@ -130,24 +127,7 @@ func (s *OpenAIGatewayService) buildOpenAIAlphaSearchRequest(ctx context.Context
 	if clientBeta == "" {
 		req.Header.Del("OpenAI-Beta")
 	}
-	if version := strings.TrimSpace(c.GetHeader("Version")); version != "" {
-		// 不发 version 头（真实客户端不发）。
-	} else if account.Type == AccountTypeOAuth {
-		// 不发 version 头（真实客户端不发）。
-	}
 	return req, nil
-}
-
-func isOpenAIAlphaSearchRequest(c *gin.Context) bool {
-	if c == nil || c.Request == nil || c.Request.URL == nil {
-		return false
-	}
-	switch strings.TrimRight(c.Request.URL.Path, "/") {
-	case "/alpha/search", "/v1/alpha/search", "/backend-api/codex/alpha/search":
-		return true
-	default:
-		return false
-	}
 }
 
 func stripOpenAIAlphaSearchClientMetadata(body []byte) []byte {
@@ -186,8 +166,6 @@ func (s *OpenAIGatewayService) openAIAlphaSearchURL(account *Account) (string, e
 		return "", fmt.Errorf("account is required")
 	}
 	switch account.Type {
-	case AccountTypeOAuth:
-		return chatgptCodexAlphaSearchURL, nil
 	case AccountTypeAPIKey:
 		baseURL := account.GetOpenAIBaseURL()
 		if baseURL == "" {

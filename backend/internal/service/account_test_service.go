@@ -13,7 +13,6 @@ import (
 	"regexp"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
@@ -62,19 +61,11 @@ func isOpenAIImageModel(model string) bool {
 
 // AccountTestService handles account testing operations
 type AccountTestService struct {
-	mirasimRegistry     *MirasimRelayRegistry
-	accountRepo         AccountRepository
-	geminiTokenProvider *GeminiTokenProvider
-	grokTokenProvider   *GrokTokenProvider
-	kimiTokenProvider   *KimiTokenProvider
-	httpUpstream        HTTPUpstream
-	mirasimMetadata     MirasimMetadataQuerier
-	cfg                 *config.Config
-	agentIdentityTaskMu sync.Mutex
-	agentIdentityWS     agentIdentityWSConnectionInvalidator
-	// openAIGatewayService 提供 Codex manifest 取回（刷新感知 token、身份头、代理）。
-	// 仅在 ProvideAccountTestService 中注入；nil 时 OpenAI OAuth 同步报 configuration。
-	openAIGatewayService *OpenAIGatewayService
+	mirasimRegistry *MirasimRelayRegistry
+	accountRepo     AccountRepository
+	httpUpstream    HTTPUpstream
+	mirasimMetadata MirasimMetadataQuerier
+	cfg             *config.Config
 	// typesafeGatewayService 提供 TypeSafe 账号维度的 /v1/models 读取（含 decisions
 	// 标注过滤）。仅在 ProvideAccountTestService 中注入；nil 时 TypeSafe 同步报
 	// configuration。
@@ -84,9 +75,6 @@ type AccountTestService struct {
 // NewAccountTestService creates a new AccountTestService
 func NewAccountTestService(
 	accountRepo AccountRepository,
-	geminiTokenProvider *GeminiTokenProvider,
-	grokTokenProvider *GrokTokenProvider,
-	kimiTokenProvider *KimiTokenProvider,
 	httpUpstream HTTPUpstream,
 	cfg *config.Config,
 	registries ...*MirasimRelayRegistry,
@@ -96,13 +84,10 @@ func NewAccountTestService(
 		registry = registries[0]
 	}
 	return &AccountTestService{
-		mirasimRegistry:     registry,
-		accountRepo:         accountRepo,
-		geminiTokenProvider: geminiTokenProvider,
-		grokTokenProvider:   grokTokenProvider,
-		kimiTokenProvider:   kimiTokenProvider,
-		httpUpstream:        httpUpstream,
-		cfg:                 cfg,
+		mirasimRegistry: registry,
+		accountRepo:     accountRepo,
+		httpUpstream:    httpUpstream,
+		cfg:             cfg,
 	}
 }
 
@@ -272,12 +257,12 @@ func (s *AccountTestService) streamAccountConnection(c *gin.Context, accountID i
 		return s.testGrokAccountConnection(c, account, modelID)
 	}
 	if account.Platform == PlatformKimi {
-		if s.kimiTokenProvider == nil {
-			return s.sendErrorAndEnd(c, "Kimi token provider not configured")
+		if account.Type != AccountTypeAPIKey {
+			return s.sendErrorAndEnd(c, "Kimi account must be API Key type")
 		}
-		token, err := s.kimiTokenProvider.GetAccessToken(ctx, account)
-		if err != nil {
-			return s.sendErrorAndEnd(c, fmt.Sprintf("Failed to get Kimi access token: %s", err.Error()))
+		token := strings.TrimSpace(account.GetCredential("api_key"))
+		if token == "" {
+			return s.sendErrorAndEnd(c, "Kimi API key not found in credentials")
 		}
 		if strings.TrimSpace(modelID) == "" {
 			modelID = modelcatalog.KimiDefaultTestModel()
@@ -319,13 +304,7 @@ func (s *AccountTestService) testClaudeAccountConnection(c *gin.Context, account
 	// Mirasim relay 账号没有 api_key：URL 与鉴权都由 relay 与签名头决定。
 	isMirasimRelay := isMirasimRelayAccount(account)
 
-	if account.IsOAuth() {
-		apiURL = testClaudeAPIURL
-		authToken = account.GetCredential("access_token")
-		if authToken == "" {
-			return s.sendErrorAndEnd(c, "No access token available")
-		}
-	} else if isMirasimRelay {
+	if isMirasimRelay {
 		relayCfg, cfgErr := mirasimRelayConfigForAccount(account)
 		if cfgErr != nil {
 			return s.sendErrorAndEnd(c, cfgErr.Error())
@@ -382,9 +361,7 @@ func (s *AccountTestService) testClaudeAccountConnection(c *gin.Context, account
 	req.Header.Set("anthropic-version", "2023-06-01")
 
 	// Set authentication header
-	if account.IsOAuth() {
-		req.Header.Set("Authorization", "Bearer "+authToken)
-	} else if !isMirasimRelay {
+	if !isMirasimRelay {
 		setAnthropicAPIKeyAuthHeader(req.Header, account, authToken)
 	}
 
@@ -477,52 +454,30 @@ func (s *AccountTestService) testOpenAIAccountConnection(c *gin.Context, account
 		if imagePrompt == "" {
 			imagePrompt = defaultOpenAIImageTestPrompt
 		}
-		if account.Type == "apikey" {
-			return s.testOpenAIImageAPIKey(c, ctx, account, testModelID, imagePrompt)
+		if account.Type != "apikey" {
+			return s.sendErrorAndEnd(c, fmt.Sprintf("Unsupported account type: %s", account.Type))
 		}
-		return s.testOpenAIImageOAuth(c, ctx, account, testModelID, imagePrompt)
-	}
-
-	credentialAccount := account
-	if account.IsCredentialShadow() {
-		resolved, err := resolveCredentialAccount(ctx, s.accountRepo, account)
-		if err != nil {
-			return s.sendErrorAndEnd(c, err.Error())
-		}
-		credentialAccount = resolved
+		return s.testOpenAIImageAPIKey(c, ctx, account, testModelID, imagePrompt)
 	}
 
 	// Determine authentication method and API URL
 	var authToken string
 	var apiURL string
-	var isOAuth bool
 
-	if credentialAccount.IsOAuth() {
-		isOAuth = true
-		// Agent Identity signs each request and does not retain the OAuth token.
-		if !credentialAccount.IsOpenAIAgentIdentity() {
-			authToken = credentialAccount.GetOpenAIAccessToken()
-		}
-		if authToken == "" && !credentialAccount.IsOpenAIAgentIdentity() {
-			return s.sendErrorAndEnd(c, "No access token available")
-		}
-
-		// OAuth uses ChatGPT internal API
-		apiURL = chatgptCodexAPIURL
-	} else if credentialAccount.Type == "apikey" {
+	if account.Type == AccountTypeAPIKey {
 		// API Key - use Platform API
-		authToken = credentialAccount.GetOpenAIApiKey()
+		authToken = account.GetOpenAIApiKey()
 		if authToken == "" {
 			return s.sendErrorAndEnd(c, "No API key available")
 		}
 
-		baseURL := credentialAccount.GetOpenAIBaseURL()
+		baseURL := account.GetOpenAIBaseURL()
 		if baseURL == "" {
 			baseURL = "https://api.openai.com"
 		}
 		var normalizedBaseURL string
 		var err error
-		if credentialAccount.IsExternalBridge() {
+		if account.IsExternalBridge() {
 			normalizedBaseURL, err = validateExternalBridgeBaseURL(baseURL)
 		} else {
 			normalizedBaseURL, err = s.validateUpstreamBaseURL(baseURL)
@@ -530,8 +485,8 @@ func (s *AccountTestService) testOpenAIAccountConnection(c *gin.Context, account
 		if err != nil {
 			return s.sendErrorAndEnd(c, fmt.Sprintf("Invalid base URL: %s", err.Error()))
 		}
-		if IsOpenCodeGoAccount(credentialAccount) && openCodeGoUsesChatCompletions(testModelID) {
-			return s.testOpenAIChatCompletionsConnection(c, credentialAccount, testModelID, prompt, normalizedBaseURL, authToken)
+		if IsOpenCodeGoAccount(account) && openCodeGoUsesChatCompletions(testModelID) {
+			return s.testOpenAIChatCompletionsConnection(c, account, testModelID, prompt, normalizedBaseURL, authToken)
 		}
 		if !openai_compat.ShouldUseResponsesAPI(account.Extra) {
 			return s.testOpenAIChatCompletionsConnection(c, account, testModelID, prompt, normalizedBaseURL, authToken)
@@ -549,14 +504,10 @@ func (s *AccountTestService) testOpenAIAccountConnection(c *gin.Context, account
 	c.Writer.Flush()
 
 	// Create OpenAI Responses API payload
-	payload := createOpenAIDiagnosticPayload(testModelID, isOAuth)
+	payload := createOpenAIDiagnosticPayload(testModelID)
 	payloadBytes, _ := json.Marshal(payload)
 
-	// Send test_start event once. A task-invalid Agent Identity response may
-	// restart this probe after registering a replacement task.
-	if !agentIdentityTaskRecoveryWasTried(ctx) {
-		s.sendEvent(c, TestEvent{Type: "test_start", Model: testModelID})
-	}
+	s.sendEvent(c, TestEvent{Type: "test_start", Model: testModelID})
 
 	req, err := http.NewRequestWithContext(ctx, "POST", apiURL, bytes.NewReader(payloadBytes))
 	if err != nil {
@@ -569,40 +520,13 @@ func (s *AccountTestService) testOpenAIAccountConnection(c *gin.Context, account
 
 	// Set common headers
 	req.Header.Set("Content-Type", "application/json")
-	if credentialAccount.IsOpenAIAgentIdentity() {
-		authHeaders, authErr := buildAgentIdentityAuthenticationHeaders(ctx, s.accountRepo, s.agentIdentityWS, &s.agentIdentityTaskMu, credentialAccount)
-		if authErr != nil {
-			return s.sendErrorAndEnd(c, "Failed to build Agent Identity authentication")
-		}
-		for key, values := range authHeaders {
-			for _, value := range values {
-				req.Header.Add(key, value)
-			}
-		}
-	} else {
-		req.Header.Set("Authorization", "Bearer "+authToken)
-	}
-
-	// Set OAuth-specific headers for ChatGPT internal API
-	if isOAuth {
-		req.Host = "chatgpt.com"
-		req.Header.Set("accept", "text/event-stream")
-		// 对齐 Codex 0.144 HTTP：不再注入已废弃的 responses=experimental。
-		req.Header.Set("Originator", "codex_cli_rs")
-		if customUA := strings.TrimSpace(credentialAccount.GetOpenAIUserAgent()); customUA != "" {
-			req.Header.Set("User-Agent", customUA)
-		} else {
-			req.Header.Set("User-Agent", codexCLIUserAgent)
-		}
-		setOpenAIChatGPTAccountHeaders(req.Header, credentialAccount)
-		// 与真实转发一致：账号级自定义 UA 同样作为管理员显式配置传入。
-	}
+	req.Header.Set("Authorization", "Bearer "+authToken)
 
 	// 账号级请求头覆写：测试请求与真实转发保持一致的最终头
 	// OpenCode 官方主机：必须带 x-opencode-session（缺则 400 MissingSessionID），
 	// 且 UA 必须是 opencode 客户端形态（Cloudflare 1010 会把编程库 UA 拦成 403，
 	// 该 403 在本仓会被计成凭据类故障，可能把健康账号停掉）。
-	applyOpenCodeUpstreamHeaders(req.Header, credentialAccount, apiURL, "")
+	applyOpenCodeUpstreamHeaders(req.Header, account, apiURL, "")
 
 	// Get proxy URL
 	proxyURL := ""
@@ -616,24 +540,8 @@ func (s *AccountTestService) testOpenAIAccountConnection(c *gin.Context, account
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	if isOAuth && s.accountRepo != nil {
-		if updates, err := extractOpenAICodexProbeUpdates(resp); err == nil && len(updates) > 0 {
-			_ = s.accountRepo.UpdateExtra(ctx, account.ID, updates)
-			mergeAccountExtra(account, updates)
-		}
-	}
-
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(resp.Body)
-		body = redactAgentIdentitySensitiveBodyForAccount(ctx, s.accountRepo, credentialAccount, body)
-		if !agentIdentityTaskRecoveryWasTried(ctx) && credentialAccount.IsOpenAIAgentIdentity() && isAgentIdentityTaskInvalidHTTPResponse(resp.StatusCode, body) {
-			expectedTaskID := credentialAccount.GetCredential("task_id")
-			if err := ensureAgentIdentityTaskForAccount(ctx, s.accountRepo, s.agentIdentityWS, &s.agentIdentityTaskMu, credentialAccount, expectedTaskID); err != nil {
-				return s.sendErrorAndEnd(c, fmt.Sprintf("Agent Identity task recovery failed: %s", err.Error()))
-			}
-			c.Request = c.Request.WithContext(markAgentIdentityTaskRecoveryTried(ctx))
-			return s.testOpenAIAccountConnection(c, account, modelID, prompt, mode)
-		}
 		if resp.StatusCode == http.StatusTooManyRequests {
 			s.reconcileOpenAI429State(ctx, account, resp.Header, body)
 		}
@@ -645,11 +553,19 @@ func (s *AccountTestService) testOpenAIAccountConnection(c *gin.Context, account
 		return s.sendErrorAndEnd(c, fmt.Sprintf("API returned %d: %s", resp.StatusCode, string(body)))
 	}
 
+	// API-compatible upstreams can expose passive usage snapshots on success.
+	if s.accountRepo != nil {
+		if updates, err := extractOpenAICodexProbeUpdates(resp); err == nil && len(updates) > 0 {
+			_ = s.accountRepo.UpdateExtra(ctx, account.ID, updates)
+			mergeAccountExtra(account, updates)
+		}
+	}
+
 	// Process SSE stream
 	return s.processOpenAIStream(c, resp.Body)
 }
 
-// testGrokAccountConnection tests a Grok OAuth or API Key account through xAI's Responses API.
+// testGrokAccountConnection tests a Grok API key through the xAI Responses API.
 func (s *AccountTestService) testGrokAccountConnection(c *gin.Context, account *Account, modelID string) error {
 	ctx := c.Request.Context()
 
@@ -667,17 +583,6 @@ func (s *AccountTestService) testGrokAccountConnection(c *gin.Context, account *
 
 	var authToken string
 	switch account.Type {
-	case AccountTypeOAuth:
-		if s.grokTokenProvider == nil {
-			return s.sendErrorAndEnd(c, "Grok token provider not configured")
-		}
-		var err error
-		// 手动测试不走生产请求路径：刷新失败时不写 temp_unschedulable，
-		// 便于管理员探测冷却/限流账号（#4598）。
-		authToken, err = s.grokTokenProvider.GetAccessTokenForManualTest(ctx, account)
-		if err != nil {
-			return s.sendErrorAndEnd(c, fmt.Sprintf("Failed to get Grok access token: %s", err.Error()))
-		}
 	case AccountTypeAPIKey:
 		authToken = strings.TrimSpace(account.GetCredential("api_key"))
 		if authToken == "" {
@@ -707,9 +612,7 @@ func (s *AccountTestService) testGrokAccountConnection(c *gin.Context, account *
 		return s.sendErrorAndEnd(c, "Failed to create Grok test payload")
 	}
 
-	if !agentIdentityTaskRecoveryWasTried(ctx) {
-		s.sendEvent(c, TestEvent{Type: "test_start", Model: testModelID})
-	}
+	s.sendEvent(c, TestEvent{Type: "test_start", Model: testModelID})
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, apiURL, bytes.NewReader(payloadBytes))
 	if err != nil {
@@ -822,29 +725,11 @@ func (s *AccountTestService) testOpenAIChatCompletionsConnection(
 // resulting capability state on the account.
 func (s *AccountTestService) testOpenAICompactConnection(c *gin.Context, account *Account, testModelID string) error {
 	ctx := c.Request.Context()
-	credentialAccount := account
-	if account.IsShadow() {
-		resolved, err := resolveCredentialAccount(ctx, s.accountRepo, account)
-		if err != nil {
-			return s.sendErrorAndEnd(c, "Failed to resolve account credentials")
-		}
-		credentialAccount = resolved
-	}
 
 	authToken := ""
 	apiURL := ""
-	isOAuth := false
 
 	switch {
-	case credentialAccount.IsOAuth():
-		isOAuth = true
-		if !credentialAccount.IsOpenAIAgentIdentity() {
-			authToken = credentialAccount.GetOpenAIAccessToken()
-		}
-		if authToken == "" && !credentialAccount.IsOpenAIAgentIdentity() {
-			return s.sendErrorAndEnd(c, "No access token available")
-		}
-		apiURL = chatgptCodexAPIURL + "/compact"
 	case account.Type == AccountTypeAPIKey:
 		authToken = account.GetOpenAIApiKey()
 		if authToken == "" {
@@ -874,9 +759,7 @@ func (s *AccountTestService) testOpenAICompactConnection(c *gin.Context, account
 	c.Writer.Flush()
 
 	payloadBytes, _ := json.Marshal(createOpenAICompactProbePayload(testModelID))
-	if !agentIdentityTaskRecoveryWasTried(ctx) {
-		s.sendEvent(c, TestEvent{Type: "test_start", Model: testModelID})
-	}
+	s.sendEvent(c, TestEvent{Type: "test_start", Model: testModelID})
 
 	req, err := http.NewRequestWithContext(ctx, "POST", apiURL, bytes.NewReader(payloadBytes))
 	if err != nil {
@@ -886,19 +769,7 @@ func (s *AccountTestService) testOpenAICompactConnection(c *gin.Context, account
 
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
-	if credentialAccount.IsOpenAIAgentIdentity() {
-		authHeaders, authErr := buildAgentIdentityAuthenticationHeaders(ctx, s.accountRepo, s.agentIdentityWS, &s.agentIdentityTaskMu, credentialAccount)
-		if authErr != nil {
-			return s.sendErrorAndEnd(c, "Failed to build Agent Identity authentication")
-		}
-		for key, values := range authHeaders {
-			for _, value := range values {
-				req.Header.Add(key, value)
-			}
-		}
-	} else {
-		req.Header.Set("Authorization", "Bearer "+authToken)
-	}
+	req.Header.Set("Authorization", "Bearer "+authToken)
 	// 对齐 Codex 0.144 HTTP：不再注入已废弃的 responses=experimental。
 	req.Header.Set("Originator", "codex_cli_rs")
 	req.Header.Set("User-Agent", codexCLIUserAgent)
@@ -906,11 +777,6 @@ func (s *AccountTestService) testOpenAICompactConnection(c *gin.Context, account
 	probeSessionID := compactProbeSessionID(account.ID)
 	req.Header.Set("Session_ID", probeSessionID)
 	req.Header.Set("Conversation_ID", probeSessionID)
-
-	if isOAuth {
-		req.Host = "chatgpt.com"
-		setOpenAIChatGPTAccountHeaders(req.Header, credentialAccount)
-	}
 
 	// 账号级请求头覆写：测试请求与真实转发保持一致的最终头
 	// OpenCode 官方主机：必须带 x-opencode-session（缺则 400 MissingSessionID），
@@ -935,15 +801,6 @@ func (s *AccountTestService) testOpenAICompactConnection(c *gin.Context, account
 	defer func() { _ = resp.Body.Close() }()
 
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
-	body = redactAgentIdentitySensitiveBodyForAccount(ctx, s.accountRepo, credentialAccount, body)
-	if !agentIdentityTaskRecoveryWasTried(ctx) && credentialAccount.IsOpenAIAgentIdentity() && isAgentIdentityTaskInvalidHTTPResponse(resp.StatusCode, body) {
-		expectedTaskID := credentialAccount.GetCredential("task_id")
-		if err := ensureAgentIdentityTaskForAccount(ctx, s.accountRepo, s.agentIdentityWS, &s.agentIdentityTaskMu, credentialAccount, expectedTaskID); err != nil {
-			return s.sendErrorAndEnd(c, fmt.Sprintf("Agent Identity task recovery failed: %s", err.Error()))
-		}
-		c.Request = c.Request.WithContext(markAgentIdentityTaskRecoveryTried(ctx))
-		return s.testOpenAICompactConnection(c, account, testModelID)
-	}
 
 	if s.accountRepo != nil {
 		updates := buildOpenAICompactProbeExtraUpdates(resp, body, nil, time.Now())
@@ -1291,20 +1148,10 @@ func (s *AccountTestService) processGeminiStream(c *gin.Context, body io.Reader)
 	}
 }
 
-// createOpenAITestPayload creates a test payload for OpenAI Responses API
-// createOpenAITestPayload keeps the trivial "hi" probe: the usage/quota probe relies on it
-// being cheap and answering inside its 15s budget.
-func createOpenAITestPayload(modelID string, isOAuth bool) map[string]any {
-	return createOpenAIResponsesPayload(modelID, isOAuth, "hi")
-}
-
 // createOpenAIDiagnosticPayload uses the reasoning probe so an account test also reveals
 // whether the upstream still reasons like the model it claims to be.
-func createOpenAIDiagnosticPayload(modelID string, isOAuth bool) map[string]any {
-	return createOpenAIResponsesPayload(modelID, isOAuth, reasoningProbePrompt)
-}
-
-func createOpenAIResponsesPayload(modelID string, isOAuth bool, prompt string) map[string]any {
+func createOpenAIDiagnosticPayload(modelID string) map[string]any {
+	prompt := reasoningProbePrompt
 	payload := map[string]any{
 		"model": modelID,
 		"input": []map[string]any{
@@ -1319,11 +1166,6 @@ func createOpenAIResponsesPayload(modelID string, isOAuth bool, prompt string) m
 			},
 		},
 		"stream": true,
-	}
-
-	// OAuth accounts using ChatGPT internal API require store: false
-	if isOAuth {
-		payload["store"] = false
 	}
 
 	// All accounts require instructions for Responses API
@@ -1754,130 +1596,6 @@ func (s *AccountTestService) testOpenAIImageAPIKey(c *gin.Context, ctx context.C
 				MimeType: "image/png",
 			})
 		}
-	}
-
-	s.sendEvent(c, TestEvent{Type: "test_complete", Success: true})
-	return nil
-}
-
-// testOpenAIImageOAuth tests OpenAI image generation using an OAuth account via Codex /responses API.
-func (s *AccountTestService) testOpenAIImageOAuth(c *gin.Context, ctx context.Context, account *Account, modelID, prompt string) error {
-	credentialAccount := account
-	if account.IsShadow() {
-		resolved, err := resolveCredentialAccount(ctx, s.accountRepo, account)
-		if err != nil {
-			return s.sendErrorAndEnd(c, "Failed to resolve account credentials")
-		}
-		credentialAccount = resolved
-	}
-	authToken := ""
-	if !credentialAccount.IsOpenAIAgentIdentity() {
-		authToken = credentialAccount.GetOpenAIAccessToken()
-	}
-	if authToken == "" && !credentialAccount.IsOpenAIAgentIdentity() {
-		return s.sendErrorAndEnd(c, "No access token available")
-	}
-
-	// Set SSE headers
-	c.Writer.Header().Set("Content-Type", "text/event-stream")
-	c.Writer.Header().Set("Cache-Control", "no-cache")
-	c.Writer.Header().Set("Connection", "keep-alive")
-	c.Writer.Header().Set("X-Accel-Buffering", "no")
-	c.Writer.Flush()
-
-	s.sendEvent(c, TestEvent{Type: "test_start", Model: modelID})
-	s.sendEvent(c, TestEvent{Type: "content", Text: "Calling Codex /responses image tool...\n"})
-
-	parsed := &OpenAIImagesRequest{
-		Endpoint: openAIImagesGenerationsEndpoint,
-		Model:    strings.TrimSpace(modelID),
-		Prompt:   prompt,
-	}
-	applyOpenAIImagesDefaults(parsed)
-
-	responsesBody, err := buildOpenAIImagesResponsesRequest(parsed, parsed.Model)
-	if err != nil {
-		return s.sendErrorAndEnd(c, fmt.Sprintf("Failed to build image request: %s", err.Error()))
-	}
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, chatgptCodexAPIURL, bytes.NewReader(responsesBody))
-	if err != nil {
-		return s.sendErrorAndEnd(c, "Failed to create request")
-	}
-	req = req.WithContext(WithHTTPUpstreamProfile(req.Context(), HTTPUpstreamProfileOpenAI))
-	req.Host = "chatgpt.com"
-	if credentialAccount.IsOpenAIAgentIdentity() {
-		authHeaders, authErr := buildAgentIdentityAuthenticationHeaders(ctx, s.accountRepo, s.agentIdentityWS, &s.agentIdentityTaskMu, credentialAccount)
-		if authErr != nil {
-			return s.sendErrorAndEnd(c, "Failed to build Agent Identity authentication")
-		}
-		for key, values := range authHeaders {
-			for _, value := range values {
-				req.Header.Add(key, value)
-			}
-		}
-	} else {
-		req.Header.Set("Authorization", "Bearer "+authToken)
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "text/event-stream")
-	// 对齐 Codex 0.144 HTTP：不再注入已废弃的 responses=experimental。
-	req.Header.Set("originator", "opencode")
-	if customUA := strings.TrimSpace(credentialAccount.GetOpenAIUserAgent()); customUA != "" {
-		req.Header.Set("User-Agent", customUA)
-	} else {
-		req.Header.Set("User-Agent", codexCLIUserAgent)
-	}
-	setOpenAIChatGPTAccountHeaders(req.Header, credentialAccount)
-	// 与真实转发一致：originator 与最终 User-Agent 首段配套（原 opencode 与 Codex UA 错配会 404，issue #3901）。
-
-	proxyURL := ""
-	if account.ProxyID != nil && account.Proxy != nil {
-		proxyURL = account.Proxy.URL()
-	}
-	resp, err := s.httpUpstream.Do(req, proxyURL, account.ID, account.Concurrency)
-	if err != nil {
-		return s.sendErrorAndEnd(c, fmt.Sprintf("Responses API request failed: %s", err.Error()))
-	}
-	defer func() {
-		if resp != nil && resp.Body != nil {
-			_ = resp.Body.Close()
-		}
-	}()
-	if resp.StatusCode >= 400 {
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
-		body = redactAgentIdentitySensitiveBodyForAccount(ctx, s.accountRepo, credentialAccount, body)
-		message := strings.TrimSpace(extractUpstreamErrorMessage(body))
-		if message == "" {
-			message = fmt.Sprintf("Responses API returned %d", resp.StatusCode)
-		}
-		return s.sendErrorAndEnd(c, message)
-	}
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return s.sendErrorAndEnd(c, fmt.Sprintf("Failed to read image response: %s", err.Error()))
-	}
-	body = redactAgentIdentitySensitiveBodyForAccount(ctx, s.accountRepo, credentialAccount, body)
-
-	results, _, _, _, _, err := collectOpenAIImagesFromResponsesBody(body)
-	if err != nil {
-		return s.sendErrorAndEnd(c, fmt.Sprintf("Failed to parse image response: %s", err.Error()))
-	}
-	if len(results) == 0 {
-		return s.sendErrorAndEnd(c, "No images returned from responses API")
-	}
-
-	for _, item := range results {
-		if item.RevisedPrompt != "" {
-			s.sendEvent(c, TestEvent{Type: "content", Text: item.RevisedPrompt})
-		}
-		mimeType := openAIImageOutputMIMEType(item.OutputFormat)
-		s.sendEvent(c, TestEvent{
-			Type:     "image",
-			ImageURL: "data:" + mimeType + ";base64," + item.Result,
-			MimeType: mimeType,
-		})
 	}
 
 	s.sendEvent(c, TestEvent{Type: "test_complete", Success: true})

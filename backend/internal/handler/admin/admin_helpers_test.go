@@ -240,7 +240,7 @@ func TestOpenAIFastPolicySettingsFromDTO_NormalizesServiceTier(t *testing.T) {
 		in := &dto.OpenAIFastPolicySettings{
 			Rules: []dto.OpenAIFastPolicyRule{
 				{ServiceTier: "priority", Action: "filter", Scope: "all"},
-				{ServiceTier: "flex", Action: "block", Scope: "oauth"},
+				{ServiceTier: "flex", Action: "block", Scope: "apikey"},
 				{ServiceTier: "all", Action: "pass", Scope: "apikey"},
 			},
 		}

@@ -63,7 +63,7 @@ func (s *OpenAIGatewayService) forwardOpenAIMessagesParse(ex *pipeline.Exchange)
 	}
 	compatContinuationDisabled := st.compatContinuationEnabled &&
 		s.isOpenAICompatSessionContinuationDisabled(ctx, c, account, st.promptCacheKey)
-	if st.compatReplayGuardEnabled && account.Type != AccountTypeOAuth && st.previousResponseID == "" && !compatContinuationDisabled {
+	if st.compatReplayGuardEnabled && st.previousResponseID == "" && !compatContinuationDisabled {
 		compatReplayTrimmed = applyAnthropicCompatFullReplayGuard(&anthropicReq)
 	}
 
@@ -81,7 +81,7 @@ func (s *OpenAIGatewayService) forwardOpenAIMessagesParse(ex *pipeline.Exchange)
 		responsesReq.PreviousResponseID = st.previousResponseID
 		trimAnthropicCompatResponsesInputToLatestTurn(responsesReq)
 	}
-	if st.compatReplayGuardEnabled && account.Type != AccountTypeOAuth {
+	if st.compatReplayGuardEnabled {
 		appendOpenAICompatClaudeCodeTodoGuard(responsesReq)
 	}
 	st.responsesReq = responsesReq
@@ -109,11 +109,8 @@ func (s *OpenAIGatewayService) forwardOpenAIMessagesParse(ex *pipeline.Exchange)
 	if st.previousResponseID != "" {
 		logFields = append(logFields,
 			zap.Bool("compat_previous_response_id_attached", true),
-			zap.String("compat_previous_response_id", truncateOpenAIWSLogValue(st.previousResponseID, openAIWSIDValueMaxLen)),
+			zap.Bool("has_previous_response_id", st.previousResponseID != ""),
 		)
-	}
-	if st.compatTurnState != "" {
-		logFields = append(logFields, zap.Bool("compat_turn_state_attached", true))
 	}
 	logger.L().Debug("openai messages: model mapping applied", logFields...)
 
@@ -137,58 +134,6 @@ func (s *OpenAIGatewayService) forwardOpenAIMessagesRewrite(ex *pipeline.Exchang
 	account := ex.Account
 	c := st.c
 	ctx := ex.Ctx
-
-	if account.Type == AccountTypeOAuth && account.Platform != PlatformGrok {
-		var reqBody map[string]any
-		if err := json.Unmarshal(st.responsesBody, &reqBody); err != nil {
-			return fmt.Errorf("unmarshal for codex transform: %w", err)
-		}
-		codexResult := applyCodexOAuthTransformWithOptions(reqBody, codexOAuthTransformOptions{
-			SkipDefaultInstructions: true,
-			PreserveToolCallIDs:     true,
-		})
-		forcedTemplateText := ""
-		if s.cfg != nil {
-			forcedTemplateText = s.cfg.Gateway.ForcedCodexInstructionsTemplate
-		}
-		templateUpstreamModel := st.upstreamModel
-		if codexResult.NormalizedModel != "" {
-			templateUpstreamModel = codexResult.NormalizedModel
-		}
-		existingInstructions, _ := reqBody["instructions"].(string)
-		if strings.TrimSpace(existingInstructions) == "" {
-			existingInstructions = extractPromptLikeInstructionsFromInput(reqBody)
-		}
-		if _, err := applyForcedCodexInstructionsTemplate(reqBody, forcedTemplateText, forcedCodexInstructionsTemplateData{
-			ExistingInstructions: strings.TrimSpace(existingInstructions),
-			OriginalModel:        st.originalModel,
-			NormalizedModel:      st.normalizedModel,
-			BillingModel:         st.billingModel,
-			UpstreamModel:        templateUpstreamModel,
-		}); err != nil {
-			return err
-		}
-		ensureCodexOAuthInstructionsField(reqBody)
-		if shouldAutoInjectPromptCacheKeyForCompat(st.upstreamModel) {
-			appendOpenAICompatClaudeCodeTodoGuardToRequestBody(reqBody)
-		}
-		if codexResult.NormalizedModel != "" {
-			st.upstreamModel = codexResult.NormalizedModel
-		}
-		if codexResult.PromptCacheKey != "" {
-			st.promptCacheKey = codexResult.PromptCacheKey
-		}
-		delete(reqBody, "prompt_cache_key")
-		if shouldAutoInjectPromptCacheKeyForCompat(st.upstreamModel) {
-			st.compatTurnState = s.getOpenAICompatSessionTurnState(ctx, c, account, st.promptCacheKey)
-		}
-		st.isStream = true
-		remarshaled, err := json.Marshal(reqBody)
-		if err != nil {
-			return fmt.Errorf("remarshal after codex transform: %w", err)
-		}
-		st.responsesBody = remarshaled
-	}
 
 	if account.Type == AccountTypeAPIKey {
 		if trimmedKey := strings.TrimSpace(st.promptCacheKey); trimmedKey != "" {
@@ -223,7 +168,7 @@ func (s *OpenAIGatewayService) forwardOpenAIMessagesRewrite(ex *pipeline.Exchang
 		if patchErr != nil {
 			return patchErr
 		}
-		st.responsesBody, patchErr = applyGrokResponsesCacheIdentity(patchedBody, st.responsesBody, st.grokCacheIdentity, account.IsGrokOAuth())
+		st.responsesBody, patchErr = applyGrokResponsesCacheIdentity(patchedBody, st.grokCacheIdentity)
 		if patchErr != nil {
 			return fmt.Errorf("apply grok prompt cache identity: %w", patchErr)
 		}
@@ -247,9 +192,6 @@ func (s *OpenAIGatewayService) forwardOpenAIMessagesTransport(ex *pipeline.Excha
 		return fmt.Errorf("get access token: %w", err)
 	}
 
-	if account.Type == AccountTypeOAuth && account.Platform != PlatformGrok {
-		setOpenAICompatMessagesBridgeContext(c, true)
-	}
 	upstreamCtx, releaseUpstreamCtx := detachUpstreamContext(ctx)
 	var upstreamReq *http.Request
 	if account.Platform == PlatformGrok {
@@ -269,12 +211,6 @@ func (s *OpenAIGatewayService) forwardOpenAIMessagesTransport(ex *pipeline.Excha
 			upstreamReq.Header.Set("conversation_id", isolatedSessionID)
 		}
 	}
-	if account.Type == AccountTypeOAuth && st.promptCacheKey != "" && strings.TrimSpace(c.GetHeader("conversation_id")) == "" {
-		upstreamReq.Header.Del("conversation_id")
-	}
-	if st.compatTurnState != "" && upstreamReq.Header.Get("x-codex-turn-state") == "" {
-		upstreamReq.Header.Set("x-codex-turn-state", st.compatTurnState)
-	}
 
 	proxyURL := ""
 	if account.Proxy != nil {
@@ -288,16 +224,6 @@ func (s *OpenAIGatewayService) forwardOpenAIMessagesTransport(ex *pipeline.Excha
 
 	if resp.StatusCode >= 400 {
 		respBody, upstreamMsg := s.readOpenAIUpstreamError(resp)
-		if !agentIdentityTaskRecoveryWasTried(ctx) && s.isAgentIdentityAccount(ctx, account) && isAgentIdentityTaskInvalidHTTPResponse(resp.StatusCode, respBody) {
-			expectedTaskID := account.GetCredential("task_id")
-			if err := s.recoverAgentIdentityTask(ctx, account, expectedTaskID); err != nil {
-				return fmt.Errorf("agent identity task recovery failed: %w", err)
-			}
-			result, recErr := s.ForwardAsAnthropic(markAgentIdentityTaskRecoveryTried(ctx), c, account, st.body, st.promptCacheKey, st.defaultMappedModel)
-			st.result = result
-			st.skipRemaining = true
-			return recErr
-		}
 		if account.Platform == PlatformGrok {
 			s.updateGrokUsageSnapshot(ctx, account, xai.ParseQuotaHeaders(resp.Header, resp.StatusCode))
 			s.handleGrokAccountUpstreamError(ctx, account, resp.StatusCode, resp.Header, respBody)
@@ -311,7 +237,7 @@ func (s *OpenAIGatewayService) forwardOpenAIMessagesTransport(ex *pipeline.Excha
 			}
 			logger.L().Info("openai messages: previous_response_id unavailable, retrying without continuation",
 				zap.Int64("account_id", account.ID),
-				zap.String("previous_response_id", truncateOpenAIWSLogValue(st.previousResponseID, openAIWSIDValueMaxLen)),
+				zap.Bool("has_previous_response_id", st.previousResponseID != ""),
 				zap.String("upstream_model", st.upstreamModel),
 			)
 			result, retryErr := s.ForwardAsAnthropic(ctx, c, account, st.body, st.promptCacheKey, st.defaultMappedModel)
@@ -328,11 +254,6 @@ func (s *OpenAIGatewayService) forwardOpenAIMessagesTransport(ex *pipeline.Excha
 		return handleErr
 	}
 
-	if account.Type == AccountTypeOAuth && st.promptCacheKey != "" {
-		if turnState := strings.TrimSpace(resp.Header.Get("x-codex-turn-state")); turnState != "" {
-			s.bindOpenAICompatSessionTurnState(ctx, c, account, st.promptCacheKey, turnState)
-		}
-	}
 	return nil
 }
 
@@ -378,13 +299,6 @@ func (s *OpenAIGatewayService) forwardOpenAIMessagesRelay(ex *pipeline.Exchange)
 		}
 	}
 
-	if handleErr == nil && account.Type == AccountTypeOAuth && !account.IsShadow() {
-		if account.Platform == PlatformGrok {
-			s.updateGrokUsageSnapshot(ctx, account, xai.ParseQuotaHeaders(st.resp.Header, st.resp.StatusCode))
-		} else if snapshot := ParseCodexRateLimitHeaders(st.resp.Header); snapshot != nil {
-			s.updateCodexUsageSnapshot(ctx, account.ID, snapshot)
-		}
-	}
 	if handleErr == nil && st.resp != nil && account.Platform == PlatformOpenAI {
 		s.dumpOpenAICapacityABHTTP(st.c, account, st.resp, "http_messages", firstNonEmpty(st.originalModel, st.billingModel, st.upstreamModel), "", nil, true)
 	}

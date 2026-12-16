@@ -34,8 +34,8 @@ func (r *countingPrefetchAccountRepo) GetByIDs(ctx context.Context, ids []int64)
 }
 
 func TestPrefetchOpenAIAccountsForRequest_GetByIDsOnceAndRecheckUsesMap(t *testing.T) {
-	acc1 := &Account{ID: 50001, Platform: PlatformOpenAI, Type: AccountTypeOAuth, Status: StatusActive, Schedulable: true, Concurrency: 1, Priority: 0}
-	acc2 := &Account{ID: 50002, Platform: PlatformOpenAI, Type: AccountTypeOAuth, Status: StatusActive, Schedulable: true, Concurrency: 1, Priority: 5}
+	acc1 := &Account{ID: 50001, Platform: PlatformOpenAI, Type: AccountTypeAPIKey, Status: StatusActive, Schedulable: true, Concurrency: 1, Priority: 0}
+	acc2 := &Account{ID: 50002, Platform: PlatformOpenAI, Type: AccountTypeAPIKey, Status: StatusActive, Schedulable: true, Concurrency: 1, Priority: 5}
 	repo := &countingPrefetchAccountRepo{}
 	repo.accounts = []Account{*acc1, *acc2}
 	snapshotService := &SchedulerSnapshotService{cache: &openAISnapshotCacheStub{snapshotAccounts: []*Account{acc1, acc2}, accountsByID: map[int64]*Account{50001: acc1, 50002: acc2}}}
@@ -57,10 +57,10 @@ func TestPrefetchOpenAIAccountsForRequest_GetByIDsOnceAndRecheckUsesMap(t *testi
 	require.Equal(t, int64(0), repo.getByIDCalls.Load(), "recheck 命中预取 map,不应再裸 GetByID")
 }
 
-func TestPrefetchOpenAIAccountsForRequest_ShadowParentIncluded(t *testing.T) {
+func TestPrefetchOpenAIAccountsForRequest_RejectsRetiredShadow(t *testing.T) {
 	parentID := int64(60001)
 	shadow := &Account{ID: 60002, Platform: PlatformOpenAI, Type: AccountTypeAPIKey, Status: StatusActive, Schedulable: true, Concurrency: 1, Priority: 0, ParentAccountID: &parentID}
-	parent := &Account{ID: parentID, Platform: PlatformOpenAI, Type: AccountTypeOAuth, Status: StatusActive, Schedulable: true, Concurrency: 1, Priority: 0}
+	parent := &Account{ID: parentID, Platform: PlatformOpenAI, Type: AccountTypeAPIKey, Status: StatusActive, Schedulable: true, Concurrency: 1, Priority: 0}
 	repo := &countingPrefetchAccountRepo{}
 	repo.accounts = []Account{*shadow, *parent}
 	snapshotService := &SchedulerSnapshotService{cache: &openAISnapshotCacheStub{snapshotAccounts: []*Account{shadow, parent}, accountsByID: map[int64]*Account{60002: shadow, parentID: parent}}}
@@ -70,19 +70,16 @@ func TestPrefetchOpenAIAccountsForRequest_ShadowParentIncluded(t *testing.T) {
 		schedulerSnapshot: snapshotService,
 	}
 
-	// 候选只有 shadow;预取应同时拉取母账号 parent
 	ctx := svc.prefetchOpenAIAccountsForRequest(context.Background(), []*Account{shadow})
 	require.Equal(t, int64(1), repo.getByIDsCalls.Load())
 
-	// recheck shadow 时 parentHealthyForShadow 应查预取 map,不触发母账号裸 GetByID
 	latest := svc.recheckSelectedOpenAIAccountFromDB(ctx, shadow, PlatformOpenAI, "gpt-5.1", false, OpenAIEndpointCapabilityChatCompletions)
-	require.NotNil(t, latest)
-	require.Equal(t, int64(60002), latest.ID)
-	require.Equal(t, int64(0), repo.getByIDCalls.Load(), "母账号解析应命中预取 map")
+	require.Nil(t, latest)
+	require.Zero(t, repo.getByIDCalls.Load())
 }
 
 func TestPrefetchOpenAIAccountsForRequest_GetByIDsErrorFallsBack(t *testing.T) {
-	acc1 := &Account{ID: 70001, Platform: PlatformOpenAI, Type: AccountTypeOAuth, Status: StatusActive, Schedulable: true, Concurrency: 1, Priority: 0}
+	acc1 := &Account{ID: 70001, Platform: PlatformOpenAI, Type: AccountTypeAPIKey, Status: StatusActive, Schedulable: true, Concurrency: 1, Priority: 0}
 	repo := &countingPrefetchAccountRepo{getByIDsErr: errors.New("db down")}
 	repo.accounts = []Account{*acc1}
 	snapshotService := &SchedulerSnapshotService{cache: &openAISnapshotCacheStub{snapshotAccounts: []*Account{acc1}, accountsByID: map[int64]*Account{70001: acc1}}}
@@ -101,7 +98,7 @@ func TestPrefetchOpenAIAccountsForRequest_GetByIDsErrorFallsBack(t *testing.T) {
 }
 
 func TestPrefetchOpenAIAccountsForRequest_NoSnapshotSkips(t *testing.T) {
-	acc1 := &Account{ID: 80001, Platform: PlatformOpenAI, Type: AccountTypeOAuth, Status: StatusActive, Schedulable: true, Concurrency: 1, Priority: 0}
+	acc1 := &Account{ID: 80001, Platform: PlatformOpenAI, Type: AccountTypeAPIKey, Status: StatusActive, Schedulable: true, Concurrency: 1, Priority: 0}
 	repo := &countingPrefetchAccountRepo{}
 	repo.accounts = []Account{*acc1}
 	// schedulerSnapshot == nil:预取跳过,recheck 走无 DB 分支

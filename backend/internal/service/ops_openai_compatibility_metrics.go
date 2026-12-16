@@ -24,8 +24,8 @@ func (s *OpsService) GetOpenAICompatibilityFallbackMetrics() *OpsOpenAICompatibi
 		readOldFallbackEnabled = s.openAIGatewayService.openAISessionHashReadOldFallbackEnabled()
 		dualWriteOldEnabled = s.openAIGatewayService.openAISessionHashDualWriteOldEnabled()
 	case s != nil && s.cfg != nil:
-		readOldFallbackEnabled = s.cfg.Gateway.OpenAIWS.SessionHashReadOldFallback
-		dualWriteOldEnabled = s.cfg.Gateway.OpenAIWS.SessionHashDualWriteOld
+		readOldFallbackEnabled = s.cfg.Gateway.OpenAIScheduler.SessionHashReadOldFallback
+		dualWriteOldEnabled = s.cfg.Gateway.OpenAIScheduler.SessionHashDualWriteOld
 	}
 
 	return &OpsOpenAICompatibilityFallbackMetrics{

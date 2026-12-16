@@ -62,7 +62,7 @@ func TestAdminService_ClearAccountError_AlsoClearsRecoverableRuntimeState(t *tes
 		account: &Account{
 			ID:                      31,
 			Platform:                PlatformOpenAI,
-			Type:                    AccountTypeOAuth,
+			Type:                    AccountTypeAPIKey,
 			Status:                  StatusError,
 			ErrorMessage:            "refresh failed",
 			RateLimitResetAt:        &resetAt,

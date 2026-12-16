@@ -6,29 +6,33 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestAccountIsSchedulableForModel_RejectsRetiredAnthropicOAuthSupply(t *testing.T) {
-	tests := []struct {
-		name     string
-		platform string
-		typ      string
-		want     bool
-	}{
-		{name: "anthropic oauth", platform: PlatformAnthropic, typ: AccountTypeOAuth, want: false},
-		{name: "anthropic setup token", platform: PlatformAnthropic, typ: AccountTypeSetupToken, want: false},
-		{name: "anthropic api key remains schedulable", platform: PlatformAnthropic, typ: AccountTypeAPIKey, want: true},
-		{name: "antigravity setup token remains schedulable", platform: PlatformAntigravity, typ: AccountTypeSetupToken, want: true},
-		{name: "openai oauth remains schedulable", platform: PlatformOpenAI, typ: AccountTypeOAuth, want: true},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			account := &Account{
-				Platform:    tt.platform,
-				Type:        tt.typ,
-				Status:      StatusActive,
-				Schedulable: true,
+func TestAccountIsSchedulableForModel_RejectsRetiredSupply(t *testing.T) {
+	for _, platform := range []string{PlatformAnthropic, PlatformGemini, PlatformAntigravity, PlatformOpenAI, PlatformGrok, PlatformKimi} {
+		t.Run(platform, func(t *testing.T) {
+			account := &Account{Platform: platform, Status: StatusActive, Schedulable: true}
+			for _, typ := range []string{AccountTypeOAuth, AccountTypeSetupToken, " OAuth ", "SETUP-TOKEN", RetiredAccountTypeBedrock, AccountTypeServiceAccount} {
+				account.Type = typ
+				require.Error(t, account.RetiredSupplyError(), typ)
+				require.False(t, account.IsSchedulable(), typ)
+				require.False(t, account.IsSchedulableForModel("model"), typ)
+				require.False(t, account.SupportsOpenAIImageCapability(OpenAIImagesCapabilityBasic), typ)
+				require.False(t, account.SupportsOpenAIEndpointCapability(OpenAIEndpointCapabilityAlphaSearch), typ)
 			}
-			require.Equal(t, tt.want, account.IsSchedulableForModel("model"))
+			for _, typ := range []string{AccountTypeAPIKey, AccountTypeUpstream} {
+				account.Type = typ
+				require.NoError(t, account.RetiredSupplyError())
+				require.True(t, account.IsSchedulableForModel("model"), typ)
+			}
 		})
 	}
+}
+
+func TestHistoricalShadowDoesNotInheritAPIKeyCapabilities(t *testing.T) {
+	parentID := int64(42)
+	account := &Account{Platform: PlatformOpenAI, Type: AccountTypeAPIKey, Status: StatusActive, Schedulable: true}
+	require.True(t, account.SupportsOpenAIImageCapability(OpenAIImagesCapabilityNative))
+	account.ParentAccountID = &parentID
+	require.False(t, account.IsSchedulable())
+	require.False(t, account.SupportsOpenAIImageCapability(OpenAIImagesCapabilityNative))
+	require.False(t, account.SupportsOpenAIEndpointCapability(OpenAIEndpointCapabilityChatCompletions))
 }

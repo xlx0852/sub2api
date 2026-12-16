@@ -45,7 +45,7 @@ func newOpenAI403TestHarness(t *testing.T, accountID int64, counts ...int64) *op
 		repo:    repo,
 		counter: counter,
 		blocker: blocker,
-		account: &Account{ID: accountID, Platform: PlatformOpenAI, Type: AccountTypeOAuth},
+		account: &Account{ID: accountID, Platform: PlatformOpenAI, Type: AccountTypeAPIKey},
 	}
 }
 

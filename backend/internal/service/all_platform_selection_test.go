@@ -34,7 +34,7 @@ func TestAllPlatformsUsePriorityLoadSelection(t *testing.T) {
 			if platform == PlatformOpenAI || platform == PlatformGrok || platform == PlatformKimi {
 				svc := &OpenAIGatewayService{accountRepo: repo, cfg: &config.Config{}, cache: &schedulerTestGatewayCache{sessionBindings: map[string]int64{}}, concurrencyService: NewConcurrencyService(cc), rateLimitService: newOpenAIAdvancedSchedulerRateLimitService("false")}
 				// No opt-in, including when the historical advanced toggle is false.
-				sel, _, err = svc.SelectAccountWithSchedulerForCapability(ctx, nil, "", "new", model, nil, OpenAIUpstreamTransportAny, "", false, false, platform)
+				sel, _, err = svc.SelectAccountWithSchedulerForCapability(ctx, nil, "", "new", model, nil, "", false, false, platform)
 			} else {
 				svc := &GatewayService{accountRepo: repo, cfg: &config.Config{}, concurrencyService: NewConcurrencyService(cc)}
 				ctx = context.WithValue(ctx, ctxkey.ForcePlatform, platform)

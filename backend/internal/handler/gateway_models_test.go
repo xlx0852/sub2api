@@ -323,7 +323,7 @@ func TestGatewayModels_CustomModelsListKeepsConcreteModelAllowedByWildcardMappin
 	require.Equal(t, []string{"claude-sonnet-4-6"}, modelIDsForTest(got.Data))
 }
 
-func TestGatewayModels_AnthropicCustomModelsListIncludesOAuthClaudeAndMappedDeepSeek(t *testing.T) {
+func TestGatewayModels_AnthropicCustomModelsListIncludesDefaultClaudeAndMappedDeepSeek(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
 	groupID := int64(28)
@@ -334,7 +334,7 @@ func TestGatewayModels_AnthropicCustomModelsListIncludesOAuthClaudeAndMappedDeep
 					{
 						ID:       1,
 						Platform: service.PlatformAnthropic,
-						Type:     service.AccountTypeOAuth,
+						Type:     service.AccountTypeAPIKey,
 					},
 					{
 						ID:       2,
@@ -385,7 +385,7 @@ func TestGatewayModels_AnthropicCustomModelsListDisabledKeepsMappedModelList(t *
 					{
 						ID:       1,
 						Platform: service.PlatformAnthropic,
-						Type:     service.AccountTypeOAuth,
+						Type:     service.AccountTypeAPIKey,
 					},
 					{
 						ID:       2,
@@ -436,7 +436,7 @@ func TestGatewayModels_AnthropicCustomModelsListExcludesRemovedAntigravityClaude
 					{
 						ID:       1,
 						Platform: service.PlatformAnthropic,
-						Type:     service.AccountTypeOAuth,
+						Type:     service.AccountTypeAPIKey,
 					},
 				},
 			},

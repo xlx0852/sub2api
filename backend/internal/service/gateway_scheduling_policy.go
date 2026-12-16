@@ -14,17 +14,12 @@ type gatewayModelCapabilityPolicy struct {
 	service *GatewayService
 }
 
-type gatewayPrivacyPolicy struct {
-	group *Group
-}
-
 type gatewayUpstreamChannelPolicy struct {
 	service *GatewayService
 	enabled bool
 }
 
 type gatewayCandidatePolicyOptions struct {
-	group                *Group
 	includeGroup         bool
 	checkUpstreamChannel bool
 }
@@ -46,14 +41,6 @@ func (p gatewayModelCapabilityPolicy) Name() string {
 func (p gatewayModelCapabilityPolicy) Allows(ctx context.Context, account *Account, req scheduling.Request) bool {
 	return p.service != nil && account != nil &&
 		(req.RequestedModel == "" || p.service.isModelSupportedByAccountWithContext(ctx, account, req.RequestedModel))
-}
-
-func (p gatewayPrivacyPolicy) Name() string {
-	return "privacy"
-}
-
-func (p gatewayPrivacyPolicy) Allows(_ context.Context, account *Account, _ scheduling.Request) bool {
-	return account != nil && (p.group == nil || !p.group.RequirePrivacySet || account.IsPrivacySet())
 }
 
 func (p gatewayUpstreamChannelPolicy) Name() string {
@@ -96,9 +83,6 @@ func (s *GatewayService) gatewayCandidatePoliciesFor(options gatewayCandidatePol
 	}
 	if options.includeGroup {
 		policies = append(policies, scheduling.GroupMembershipPolicy)
-	}
-	if options.group != nil && options.group.RequirePrivacySet {
-		policies = append(policies, gatewayPrivacyPolicy{group: options.group})
 	}
 	return append(policies,
 		gatewayPlatformPolicy,

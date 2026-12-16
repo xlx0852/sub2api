@@ -145,7 +145,7 @@ func TestApplyOpenAIResponsesLiteForUpstream(t *testing.T) {
 		require.False(t, demoted)
 		require.False(t, isOpenAIResponsesLiteDemoted(c))
 		require.True(t, gjson.GetBytes(out, `input.#(type=="additional_tools")`).Exists())
-		require.True(t, isOpenAIResponsesLiteWebSocketPayload(out))
+		require.True(t, isOpenAIResponsesLitePayload(out))
 	})
 
 	t.Run("external bridge force demotes lite even for astra", func(t *testing.T) {

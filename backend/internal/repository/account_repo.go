@@ -88,6 +88,10 @@ func (r *accountRepository) Create(ctx context.Context, account *domain.Account)
 		return domain.ErrAccountNilInput
 	}
 
+	if err := account.RetiredSupplyError(); err != nil {
+		return err
+	}
+
 	builder := r.client.Account.Create().
 		SetName(account.Name).
 		SetNillableNotes(account.Notes).
@@ -270,75 +274,11 @@ func (r *accountRepository) ExistsByID(ctx context.Context, id int64) (bool, err
 	return exists, nil
 }
 
-func (r *accountRepository) GetByCRSAccountID(ctx context.Context, crsAccountID string) (*domain.Account, error) {
-	if crsAccountID == "" {
-		return nil, nil
-	}
-
-	// 使用 sqljson.ValueEQ 生成 JSON 路径过滤，避免手写 SQL 片段导致语法兼容问题。
-	// 排除 spark 影子账号(parent_account_id 非空):影子不持凭据,绝不能被 CRS 当作普通账号
-	// 更新而覆盖 type/credentials/proxy。即便影子 Extra 被误写入 crs_account_id 也不会命中
-	// (外审第7轮 P1)。
-	m, err := r.client.Account.Query().
-		Where(dbaccount.ParentAccountIDIsNil()).
-		Where(func(s *entsql.Selector) {
-			s.Where(sqljson.ValueEQ(dbaccount.FieldExtra, crsAccountID, sqljson.Path("crs_account_id")))
-		}).
-		WithProxy().
-		Only(ctx)
-	if err != nil {
-		if dbent.IsNotFound(err) {
-			return nil, nil
-		}
-		return nil, err
-	}
-
-	accounts, err := r.accountsToService(ctx, []*dbent.Account{m})
-	if err != nil {
-		return nil, err
-	}
-	if len(accounts) == 0 {
-		return nil, nil
-	}
-	return &accounts[0], nil
-}
-
-func (r *accountRepository) ListCRSAccountIDs(ctx context.Context) (map[string]int64, error) {
-	// parent_account_id IS NULL 排除 spark 影子账号:影子不是 CRS 账号,绝不能进 CRS 同步映射
-	// (否则会被当普通账号更新而覆盖 type/credentials/proxy)(外审第7轮 P1)。
-	rows, err := r.sql.QueryContext(ctx, `
-		SELECT id, extra->>'crs_account_id'
-		FROM accounts
-		WHERE deleted_at IS NULL
-			AND parent_account_id IS NULL
-			AND extra->>'crs_account_id' IS NOT NULL
-			AND extra->>'crs_account_id' != ''
-	`)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = rows.Close() }()
-
-	result := make(map[string]int64)
-	for rows.Next() {
-		var id int64
-		var crsID string
-		if err := rows.Scan(&id, &crsID); err != nil {
-			return nil, err
-		}
-		result[crsID] = id
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return result, nil
-}
-
 func (r *accountRepository) Update(ctx context.Context, account *domain.Account) error {
 	if account == nil {
 		return nil
 	}
-	if err := retiredSupplyWriteError(account.Platform, account.Type); err != nil && (account.Status == domain.StatusActive || account.Schedulable) {
+	if err := account.RetiredSupplyError(); err != nil && (account.Status == domain.StatusActive || account.Schedulable) {
 		return err
 	}
 	schedulable := account.Schedulable
@@ -574,7 +514,7 @@ func (r *accountRepository) HardDelete(ctx context.Context, id int64) error {
 }
 
 func (r *accountRepository) List(ctx context.Context, params pagination.PaginationParams) ([]domain.Account, *pagination.PaginationResult, error) {
-	return r.ListWithFilters(ctx, params, "", "", "", "", 0, "")
+	return r.ListWithFilters(ctx, params, "", "", "", "", 0)
 }
 
 func accountListNeedsSoftDeleteSkip(status string) bool {
@@ -586,7 +526,7 @@ func accountListNeedsSoftDeleteSkip(status string) bool {
 	}
 }
 
-func (r *accountRepository) accountListFilteredQuery(platform, accountType, status, search string, groupID int64, privacyMode string) *dbent.AccountQuery {
+func (r *accountRepository) accountListFilteredQuery(platform, accountType, status, search string, groupID int64) *dbent.AccountQuery {
 	q := r.client.Account.Query()
 
 	if platform != "" {
@@ -601,6 +541,7 @@ func (r *accountRepository) accountListFilteredQuery(platform, accountType, stat
 		case domain.StatusActive:
 			q = q.Where(
 				dbaccount.StatusEQ(status),
+				availableSupplyPredicate,
 				dbaccount.SchedulableEQ(true),
 				dbaccount.Or(
 					dbaccount.RateLimitResetAtIsNil(),
@@ -640,7 +581,7 @@ func (r *accountRepository) accountListFilteredQuery(platform, accountType, stat
 		case "unschedulable":
 			q = q.Where(
 				dbaccount.StatusEQ(domain.StatusActive),
-				dbaccount.SchedulableEQ(false),
+				dbaccount.Or(dbaccount.SchedulableEQ(false), dbaccount.Not(availableSupplyPredicate)),
 				dbaccount.Or(
 					dbaccount.RateLimitResetAtIsNil(),
 					dbaccount.RateLimitResetAtLTE(time.Now()),
@@ -672,26 +613,12 @@ func (r *accountRepository) accountListFilteredQuery(platform, accountType, stat
 	} else if groupID > 0 {
 		q = q.Where(dbaccount.HasAccountGroupsWith(dbaccountgroup.GroupIDEQ(groupID)))
 	}
-	if privacyMode != "" {
-		q = q.Where(dbpredicate.Account(func(s *entsql.Selector) {
-			path := sqljson.Path("privacy_mode")
-			switch privacyMode {
-			case domain.AccountPrivacyModeUnsetFilter:
-				s.Where(entsql.Or(
-					entsql.Not(sqljson.HasKey(dbaccount.FieldExtra, path)),
-					sqljson.ValueEQ(dbaccount.FieldExtra, "", path),
-				))
-			default:
-				s.Where(sqljson.ValueEQ(dbaccount.FieldExtra, privacyMode, path))
-			}
-		}))
-	}
 
 	return q
 }
 
-func (r *accountRepository) ListWithFilters(ctx context.Context, params pagination.PaginationParams, platform, accountType, status, search string, groupID int64, privacyMode string) ([]domain.Account, *pagination.PaginationResult, error) {
-	q := r.accountListFilteredQuery(platform, accountType, status, search, groupID, privacyMode)
+func (r *accountRepository) ListWithFilters(ctx context.Context, params pagination.PaginationParams, platform, accountType, status, search string, groupID int64) ([]domain.Account, *pagination.PaginationResult, error) {
+	q := r.accountListFilteredQuery(platform, accountType, status, search, groupID)
 	queryCtx := ctx
 	if accountListNeedsSoftDeleteSkip(status) {
 		queryCtx = mixins.SkipSoftDelete(ctx)
@@ -724,12 +651,12 @@ func (r *accountRepository) ListWithFilters(ctx context.Context, params paginati
 	return outAccounts, paginationResultFromTotal(int64(total), params), nil
 }
 
-func (r *accountRepository) ListAllWithFilters(ctx context.Context, platform, accountType, status, search string, groupID int64, privacyMode string) ([]domain.Account, error) {
+func (r *accountRepository) ListAllWithFilters(ctx context.Context, platform, accountType, status, search string, groupID int64) ([]domain.Account, error) {
 	queryCtx := ctx
 	if accountListNeedsSoftDeleteSkip(status) {
 		queryCtx = mixins.SkipSoftDelete(ctx)
 	}
-	accounts, err := r.accountListFilteredQuery(platform, accountType, status, search, groupID, privacyMode).All(queryCtx)
+	accounts, err := r.accountListFilteredQuery(platform, accountType, status, search, groupID).All(queryCtx)
 	if err != nil {
 		return nil, err
 	}
@@ -754,6 +681,8 @@ func (r *accountRepository) ListOpsAccountsForStats(ctx context.Context, platfor
 			dbaccount.FieldID,
 			dbaccount.FieldName,
 			dbaccount.FieldPlatform,
+			dbaccount.FieldType,
+			dbaccount.FieldParentAccountID,
 			dbaccount.FieldConcurrency,
 			dbaccount.FieldLoadFactor,
 			dbaccount.FieldStatus,
@@ -834,62 +763,6 @@ func (r *accountRepository) ListActive(ctx context.Context) ([]domain.Account, e
 		return nil, err
 	}
 	return r.accountsToService(ctx, accounts)
-}
-
-func (r *accountRepository) ListOAuthRefreshCandidates(ctx context.Context) ([]domain.Account, error) {
-	if r.sql == nil {
-		return nil, errors.New("account repository SQL executor not configured")
-	}
-	// (cond) IS NOT TRUE 把 NULL 和 FALSE 都视为"可被刷新"。直接写
-	// NOT (a AND b) 在 PG 三值逻辑下会把 a 或 b 为 NULL 的行（即绝大多数
-	// 健康账号：temp_unschedulable_until=NULL）也排除，导致后台 token
-	// 刷新工作器漏掉所有正常账号 → access_token 到期后请求开始 401。
-	rows, err := r.sql.QueryContext(ctx, `
-		SELECT id
-		FROM accounts
-		WHERE deleted_at IS NULL
-			AND status = 'active'
-			AND type IN ('oauth', 'setup-token')
-			AND platform IN ('anthropic', 'openai', 'gemini', 'antigravity')
-			AND credentials ? 'refresh_token'
-			AND btrim(credentials->>'refresh_token') <> ''
-			AND (
-				temp_unschedulable_until > NOW()
-				AND temp_unschedulable_reason LIKE 'token refresh retry exhausted:%'
-			) IS NOT TRUE
-		ORDER BY priority ASC, id ASC
-	`)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = rows.Close() }()
-
-	var ids []int64
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		ids = append(ids, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	if len(ids) == 0 {
-		return []domain.Account{}, nil
-	}
-
-	accounts, err := r.GetByIDs(ctx, ids)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]domain.Account, 0, len(accounts))
-	for _, account := range accounts {
-		if account != nil {
-			out = append(out, *account)
-		}
-	}
-	return out, nil
 }
 
 func (r *accountRepository) ListByPlatform(ctx context.Context, platform string) ([]domain.Account, error) {
@@ -1069,15 +942,11 @@ func (r *accountRepository) ClearError(ctx context.Context, id int64) error {
 // 若账号仅是封禁/错误态（未软删除），则等同于 ClearError。
 func (r *accountRepository) Restore(ctx context.Context, id int64) error {
 	queryCtx := mixins.SkipSoftDelete(ctx)
-	accountType, platform, err := r.retiredSupplyGuardFields(ctx, id, queryCtx)
-	if err != nil {
-		return err
-	}
-	if err := retiredSupplyWriteError(platform, accountType); err != nil {
+	if err := r.rejectRetiredSupplyAccountID(queryCtx, id); err != nil {
 		return err
 	}
 
-	_, err = r.client.Account.Update().
+	_, err := r.client.Account.Update().
 		Where(dbaccount.IDEQ(id)).
 		ClearDeletedAt().
 		SetStatus(domain.StatusActive).
@@ -1238,11 +1107,23 @@ func (r *accountRepository) BindGroups(ctx context.Context, accountID int64, gro
 	return nil
 }
 
+// Mirror Account.RetiredSupplyError for Ent, raw capacity counts and bulk updates.
+const retiredSupplyTypesSQL = `('` + domain.AccountTypeOAuth + `', '` + domain.AccountTypeSetupToken + `', '` + domain.RetiredAccountTypeBedrock + `', '` + domain.AccountTypeServiceAccount + `')`
+const availableSupplySQL = `a.parent_account_id IS NULL AND LOWER(TRIM(a.type)) NOT IN ` + retiredSupplyTypesSQL
+
+func availableSupplyPredicate(s *entsql.Selector) {
+	s.Where(entsql.And(
+		entsql.IsNull(s.C(dbaccount.FieldParentAccountID)),
+		entsql.ExprP("LOWER(TRIM("+s.C(dbaccount.FieldType)+")) NOT IN "+retiredSupplyTypesSQL),
+	))
+}
+
 func (r *accountRepository) ListSchedulable(ctx context.Context) ([]domain.Account, error) {
 	now := time.Now()
 	accounts, err := r.client.Account.Query().
 		Where(
 			dbaccount.StatusEQ(domain.StatusActive),
+			availableSupplyPredicate,
 			dbaccount.SchedulableEQ(true),
 			tempUnschedulablePredicate(),
 			dbaccount.Or(dbaccount.OverloadUntilIsNil(), dbaccount.OverloadUntilLTE(now)),
@@ -1298,6 +1179,7 @@ func (r *accountRepository) ListSchedulableCapacityByGroupIDs(ctx context.Contex
 			AND a.deleted_at IS NULL
 			AND a.status = $2
 			AND a.schedulable = TRUE
+			AND `+availableSupplySQL+`
 			AND (a.temp_unschedulable_until IS NULL OR a.temp_unschedulable_until <= $3)
 			AND (a.overload_until IS NULL OR a.overload_until <= $3)
 			AND (a.rate_limit_reset_at IS NULL OR a.rate_limit_reset_at <= $3)
@@ -1332,6 +1214,7 @@ func (r *accountRepository) ListSchedulableByPlatform(ctx context.Context, platf
 		Where(
 			dbaccount.PlatformEQ(platform),
 			dbaccount.StatusEQ(domain.StatusActive),
+			availableSupplyPredicate,
 			dbaccount.SchedulableEQ(true),
 			tempUnschedulablePredicate(),
 			dbaccount.Or(dbaccount.OverloadUntilIsNil(), dbaccount.OverloadUntilLTE(now)),
@@ -1365,6 +1248,7 @@ func (r *accountRepository) ListSchedulableByPlatforms(ctx context.Context, plat
 		Where(
 			dbaccount.PlatformIn(platforms...),
 			dbaccount.StatusEQ(domain.StatusActive),
+			availableSupplyPredicate,
 			dbaccount.SchedulableEQ(true),
 			tempUnschedulablePredicate(),
 			dbaccount.Or(dbaccount.OverloadUntilIsNil(), dbaccount.OverloadUntilLTE(now)),
@@ -1384,6 +1268,7 @@ func (r *accountRepository) ListSchedulableUngroupedByPlatform(ctx context.Conte
 		Where(
 			dbaccount.PlatformEQ(platform),
 			dbaccount.StatusEQ(domain.StatusActive),
+			availableSupplyPredicate,
 			dbaccount.SchedulableEQ(true),
 			dbaccount.Not(dbaccount.HasAccountGroups()),
 			tempUnschedulablePredicate(),
@@ -1407,6 +1292,7 @@ func (r *accountRepository) ListSchedulableUngroupedByPlatforms(ctx context.Cont
 		Where(
 			dbaccount.PlatformIn(platforms...),
 			dbaccount.StatusEQ(domain.StatusActive),
+			availableSupplyPredicate,
 			dbaccount.SchedulableEQ(true),
 			dbaccount.Not(dbaccount.HasAccountGroups()),
 			tempUnschedulablePredicate(),
@@ -1676,7 +1562,7 @@ func (r *accountRepository) SetSchedulable(ctx context.Context, id int64, schedu
 	upd := r.client.Account.Update().Where(dbaccount.IDEQ(id))
 	if schedulable {
 		// 仅 active 账号允许打开调度；error/disabled 等永久异常账号不可打开
-		upd = upd.Where(dbaccount.StatusEQ(domain.StatusActive))
+		upd = upd.Where(dbaccount.StatusEQ(domain.StatusActive), availableSupplyPredicate)
 	}
 	affected, err := upd.SetSchedulable(schedulable).Save(ctx)
 	if err != nil {
@@ -1694,44 +1580,18 @@ func (r *accountRepository) SetSchedulable(ctx context.Context, id int64, schedu
 	return nil
 }
 
-// retiredSupplyWriteError 封锁已退役供给类型的“复活”写入。
-//
-// Claude OAuth 的判定必须同时看 platform 与 type：Antigravity 也使用
-// setup-token 类型，只看 type 会误伤。
-func retiredSupplyWriteError(platform, accountType string) error {
-	switch strings.ToLower(strings.TrimSpace(accountType)) {
-	case domain.RetiredAccountTypeBedrock:
-		return domain.ErrRetiredBedrockAccount
-	case domain.AccountTypeServiceAccount:
-		return domain.ErrRetiredVertexServiceAccount
-	case domain.AccountTypeOAuth, domain.AccountTypeSetupToken:
-		if strings.EqualFold(strings.TrimSpace(platform), domain.PlatformAnthropic) {
-			return domain.ErrRetiredClaudeOAuthAccount
-		}
-	}
-	return nil
-}
-
-func (r *accountRepository) retiredSupplyGuardFields(ctx context.Context, id int64, queryCtx context.Context) (string, string, error) {
+func (r *accountRepository) rejectRetiredSupplyAccountID(ctx context.Context, id int64) error {
 	row, err := r.client.Account.Query().
 		Where(dbaccount.IDEQ(id)).
-		Select(dbaccount.FieldType, dbaccount.FieldPlatform).
-		Only(queryCtx)
-	if err != nil {
-		if dbent.IsNotFound(err) {
-			return "", "", domain.ErrAccountNotFound
-		}
-		return "", "", err
+		Select(dbaccount.FieldType, dbaccount.FieldPlatform, dbaccount.FieldParentAccountID).
+		Only(ctx)
+	if dbent.IsNotFound(err) {
+		return domain.ErrAccountNotFound
 	}
-	return row.Type, row.Platform, nil
-}
-
-func (r *accountRepository) rejectRetiredSupplyAccountID(ctx context.Context, id int64) error {
-	accountType, platform, err := r.retiredSupplyGuardFields(ctx, id, ctx)
 	if err != nil {
 		return err
 	}
-	return retiredSupplyWriteError(platform, accountType)
+	return (&domain.Account{Type: row.Type, Platform: row.Platform, ParentAccountID: row.ParentAccountID}).RetiredSupplyError()
 }
 
 func (r *accountRepository) SetExpiresAt(ctx context.Context, id int64, expiresAt *time.Time) error {
@@ -1892,7 +1752,8 @@ func (r *accountRepository) BulkUpdate(ctx context.Context, ids []int64, updates
 			// 本谓词是 Account.IsSchedulable（internal/domain/account_entity.go，唯一事实源）
 			// 的持久化侧镜像，两处必须同口径（等价性由 account_schedulable_predicate_test.go 锁定）。
 			setClauses = append(setClauses, `schedulable = CASE
-				WHEN status = 'active'
+				WHEN status = 'active' AND parent_account_id IS NULL
+				AND LOWER(TRIM(type)) NOT IN `+retiredSupplyTypesSQL+`
 				THEN TRUE ELSE FALSE END`)
 		} else {
 			setClauses = append(setClauses, "schedulable = $"+itoa(idx))
@@ -1978,6 +1839,7 @@ func (r *accountRepository) queryAccountsByGroup(ctx context.Context, groupID in
 	if opts.schedulable {
 		now := time.Now()
 		preds = append(preds,
+			availableSupplyPredicate,
 			dbaccount.SchedulableEQ(true),
 			tempUnschedulablePredicate(),
 			dbaccount.Or(dbaccount.OverloadUntilIsNil(), dbaccount.OverloadUntilLTE(now)),
@@ -2289,7 +2151,7 @@ func accountEntityToService(m *dbent.Account) *domain.Account {
 		CreatedAt:               m.CreatedAt,
 		UpdatedAt:               m.UpdatedAt,
 		DeletedAt:               m.DeletedAt,
-		Schedulable:             m.Schedulable,
+		Schedulable:             m.Schedulable && m.ParentAccountID == nil && domain.RetiredSupplyError(m.Platform, m.Type) == nil,
 		RateLimitedAt:           m.RateLimitedAt,
 		RateLimitResetAt:        m.RateLimitResetAt,
 		OverloadUntil:           m.OverloadUntil,
@@ -2336,73 +2198,6 @@ func itoa(v int) string {
 	return strconv.Itoa(v)
 }
 
-// FindOAuthByPlatformEmail 按平台与邮箱查找 OAuth/setup-token 账号。
-// 邮箱匹配 credentials.email 或 extra.email（大小写不敏感，去首尾空白）。
-// includeDeleted=true 时包含软删除记录。
-// ListOAuthIncludingDeleted 返回全部 OAuth/setup-token 母账号（含软删除）。
-// 用于同邮箱去重清理，避免默认列表过滤掉 error/封禁账号。
-func (r *accountRepository) ListOAuthIncludingDeleted(ctx context.Context) ([]domain.Account, error) {
-	queryCtx := mixins.SkipSoftDelete(ctx)
-	accounts, err := r.client.Account.Query().
-		Where(
-			dbaccount.TypeIn(domain.AccountTypeOAuth, domain.AccountTypeSetupToken),
-			dbaccount.ParentAccountIDIsNil(),
-		).
-		Order(dbent.Desc(dbaccount.FieldID)).
-		All(queryCtx)
-	if err != nil {
-		return nil, err
-	}
-	return r.accountsToService(queryCtx, accounts)
-}
-
-func (r *accountRepository) FindOAuthByPlatformEmail(ctx context.Context, platform, email string, includeDeleted bool) ([]domain.Account, error) {
-	normalizedEmail := strings.ToLower(strings.TrimSpace(email))
-	platform = strings.TrimSpace(platform)
-	if platform == "" || normalizedEmail == "" {
-		return nil, nil
-	}
-
-	queryCtx := ctx
-	if includeDeleted {
-		queryCtx = mixins.SkipSoftDelete(ctx)
-	}
-
-	// Match credentials/extra email or user_id. Kimi (and similar device OAuth
-	// flows) store the durable subject as user_id and also mirror it to email.
-	accounts, err := r.client.Account.Query().
-		Where(
-			dbaccount.PlatformEQ(platform),
-			dbaccount.TypeIn(domain.AccountTypeOAuth, domain.AccountTypeSetupToken),
-			dbaccount.ParentAccountIDIsNil(),
-			func(s *entsql.Selector) {
-				s.Where(entsql.P(func(b *entsql.Builder) {
-					b.WriteString("LOWER(TRIM(COALESCE(").
-						Ident(s.C(dbaccount.FieldCredentials)).
-						WriteString("->>'email', ").
-						Ident(s.C(dbaccount.FieldExtra)).
-						WriteString("->>'email', ").
-						Ident(s.C(dbaccount.FieldCredentials)).
-						WriteString("->>'user_id', ").
-						Ident(s.C(dbaccount.FieldExtra)).
-						WriteString("->>'user_id', ''))) = ").
-						Arg(normalizedEmail)
-				}))
-			},
-		).
-		Order(dbent.Desc(dbaccount.FieldID)).
-		All(queryCtx)
-	if err != nil {
-		return nil, err
-	}
-	return r.accountsToService(queryCtx, accounts)
-}
-
-// FindByExtraField 根据 extra 字段中的键值对查找账号。
-// 使用 PostgreSQL JSONB @> 操作符进行高效查询（需要 GIN 索引支持）。
-//
-// FindByExtraField finds accounts by key-value pairs in the extra field.
-// Uses PostgreSQL JSONB @> operator for efficient queries (requires GIN index).
 func (r *accountRepository) FindByExtraField(ctx context.Context, key string, value any) ([]domain.Account, error) {
 	accounts, err := r.client.Account.Query().
 		Where(

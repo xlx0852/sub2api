@@ -18,19 +18,21 @@ func TestAccountGrokUpstreamRouting(t *testing.T) {
 		wantOfficial string
 	}{
 		{
-			name: "oauth defaults to cli chat and official media",
+			name: "explicit legacy CLI host defaults to official API",
 			account: &Account{
-				Platform: PlatformGrok,
-				Type:     AccountTypeOAuth,
+				Platform:    PlatformGrok,
+				Type:        AccountTypeAPIKey,
+				Credentials: map[string]any{"base_url": xai.DefaultCLIBaseURL},
 			},
-			wantChat:     xai.DefaultCLIBaseURL,
+			wantUsingAPI: true,
+			wantChat:     xai.DefaultBaseURL,
 			wantOfficial: xai.DefaultBaseURL,
 		},
 		{
-			name: "oauth persisted official base is honored for chat",
+			name: "api key persisted official base is honored for chat",
 			account: &Account{
 				Platform:    PlatformGrok,
-				Type:        AccountTypeOAuth,
+				Type:        AccountTypeAPIKey,
 				Credentials: map[string]any{"base_url": xai.DefaultBaseURL},
 			},
 			wantUsingAPI: true,
@@ -38,10 +40,10 @@ func TestAccountGrokUpstreamRouting(t *testing.T) {
 			wantOfficial: xai.DefaultBaseURL,
 		},
 		{
-			name: "oauth regional api host is honored",
+			name: "api key regional api host is honored",
 			account: &Account{
 				Platform:    PlatformGrok,
-				Type:        AccountTypeOAuth,
+				Type:        AccountTypeAPIKey,
 				Credentials: map[string]any{"base_url": "https://us-east-1.api.x.ai/v1"},
 			},
 			wantUsingAPI: true,
@@ -52,7 +54,7 @@ func TestAccountGrokUpstreamRouting(t *testing.T) {
 			name: "boolean using api selects official",
 			account: &Account{
 				Platform: PlatformGrok,
-				Type:     AccountTypeOAuth,
+				Type:     AccountTypeAPIKey,
 				Credentials: map[string]any{
 					"base_url":  xai.DefaultBaseURL,
 					"using_api": true,
@@ -66,7 +68,7 @@ func TestAccountGrokUpstreamRouting(t *testing.T) {
 			name: "string using api rewrites legacy cli base to official",
 			account: &Account{
 				Platform: PlatformGrok,
-				Type:     AccountTypeOAuth,
+				Type:     AccountTypeAPIKey,
 				Credentials: map[string]any{
 					"base_url":  xai.DefaultCLIBaseURL,
 					"using_api": "true",
@@ -80,7 +82,7 @@ func TestAccountGrokUpstreamRouting(t *testing.T) {
 			name: "using_api false keeps explicit cli host",
 			account: &Account{
 				Platform: PlatformGrok,
-				Type:     AccountTypeOAuth,
+				Type:     AccountTypeAPIKey,
 				Credentials: map[string]any{
 					"base_url":  xai.DefaultCLIBaseURL,
 					"using_api": false,
@@ -91,12 +93,13 @@ func TestAccountGrokUpstreamRouting(t *testing.T) {
 			wantOfficial: xai.DefaultBaseURL,
 		},
 		{
-			name: "oauth custom gateway is preserved",
+			name: "api key custom gateway is preserved",
 			account: &Account{
 				Platform:    PlatformGrok,
-				Type:        AccountTypeOAuth,
+				Type:        AccountTypeAPIKey,
 				Credentials: map[string]any{"base_url": "https://grok.example.test/v1/"},
 			},
+			wantUsingAPI: true,
 			wantChat:     "https://grok.example.test/v1",
 			wantOfficial: "https://grok.example.test/v1",
 		},
@@ -119,18 +122,4 @@ func TestAccountGrokUpstreamRouting(t *testing.T) {
 			require.Equal(t, tt.wantOfficial, tt.account.GetGrokOfficialBaseURL())
 		})
 	}
-}
-
-func TestBuildOpenAIResponsesWSURLRejectsGrok(t *testing.T) {
-	svc := &OpenAIGatewayService{}
-	account := &Account{
-		Platform:    PlatformGrok,
-		Type:        AccountTypeOAuth,
-		Credentials: map[string]any{"base_url": xai.DefaultCLIBaseURL},
-	}
-
-	got, err := svc.buildOpenAIResponsesWSURL(account)
-	require.Error(t, err)
-	require.Empty(t, got)
-	require.Contains(t, err.Error(), "not supported")
 }

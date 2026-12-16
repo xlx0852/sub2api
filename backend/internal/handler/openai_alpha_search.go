@@ -20,7 +20,6 @@ import (
 func (h *OpenAIGatewayHandler) AlphaSearch(c *gin.Context) {
 	streamStarted := false
 	defer h.recoverResponsesPanic(c, &streamStarted)
-	setOpenAIClientTransportHTTP(c)
 	requestStart := time.Now()
 
 	apiKey, ok := middleware2.GetAPIKeyFromContext(c)
@@ -118,7 +117,6 @@ func (h *OpenAIGatewayHandler) AlphaSearch(c *gin.Context) {
 			sessionHash,
 			requestedModel,
 			failedAccountIDs,
-			service.OpenAIUpstreamTransportHTTPSSE,
 			service.OpenAIEndpointCapabilityAlphaSearch,
 			false,
 			false,
@@ -214,10 +212,6 @@ func (h *OpenAIGatewayHandler) AlphaSearch(c *gin.Context) {
 			return
 		}
 		switchCount++
-		if h.gatewayService.ShouldStopOpenAIOAuth429Failover(account, failoverErr.StatusCode, switchCount) {
-			h.handleFailoverExhausted(c, failoverErr, false)
-			return
-		}
 		reqLog.Warn("openai_alpha_search.upstream_failover_switching",
 			zap.Int64("account_id", account.ID),
 			zap.Int("upstream_status", failoverErr.StatusCode),

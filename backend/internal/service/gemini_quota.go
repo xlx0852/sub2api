@@ -360,27 +360,8 @@ func geminiQuotaTierKeyForAccount(account *Account) string {
 		return ""
 	}
 
-	// Note: GeminiOAuthType() already defaults legacy (project_id present) to code_assist.
-	oauthType := strings.ToLower(strings.TrimSpace(account.GeminiOAuthType()))
-	rawTier := strings.TrimSpace(account.GeminiTierID())
-
-	// Prefer the canonical tier stored in credentials.
-	if tierID := canonicalGeminiTierIDForOAuthType(oauthType, rawTier); tierID != "" && tierID != GeminiTierGoogleOneUnknown {
-		return tierID
-	}
-
-	// Fallback defaults when tier_id is missing or unknown.
-	switch oauthType {
-	case "google_one":
-		return GeminiTierGoogleOneFree
-	case "code_assist":
-		return GeminiTierGCPStandard
-	case "ai_studio":
-		return GeminiTierAIStudioFree
-	default:
-		// API Key accounts (type=apikey) have empty oauth_type and are treated as AI Studio.
-		return GeminiTierAIStudioFree
-	}
+	// Gemini API Key accounts use the AI Studio tier.
+	return GeminiTierAIStudioFree
 }
 
 func geminiModelClassFromName(model string) geminiModelClass {

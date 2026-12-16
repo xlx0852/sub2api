@@ -376,14 +376,14 @@ func normalizeVisibleMethodSettingSource(method, source string, enabled bool) (s
 }
 
 func (s *SettingService) openAIAdvancedSchedulerEffectiveLBTopK() string {
-	if s != nil && s.cfg != nil && s.cfg.Gateway.OpenAIWS.LBTopK > 0 {
-		return strconv.Itoa(s.cfg.Gateway.OpenAIWS.LBTopK)
+	if s != nil && s.cfg != nil && s.cfg.Gateway.OpenAIScheduler.LBTopK > 0 {
+		return strconv.Itoa(s.cfg.Gateway.OpenAIScheduler.LBTopK)
 	}
 	return "7"
 }
 
-func (s *SettingService) openAIAdvancedSchedulerEffectiveWeights() config.GatewayOpenAIWSSchedulerScoreWeights {
-	defaults := config.GatewayOpenAIWSSchedulerScoreWeights{
+func (s *SettingService) openAIAdvancedSchedulerEffectiveWeights() config.GatewayOpenAISchedulerScoreWeights {
+	defaults := config.GatewayOpenAISchedulerScoreWeights{
 		Priority:         1.0,
 		Load:             1.0,
 		Queue:            0.7,
@@ -398,7 +398,7 @@ func (s *SettingService) openAIAdvancedSchedulerEffectiveWeights() config.Gatewa
 		return defaults
 	}
 
-	weights := s.cfg.Gateway.OpenAIWS.SchedulerScoreWeights
+	weights := s.cfg.Gateway.OpenAIScheduler.SchedulerScoreWeights
 	baseSum := weights.Priority + weights.Load + weights.Queue + weights.ErrorRate + weights.TTFT + weights.QuotaHeadroom
 	if baseSum <= 0 {
 		return defaults

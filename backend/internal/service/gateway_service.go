@@ -305,7 +305,7 @@ type AccountSelectionResult struct {
 
 	// ModelLimited 表示该请求因模型级全局并发预算已满被拒绝。
 	// 此时 Acquired=false 且 WaitPlan=nil；调用方应直接降级让路
-	// （HTTP 429 + Retry-After / WS 1013），不应进入账号等待队列，
+	// （HTTP 429 + Retry-After），不应进入账号等待队列，
 	// 避免低利润模型抢占其它模型的账号并发。
 	ModelLimited bool
 }
@@ -949,10 +949,10 @@ func (s *GatewayService) hashContent(content string) string {
 
 // GetAccessToken 获取账号凭证
 func (s *GatewayService) GetAccessToken(ctx context.Context, account *Account) (string, string, error) {
+	if err := rejectRetiredSupplyAccount(account); err != nil {
+		return "", "", err
+	}
 	switch account.Type {
-	case AccountTypeOAuth, AccountTypeSetupToken:
-		// Both oauth and setup-token use OAuth token flow
-		return s.getOAuthToken(ctx, account)
 	case AccountTypeAPIKey:
 		// Mirasim relay 账号没有 api_key：先用 device ticket 占位（见下），真正的鉴权
 		// 头由 applyMirasimRelayAuth 在构造器末尾写入。
@@ -969,21 +969,6 @@ func (s *GatewayService) GetAccessToken(ctx context.Context, account *Account) (
 	default:
 		return "", "", fmt.Errorf("unsupported account type: %s", account.Type)
 	}
-}
-
-func (s *GatewayService) getOAuthToken(ctx context.Context, account *Account) (string, string, error) {
-	// Anthropic 的 oauth/setup-token 供给已退役，直接 fail-closed，避免存量行继续取 token。
-	if err := rejectRetiredClaudeOAuthAccount(account); err != nil {
-		return "", "", err
-	}
-
-	// 其它平台（Gemini 有自己的 TokenProvider，Antigravity 的 setup-token 等）直接从账号读取
-	accessToken := account.GetCredential("access_token")
-	if accessToken == "" {
-		return "", "", errors.New("access_token not found in credentials")
-	}
-	// Token刷新由后台 TokenRefreshService 处理，此处只返回当前token
-	return accessToken, "oauth", nil
 }
 
 // GetAvailableModels returns the list of models available for a group

@@ -22,17 +22,7 @@ func TestOpenAISchedulerRolloutDifferentialMatrix(t *testing.T) {
 		return &value
 	}
 	scenarios := []schedulerRolloutDiffScenario{
-		{name: "sync"},
-		{name: "sse", mutate: func(_ []Account, req *OpenAIAccountScheduleRequest, _ *config.Config, _ *legacyReplayGatewayCache, _ *legacyReplayConcurrencyCache) {
-			req.RequiredTransport = OpenAIUpstreamTransportHTTPSSE
-		}},
-		{name: "ws", mutate: func(accounts []Account, req *OpenAIAccountScheduleRequest, cfg *config.Config, _ *legacyReplayGatewayCache, _ *legacyReplayConcurrencyCache) {
-			req.RequiredTransport = OpenAIUpstreamTransportResponsesWebsocketV2
-			cfg.Gateway.OpenAIWS.ResponsesWebsocketsV2 = true
-			for i := range accounts {
-				accounts[i].Extra["openai_apikey_responses_websockets_v2_enabled"] = true
-			}
-		}},
+		{name: "http_json_and_sse"},
 		{name: "compact", mutate: func(accounts []Account, req *OpenAIAccountScheduleRequest, _ *config.Config, _ *legacyReplayGatewayCache, _ *legacyReplayConcurrencyCache) {
 			req.RequireCompact = true
 			accounts[0].Extra["openai_compact_mode"] = OpenAICompactModeForceOff
@@ -91,15 +81,14 @@ func captureOpenAISchedulerRolloutDiff(t *testing.T, mode scheduling.RolloutMode
 	req := OpenAIAccountScheduleRequest{
 		Platform:           PlatformOpenAI,
 		RequestedModel:     "gpt-5.1",
-		RequiredTransport:  OpenAIUpstreamTransportAny,
 		RequiredCapability: OpenAIEndpointCapabilityChatCompletions,
 	}
-	cfg := newSchedulerTestOpenAIWSV2Config()
+	cfg := newSchedulerTestOpenAIConfig()
 	cfg.RunMode = config.RunModeStandard
-	cfg.Gateway.OpenAIWS.LBTopK = 1
-	cfg.Gateway.OpenAIWS.SchedulerScoreWeights.Priority = 1
-	cfg.Gateway.OpenAIWS.SchedulerScoreWeights.Load = 1
-	cfg.Gateway.OpenAIWS.SchedulerScoreWeights.Queue = 0.7
+	cfg.Gateway.OpenAIScheduler.LBTopK = 1
+	cfg.Gateway.OpenAIScheduler.SchedulerScoreWeights.Priority = 1
+	cfg.Gateway.OpenAIScheduler.SchedulerScoreWeights.Load = 1
+	cfg.Gateway.OpenAIScheduler.SchedulerScoreWeights.Queue = 0.7
 	cache := &legacyReplayGatewayCache{bindings: make(map[string]int64)}
 	concurrency := &legacyReplayConcurrencyCache{
 		loads: map[int64]*AccountLoadInfo{

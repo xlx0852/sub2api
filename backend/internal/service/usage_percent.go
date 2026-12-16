@@ -27,26 +27,3 @@ func roundUsageRatio2(v float64) float64 {
 	}
 	return roundUsagePercent2(v*100) / 100
 }
-
-func roundOpenAIQuotaUsagePercents(usage *OpenAIQuotaUsage) {
-	if usage == nil {
-		return
-	}
-	roundWindow := func(w *OpenAIRateLimitWindow) {
-		if w == nil {
-			return
-		}
-		w.UsedPercent = roundUsagePercent2(w.UsedPercent)
-	}
-	roundRateLimit := func(rl *OpenAIRateLimit) {
-		if rl == nil {
-			return
-		}
-		roundWindow(rl.PrimaryWindow)
-		roundWindow(rl.SecondaryWindow)
-	}
-	roundRateLimit(usage.RateLimit)
-	for i := range usage.AdditionalRateLimits {
-		roundRateLimit(usage.AdditionalRateLimits[i].RateLimit)
-	}
-}

@@ -3,7 +3,6 @@
     {
       "slug": "gpt-6-astra",
       "id": "gpt-6-astra",
-      "prefer_websockets": true,
       "support_verbosity": true,
       "default_verbosity": "low",
       "apply_patch_tool_type": "freeform",

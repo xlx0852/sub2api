@@ -91,7 +91,6 @@ func TestRouteInventoryCoversGatewayEndpoints(t *testing.T) {
 		"POST /v1/messages/count_tokens",
 		"POST /v1/chat/completions",
 		"POST /v1/responses",
-		"GET /v1/responses",
 		"GET /v1/models",
 		"POST /responses",
 		"POST /chat/completions",
@@ -103,6 +102,11 @@ func TestRouteInventoryCoversGatewayEndpoints(t *testing.T) {
 	for _, canary := range canaries {
 		if !routes[canary] {
 			t.Errorf("核心网关端点未注册: %s", canary)
+		}
+	}
+	for _, path := range []string{"/v1/responses", "/responses", "/backend-api/codex/responses"} {
+		if routes["GET "+path] {
+			t.Errorf("已下线的 Responses GET 入口仍被注册: %s", path)
 		}
 	}
 }

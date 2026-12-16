@@ -205,36 +205,6 @@ func normalizeOpenAICompactRequestBody(body []byte) ([]byte, bool, error) {
 	return body, false, nil
 }
 
-func normalizeOpenAICodexCompactReasoningEffortForAccount(c *gin.Context, account *Account, body []byte) ([]byte, bool, error) {
-	if account == nil || !account.IsOpenAIOAuth() || !isOpenAIResponsesCompactPath(c) {
-		return body, false, nil
-	}
-
-	requestedModel := strings.TrimSpace(gjson.GetBytes(body, "model").String())
-	effectiveModel := account.GetMappedModel(requestedModel)
-	return normalizeOpenAICodexCompactReasoningEffort(body, effectiveModel)
-}
-
-func normalizeOpenAICodexCompactReasoningEffort(body []byte, effectiveModel string) ([]byte, bool, error) {
-	if !isOpenAIGPT56Model(effectiveModel) || isOpenAIAstraModel(effectiveModel) ||
-		!strings.EqualFold(strings.TrimSpace(gjson.GetBytes(body, "reasoning.effort").String()), "max") {
-		return body, false, nil
-	}
-
-	// Codex Ultra 在客户端编排层会下发 max；旧 ChatGPT compact 端点目前只接受到
-	// xhigh。这里只降级仍不支持 max 的 OpenAI OAuth compact 子请求，Astra 的
-	// compact 合约支持 max，因此保持原值。
-	normalized, err := sjson.SetBytes(body, "reasoning.effort", "xhigh")
-	if err != nil {
-		return body, false, fmt.Errorf("normalize codex compact reasoning effort: %w", err)
-	}
-	return normalized, true, nil
-}
-
-func isOpenAIAstraModel(model string) bool {
-	return strings.HasPrefix(canonicalizeOpenAIModelAliasSpelling(model), "gpt-6-astra")
-}
-
 func resolveOpenAICompactSessionID(c *gin.Context) string {
 	if c != nil {
 		if sessionID := strings.TrimSpace(c.GetHeader("session_id")); sessionID != "" {
@@ -573,110 +543,6 @@ func extractOpenAIRequestMetaFromBody(body []byte) (model string, stream bool, p
 	return view.Model, view.Stream, view.PromptCacheKey
 }
 
-// openAIPassthroughOAuthUnsupportedFields: ChatGPT internal OAuth 透传路径也需剥离的
-// 采样/限长字段。非 CLI 客户端（pi 等）常带 max_output_tokens，透传若不删会 400。
-// 比 openAICodexOAuthUnsupportedFields 更保守：不在此删 temperature/top_p 等，
-// 避免改变官方 Codex CLI 透传语义；只修明确会炸的限长参数。
-var openAIPassthroughOAuthUnsupportedFields = []string{
-	"max_output_tokens",
-	"max_completion_tokens",
-}
-
-// normalizeOpenAIPassthroughOAuthBody 将透传 OAuth 请求体收敛为旧链路关键行为：
-// 1) 删除 ChatGPT internal API 不支持的顶层 Responses 参数
-// 2) 删除 max_output_tokens / max_completion_tokens（第三方客户端兼容）
-// 3) store=false 4) 非 compact 保持 stream=true；compact 强制 stream=false
-// 5) clamp 超长 call_id，删除回放项可选的超长 id（保留 item_reference）
-func normalizeOpenAIPassthroughOAuthBody(body []byte, compact bool) ([]byte, bool, error) {
-	if len(body) == 0 {
-		return body, false, nil
-	}
-
-	normalized := body
-	changed := false
-
-	for _, field := range openAIChatGPTInternalUnsupportedFields {
-		if value := gjson.GetBytes(normalized, field); !value.Exists() {
-			continue
-		}
-		next, err := sjson.DeleteBytes(normalized, field)
-		if err != nil {
-			return body, false, fmt.Errorf("normalize passthrough body delete %s: %w", field, err)
-		}
-		normalized = next
-		changed = true
-	}
-
-	// OAuth ChatGPT internal 与非 CLI 路径一致：剥离限长参数，避免 Unsupported parameter。
-	for _, field := range openAIPassthroughOAuthUnsupportedFields {
-		if value := gjson.GetBytes(normalized, field); !value.Exists() {
-			continue
-		}
-		next, err := sjson.DeleteBytes(normalized, field)
-		if err != nil {
-			return body, false, fmt.Errorf("normalize passthrough body delete %s: %w", field, err)
-		}
-		normalized = next
-		changed = true
-	}
-
-	if compact {
-		if store := gjson.GetBytes(normalized, "store"); store.Exists() {
-			next, err := sjson.DeleteBytes(normalized, "store")
-			if err != nil {
-				return body, false, fmt.Errorf("normalize passthrough body delete store: %w", err)
-			}
-			normalized = next
-			changed = true
-		}
-		if stream := gjson.GetBytes(normalized, "stream"); stream.Exists() {
-			next, err := sjson.DeleteBytes(normalized, "stream")
-			if err != nil {
-				return body, false, fmt.Errorf("normalize passthrough body delete stream: %w", err)
-			}
-			normalized = next
-			changed = true
-		}
-	} else {
-		if store := gjson.GetBytes(normalized, "store"); !store.Exists() || store.Type != gjson.False {
-			next, err := sjson.SetBytes(normalized, "store", false)
-			if err != nil {
-				return body, false, fmt.Errorf("normalize passthrough body store=false: %w", err)
-			}
-			normalized = next
-			changed = true
-		}
-		if stream := gjson.GetBytes(normalized, "stream"); !stream.Exists() || stream.Type != gjson.True {
-			next, err := sjson.SetBytes(normalized, "stream", true)
-			if err != nil {
-				return body, false, fmt.Errorf("normalize passthrough body stream=true: %w", err)
-			}
-			normalized = next
-			changed = true
-		}
-	}
-
-	// 透传路径不走 codex transform，需在此收敛超长 call_id，避免上游 400。
-	next, itemIDsChanged, err := stripOverlongOpenAIResponsesInputItemIDs(normalized)
-	if err != nil {
-		return body, false, err
-	}
-	if itemIDsChanged {
-		normalized = next
-		changed = true
-	}
-	next, callIDsChanged, err := clampOpenAIResponsesCallIDsInBody(normalized)
-	if err != nil {
-		return body, false, err
-	}
-	if callIDsChanged {
-		normalized = next
-		changed = true
-	}
-
-	return normalized, changed, nil
-}
-
 // clampOpenAIResponsesCallIDsInBody 扫描 input 数组中的 call_id，对超过上游
 // 64 字符限制的值做确定性压缩；function_call 与对应 output 使用同一原始 ID
 // 时会得到相同结果，配对保持。
@@ -712,25 +578,6 @@ func clampOpenAIResponsesCallIDsInBody(body []byte) ([]byte, bool, error) {
 		changed = true
 	}
 	return normalized, changed, nil
-}
-
-func detectOpenAIPassthroughInstructionsRejectReason(reqModel string, body []byte) string {
-	model := strings.ToLower(strings.TrimSpace(reqModel))
-	if !strings.Contains(model, "codex") {
-		return ""
-	}
-
-	instructions := gjson.GetBytes(body, "instructions")
-	if !instructions.Exists() {
-		return "instructions_missing"
-	}
-	if instructions.Type != gjson.String {
-		return "instructions_not_string"
-	}
-	if strings.TrimSpace(instructions.String()) == "" {
-		return "instructions_empty"
-	}
-	return ""
 }
 
 func extractOpenAIReasoningEffortFromBody(body []byte, requestedModel string) *string {
@@ -883,7 +730,7 @@ func (e *OpenAIFastBlockedError) Error() string { return e.Message }
 // (BetaPolicyActionPass, "") so callers can short-circuit safely.
 //
 // Matching rules:
-//   - Scope filters by account type (all / oauth / apikey; retired bedrock never matches)
+//   - Only all and apikey scopes match.
 //   - ServiceTier must be empty (= any), "all", or equal the normalized tier
 //   - ModelWhitelist narrows the rule to specific models; FallbackAction
 //     handles the non-matching case (default: pass)
@@ -904,28 +751,19 @@ func (s *OpenAIGatewayService) evaluateOpenAIFastPolicy(ctx context.Context, acc
 	if tier == "" {
 		return BetaPolicyActionPass, ""
 	}
-	settings := openAIFastPolicySettingsFromContext(ctx)
-	if settings == nil {
-		fetched, err := s.settingService.GetOpenAIFastPolicySettings(ctx)
-		if err != nil || fetched == nil {
-			return BetaPolicyActionPass, ""
-		}
-		settings = fetched
+	settings, err := s.settingService.GetOpenAIFastPolicySettings(ctx)
+	if err != nil {
+		return BetaPolicyActionPass, ""
 	}
 	return evaluateOpenAIFastPolicyWithSettings(settings, account, model, tier)
 }
 
-// evaluateOpenAIFastPolicyWithSettings is the pure-function core extracted so
-// long-lived sessions (e.g. WS) can prefetch settings once and avoid hitting
-// the settingService on every frame. See WSSession entry and
-// openAIFastPolicySettingsFromContext for the caching glue.
 func evaluateOpenAIFastPolicyWithSettings(settings *OpenAIFastPolicySettings, account *Account, model, tier string) (action, errMsg string) {
 	if settings == nil {
 		return BetaPolicyActionPass, ""
 	}
-	isOAuth := account != nil && account.IsOAuth()
 	for _, rule := range settings.Rules {
-		if !betaPolicyScopeMatches(rule.Scope, isOAuth) {
+		if !betaPolicyScopeMatches(rule.Scope) {
 			continue
 		}
 		ruleTier := strings.ToLower(strings.TrimSpace(rule.ServiceTier))
@@ -942,36 +780,6 @@ func evaluateOpenAIFastPolicyWithSettings(settings *OpenAIFastPolicySettings, ac
 		return resolveRuleAction(eff, model)
 	}
 	return BetaPolicyActionPass, ""
-}
-
-// openAIFastPolicyCtxKey 是 context 中预取的 OpenAIFastPolicySettings 缓存
-// 键，仅用于 WebSocket 长会话内多帧复用同一份策略快照，避免每帧 DB 命中。
-//
-// Trade-off：策略变更不会影响当前 WS session（只影响新 session）。这是
-// 有意为之 —— 对长会话来说，"策略一致性"比"立刻生效"更重要，且 Claude
-// BetaPolicy 的 gin.Context 缓存也是同样取舍。需要 hot-reload 时管理员
-// 可以通过踢断 session 强制刷新。
-type openAIFastPolicyCtxKeyType struct{}
-
-var openAIFastPolicyCtxKey = openAIFastPolicyCtxKeyType{}
-
-// withOpenAIFastPolicyContext 将一份 settings 快照绑定到 context，供该 ctx
-// 衍生 goroutine 中的 evaluateOpenAIFastPolicy 复用。
-func withOpenAIFastPolicyContext(ctx context.Context, settings *OpenAIFastPolicySettings) context.Context {
-	if ctx == nil || settings == nil {
-		return ctx
-	}
-	return context.WithValue(ctx, openAIFastPolicyCtxKey, settings)
-}
-
-func openAIFastPolicySettingsFromContext(ctx context.Context) *OpenAIFastPolicySettings {
-	if ctx == nil {
-		return nil
-	}
-	if v, ok := ctx.Value(openAIFastPolicyCtxKey).(*OpenAIFastPolicySettings); ok {
-		return v
-	}
-	return nil
 }
 
 // applyOpenAIFastPolicyToBody applies the OpenAI fast policy to a raw request
@@ -1077,134 +885,6 @@ func writeOpenAIFastPolicyBlockedResponse(c *gin.Context, err *OpenAIFastBlocked
 			"message": err.Message,
 		},
 	})
-}
-
-// applyOpenAIFastPolicyToWSResponseCreate evaluates the OpenAI fast policy
-// against a single client→upstream WebSocket frame whose top-level
-// "type"=="response.create". It mirrors the HTTP-side
-// applyOpenAIFastPolicyToBody contract but operates on a Realtime/Responses
-// WS payload:
-//
-//   - pass: keeps service_tier, normalizing aliases such as "fast" to "priority"
-//   - filter: returns a copy with top-level service_tier removed
-//   - force_priority: keeps service_tier and rewrites it to "priority"
-//   - block: returns (frame, *OpenAIFastBlockedError)
-//
-// Only frames whose "type" field strictly equals "response.create" are
-// inspected/mutated. Any other frame type — including the empty string —
-// passes through untouched. The OpenAI Realtime client-event spec requires
-// "type" to be set, so an empty type is treated as a malformed frame we do
-// not police; the upstream is the source of truth for rejecting it.
-//
-// service_tier lives at the top level of response.create — same as the
-// Responses HTTP body shape (see openai_gateway_chat_completions.go:304 +
-// extractOpenAIServiceTierFromBody at line 5593, and the test fixture at
-// openai_ws_forwarder_ingress_session_test.go:402). We therefore only need
-// to inspect / strip the top-level field; there is no nested form in the
-// schema today.
-//
-// The caller is responsible for choosing the upstream model passed in —
-// this helper does not re-derive it.
-func (s *OpenAIGatewayService) applyOpenAIFastPolicyToWSResponseCreate(
-	ctx context.Context,
-	account *Account,
-	model string,
-	frame []byte,
-	forceFast bool,
-) ([]byte, *OpenAIFastBlockedError, error) {
-	if len(frame) == 0 {
-		return frame, nil, nil
-	}
-	if !gjson.ValidBytes(frame) {
-		return frame, nil, nil
-	}
-	frameType := strings.TrimSpace(gjson.GetBytes(frame, "type").String())
-	// Strict match: only response.create is policy-checked. Empty / other
-	// types pass through untouched so we never accidentally strip fields
-	// from response.cancel, conversation.item.create, or any future
-	// client-event the spec adds. The Realtime spec requires "type" on
-	// every client event, so an empty type is malformed input — let the
-	// upstream reject it rather than guessing at our layer.
-	if frameType != "response.create" {
-		return frame, nil, nil
-	}
-	rawTier := gjson.GetBytes(frame, "service_tier").String()
-	setTier, deleteTier, blockMsg := s.resolveOpenAIFastPolicyMutation(ctx, account, model, rawTier, forceFast)
-	if blockMsg != "" {
-		return frame, &OpenAIFastBlockedError{Message: blockMsg}, nil
-	}
-	if deleteTier {
-		trimmed, err := sjson.DeleteBytes(frame, "service_tier")
-		if err != nil {
-			return frame, nil, fmt.Errorf("strip service_tier from ws frame: %w", err)
-		}
-		return trimmed, nil, nil
-	}
-	if setTier == "" || setTier == rawTier {
-		return frame, nil, nil
-	}
-	updated, err := sjson.SetBytes(frame, "service_tier", setTier)
-	if err != nil {
-		return frame, nil, fmt.Errorf("set service_tier in ws frame: %w", err)
-	}
-	return updated, nil, nil
-}
-
-// newOpenAIFastPolicyWSEventID returns a Realtime-style event_id for a
-// server-emitted error event. Matches the loose "evt_<rand>" convention used
-// by upstream Realtime servers; the exact value is not load-bearing and is
-// only required for client-side log correlation. We reuse the existing
-// google/uuid dependency rather than pulling a new one.
-func newOpenAIFastPolicyWSEventID() string {
-	id, err := uuid.NewRandom()
-	if err != nil {
-		// Extremely unlikely; fall back to a fixed prefix so the field is
-		// still non-empty and the schema stays self-consistent.
-		return "evt_openai_fast_policy"
-	}
-	// Strip dashes so it visually matches "evt_<hex>" rather than UUID v4
-	// canonical form, mirroring what real Realtime traces look like.
-	return "evt_" + strings.ReplaceAll(id.String(), "-", "")
-}
-
-// buildOpenAIFastPolicyBlockedWSEvent renders an OpenAI Realtime/Responses
-// style "error" event payload for a request blocked by the OpenAI fast
-// policy. The shape mirrors Realtime error events as observed in upstream
-// traces and per the spec's server "error" event:
-//
-//	{
-//	  "event_id": "evt_<random>",
-//	  "type": "error",
-//	  "error": {
-//	    "type": "invalid_request_error",
-//	    "code": "policy_violation",
-//	    "message": "..."
-//	  }
-//	}
-//
-// event_id lets clients correlate the rejection in their logs; "code" gives
-// programmatic clients a stable identifier (HTTP-side equivalent is the
-// 403 permission_error JSON body).
-func buildOpenAIFastPolicyBlockedWSEvent(err *OpenAIFastBlockedError) []byte {
-	if err == nil {
-		return nil
-	}
-	eventID := newOpenAIFastPolicyWSEventID()
-	payload, mErr := json.Marshal(map[string]any{
-		"event_id": eventID,
-		"type":     "error",
-		"error": map[string]any{
-			"type":    "invalid_request_error",
-			"code":    "policy_violation",
-			"message": err.Message,
-		},
-	})
-	if mErr != nil {
-		// Fallback to a minimal hand-rolled payload; Marshal of the literal
-		// shape above should never fail in practice.
-		return []byte(`{"event_id":"` + eventID + `","type":"error","error":{"type":"invalid_request_error","code":"policy_violation","message":"openai fast policy blocked this request"}}`)
-	}
-	return payload
 }
 
 func openAIRequestBodyMayContainImageInput(body []byte) bool {
@@ -1462,18 +1142,6 @@ func openAIModelSupportsMaxReasoningEffort(model string) bool {
 		"gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna",
 		"gpt-6-astra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-terra",
 	} {
-		if hasOpenAIModelPrefix(model, prefix) {
-			return true
-		}
-	}
-	return false
-}
-
-// isOpenAIGPT56Model 是 compact 端点使用的窄集合：只有这些模型在 ChatGPT compact
-// 子请求上仍需把 max 降级为 xhigh（Astra 例外，见 normalizeOpenAICodexCompactReasoningEffort）。
-// 新增 GPT-6 型号不在这里，避免顺带改掉 compact 的上游兼容行为。
-func isOpenAIGPT56Model(model string) bool {
-	for _, prefix := range []string{"gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "gpt-6-astra"} {
 		if hasOpenAIModelPrefix(model, prefix) {
 			return true
 		}

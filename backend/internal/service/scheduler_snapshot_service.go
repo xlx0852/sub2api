@@ -219,14 +219,6 @@ func (s *SchedulerSnapshotService) GetAccount(ctx context.Context, accountID int
 	return s.accountRepo.GetByID(fallbackCtx, accountID)
 }
 
-// GetGroupByID 获取分组信息（供调度器使用）
-func (s *SchedulerSnapshotService) GetGroupByID(ctx context.Context, groupID int64) (*Group, error) {
-	if s.groupRepo == nil {
-		return nil, nil
-	}
-	return s.groupRepo.GetByID(ctx, groupID)
-}
-
 // UpdateAccountInCache 立即更新 Redis 中单个账号的数据（用于模型限流后立即生效）
 func (s *SchedulerSnapshotService) UpdateAccountInCache(ctx context.Context, account *Account) error {
 	if s.cache == nil || account == nil {
@@ -953,7 +945,8 @@ func derefAccounts(accounts []*Account) []Account {
 	}
 	out := make([]Account, 0, len(accounts))
 	for _, account := range accounts {
-		if account == nil {
+		// Snapshots written before retirement can still contain active legacy rows.
+		if account.RetiredSupplyError() != nil {
 			continue
 		}
 		out = append(out, *account)

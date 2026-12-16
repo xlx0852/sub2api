@@ -157,32 +157,32 @@ func TestResolveOpenAIUpstreamEndpointPrefersForwardResult(t *testing.T) {
 	}{
 		{
 			name:            "grok raw chat result overrides stale context",
-			account:         &service.Account{Platform: service.PlatformGrok, Type: service.AccountTypeOAuth},
+			account:         &service.Account{Platform: service.PlatformGrok, Type: service.AccountTypeAPIKey},
 			result:          &service.OpenAIForwardResult{UpstreamEndpoint: EndpointChatCompletions},
 			runtimeEndpoint: EndpointResponses,
 			want:            EndpointChatCompletions,
 		},
 		{
 			name:    "grok chat bridged to responses",
-			account: &service.Account{Platform: service.PlatformGrok, Type: service.AccountTypeOAuth},
+			account: &service.Account{Platform: service.PlatformGrok, Type: service.AccountTypeAPIKey},
 			result:  &service.OpenAIForwardResult{UpstreamEndpoint: EndpointResponses},
 			want:    EndpointResponses,
 		},
 		{
 			name:    "grok empty result keeps responses default",
-			account: &service.Account{Platform: service.PlatformGrok, Type: service.AccountTypeOAuth},
+			account: &service.Account{Platform: service.PlatformGrok, Type: service.AccountTypeAPIKey},
 			result:  &service.OpenAIForwardResult{},
 			want:    EndpointResponses,
 		},
 		{
 			name:            "grok raw error uses runtime endpoint",
-			account:         &service.Account{Platform: service.PlatformGrok, Type: service.AccountTypeOAuth},
+			account:         &service.Account{Platform: service.PlatformGrok, Type: service.AccountTypeAPIKey},
 			runtimeEndpoint: EndpointChatCompletions,
 			want:            EndpointChatCompletions,
 		},
 		{
 			name:    "openai behavior remains responses",
-			account: &service.Account{Platform: service.PlatformOpenAI, Type: service.AccountTypeOAuth},
+			account: &service.Account{Platform: service.PlatformOpenAI, Type: service.AccountTypeAPIKey},
 			result:  &service.OpenAIForwardResult{},
 			want:    EndpointResponses,
 		},

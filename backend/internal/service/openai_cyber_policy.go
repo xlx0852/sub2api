@@ -30,7 +30,6 @@ type CyberPolicyMark struct {
 }
 
 // MarkOpsCyberPolicy 记录 cyber 标记；首个写入生效，后续忽略（同一 turn 只记一次）。
-// WS 多轮场景由 handler 在每个 turn 结束后调用 ClearOpsCyberPolicy 重置。
 func MarkOpsCyberPolicy(c *gin.Context, mark CyberPolicyMark) {
 	if c == nil {
 		return
@@ -44,7 +43,7 @@ func MarkOpsCyberPolicy(c *gin.Context, mark CyberPolicyMark) {
 	c.Set(opsCyberPolicyKey, &mark)
 }
 
-// GetOpsCyberPolicy 返回 cyber 标记，未命中（或已被 Clear）返回 nil。
+// GetOpsCyberPolicy 返回 cyber 标记，未命中返回 nil。
 func GetOpsCyberPolicy(c *gin.Context) *CyberPolicyMark {
 	if c == nil {
 		return nil
@@ -55,19 +54,6 @@ func GetOpsCyberPolicy(c *gin.Context) *CyberPolicyMark {
 		}
 	}
 	return nil
-}
-
-// ClearOpsCyberPolicy 清除 cyber 标记（typed-nil 覆盖；gin context 无并发安全的
-// 删除原语，Set 走内部锁，与异步 GetOpsCyberPolicy 不构成 data race）。
-// 仅 WS 多轮路径在 turn 收尾调用；HTTP 单请求路径不调用（context 随请求销毁，
-// 且中间件 shouldSkipOpsErrorLogForCyber 依赖标记防双写）。
-// WS 路径 clear 发生在中间件收尾之前，连接响应状态为 101，不触发中间件 status>=400
-// 落库分支，故无双写/漏写。
-func ClearOpsCyberPolicy(c *gin.Context) {
-	if c == nil {
-		return
-	}
-	c.Set(opsCyberPolicyKey, (*CyberPolicyMark)(nil))
 }
 
 // detectOpenAICyberPolicy 精确识别 cyber_policy（对齐 codex api_bridge.rs:145 /

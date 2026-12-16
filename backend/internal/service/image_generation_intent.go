@@ -20,7 +20,7 @@ func isOpenAIResponsesLiteHeader(value string) bool {
 	return strings.EqualFold(strings.TrimSpace(value), "true")
 }
 
-func isOpenAIResponsesLiteWebSocketPayload(body []byte) bool {
+func isOpenAIResponsesLitePayload(body []byte) bool {
 	if len(body) == 0 || !gjson.ValidBytes(body) {
 		return false
 	}

@@ -24,32 +24,8 @@ const (
 	openAIResponsesCustomToolNamesContextKey = "openai_responses_custom_tool_names"
 )
 
-// shouldFlattenOpenAIResponsesNamespaces 判定 HTTP Forward 路径是否摊平
-// Codex namespace 工具。
-//
-// 仅影响 OpenAIGatewayService.Forward：
-//   - OAuth + HTTP/SSE（含 compact 强制 HTTP）→ 摊平，回程 restore
-//   - OAuth + HTTP body passthrough → 摊平（透传仍走 HTTP 上游）
-//   - OAuth + 将实际走 WSv2 且非 HTTP passthrough → 不摊平（WS egress 无 restore）
-//
-// 不覆盖 WS 入站：
-//   - ProxyResponsesWebSocketFromClient / ctx_pool / passthrough 不调用 Forward
-//   - http_bridge 在 proxyOpenAIWSHTTPBridgeTurn 内单独调用 flatten/restore
-func shouldFlattenOpenAIResponsesNamespaces(account *Account, transport OpenAIUpstreamTransport, passthroughEnabled bool) bool {
-	if account == nil {
-		return false
-	}
-	// OAuth Codex 上游与 external bridge（Devin/Cursor 等）都不吃 namespace 工具树。
-	// 需要在出站前摊平为顶层 function，回程再 restore，否则桥接侧会把整个 tools 丢掉，
-	// 模型就会回复「当前没有可调用工具」。
-	supportsFlatten := account.Type == AccountTypeOAuth || account.IsExternalBridge()
-	if !supportsFlatten {
-		return false
-	}
-	if transport == OpenAIUpstreamTransportResponsesWebsocketV2 && !passthroughEnabled {
-		return false
-	}
-	return true
+func shouldFlattenOpenAIResponsesNamespaces(account *Account) bool {
+	return account != nil && account.IsExternalBridge()
 }
 
 func flattenOpenAIResponsesNamespaces(c *gin.Context, body []byte) ([]byte, error) {

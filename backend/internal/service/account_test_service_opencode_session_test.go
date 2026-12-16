@@ -24,7 +24,8 @@ type openCodeTestUpstream struct {
 	resp     *http.Response
 }
 
-func (u *openCodeTestUpstream) Do(_ *http.Request, _ string, _ int64, _ int) (*http.Response, error) {
+func (u *openCodeTestUpstream) Do(req *http.Request, _ string, _ int64, _ int) (*http.Response, error) {
+	u.requests = append(u.requests, req)
 	return u.resp, nil
 }
 
@@ -68,7 +69,7 @@ func TestAccountTestService_OpenCodeGoSendsSessionHeader(t *testing.T) {
 
 	ctx := newOpenCodeAccountTestContext()
 	err := svc.testOpenAIAccountConnection(ctx, account, "deepseek-flash", "hi", "")
-	t.Logf("err=%v", err)
+	require.ErrorContains(t, err, "returned 400")
 
 	require.NotEmpty(t, upstream.requests, "应发出测试请求")
 	req := upstream.requests[0]
@@ -98,7 +99,8 @@ func TestAccountTestService_NonOpenCodeAccountKeepsHeadersUntouched(t *testing.T
 		Credentials: map[string]any{"api_key": "sk-normal"},
 	}
 
-	_ = svc.testOpenAIAccountConnection(newOpenCodeAccountTestContext(), account, "gpt-5.4", "hi", "")
+	err := svc.testOpenAIAccountConnection(newOpenCodeAccountTestContext(), account, "gpt-5.4", "hi", "")
+	require.ErrorContains(t, err, "API returned 400")
 
 	require.NotEmpty(t, upstream.requests)
 	require.Empty(t, upstream.requests[0].Header.Get(openCodeSessionHeader))

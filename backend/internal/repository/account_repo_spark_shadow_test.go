@@ -19,9 +19,7 @@ func TestAccountRepoSparkShadowRoundTrip(t *testing.T) {
 		Type:     domain.AccountTypeOAuth,
 		Status:   domain.StatusActive,
 	}
-	if err := repo.Create(ctx, parent); err != nil {
-		t.Fatalf("create parent: %v", err)
-	}
+	parent = mustCreateAccount(t, tx.Client(), parent)
 	pid := parent.ID
 	shadow := &domain.Account{
 		Name:            "shadow",
@@ -31,9 +29,7 @@ func TestAccountRepoSparkShadowRoundTrip(t *testing.T) {
 		ParentAccountID: &pid,
 		QuotaDimension:  domain.QuotaDimensionSpark,
 	}
-	if err := repo.Create(ctx, shadow); err != nil {
-		t.Fatalf("create shadow: %v", err)
-	}
+	shadow = mustCreateAccount(t, tx.Client(), shadow)
 	got, err := repo.GetByID(ctx, shadow.ID)
 	if err != nil {
 		t.Fatalf("get: %v", err)
@@ -62,9 +58,7 @@ func TestListShadowsByParent(t *testing.T) {
 		Type:     domain.AccountTypeOAuth,
 		Status:   domain.StatusActive,
 	}
-	if err := repo.Create(ctx, parent1); err != nil {
-		t.Fatalf("create parent1: %v", err)
-	}
+	parent1 = mustCreateAccount(t, tx.Client(), parent1)
 	pid1 := parent1.ID
 
 	shadow1 := &domain.Account{
@@ -75,9 +69,7 @@ func TestListShadowsByParent(t *testing.T) {
 		ParentAccountID: &pid1,
 		QuotaDimension:  domain.QuotaDimensionSpark,
 	}
-	if err := repo.Create(ctx, shadow1); err != nil {
-		t.Fatalf("create shadow1: %v", err)
-	}
+	shadow1 = mustCreateAccount(t, tx.Client(), shadow1)
 
 	// Create parent2 and its spark shadow (must NOT appear in parent1's list)
 	parent2 := &domain.Account{
@@ -86,9 +78,7 @@ func TestListShadowsByParent(t *testing.T) {
 		Type:     domain.AccountTypeOAuth,
 		Status:   domain.StatusActive,
 	}
-	if err := repo.Create(ctx, parent2); err != nil {
-		t.Fatalf("create parent2: %v", err)
-	}
+	parent2 = mustCreateAccount(t, tx.Client(), parent2)
 	pid2 := parent2.ID
 
 	shadow2 := &domain.Account{
@@ -99,9 +89,7 @@ func TestListShadowsByParent(t *testing.T) {
 		ParentAccountID: &pid2,
 		QuotaDimension:  domain.QuotaDimensionSpark,
 	}
-	if err := repo.Create(ctx, shadow2); err != nil {
-		t.Fatalf("create shadow2: %v", err)
-	}
+	shadow2 = mustCreateAccount(t, tx.Client(), shadow2)
 
 	// Create 1 unrelated normal account (no parent, global dimension)
 	unrelated := &domain.Account{
@@ -110,9 +98,7 @@ func TestListShadowsByParent(t *testing.T) {
 		Type:     domain.AccountTypeOAuth,
 		Status:   domain.StatusActive,
 	}
-	if err := repo.Create(ctx, unrelated); err != nil {
-		t.Fatalf("create unrelated: %v", err)
-	}
+	unrelated = mustCreateAccount(t, tx.Client(), unrelated)
 
 	// Assert ListShadowsByParent returns exactly 1 for parent1
 	got, err := repo.ListShadowsByParent(ctx, pid1)

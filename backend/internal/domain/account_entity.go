@@ -147,8 +147,19 @@ func (a *Account) EffectiveLoadFactor() int {
 	return 1
 }
 
+// RetiredSupplyError also rejects historical shadows with a non-OAuth type.
+func (a *Account) RetiredSupplyError() error {
+	if a == nil {
+		return ErrAccountNilInput
+	}
+	if a.IsShadow() {
+		return ErrRetiredOAuthAccount
+	}
+	return RetiredSupplyError(a.Platform, a.Type)
+}
+
 func (a *Account) IsSchedulable() bool {
-	if !a.IsActive() || !a.Schedulable {
+	if a == nil || !a.IsActive() || !a.Schedulable || a.RetiredSupplyError() != nil {
 		return false
 	}
 	now := time.Now()
@@ -162,28 +173,6 @@ func (a *Account) IsSchedulable() bool {
 		return false
 	}
 	if a.Type == AccountTypeAPIKey && a.IsQuotaExceeded() {
-		return false
-	}
-	return true
-}
-
-// IsCredentialUsableForShadow 报告本账号(作为某 spark 影子的母账号)的凭据/传输是否可被影子透传使用。
-//
-// 检查「凭据/账号/传输可用性」:
-//   - 账号 active(非禁用/删除);
-//   - 未处于 TempUnschedulableUntil 冷却期 —— 对 OpenAI 账号该字段由 401 鉴权失败 /
-//     token 刷新耗尽 / transport·proxy 故障写入(ratelimit/token_refresh/upstream_transport),
-//     都代表**共享凭据或传输通道坏死**;影子共享母 token+proxy,故母处于该冷却期时影子也不可用。
-//
-// **刻意排除** global 维度的限流/过载窗口(RateLimitResetAt / OverloadUntil)与母账号自身的
-// 手动 Schedulable 开关:spark 影子拥有独立 spark 配额窗口,母账号 global 429(走 RateLimitResetAt)
-// 不应连坐 spark(否则重新耦合影子架构本应解耦的两条 429 道)。nil receiver 返回 false。
-func (a *Account) IsCredentialUsableForShadow() bool {
-	if a == nil || !a.IsActive() {
-		return false
-	}
-	now := time.Now()
-	if a.TempUnschedulableUntil != nil && now.Before(*a.TempUnschedulableUntil) {
 		return false
 	}
 	return true
@@ -203,25 +192,6 @@ func (a *Account) IsOverloaded() bool {
 	return time.Now().Before(*a.OverloadUntil)
 }
 
-func (a *Account) IsOAuth() bool {
-	return a.Type == AccountTypeOAuth || a.Type == AccountTypeSetupToken
-}
-
-// IsPrivacySet 检查账号的 privacy 是否已成功设置。
-// OpenAI: privacy_mode == "training_off"
-// Antigravity: privacy_mode == "privacy_set"
-// 其他平台: 无 privacy 概念，始终返回 true
-func (a *Account) IsPrivacySet() bool {
-	switch a.Platform {
-	case PlatformOpenAI:
-		return a.getExtraString("privacy_mode") == PrivacyModeTrainingOff
-	case PlatformAntigravity:
-		return a.getExtraString("privacy_mode") == AntigravityPrivacySet
-	default:
-		return true
-	}
-}
-
 func (a *Account) IsGemini() bool {
 	return a.Platform == PlatformGemini
 }
@@ -230,13 +200,7 @@ func (a *Account) IsGrok() bool {
 	return a.Platform == PlatformGrok
 }
 
-func (a *Account) IsGrokOAuth() bool {
-	return a.IsGrok() && a.Type == AccountTypeOAuth
-}
-
 func (a *Account) IsKimi() bool { return a != nil && a.Platform == PlatformKimi }
-
-func (a *Account) IsKimiOAuth() bool { return a.IsKimi() && a.Type == AccountTypeOAuth }
 
 // IsExternalBridge reports whether this account is backed by a separately
 // deployed OpenAI-compatible bridge service. The explicit marker keeps the
@@ -273,37 +237,6 @@ func (a *Account) ExternalBridgeKind() string {
 
 func (a *Account) IsOpenAICompatible() bool {
 	return a != nil && (a.Platform == PlatformOpenAI || a.Platform == PlatformGrok || a.Platform == PlatformKimi)
-}
-
-func (a *Account) GeminiOAuthType() string {
-	if a.Platform != PlatformGemini || a.Type != AccountTypeOAuth {
-		return ""
-	}
-	oauthType := strings.TrimSpace(a.GetCredential("oauth_type"))
-	if oauthType == "" && strings.TrimSpace(a.GetCredential("project_id")) != "" {
-		return "code_assist"
-	}
-	return oauthType
-}
-
-func (a *Account) GeminiTierID() string {
-	tierID := strings.TrimSpace(a.GetCredential("tier_id"))
-	return tierID
-}
-
-func (a *Account) IsGeminiCodeAssist() bool {
-	if a.Platform != PlatformGemini || a.Type != AccountTypeOAuth {
-		return false
-	}
-	oauthType := a.GeminiOAuthType()
-	if oauthType == "" {
-		return strings.TrimSpace(a.GetCredential("project_id")) != ""
-	}
-	return oauthType == "code_assist"
-}
-
-func (a *Account) CanGetUsage() bool {
-	return a.Type == AccountTypeOAuth
 }
 
 func (a *Account) GetCredential(key string) string {
@@ -834,12 +767,6 @@ func resolveRequestedModelInMapping(mapping map[string]string, requestedModel st
 	return matchWildcardMappingResult(mapping, requestedModel)
 }
 
-var openAIOAuthForeignModelPrefixes = []string{
-	"deepseek", "glm-", "kimi-", "moonshot", "qwen", "qwq-", "minimax",
-	"gemini-", "gemma-", "grok-", "doubao-", "hunyuan-", "llama", "meta-llama",
-	"mistral", "mixtral", "baichuan", "ernie-", "step-", "seed-", "yi-",
-}
-
 func lastOpenAIModelSegment(model string) string {
 	model = strings.TrimSpace(model)
 	if model == "" {
@@ -852,27 +779,8 @@ func lastOpenAIModelSegment(model string) string {
 	return strings.TrimSpace(model)
 }
 
-func isOpenAIOAuthServableModel(requestedModel string) bool {
-	model := strings.ToLower(lastOpenAIModelSegment(requestedModel))
-	if model == "" {
-		return true
-	}
-	for _, prefix := range openAIOAuthForeignModelPrefixes {
-		if strings.HasPrefix(model, prefix) {
-			return false
-		}
-	}
-	return true
-}
-
 // IsModelSupported 检查模型是否在 model_mapping 中（支持通配符）
 // 如果未配置 mapping，返回 true（允许所有模型）。
-//
-// 例外：OpenAI OAuth 账号（Codex 上游）的空映射会排除明确属于其他厂商
-// 家族的模型（deepseek-*/glm-* 等）——转发阶段 normalizeOpenAIModelForUpstream
-// 会把未知模型原样透传，Codex 上游对这类模型必然返回不可重试的 400，导致
-// 请求卡死在该账号上、无法 failover 到真正支持该模型的 API Key 账号（#3662）。
-// 未知/自定义别名仍保持允许（兼容渠道级映射），见 isOpenAIOAuthServableModel。
 func (a *Account) IsModelSupported(requestedModel string) bool {
 	mapping := a.GetModelMapping()
 	if len(mapping) == 0 {
@@ -882,9 +790,6 @@ func (a *Account) IsModelSupported(requestedModel string) bool {
 		// only account that actually serves Devin SWE traffic.
 		if a.IsOpenAI() && a.ExternalBridgeKind() != "devin" && strings.HasPrefix(strings.ToLower(lastOpenAIModelSegment(requestedModel)), "swe-") {
 			return false
-		}
-		if a.IsOpenAIOAuth() && !a.IsOpenAIPassthroughEnabled() {
-			return isOpenAIOAuthServableModel(requestedModel)
 		}
 		return true // 无映射 = 允许所有
 	}
@@ -1322,30 +1227,6 @@ func (a *Account) IsAnthropic() bool {
 	return a.Platform == PlatformAnthropic
 }
 
-func (a *Account) IsOpenAIOAuth() bool {
-	return a.IsOpenAI() && a.Type == AccountTypeOAuth
-}
-
-func (a *Account) IsOpenAIChatGPTSubscription() bool {
-	if !a.IsOpenAIOAuth() {
-		return false
-	}
-	switch strings.ToLower(strings.TrimSpace(a.GetCredential("plan_type"))) {
-	case "", "free", "abnormal":
-		return false
-	default:
-		return true
-	}
-}
-
-func (a *Account) IsOpenAIPersonalAccessToken() bool {
-	if !a.IsOpenAIOAuth() {
-		return false
-	}
-	return isOpenAIPersonalAccessTokenAuthMode(a.GetCredential(openAIAuthModeCredentialKey)) ||
-		isOpenAIPersonalAccessTokenAuthMode(a.GetCredential(openAIAuthModeLegacyCredentialKey))
-}
-
 func (a *Account) IsOpenAIApiKey() bool {
 	return a.IsOpenAI() && a.Type == AccountTypeAPIKey
 }
@@ -1363,20 +1244,6 @@ func (a *Account) GetOpenAIBaseURL() string {
 	return "https://api.openai.com"
 }
 
-func (a *Account) GetOpenAIAccessToken() string {
-	if !a.IsOpenAI() {
-		return ""
-	}
-	return a.GetCredential("access_token")
-}
-
-func (a *Account) GetOpenAIRefreshToken() string {
-	if !a.IsOpenAIOAuth() {
-		return ""
-	}
-	return a.GetCredential("refresh_token")
-}
-
 // GetGrokBaseURL selects the upstream used by Grok text and Responses traffic.
 //
 // The stored base_url only rewrites forwarding endpoints. Credential lifecycle
@@ -1387,17 +1254,6 @@ func (a *Account) GetGrokBaseURL() string {
 		return ""
 	}
 	baseURL := strings.TrimSpace(a.GetCredential("base_url"))
-	if a.IsGrokOAuth() {
-		// Operators switch subscription traffic between the official CLI
-		// gateway, the official/regional API hosts and third-party relays
-		// (individual endpoints go down from time to time). A stored
-		// parseable value is honored as-is; only empty/unparseable values
-		// fall back to the default CLI gateway.
-		if baseURL == "" || !xai.IsParseableBaseURL(baseURL) {
-			return xai.DefaultCLIBaseURL
-		}
-		return baseURL
-	}
 	if baseURL != "" {
 		return baseURL
 	}
@@ -1427,16 +1283,6 @@ func (a *Account) GrokUsesOfficialAPI() bool {
 				return parsed
 			}
 		}
-	}
-	// Explicit using_api wins. Otherwise infer from the stored host:
-	// official/regional API hosts count as API traffic; CLI proxy / custom
-	// relays do not. API-key accounts default to official API.
-	if a.IsGrokOAuth() {
-		baseURL := strings.TrimSpace(a.GetCredential("base_url"))
-		if baseURL != "" && xai.IsOfficialAPIBaseURL(baseURL) {
-			return true
-		}
-		return false
 	}
 	return true
 }
@@ -1468,27 +1314,6 @@ func (a *Account) GetGrokOfficialBaseURL() string {
 	return xai.DefaultBaseURL
 }
 
-func (a *Account) GetGrokAccessToken() string {
-	if !a.IsGrok() {
-		return ""
-	}
-	return a.GetCredential("access_token")
-}
-
-func (a *Account) GetGrokRefreshToken() string {
-	if !a.IsGrokOAuth() {
-		return ""
-	}
-	return a.GetCredential("refresh_token")
-}
-
-func (a *Account) GetOpenAIIDToken() string {
-	if !a.IsOpenAIOAuth() {
-		return ""
-	}
-	return a.GetCredential("id_token")
-}
-
 func (a *Account) GetOpenAIApiKey() string {
 	if a.IsExternalBridge() {
 		return firstNonEmptyCredential(a, "api_key", "token", "access_token")
@@ -1518,57 +1343,8 @@ func (a *Account) GetOpenAIUserAgent() string {
 	return a.GetCredential("user_agent")
 }
 
-func (a *Account) GetChatGPTAccountID() string {
-	if !a.IsOpenAIOAuth() {
-		return ""
-	}
-	return a.GetCredential("chatgpt_account_id")
-}
-
-func (a *Account) IsChatGPTAccountFedRAMP() bool {
-	if !a.IsOpenAIOAuth() || a.Credentials == nil {
-		return false
-	}
-	v, ok := a.Credentials["chatgpt_account_is_fedramp"]
-	if !ok || v == nil {
-		return false
-	}
-	switch value := v.(type) {
-	case bool:
-		return value
-	case string:
-		parsed, err := strconv.ParseBool(strings.TrimSpace(value))
-		return err == nil && parsed
-	case json.Number:
-		parsed, err := strconv.ParseBool(value.String())
-		return err == nil && parsed
-	case float64:
-		return value != 0
-	case int:
-		return value != 0
-	case int64:
-		return value != 0
-	default:
-		return false
-	}
-}
-
-func (a *Account) GetOpenAIDeviceID() string {
-	if !a.IsOpenAIOAuth() {
-		return ""
-	}
-	return strings.TrimSpace(a.GetExtraString("openai_device_id"))
-}
-
-func (a *Account) GetOpenAISessionID() string {
-	if !a.IsOpenAIOAuth() {
-		return ""
-	}
-	return strings.TrimSpace(a.GetExtraString("openai_session_id"))
-}
-
 func (a *Account) SupportsOpenAIEndpointCapability(capability OpenAIEndpointCapability) bool {
-	if a == nil {
+	if a.RetiredSupplyError() != nil {
 		return false
 	}
 	if capability == "" {
@@ -1582,15 +1358,7 @@ func (a *Account) SupportsOpenAIEndpointCapability(capability OpenAIEndpointCapa
 	}
 	switch capability {
 	case OpenAIEndpointCapabilityChatCompletions:
-	case OpenAIEndpointCapabilityAlphaSearch:
-		// alpha/search 的转发按账号类型分流：OAuth/PAT 走
-		// chatgpt.com/backend-api/codex/alpha/search，API key 走
-		// {base_url}/v1/alpha/search（见 openAIAlphaSearchURL），两类账号
-		// 都可承接独立搜索请求。上游不支持该端点时由转发层 failover 兜底。
-		if a.Type != AccountTypeOAuth && a.Type != AccountTypeAPIKey {
-			return false
-		}
-	case OpenAIEndpointCapabilityEmbeddings:
+	case OpenAIEndpointCapabilityAlphaSearch, OpenAIEndpointCapabilityEmbeddings:
 		if a.Type != AccountTypeAPIKey {
 			return false
 		}
@@ -1657,6 +1425,9 @@ func (a *Account) openAIEndpointCapabilitySet() (map[string]bool, bool) {
 }
 
 func (a *Account) SupportsOpenAIImageCapability(capability OpenAIImagesCapability) bool {
+	if a.RetiredSupplyError() != nil {
+		return false
+	}
 	if capability == "" {
 		return true
 	}
@@ -1665,39 +1436,10 @@ func (a *Account) SupportsOpenAIImageCapability(capability OpenAIImagesCapabilit
 	}
 	switch capability {
 	case OpenAIImagesCapabilityBasic, OpenAIImagesCapabilityNative:
-		return a.Type == AccountTypeOAuth || a.Type == AccountTypeAPIKey
+		return a.Type == AccountTypeAPIKey
 	default:
 		return true
 	}
-}
-
-func (a *Account) GetChatGPTUserID() string {
-	if !a.IsOpenAIOAuth() {
-		return ""
-	}
-	return a.GetCredential("chatgpt_user_id")
-}
-
-func (a *Account) GetOpenAIOrganizationID() string {
-	if !a.IsOpenAIOAuth() {
-		return ""
-	}
-	return a.GetCredential("organization_id")
-}
-
-func (a *Account) GetOpenAITokenExpiresAt() *time.Time {
-	if !a.IsOpenAIOAuth() {
-		return nil
-	}
-	return a.GetCredentialAsTime("expires_at")
-}
-
-func (a *Account) IsOpenAITokenExpired() bool {
-	expiresAt := a.GetOpenAITokenExpiresAt()
-	if expiresAt == nil {
-		return false
-	}
-	return time.Now().Add(60 * time.Second).After(*expiresAt)
 }
 
 // IsMixedSchedulingEnabled 检查 antigravity 账户是否启用混合调度
@@ -1751,170 +1493,6 @@ func (a *Account) IsOpenAIPassthroughEnabled() bool {
 	return false
 }
 
-// IsOpenAIResponsesWebSocketV2Enabled 返回 OpenAI 账号是否开启 Responses WebSocket v2。
-//
-// 分类型新字段：
-// - OAuth 账号：accounts.extra.openai_oauth_responses_websockets_v2_enabled
-// - API Key 账号：accounts.extra.openai_apikey_responses_websockets_v2_enabled
-//
-// 兼容字段：
-// - accounts.extra.responses_websockets_v2_enabled
-// - accounts.extra.openai_ws_enabled（历史开关）
-//
-// 优先级：
-// 1. 按账号类型读取分类型字段
-// 2. 分类型字段缺失时，回退兼容字段
-func (a *Account) IsOpenAIResponsesWebSocketV2Enabled() bool {
-	if a == nil || !a.IsOpenAI() || a.Extra == nil {
-		return false
-	}
-	if a.IsOpenAIOAuth() {
-		if enabled, ok := a.Extra["openai_oauth_responses_websockets_v2_enabled"].(bool); ok {
-			return enabled
-		}
-	}
-	if a.IsOpenAIApiKey() {
-		if enabled, ok := a.Extra["openai_apikey_responses_websockets_v2_enabled"].(bool); ok {
-			return enabled
-		}
-	}
-	if enabled, ok := a.Extra["responses_websockets_v2_enabled"].(bool); ok {
-		return enabled
-	}
-	if enabled, ok := a.Extra["openai_ws_enabled"].(bool); ok {
-		return enabled
-	}
-	return false
-}
-
-const (
-	OpenAIWSIngressModeOff         = "off"
-	OpenAIWSIngressModeShared      = "shared"
-	OpenAIWSIngressModeDedicated   = "dedicated"
-	OpenAIWSIngressModeCtxPool     = "ctx_pool"
-	OpenAIWSIngressModePassthrough = "passthrough"
-	OpenAIWSIngressModeHTTPBridge  = "http_bridge"
-)
-
-func normalizeOpenAIWSIngressMode(mode string) string {
-	switch strings.ToLower(strings.TrimSpace(mode)) {
-	case OpenAIWSIngressModeOff:
-		return OpenAIWSIngressModeOff
-	case OpenAIWSIngressModeCtxPool:
-		return OpenAIWSIngressModeCtxPool
-	case OpenAIWSIngressModePassthrough:
-		return OpenAIWSIngressModePassthrough
-	case OpenAIWSIngressModeHTTPBridge:
-		return OpenAIWSIngressModeHTTPBridge
-	case OpenAIWSIngressModeShared:
-		return OpenAIWSIngressModeShared
-	case OpenAIWSIngressModeDedicated:
-		return OpenAIWSIngressModeDedicated
-	default:
-		return ""
-	}
-}
-
-// NormalizeOpenAIWSIngressDefaultMode 归一化默认 ingress 模式；shared/dedicated 映射到 ctx_pool。
-func NormalizeOpenAIWSIngressDefaultMode(mode string) string {
-	if normalized := normalizeOpenAIWSIngressMode(mode); normalized != "" {
-		if normalized == OpenAIWSIngressModeShared || normalized == OpenAIWSIngressModeDedicated {
-			return OpenAIWSIngressModeCtxPool
-		}
-		return normalized
-	}
-	return OpenAIWSIngressModeCtxPool
-}
-
-func normalizeOpenAIWSIngressDefaultMode(mode string) string {
-	return NormalizeOpenAIWSIngressDefaultMode(mode)
-}
-
-// ResolveOpenAIResponsesWebSocketV2Mode 返回账号在 WSv2 ingress 下的有效模式（off/ctx_pool/passthrough）。
-//
-// 优先级：
-// 1. 分类型 mode 新字段（string）
-// 2. 分类型 enabled 旧字段（bool）
-// 3. 兼容 enabled 旧字段（bool）
-// 4. defaultMode（非法时回退 ctx_pool）
-func (a *Account) ResolveOpenAIResponsesWebSocketV2Mode(defaultMode string) string {
-	resolvedDefault := normalizeOpenAIWSIngressDefaultMode(defaultMode)
-	if a == nil || !a.IsOpenAI() {
-		return OpenAIWSIngressModeOff
-	}
-	if a.Extra == nil {
-		return resolvedDefault
-	}
-
-	resolveModeString := func(key string) (string, bool) {
-		raw, ok := a.Extra[key]
-		if !ok {
-			return "", false
-		}
-		mode, ok := raw.(string)
-		if !ok {
-			return "", false
-		}
-		normalized := normalizeOpenAIWSIngressMode(mode)
-		if normalized == "" {
-			return "", false
-		}
-		return normalized, true
-	}
-	resolveBoolMode := func(key string) (string, bool) {
-		raw, ok := a.Extra[key]
-		if !ok {
-			return "", false
-		}
-		enabled, ok := raw.(bool)
-		if !ok {
-			return "", false
-		}
-		if enabled {
-			return OpenAIWSIngressModeCtxPool, true
-		}
-		return OpenAIWSIngressModeOff, true
-	}
-
-	if a.IsOpenAIOAuth() {
-		if mode, ok := resolveModeString("openai_oauth_responses_websockets_v2_mode"); ok {
-			return mode
-		}
-		if mode, ok := resolveBoolMode("openai_oauth_responses_websockets_v2_enabled"); ok {
-			return mode
-		}
-	}
-	if a.IsOpenAIApiKey() {
-		if mode, ok := resolveModeString("openai_apikey_responses_websockets_v2_mode"); ok {
-			return mode
-		}
-		if mode, ok := resolveBoolMode("openai_apikey_responses_websockets_v2_enabled"); ok {
-			return mode
-		}
-	}
-	if mode, ok := resolveBoolMode("responses_websockets_v2_enabled"); ok {
-		return mode
-	}
-	if mode, ok := resolveBoolMode("openai_ws_enabled"); ok {
-		return mode
-	}
-	// 兼容旧值：shared/dedicated 语义都归并到 ctx_pool。
-	if resolvedDefault == OpenAIWSIngressModeShared || resolvedDefault == OpenAIWSIngressModeDedicated {
-		return OpenAIWSIngressModeCtxPool
-	}
-	return resolvedDefault
-}
-
-// IsOpenAIWSForceHTTPEnabled 返回账号级"强制 HTTP"开关。
-// 字段：accounts.extra.openai_ws_force_http。
-func (a *Account) IsOpenAIWSForceHTTPEnabled() bool {
-	if a == nil || !a.IsOpenAI() || a.Extra == nil {
-		return false
-	}
-	enabled, ok := a.Extra["openai_ws_force_http"].(bool)
-	return ok && enabled
-}
-
 // IsIgnoreUpstream401Enabled 返回账号级"忽视上游 401、继续调度"开关。
 // 字段：accounts.extra.ignore_upstream_401。
 // 打开后：本次请求仍可失败转移，但账号不 SetError、不 temp_unschedulable、不进内存拉黑。
@@ -1924,21 +1502,6 @@ func (a *Account) IsIgnoreUpstream401Enabled() bool {
 	}
 	enabled, ok := a.Extra["ignore_upstream_401"].(bool)
 	return ok && enabled
-}
-
-// IsOpenAIWSAllowStoreRecoveryEnabled 返回账号级 store 恢复开关。
-// 字段：accounts.extra.openai_ws_allow_store_recovery。
-func (a *Account) IsOpenAIWSAllowStoreRecoveryEnabled() bool {
-	if a == nil || !a.IsOpenAI() || a.Extra == nil {
-		return false
-	}
-	enabled, ok := a.Extra["openai_ws_allow_store_recovery"].(bool)
-	return ok && enabled
-}
-
-// IsOpenAIOAuthPassthroughEnabled 兼容旧接口，等价于 OAuth 账号的 IsOpenAIPassthroughEnabled。
-func (a *Account) IsOpenAIOAuthPassthroughEnabled() bool {
-	return a != nil && a.IsOpenAIOAuth() && a.IsOpenAIPassthroughEnabled()
 }
 
 // IsAnthropicAPIKeyPassthroughEnabled 返回 Anthropic API Key 账号是否启用"自动透传（仅替换认证）"。
@@ -1958,66 +1521,6 @@ const (
 	quotaDimWeekly     = "weekly"
 	quotaDimTotal      = "total"
 )
-
-// IsAnthropicOAuthOrSetupToken 判断是否为 Anthropic OAuth 或 SetupToken 类型账号
-// 仅这两类账号支持 5h 窗口额度控制和会话数量控制
-func (a *Account) IsAnthropicOAuthOrSetupToken() bool {
-	return a.Platform == PlatformAnthropic && (a.Type == AccountTypeOAuth || a.Type == AccountTypeSetupToken)
-}
-
-// IsCustomBaseURLEnabled 检查是否启用自定义 base URL 中继转发
-// 仅适用于 Anthropic OAuth/SetupToken 类型账号
-func (a *Account) IsCustomBaseURLEnabled() bool {
-	if !a.IsAnthropicOAuthOrSetupToken() {
-		return false
-	}
-	if a.Extra == nil {
-		return false
-	}
-	if v, ok := a.Extra["custom_base_url_enabled"]; ok {
-		if enabled, ok := v.(bool); ok {
-			return enabled
-		}
-	}
-	return false
-}
-
-// GetCustomBaseURL 返回自定义中继服务的 base URL
-func (a *Account) GetCustomBaseURL() string {
-	return a.GetExtraString("custom_base_url")
-}
-
-// IsCacheTTLOverrideEnabled 检查是否启用缓存 TTL 强制替换
-// 仅适用于 Anthropic OAuth/SetupToken 类型账号
-// 启用后将所有 cache creation tokens 归入指定的 TTL 类型（5m 或 1h）
-func (a *Account) IsCacheTTLOverrideEnabled() bool {
-	if !a.IsAnthropicOAuthOrSetupToken() {
-		return false
-	}
-	if a.Extra == nil {
-		return false
-	}
-	if v, ok := a.Extra["cache_ttl_override_enabled"]; ok {
-		if enabled, ok := v.(bool); ok {
-			return enabled
-		}
-	}
-	return false
-}
-
-// GetCacheTTLOverrideTarget 获取缓存 TTL 强制替换的目标类型
-// 返回 "5m" 或 "1h"，默认 "5m"
-func (a *Account) GetCacheTTLOverrideTarget() string {
-	if a.Extra == nil {
-		return "5m"
-	}
-	if v, ok := a.Extra["cache_ttl_override_target"]; ok {
-		if target, ok := v.(string); ok && (target == "5m" || target == "1h") {
-			return target
-		}
-	}
-	return "5m"
-}
 
 // GetQuotaLimit 获取 API Key 账号的配额限制（美元）
 // 返回 0 表示未启用

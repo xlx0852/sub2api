@@ -10,6 +10,21 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/config"
 )
 
+func TestSchedulerSnapshotFiltersRetiredSupplyOnCacheHit(t *testing.T) {
+	parentID := int64(1)
+	cache := &snapshotHydrationCache{snapshot: []*Account{
+		{ID: 1, Type: AccountTypeOAuth, Schedulable: true, Status: StatusActive},
+		{ID: 2, Type: AccountTypeSetupToken, Schedulable: true, Status: StatusActive},
+		{ID: 3, Type: AccountTypeAPIKey, Schedulable: true, Status: StatusActive, ParentAccountID: &parentID},
+		{ID: 4, Type: AccountTypeAPIKey, Schedulable: true, Status: StatusActive},
+	}}
+	svc := NewSchedulerSnapshotService(cache, nil, nil, nil, nil)
+	got, _, err := svc.ListSchedulableAccounts(context.Background(), nil, PlatformOpenAI, false)
+	if err != nil || len(got) != 1 || got[0].ID != 4 {
+		t.Fatalf("expected only account 4, got count=%d err=%v", len(got), err)
+	}
+}
+
 type snapshotHydrationCache struct {
 	snapshot []*Account
 	accounts map[int64]*Account
@@ -99,6 +114,8 @@ func TestOpenAISelectAccountWithLoadAwareness_HydratesSelectedAccountFromSchedul
 
 	schedulerSnapshot := NewSchedulerSnapshotService(cache, nil, nil, nil, nil)
 	groupID := int64(2)
+	cache.snapshot[0].GroupIDs = []int64{groupID}
+	cache.accounts[1].GroupIDs = []int64{groupID}
 	svc := &OpenAIGatewayService{
 		schedulerSnapshot: schedulerSnapshot,
 		cache:             &stubGatewayCache{},
@@ -196,7 +213,7 @@ func TestGatewaySelectAccountWithLoadAwareness_SkipsAntigravityGeminiFamilyRateL
 			{
 				ID:          1,
 				Platform:    PlatformAntigravity,
-				Type:        AccountTypeOAuth,
+				Type:        AccountTypeAPIKey,
 				Status:      StatusActive,
 				Schedulable: true,
 				Concurrency: 1,
@@ -204,7 +221,8 @@ func TestGatewaySelectAccountWithLoadAwareness_SkipsAntigravityGeminiFamilyRateL
 				AccountGroups: []AccountGroup{
 					{AccountID: 1, GroupID: 22},
 				},
-				GroupIDs: []int64{22},
+				GroupIDs:    []int64{22},
+				Credentials: map[string]any{"model_mapping": map[string]any{"gemini-3-flash-preview": "gemini-3-flash"}},
 				Extra: map[string]any{
 					"mixed_scheduling": true,
 					modelRateLimitsKey: map[string]any{
@@ -217,7 +235,7 @@ func TestGatewaySelectAccountWithLoadAwareness_SkipsAntigravityGeminiFamilyRateL
 			{
 				ID:          2,
 				Platform:    PlatformAntigravity,
-				Type:        AccountTypeOAuth,
+				Type:        AccountTypeAPIKey,
 				Status:      StatusActive,
 				Schedulable: true,
 				Concurrency: 1,
@@ -225,17 +243,15 @@ func TestGatewaySelectAccountWithLoadAwareness_SkipsAntigravityGeminiFamilyRateL
 				AccountGroups: []AccountGroup{
 					{AccountID: 2, GroupID: 22},
 				},
-				GroupIDs: []int64{22},
+				GroupIDs:    []int64{22},
+				Credentials: map[string]any{"model_mapping": map[string]any{"gemini-3-flash-preview": "gemini-3-flash"}},
 				Extra: map[string]any{
 					"mixed_scheduling": true,
 				},
 			},
 		},
-		accounts: map[int64]*Account{
-			1: {ID: 1, Platform: PlatformAntigravity, Type: AccountTypeOAuth},
-			2: {ID: 2, Platform: PlatformAntigravity, Type: AccountTypeOAuth},
-		},
 	}
+	cache.accounts = map[int64]*Account{1: cache.snapshot[0], 2: cache.snapshot[1]}
 	groupID := int64(22)
 	svc := &GatewayService{
 		schedulerSnapshot: NewSchedulerSnapshotService(cache, nil, nil, nil, nil),

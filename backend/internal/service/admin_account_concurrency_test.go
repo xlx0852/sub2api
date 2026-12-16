@@ -3,18 +3,27 @@
 package service
 
 import (
+	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 )
 
-func TestNormalizeAccountConcurrencyDefaultsInvalidGrokOAuthToOne(t *testing.T) {
-	require.Equal(t, 1, normalizeAccountConcurrency(PlatformGrok, AccountTypeOAuth, 0))
-	require.Equal(t, 1, normalizeAccountConcurrency(PlatformGrok, AccountTypeOAuth, -5))
+func TestAccountConcurrencyRejectsRetiredGrokSupply(t *testing.T) {
+	for _, typ := range []string{AccountTypeOAuth, AccountTypeSetupToken} {
+		_, err := (&adminServiceImpl{}).CreateAccount(context.Background(), &CreateAccountInput{Platform: PlatformGrok, Type: typ})
+		require.ErrorIs(t, err, ErrRetiredOAuthAccount)
+	}
 }
 
-func TestNormalizeAccountConcurrencyPreservesExplicitValues(t *testing.T) {
-	require.Equal(t, 50, normalizeAccountConcurrency(PlatformGrok, AccountTypeOAuth, 50))
-	require.Equal(t, 2, normalizeAccountConcurrency(PlatformOpenAI, AccountTypeOAuth, 2))
-	require.Equal(t, 2, normalizeAccountConcurrency(PlatformGrok, AccountTypeAPIKey, 2))
+func TestAccountConcurrencyPreservesExplicitValues(t *testing.T) {
+	for _, platform := range []string{PlatformGrok, PlatformOpenAI} {
+		repo := &updateAccountCredsRepoStub{account: &Account{ID: 42, Platform: platform, Type: AccountTypeAPIKey, Concurrency: 3}}
+		svc := &adminServiceImpl{accountRepo: repo}
+		for _, limit := range []int{50, 2, 0} {
+			updated, err := svc.UpdateAccount(context.Background(), 42, &UpdateAccountInput{Concurrency: &limit})
+			require.NoError(t, err)
+			require.Equal(t, limit, updated.Concurrency)
+		}
+	}
 }

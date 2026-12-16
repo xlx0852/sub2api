@@ -1720,8 +1720,6 @@ func buildGrokResponsesRequest(ctx context.Context, c *gin.Context, account *Acc
 		}
 	}
 	applyGrokRequestIdentityHeaders(req.Header, c, cacheIdentity, gjson.GetBytes(body, "model").String())
-	// Header overrides must run after built-in defaults so operators can patch
-	// relay-required headers without losing CLI/auth identity headers.
 	return req, nil
 }
 
@@ -1746,7 +1744,7 @@ func (s *OpenAIGatewayService) handleGrokAccountUpstreamError(ctx context.Contex
 	}
 	switch statusCode {
 	case http.StatusUnauthorized:
-		s.tempUnscheduleGrok(ctx, account, 10*time.Minute, "grok oauth token unauthorized")
+		s.tempUnscheduleGrok(ctx, account, 10*time.Minute, "grok API key unauthorized")
 	case http.StatusForbidden:
 		reason := "grok entitlement or subscription tier denied"
 		if isGrokSpendingLimitError(responseBody, "") {
@@ -1759,7 +1757,6 @@ func (s *OpenAIGatewayService) handleGrokAccountUpstreamError(ctx context.Contex
 			cooldown = time.Duration(*snapshot.RetryAfterSeconds) * time.Second
 		}
 		s.tempUnscheduleGrok(ctx, account, cooldown, "grok rate limited")
-		s.refreshGrokBillingAfter429(account)
 	default:
 		if statusCode >= 500 {
 			s.tempUnscheduleGrok(ctx, account, 2*time.Minute, "grok upstream temporary error")
@@ -1767,20 +1764,9 @@ func (s *OpenAIGatewayService) handleGrokAccountUpstreamError(ctx context.Contex
 	}
 }
 
-func (s *OpenAIGatewayService) refreshGrokBillingAfter429(account *Account) {
-	if s == nil || s.grokQuotaService == nil || account == nil || account.Platform != PlatformGrok || account.Type != AccountTypeOAuth {
-		return
-	}
-	go func(accountID int64) {
-		ctx, cancel := context.WithTimeout(context.Background(), openAIAccountStateUpdateTimeout+grokQuotaUpstreamTimeout)
-		defer cancel()
-		_, _ = s.grokQuotaService.ProbeUsage(ctx, accountID)
-	}(account.ID)
-}
-
 func (s *OpenAIGatewayService) isGrokSameAccountRetry(c *gin.Context, statusCode int) bool {
 	if s == nil || s.cfg == nil || c == nil || c.Request == nil || c.Request.URL == nil ||
-		c.Request.Method != http.MethodPost || isWebSocketUpgradeRequest(c.Request) {
+		c.Request.Method != http.MethodPost || c.Request.Header.Get("Upgrade") != "" {
 		return false
 	}
 	switch c.Request.URL.Path {
@@ -1802,13 +1788,6 @@ func (s *OpenAIGatewayService) isGrokSameAccountRetry(c *gin.Context, statusCode
 		}
 	}
 	return false
-}
-
-func isWebSocketUpgradeRequest(r *http.Request) bool {
-	if r == nil {
-		return false
-	}
-	return strings.EqualFold(strings.TrimSpace(r.Header.Get("Upgrade")), "websocket")
 }
 
 // ApplyGrokSameAccountRetryPenalty applies the deferred health penalty after a

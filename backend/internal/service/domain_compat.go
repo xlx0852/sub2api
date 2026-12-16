@@ -3,13 +3,6 @@ package service
 import "github.com/Wei-Shaw/sub2api/internal/domain"
 
 const (
-	OpenAIWSIngressModeOff         = domain.OpenAIWSIngressModeOff
-	OpenAIWSIngressModeShared      = domain.OpenAIWSIngressModeShared
-	OpenAIWSIngressModeDedicated   = domain.OpenAIWSIngressModeDedicated
-	OpenAIWSIngressModeCtxPool     = domain.OpenAIWSIngressModeCtxPool
-	OpenAIWSIngressModePassthrough = domain.OpenAIWSIngressModePassthrough
-	OpenAIWSIngressModeHTTPBridge  = domain.OpenAIWSIngressModeHTTPBridge
-
 	OpenAICompactModeAuto     = domain.OpenAICompactModeAuto
 	OpenAICompactModeForceOn  = domain.OpenAICompactModeForceOn
 	OpenAICompactModeForceOff = domain.OpenAICompactModeForceOff
@@ -29,8 +22,4 @@ func matchModelPattern(pattern, model string) bool {
 
 func parseMinutes(hhmm string) (int, bool) {
 	return domain.ParseMinutes(hhmm)
-}
-
-func normalizeOpenAIWSIngressDefaultMode(mode string) string {
-	return domain.NormalizeOpenAIWSIngressDefaultMode(mode)
 }

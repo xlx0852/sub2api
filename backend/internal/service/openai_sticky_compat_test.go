@@ -21,7 +21,7 @@ func TestGetStickySessionAccountID_FallbackToLegacyKey(t *testing.T) {
 		cache: cache,
 		cfg: &config.Config{
 			Gateway: config.GatewayConfig{
-				OpenAIWS: config.GatewayOpenAIWSConfig{
+				OpenAIScheduler: config.GatewayOpenAISchedulerConfig{
 					SessionHashReadOldFallback: true,
 				},
 			},
@@ -46,7 +46,7 @@ func TestSetStickySessionAccountID_DualWriteOldEnabled(t *testing.T) {
 		cache: cache,
 		cfg: &config.Config{
 			Gateway: config.GatewayConfig{
-				OpenAIWS: config.GatewayOpenAIWSConfig{
+				OpenAIScheduler: config.GatewayOpenAISchedulerConfig{
 					SessionHashDualWriteOld: true,
 				},
 			},
@@ -69,7 +69,7 @@ func TestSetStickySessionAccountID_DualWriteOldDisabled(t *testing.T) {
 		cache: cache,
 		cfg: &config.Config{
 			Gateway: config.GatewayConfig{
-				OpenAIWS: config.GatewayOpenAIWSConfig{
+				OpenAIScheduler: config.GatewayOpenAISchedulerConfig{
 					SessionHashDualWriteOld: false,
 				},
 			},

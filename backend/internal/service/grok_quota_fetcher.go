@@ -9,6 +9,7 @@ import (
 )
 
 const grokQuotaSnapshotExtraKey = "grok_usage_snapshot"
+const grokBillingSnapshotKey = "grok_billing_snapshot"
 
 type GrokQuotaFetcher struct{}
 

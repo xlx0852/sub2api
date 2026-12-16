@@ -22,7 +22,7 @@ func TestAccountLoadersPreloadTheProxyEdge(t *testing.T) {
 	body := string(source)
 
 	// Every loader whose result can be forwarded must preload the proxy edge.
-	loaders := []string{"GetByID", "GetByIDs", "GetByCRSAccountID"}
+	loaders := []string{"GetByID", "GetByIDs"}
 	for _, loader := range loaders {
 		block := funcBody(t, body, "func (r *accountRepository) "+loader+"(")
 		if !strings.Contains(block, "WithProxy()") {

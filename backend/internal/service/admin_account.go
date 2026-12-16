@@ -4,32 +4,30 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
-	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/pagination"
 )
 
 // Account management implementations
-func (s *adminServiceImpl) ListAccounts(ctx context.Context, page, pageSize int, platform, accountType, status, search string, groupID int64, privacyMode string, sortBy, sortOrder string) ([]Account, int64, error) {
+func (s *adminServiceImpl) ListAccounts(ctx context.Context, page, pageSize int, platform, accountType, status, search string, groupID int64, sortBy, sortOrder string) ([]Account, int64, error) {
 	params := pagination.PaginationParams{Page: page, PageSize: pageSize, SortBy: sortBy, SortOrder: sortOrder}
-	accounts, result, err := s.accountRepo.ListWithFilters(ctx, params, platform, accountType, status, search, groupID, privacyMode)
+	accounts, result, err := s.accountRepo.ListWithFilters(ctx, params, platform, accountType, status, search, groupID)
 	if err != nil {
 		return nil, 0, err
 	}
 	return accounts, result.Total, nil
 }
 
-func (s *adminServiceImpl) ListAccountsForSchedulerScoreFilter(ctx context.Context, platform, accountType, status, search string, groupID int64, privacyMode string) ([]Account, error) {
+func (s *adminServiceImpl) ListAccountsForSchedulerScoreFilter(ctx context.Context, platform, accountType, status, search string, groupID int64) ([]Account, error) {
 	if s == nil || s.accountRepo == nil {
 		return nil, nil
 	}
-	return s.accountRepo.ListAllWithFilters(ctx, platform, accountType, status, search, groupID, privacyMode)
+	return s.accountRepo.ListAllWithFilters(ctx, platform, accountType, status, search, groupID)
 }
 
 func (s *adminServiceImpl) ListOpenAISchedulableAccountsForSchedulerScore(ctx context.Context, groupID *int64) ([]Account, error) {
@@ -59,208 +57,6 @@ func (s *adminServiceImpl) GetAccountsByIDs(ctx context.Context, ids []int64) ([
 	return accounts, nil
 }
 
-func normalizeAccountConcurrency(platform, accountType string, concurrency int) int {
-	if platform == PlatformGrok && accountType == AccountTypeOAuth {
-		if concurrency <= 0 {
-			return 1
-		}
-	}
-	return concurrency
-}
-
-func oauthAccountEmail(account *Account) string {
-	if account == nil {
-		return ""
-	}
-	email := strings.ToLower(strings.TrimSpace(account.GetCredential("email")))
-	if email != "" {
-		return email
-	}
-	if account.Extra == nil {
-		return ""
-	}
-	if v, ok := account.Extra["email"].(string); ok {
-		return strings.ToLower(strings.TrimSpace(v))
-	}
-	return ""
-}
-
-func oauthLoginRank(account *Account) time.Time {
-	if account == nil {
-		return time.Time{}
-	}
-	if account.LastUsedAt != nil && !account.LastUsedAt.IsZero() {
-		return *account.LastUsedAt
-	}
-	return account.CreatedAt
-}
-
-func pickLatestOAuthAccount(accounts []Account) *Account {
-	var best *Account
-	for i := range accounts {
-		acc := &accounts[i]
-		if acc.IsCredentialShadow() {
-			continue
-		}
-		if best == nil {
-			best = acc
-			continue
-		}
-		bestRank := oauthLoginRank(best)
-		accRank := oauthLoginRank(acc)
-		if accRank.After(bestRank) || (accRank.Equal(bestRank) && acc.ID > best.ID) {
-			best = acc
-		}
-	}
-	return best
-}
-
-func withOAuthEmailInExtra(extra map[string]any, email string) map[string]any {
-	email = strings.ToLower(strings.TrimSpace(email))
-	if email == "" {
-		return extra
-	}
-	if extra == nil {
-		extra = map[string]any{}
-	} else {
-		copied := make(map[string]any, len(extra)+1)
-		for k, v := range extra {
-			copied[k] = v
-		}
-		extra = copied
-	}
-	extra["email"] = email
-	return extra
-}
-
-// findKimiOAuthByAccessTokenSubject finds a Kimi OAuth mother account whose
-// access_token JWT subject matches identity. Used for legacy rows that predate
-// persisting credentials.email/user_id.
-func (s *adminServiceImpl) findKimiOAuthByAccessTokenSubject(ctx context.Context, identity string) (*Account, error) {
-	identity = strings.ToLower(strings.TrimSpace(identity))
-	if s == nil || s.accountRepo == nil || identity == "" {
-		return nil, nil
-	}
-	accounts, err := s.accountRepo.ListByPlatform(ctx, PlatformKimi)
-	if err != nil {
-		return nil, err
-	}
-	matches := make([]Account, 0, 2)
-	for i := range accounts {
-		acc := accounts[i]
-		if acc.Type != AccountTypeOAuth && acc.Type != AccountTypeSetupToken {
-			continue
-		}
-		if acc.IsCredentialShadow() || acc.ParentAccountID != nil {
-			continue
-		}
-		if id := strings.ToLower(strings.TrimSpace(acc.GetCredential("user_id"))); id != "" && id == identity {
-			matches = append(matches, acc)
-			continue
-		}
-		if id := strings.ToLower(strings.TrimSpace(acc.GetCredential("email"))); id != "" && id == identity {
-			matches = append(matches, acc)
-			continue
-		}
-		if id := strings.ToLower(strings.TrimSpace(kimiUserIDFromAccessToken(acc.GetCredential("access_token")))); id != "" && id == identity {
-			matches = append(matches, acc)
-		}
-	}
-	return pickLatestOAuthAccount(matches), nil
-}
-
-func (s *adminServiceImpl) mergeIntoExistingOAuthAccount(ctx context.Context, existing *Account, input *CreateAccountInput, email string) (*Account, error) {
-	if existing == nil || input == nil {
-		return nil, errors.New("oauth merge target missing")
-	}
-
-	// 若保留账号此前被软删，先恢复再更新凭据。
-	if existing.DeletedAt != nil {
-		if err := s.accountRepo.Restore(ctx, existing.ID); err != nil {
-			return nil, err
-		}
-		restored, err := s.accountRepo.GetByID(ctx, existing.ID)
-		if err != nil {
-			return nil, err
-		}
-		existing = restored
-	}
-
-	credentials := MergeCredentials(existing.Credentials, input.Credentials)
-	extra := withOAuthEmailInExtra(MergeCredentials(existing.Extra, input.Extra), email)
-
-	update := &UpdateAccountInput{
-		Type:        input.Type,
-		Credentials: credentials,
-		Extra:       extra,
-	}
-	if strings.TrimSpace(input.Name) != "" {
-		update.Name = input.Name
-	}
-	if input.Notes != nil {
-		update.Notes = input.Notes
-	}
-	if input.ProxyID != nil {
-		update.ProxyID = input.ProxyID
-	}
-	if input.Concurrency > 0 {
-		c := normalizeAccountConcurrency(input.Platform, input.Type, input.Concurrency)
-		update.Concurrency = &c
-	}
-	if input.Priority != 0 {
-		p := input.Priority
-		update.Priority = &p
-	}
-	if input.RateMultiplier != nil {
-		update.RateMultiplier = input.RateMultiplier
-	}
-	if input.LoadFactor != nil {
-		update.LoadFactor = input.LoadFactor
-	}
-	if len(input.GroupIDs) > 0 {
-		groupIDs := append([]int64(nil), input.GroupIDs...)
-		update.GroupIDs = &groupIDs
-		update.SkipMixedChannelCheck = input.SkipMixedChannelCheck
-	}
-
-	updated, err := s.UpdateAccount(ctx, existing.ID, update)
-	if err != nil {
-		return nil, err
-	}
-
-	// 合并后清理同平台同邮箱的其他在用副本，保留最新登录账号。
-	duplicates, err := s.accountRepo.FindOAuthByPlatformEmail(ctx, input.Platform, email, false)
-	if err != nil {
-		return nil, err
-	}
-	for i := range duplicates {
-		dup := duplicates[i]
-		if dup.ID == updated.ID || dup.IsCredentialShadow() {
-			continue
-		}
-		if err := s.accountRepo.Delete(ctx, dup.ID); err != nil {
-			return nil, fmt.Errorf("soft-delete oauth duplicate %d: %w", dup.ID, err)
-		}
-		slog.Info("oauth_account_merged_duplicate_deleted",
-			"platform", input.Platform,
-			"email", email,
-			"kept_id", updated.ID,
-			"deleted_id", dup.ID,
-		)
-	}
-
-	_ = s.accountRepo.UpdateLastUsed(ctx, updated.ID)
-	if cleared, err := s.ClearAccountError(ctx, updated.ID); err == nil && cleared != nil {
-		updated = cleared
-	}
-	slog.Info("oauth_account_merged_on_create",
-		"platform", input.Platform,
-		"email", email,
-		"account_id", updated.ID,
-	)
-	return updated, nil
-}
-
 func (s *adminServiceImpl) CreateAccount(ctx context.Context, input *CreateAccountInput) (*Account, error) {
 	if input != nil {
 		if err := validateExternalBridgeConfiguration(input.Platform, input.Type, input.Extra); err != nil {
@@ -275,61 +71,10 @@ func (s *adminServiceImpl) CreateAccount(ctx context.Context, input *CreateAccou
 		if err := rejectDeprecatedVertexServiceAccountType(input.Type); err != nil {
 			return nil, err
 		}
-		if err := rejectDeprecatedClaudeOAuthAccount(input.Platform, input.Type); err != nil {
+		if err := rejectRetiredSupplyType(input.Platform, input.Type); err != nil {
 			return nil, err
 		}
 	}
-	// OAuth/setup-token：同平台同邮箱合并到最后登录账号，避免重复建号。
-	if input != nil && (input.Type == AccountTypeOAuth || input.Type == AccountTypeSetupToken) {
-		email := ""
-		if input.Credentials != nil {
-			if v, ok := input.Credentials["email"].(string); ok {
-				email = strings.ToLower(strings.TrimSpace(v))
-			}
-			if email == "" {
-				if v, ok := input.Credentials["user_id"].(string); ok {
-					email = strings.ToLower(strings.TrimSpace(v))
-				}
-			}
-			// Kimi device tokens have no email claim. Recover the stable subject
-			// from the access JWT so re-login merges into the existing row.
-			if email == "" && input.Platform == PlatformKimi {
-				if at, ok := input.Credentials["access_token"].(string); ok {
-					email = strings.ToLower(strings.TrimSpace(kimiUserIDFromAccessToken(at)))
-					if email != "" {
-						input.Credentials["user_id"] = email
-						input.Credentials["email"] = email
-					}
-				}
-			}
-		}
-		if email == "" && input.Extra != nil {
-			if v, ok := input.Extra["email"].(string); ok {
-				email = strings.ToLower(strings.TrimSpace(v))
-			}
-		}
-		if email != "" {
-			input.Extra = withOAuthEmailInExtra(input.Extra, email)
-			existing, err := s.accountRepo.FindOAuthByPlatformEmail(ctx, input.Platform, email, true)
-			if err != nil {
-				return nil, err
-			}
-			if winner := pickLatestOAuthAccount(existing); winner != nil {
-				return s.mergeIntoExistingOAuthAccount(ctx, winner, input, email)
-			}
-			// Legacy Kimi rows only store the subject inside the JWT, not
-			// credentials.email/user_id. Scan platform OAuth accounts once so a
-			// second device login still merges instead of creating #105+#106.
-			if input.Platform == PlatformKimi {
-				if winner, scanErr := s.findKimiOAuthByAccessTokenSubject(ctx, email); scanErr != nil {
-					return nil, scanErr
-				} else if winner != nil {
-					return s.mergeIntoExistingOAuthAccount(ctx, winner, input, email)
-				}
-			}
-		}
-	}
-
 	// 绑定分组
 	groupIDs := input.GroupIDs
 	// 如果没有指定分组,自动绑定对应平台的默认分组
@@ -363,7 +108,7 @@ func (s *adminServiceImpl) CreateAccount(ctx context.Context, input *CreateAccou
 		Credentials: input.Credentials,
 		Extra:       input.Extra,
 		ProxyID:     input.ProxyID,
-		Concurrency: normalizeAccountConcurrency(input.Platform, input.Type, input.Concurrency),
+		Concurrency: input.Concurrency,
 		Priority:    input.Priority,
 		Status:      StatusActive,
 		Schedulable: true,
@@ -376,7 +121,7 @@ func (s *adminServiceImpl) CreateAccount(ctx context.Context, input *CreateAccou
 		ComputeQuotaResetAt(account.Extra)
 		NormalizeFixedQuotaWindows(account.Extra)
 	}
-	if input.ExpiresAt != nil && *input.ExpiresAt > 0 && account.Type != AccountTypeOAuth && account.Type != AccountTypeSetupToken {
+	if input.ExpiresAt != nil && *input.ExpiresAt > 0 {
 		expiresAt := time.Unix(*input.ExpiresAt, 0)
 		account.ExpiresAt = &expiresAt
 	}
@@ -408,22 +153,6 @@ func (s *adminServiceImpl) CreateAccount(ctx context.Context, input *CreateAccou
 		}
 	}
 
-	// OAuth 账号：创建后异步设置隐私。
-	// 使用 Ensure（幂等）而非 Force：新建账号 Extra 为空时效果相同，但更安全。
-	if account.Type == AccountTypeOAuth {
-		switch account.Platform {
-		case PlatformOpenAI:
-			go func() {
-				defer func() {
-					if r := recover(); r != nil {
-						slog.Error("create_account_openai_privacy_panic", "account_id", account.ID, "recover", r)
-					}
-				}()
-				s.EnsureOpenAIPrivacy(context.Background(), account)
-			}()
-		}
-	}
-
 	return account, nil
 }
 
@@ -443,37 +172,18 @@ func (s *adminServiceImpl) UpdateAccount(ctx context.Context, id int64, input *U
 	if err := rejectRetiredSupplyAccount(account); err != nil {
 		return nil, err
 	}
-	// 类型变更同样 fail-closed：Anthropic 账号不得切换到 oauth / setup-token。
+	// 类型变更同样 fail-closed：账号不得切换到 oauth / setup-token。
 	if input != nil && input.Type != "" {
-		if err := rejectDeprecatedClaudeOAuthAccount(account.Platform, input.Type); err != nil {
+		if err := rejectRetiredSupplyType(account.Platform, input.Type); err != nil {
 			return nil, err
 		}
 	}
 	// 安全/身份不变量(影子账号):通用更新路径被 edit/re-auth/refresh/batch 共用,
 	// 必须在此守住,否则仅在创建时的保证可被这些路径绕过。
 	if account.IsCredentialShadow() {
-		// 影子绝不持有凭据(凭据只在母账号)——外审 F5。
 		if !isAllowedSparkShadowCredentialsUpdate(input.Credentials) {
 			return nil, infraerrors.Newf(http.StatusBadRequest, "SPARK_SHADOW_NO_CREDENTIALS",
 				"spark shadow accounts do not hold auth credentials; only model mapping can be configured on the shadow account")
-		}
-		// 影子 type 不可变——很多上游逻辑按 account.Type 分支(OAuth transform / ChatGPT
-		// header 注入 / WS OAuth 决策),改成 apikey 会让 spark 影子被选中后按错误协议转发(外审 G7)。
-		if input.Type != "" && input.Type != account.Type {
-			return nil, infraerrors.Newf(http.StatusBadRequest, "SPARK_SHADOW_IMMUTABLE_TYPE",
-				"spark shadow account type cannot be changed; it must remain an OpenAI OAuth shadow")
-		}
-	} else if input.Type != "" && input.Type != account.Type && input.Type != AccountTypeOAuth {
-		// 母账号守卫(外审 D/P1):有 spark 影子的账号不能把 type 改出 OpenAI OAuth——影子读透母
-		// 凭据,母变成 apikey/setup_token 会让影子被调度后按错协议失败(resolveCredentialAccount
-		// 必报错)。须先删影子再改 type。
-		shadows, serr := s.accountRepo.ListShadowsByParent(ctx, id)
-		if serr != nil {
-			return nil, serr
-		}
-		if len(shadows) > 0 {
-			return nil, infraerrors.New(http.StatusBadRequest, "SPARK_SHADOW_PARENT_IMMUTABLE_TYPE",
-				"cannot change account type while it has a spark shadow; delete the shadow first")
 		}
 	}
 	// Validate the effective state before mutating the fetched account. A type-only
@@ -541,7 +251,7 @@ func (s *adminServiceImpl) UpdateAccount(ctx context.Context, id int64, input *U
 	}
 	// 只在指针非 nil 时更新 Concurrency（支持设置为 0）
 	if input.Concurrency != nil {
-		account.Concurrency = normalizeAccountConcurrency(account.Platform, account.Type, *input.Concurrency)
+		account.Concurrency = *input.Concurrency
 	}
 	// 只在指针非 nil 时更新 Priority（支持设置为 0）
 	if input.Priority != nil {
@@ -565,8 +275,7 @@ func (s *adminServiceImpl) UpdateAccount(ctx context.Context, id int64, input *U
 	if input.Status != "" {
 		account.Status = input.Status
 	}
-	// 订阅账号（oauth/setup-token）过期时间由成本周期驱动，忽略客户端手填。
-	if input.ExpiresAt != nil && account.Type != AccountTypeOAuth && account.Type != AccountTypeSetupToken {
+	if input.ExpiresAt != nil {
 		if *input.ExpiresAt <= 0 {
 			account.ExpiresAt = nil
 		} else {
@@ -855,7 +564,7 @@ func (s *adminServiceImpl) resolveBulkUpdateTargetIDs(ctx context.Context, filte
 			filters.Status,
 			filters.Search,
 			groupID,
-			filters.PrivacyMode,
+
 			"",
 			"",
 		)
@@ -976,125 +685,6 @@ func (s *adminServiceImpl) RevertAccountProxyFallback(ctx context.Context, id in
 		return fmt.Errorf("get account after proxy revert: %w", err)
 	}
 	return s.propagateProxyToShadows(ctx, id, account.ProxyID)
-}
-
-// CreateShadow 为指定 OpenAI OAuth 母账号创建 spark 维度影子账号（一母一影）。
-// 安全不变量：Credentials 恒不含 auth token（仅 model_mapping，守卫 isAllowedSparkShadowCredentialsUpdate 放行）。
-func (s *adminServiceImpl) CreateShadow(ctx context.Context, parentID int64, opts ShadowOptions) (*Account, error) {
-	// 1. 加载母账号并校验平台/类型
-	parent, err := s.accountRepo.GetByID(ctx, parentID)
-	if err != nil {
-		return nil, fmt.Errorf("get parent account: %w", err)
-	}
-	if !parent.IsOpenAIOAuth() {
-		return nil, infraerrors.New(http.StatusBadRequest, "SPARK_SHADOW_INVALID_PARENT",
-			"spark shadow requires an OpenAI OAuth parent account")
-	}
-	// G6:母账号本身不能是影子,否则会建出二级影子——resolveCredentialAccount 只解一层,
-	// 会解析到无凭据的一级影子,进入坏调度/上游失败。
-	if parent.IsCredentialShadow() {
-		return nil, infraerrors.New(http.StatusBadRequest, "SPARK_SHADOW_PARENT_IS_SHADOW",
-			"spark shadow parent must be a real account, not another spark shadow")
-	}
-
-	// 2. 一母一影校验
-	shadows, err := s.accountRepo.ListShadowsByParent(ctx, parentID)
-	if err != nil {
-		return nil, fmt.Errorf("check existing spark shadows: %w", err)
-	}
-	if len(shadows) > 0 {
-		return nil, infraerrors.New(http.StatusConflict, "SPARK_SHADOW_ALREADY_EXISTS",
-			"parent account already has a spark shadow account")
-	}
-
-	// 3. 解析分组。未指定 GroupIDs 时:优先**继承母账号当前分组**(影子与母同路由域,母在自定义
-	// 组时该组的 spark 请求也能选到影子;G1 决策);母无分组再回落 openai-default(F4)。
-	// 显式指定 GroupIDs 时,与 UpdateAccount 对齐先校验存在性(创建前),避免建出影子后再因无效组
-	// 失败而留下孤儿影子(一母一影唯一索引会挡住重试)——外审 C/P1。
-	groupIDs := opts.GroupIDs
-	if len(groupIDs) > 0 {
-		if s.groupRepo != nil {
-			if err := s.validateGroupIDsExist(ctx, groupIDs); err != nil {
-				return nil, err
-			}
-		}
-	} else if len(parent.GroupIDs) > 0 {
-		groupIDs = append([]int64(nil), parent.GroupIDs...)
-	} else if s.groupRepo != nil {
-		defaultGroupName := PlatformOpenAI + "-default"
-		if groups, gerr := s.groupRepo.ListActiveByPlatform(ctx, PlatformOpenAI); gerr == nil {
-			for _, g := range groups {
-				if g.Name == defaultGroupName {
-					groupIDs = []int64{g.ID}
-					break
-				}
-			}
-		}
-	}
-
-	// 4. 构造影子账号（安全不变量：Credentials 恒不含 auth token，仅含 model_mapping）。
-	// name 为空时默认 "<母账号名> (Spark)"——否则空 name 会在 ent(name NotEmpty)处变成裸 500
-	// (外审 E/P2);并 rune 安全截断到 ent MaxLen(100)。
-	name := strings.TrimSpace(opts.Name)
-	if name == "" {
-		name = parent.Name + " (Spark)"
-	}
-	if runes := []rune(name); len(runes) > 100 {
-		name = string(runes[:100])
-	}
-	// 并发未指定(<=0)时继承母账号，避免 0 被限流器解读为"无限并发"（外审 F3）。
-	concurrency := opts.Concurrency
-	if concurrency <= 0 {
-		concurrency = parent.Concurrency
-	}
-	// 优先级未指定(<=0)时继承母账号——前端一键创建只传 name,opts.Priority 省略即 0,而调度
-	// 比较是「数值越小越优先」（共享 scheduling scorer 的 priority tie-break），且 repo
-	// 显式 SetPriority 会绕过 ent 默认 50,直写 0 会让影子意外抢到最高优先级(外审第5轮 P1)。
-	// 与上方 Concurrency 一致采用「省略继承母账号」语义(影子的 proxy/分组/并发亦全部继承母账号)。
-	priority := opts.Priority
-	if priority <= 0 {
-		priority = parent.Priority
-	}
-	shadow := &Account{
-		Name:            name,
-		Platform:        PlatformOpenAI,
-		Type:            AccountTypeOAuth,
-		Status:          StatusActive,
-		Credentials:     map[string]any{"model_mapping": defaultSparkShadowModelMapping()},
-		ParentAccountID: &parentID,
-		QuotaDimension:  QuotaDimensionSpark,
-		ProxyID:         parent.ProxyID,
-		Priority:        priority,
-		Concurrency:     concurrency,
-		Schedulable:     true,
-	}
-
-	// 5. 持久化（Create 填充 shadow.ID）。并发竞态:预查(步骤2)放行后另一请求抢先建成,本次会撞
-	// 一母一影唯一索引。复查确认确为"已存在"竞态时返回结构化 409 而非裸 500——外审 A/P1。
-	if err := s.accountRepo.Create(ctx, shadow); err != nil {
-		if existing, qerr := s.accountRepo.ListShadowsByParent(ctx, parentID); qerr == nil && len(existing) > 0 {
-			return nil, infraerrors.New(http.StatusConflict, "SPARK_SHADOW_ALREADY_EXISTS",
-				"parent account already has a spark shadow account")
-		}
-		return nil, fmt.Errorf("create spark shadow: %w", err)
-	}
-
-	// 6. 绑定分组。注意:create+bind 非单一 DB 事务(通用 Create 走 r.client、outbox 走 r.sql,
-	// 无现成共享事务路径),故绑组失败时做 best-effort 补偿删除刚建的影子,避免半成品影子(否则
-	// 一母一影唯一索引会挡住重试)——外审 C/P1。补偿删除用 detached ctx,即便请求 ctx 已取消/超时
-	// 仍能完成清理(外审第4轮);进程崩溃这种极端仍可能残留,属已知权衡。
-	if len(groupIDs) > 0 {
-		if err := s.accountRepo.BindGroups(ctx, shadow.ID, groupIDs); err != nil {
-			if delErr := s.accountRepo.Delete(context.WithoutCancel(ctx), shadow.ID); delErr != nil {
-				slog.Error("spark_shadow_bind_groups_rollback_failed",
-					"shadow_id", shadow.ID, "parent_id", parentID, "delete_err", delErr)
-			}
-			return nil, fmt.Errorf("bind groups for spark shadow: %w", err)
-		}
-		shadow.GroupIDs = groupIDs
-	}
-
-	return shadow, nil
 }
 
 // propagateProxyToShadows syncs proxyID to all spark shadow accounts of parentID.
@@ -1247,83 +837,4 @@ func (s *adminServiceImpl) ResetAccountQuota(ctx context.Context, id int64) erro
 	// Generic cross-platform ledger cut for any open windows on this account.
 	ForceResetAccountWindows(ctx, s.quotaWindowLedger, account, nil)
 	return nil
-}
-
-// EnsureOpenAIPrivacy 检查 OpenAI OAuth 账号是否已设置 privacy_mode，
-// 未设置则调用 disableOpenAITraining 并持久化到 Extra，返回设置的 mode 值。
-func (s *adminServiceImpl) EnsureOpenAIPrivacy(ctx context.Context, account *Account) string {
-	// 影子账号不持凭据，隐私设置由母账号管理，直接跳过。
-	if account.IsCredentialShadow() {
-		return ""
-	}
-	if account.Platform != PlatformOpenAI || account.Type != AccountTypeOAuth {
-		return ""
-	}
-	if s.privacyClientFactory == nil {
-		return ""
-	}
-	if shouldSkipOpenAIPrivacyEnsure(account.Extra) {
-		return ""
-	}
-
-	token, _ := account.Credentials["access_token"].(string)
-	if token == "" {
-		return ""
-	}
-
-	var proxyURL string
-	if account.ProxyID != nil {
-		if p, err := s.proxyRepo.GetByID(ctx, *account.ProxyID); err == nil && p != nil {
-			proxyURL = p.URL()
-		}
-	}
-
-	mode := disableOpenAITraining(ctx, s.privacyClientFactory, token, proxyURL)
-	if mode == "" {
-		return ""
-	}
-
-	_ = s.accountRepo.UpdateExtra(ctx, account.ID, map[string]any{"privacy_mode": mode})
-	return mode
-}
-
-// ForceOpenAIPrivacy 强制重新设置 OpenAI OAuth 账号隐私，无论当前状态。
-func (s *adminServiceImpl) ForceOpenAIPrivacy(ctx context.Context, account *Account) string {
-	// 影子账号不持凭据,隐私由母账号管理,直接跳过(与 EnsureOpenAIPrivacy 一致——外审第4轮)。
-	if account.IsCredentialShadow() {
-		return ""
-	}
-	if account.Platform != PlatformOpenAI || account.Type != AccountTypeOAuth {
-		return ""
-	}
-	if s.privacyClientFactory == nil {
-		return ""
-	}
-
-	token, _ := account.Credentials["access_token"].(string)
-	if token == "" {
-		return ""
-	}
-
-	var proxyURL string
-	if account.ProxyID != nil {
-		if p, err := s.proxyRepo.GetByID(ctx, *account.ProxyID); err == nil && p != nil {
-			proxyURL = p.URL()
-		}
-	}
-
-	mode := disableOpenAITraining(ctx, s.privacyClientFactory, token, proxyURL)
-	if mode == "" {
-		return ""
-	}
-
-	if err := s.accountRepo.UpdateExtra(ctx, account.ID, map[string]any{"privacy_mode": mode}); err != nil {
-		logger.LegacyPrintf("service.admin", "force_update_openai_privacy_mode_failed: account_id=%d err=%v", account.ID, err)
-		return mode
-	}
-	if account.Extra == nil {
-		account.Extra = make(map[string]any)
-	}
-	account.Extra["privacy_mode"] = mode
-	return mode
 }

@@ -56,7 +56,6 @@ func (s *OpenAIGatewayService) getUserPinnedAccountID(ctx context.Context, group
 }
 
 // bindUserPinAccount 把 API Key 钉到指定上游账号并刷新 TTL。
-// 只对 OpenAI OAuth 账号生效：API Key 池账号按 key 计费，无共享指纹污染问题。
 func (s *OpenAIGatewayService) bindUserPinAccount(ctx context.Context, groupID *int64, apiKeyID, accountID int64) {
 	if s == nil || s.cache == nil || !s.openAIUserPinEnabled() || apiKeyID <= 0 || accountID <= 0 {
 		return

@@ -433,8 +433,9 @@ func TestQuotaWindowLedger_BackwardEndDoesNotCut(t *testing.T) {
 		t.Fatalf("backward end must not cut history, got %d rows", len(rows))
 	}
 	open, _ := repo.GetOpen(ctx, 69, "7d")
-	if open == nil || !open.EndAt.Equal(obsEnd) {
-		t.Fatalf("open should refresh end to %v, got %+v", obsEnd, open)
+	// A large same-cycle countdown correction must not move either boundary.
+	if open == nil || !open.StartAt.Equal(start) || !open.EndAt.Equal(end) {
+		t.Fatalf("backward drift should preserve [%v, %v], got %+v", start, end, open)
 	}
 }
 

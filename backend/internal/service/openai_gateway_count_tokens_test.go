@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -20,22 +19,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tidwall/gjson"
 )
-
-type countTokensRuntimeStateRepo struct {
-	AccountRepository
-	tempUnschedCalls int
-	setErrorCalls    int
-}
-
-func (r *countTokensRuntimeStateRepo) SetTempUnschedulable(_ context.Context, _ int64, _ time.Time, _ string) error {
-	r.tempUnschedCalls++
-	return nil
-}
-
-func (r *countTokensRuntimeStateRepo) SetError(_ context.Context, _ int64, _ string) error {
-	r.setErrorCalls++
-	return nil
-}
 
 func TestOpenAIGatewayService_ForwardCountTokensAsAnthropic_APIKeyUsesResponsesInputTokens(t *testing.T) {
 	gin.SetMode(gin.TestMode)
@@ -83,104 +66,6 @@ func TestOpenAIGatewayService_ForwardCountTokensAsAnthropic_APIKeyUsesResponsesI
 	require.Equal(t, "gpt-5.3-codex", gjson.GetBytes(upstream.lastBody, "model").String())
 	require.True(t, gjson.GetBytes(upstream.lastBody, "input").Exists())
 	require.False(t, gjson.GetBytes(upstream.lastBody, "messages").Exists())
-}
-
-func TestOpenAIGatewayService_ForwardCountTokensAsAnthropic_OAuthFallsBackWhenPlatformEndpointUnsupported(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-
-	body := []byte(`{"model":"claude-opus-4-1","messages":[{"role":"user","content":"hello"}]}`)
-	account := &Account{
-		ID:          202,
-		Name:        "openai-oauth",
-		Platform:    PlatformOpenAI,
-		Type:        AccountTypeOAuth,
-		Concurrency: 1,
-		Credentials: map[string]any{
-			"access_token":  "oauth-token",
-			"refresh_token": "oauth-refresh-token",
-		},
-		Status:      StatusActive,
-		Schedulable: true,
-	}
-
-	prepared, err := prepareOpenAIInputTokensCountRequest(body, account, "gpt-5.4")
-	require.NoError(t, err)
-	expectedEstimate, err := estimateOpenAIInputTokens(prepared.Request)
-	require.NoError(t, err)
-
-	cases := []struct {
-		name       string
-		statusCode int
-		body       string
-	}{
-		{
-			name:       "401_missing_responses_write_scope",
-			statusCode: http.StatusUnauthorized,
-			body:       `{"error":{"type":"invalid_request_error","code":"missing_scope","message":"You have insufficient permissions for this operation. Missing scopes: api.responses.write."}}`,
-		},
-		{
-			name:       "403_missing_responses_write_scope",
-			statusCode: http.StatusForbidden,
-			body:       `{"error":{"type":"invalid_request_error","code":"missing_scope","message":"Missing scopes: api.responses.write"}}`,
-		},
-		{
-			name:       "404_input_tokens_unsupported",
-			statusCode: http.StatusNotFound,
-			body:       `{"error":{"type":"invalid_request_error","message":"The /v1/responses/input_tokens endpoint was not found"}}`,
-		},
-	}
-
-	for _, tt := range cases {
-		t.Run(tt.name, func(t *testing.T) {
-			rec := httptest.NewRecorder()
-			c, _ := gin.CreateTestContext(rec)
-			c.Request = httptest.NewRequest(http.MethodPost, "/v1/messages/count_tokens", bytes.NewReader(body))
-			c.Request.Header.Set("Content-Type", "application/json")
-			c.Request.Header.Set("User-Agent", "Claude-Code/1.0")
-
-			upstream := &httpUpstreamRecorder{resp: &http.Response{
-				StatusCode: tt.statusCode,
-				Header:     http.Header{"Content-Type": []string{"application/json"}},
-				Body:       io.NopCloser(strings.NewReader(tt.body)),
-			}}
-			repo := &countTokensRuntimeStateRepo{}
-			svc := &OpenAIGatewayService{
-				cfg:              &config.Config{},
-				httpUpstream:     upstream,
-				rateLimitService: &RateLimitService{accountRepo: repo, cfg: &config.Config{}},
-			}
-
-			err := svc.ForwardCountTokensAsAnthropic(context.Background(), c, account, body, "gpt-5.4")
-			require.NoError(t, err)
-			require.Equal(t, http.StatusOK, rec.Code)
-			require.JSONEq(t, `{"input_tokens":`+strconv.Itoa(expectedEstimate)+`}`, rec.Body.String())
-			require.NotNil(t, upstream.lastReq)
-			require.Equal(t, "https://api.openai.com/v1/responses/input_tokens", upstream.lastReq.URL.String())
-			require.Equal(t, "Bearer oauth-token", upstream.lastReq.Header.Get("authorization"))
-			require.Empty(t, upstream.lastReq.Header.Get("Chatgpt-Account-Id"))
-			require.Zero(t, repo.tempUnschedCalls, "OAuth input_tokens unsupported errors must not temp-unschedule the account")
-			require.Zero(t, repo.setErrorCalls, "OAuth input_tokens unsupported errors must not mark the account error")
-		})
-	}
-}
-
-func TestOpenAIGatewayService_OpenAIOAuthInputTokensFallbackUsesMinimumWhenEstimateFails(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-
-	rec := httptest.NewRecorder()
-	c, _ := gin.CreateTestContext(rec)
-	prepared := &openAIInputTokensCountPrepared{
-		Request: openAIInputTokensCountRequest{
-			Model: "gpt-5",
-			Input: json.RawMessage(`[`),
-		},
-		UpstreamModel: "gpt-5",
-	}
-
-	writeOpenAIOAuthInputTokensFallback(c, &Account{ID: 303}, prepared, http.StatusUnauthorized)
-
-	require.Equal(t, http.StatusOK, rec.Code)
-	require.JSONEq(t, `{"input_tokens":1}`, rec.Body.String())
 }
 
 func TestEstimateOpenAIInputTokens_RequestSamples(t *testing.T) {

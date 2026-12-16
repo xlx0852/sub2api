@@ -39,10 +39,7 @@ var openAICodexRouteStats = struct {
 
 // recordOpenAICodexRouteMapping 记录一次「请求模型 → 实际落池」的映射。
 //
-// 与 recordOpenAICodexRouteStat 分开的理由：两个业务采集点传进 capture 的 model
-// **语义并不一致**——WS 路径传的是响应真实落点（正确），HTTP 路径传的是请求模型。
-// 所以落池统计不能用来回答「请求 astra 到底有没有拿到 astra」，只有在**两个模型都明确
-// 在作用域里**的调用点（如 WS 终端事件）才能记这条映射。探针的 seeded 日志同理。
+// 只有请求模型和上游实际返回的模型都明确时，才能记录落点映射。
 func recordOpenAICodexRouteMapping(requested, served string, ticketLen int, accountID int64) {
 	requested = strings.TrimSpace(requested)
 	served = strings.TrimSpace(served)

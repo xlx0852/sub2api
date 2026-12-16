@@ -167,7 +167,6 @@ func (h *OpenAIGatewayHandler) handleGrokMedia(c *gin.Context, endpoint service.
 			sessionHash,
 			requestModel,
 			failedAccountIDs,
-			service.OpenAIUpstreamTransportHTTPSSE,
 			"",
 			false,
 			false,

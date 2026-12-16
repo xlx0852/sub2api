@@ -182,6 +182,7 @@ func newTestGatewayHandler(t *testing.T, group *service.Group, accounts []*servi
 
 	h := &GatewayHandler{
 		gatewayService:      gwSvc,
+		accountSelector:     service.NewGatewayAccountSelector(gwSvc),
 		billingCacheService: billingCacheSvc,
 		concurrencyHelper:   concurrencyHelper,
 		// 这些字段对本测试不敏感，保持较小即可
@@ -212,9 +213,10 @@ func TestGatewayHandlerMessages_InterceptWarmup_AntigravityAccount_MixedScheduli
 		ID:       accountID,
 		Name:     "ag-1",
 		Platform: service.PlatformAntigravity,
-		Type:     service.AccountTypeOAuth,
+		Type:     service.AccountTypeAPIKey,
 		Credentials: map[string]any{
-			"access_token":              "tok_xxx",
+			"api_key":                   "tok_xxx",
+			"model_mapping":             map[string]any{"claude-sonnet-4-5": "claude-sonnet-4-5"},
 			"intercept_warmup_requests": true,
 		},
 		Extra: map[string]any{
@@ -298,9 +300,10 @@ func TestGatewayHandlerMessages_InterceptWarmup_AntigravityAccount_ForcePlatform
 		ID:       accountID,
 		Name:     "ag-2",
 		Platform: service.PlatformAntigravity,
-		Type:     service.AccountTypeOAuth,
+		Type:     service.AccountTypeAPIKey,
 		Credentials: map[string]any{
-			"access_token":              "tok_xxx",
+			"api_key":                   "tok_xxx",
+			"model_mapping":             map[string]any{"claude-sonnet-4-5": "claude-sonnet-4-5"},
 			"intercept_warmup_requests": true,
 		},
 		Concurrency:   1,

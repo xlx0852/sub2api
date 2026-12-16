@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
 	"log/slog"
 	"net/http"
 	"sort"
@@ -40,13 +39,11 @@ type AccountHandler struct {
 	accountTestService  *service.AccountTestService
 	// upstreamModels 只暴露「取上游可用模型清单」一个方法，便于单测注入桩；
 	// 生产值就是 accountTestService（nil 时保持 nil interface，语义同旧字段）。
-	upstreamModels        upstreamModelsFetcher
-	scheduledTestService  *service.ScheduledTestService
-	concurrencyService    *service.ConcurrencyService
-	crsSyncService        *service.CRSSyncService
-	tokenCacheInvalidator service.TokenCacheInvalidator
-	upstreamBillingProbe  *service.UpstreamBillingProbeService
-	idempotency           *service.IdempotencyCoordinator
+	upstreamModels       upstreamModelsFetcher
+	scheduledTestService *service.ScheduledTestService
+	concurrencyService   *service.ConcurrencyService
+	upstreamBillingProbe *service.UpstreamBillingProbeService
+	idempotency          *service.IdempotencyCoordinator
 }
 
 // NewAccountHandler creates a new admin account handler
@@ -57,8 +54,6 @@ func NewAccountHandler(
 	accountTestService *service.AccountTestService,
 	scheduledTestService *service.ScheduledTestService,
 	concurrencyService *service.ConcurrencyService,
-	crsSyncService *service.CRSSyncService,
-	tokenCacheInvalidator service.TokenCacheInvalidator,
 ) *AccountHandler {
 	// 注意：不能直接把 nil *service.AccountTestService 赋给接口字段，那会产生
 	// 「非 nil 接口装 nil 指针」，让调用方的 nil 守卫失效。
@@ -67,15 +62,13 @@ func NewAccountHandler(
 		upstreamModels = accountTestService
 	}
 	return &AccountHandler{
-		adminService:          adminService,
-		rateLimitService:      rateLimitService,
-		accountUsageService:   accountUsageService,
-		accountTestService:    accountTestService,
-		upstreamModels:        upstreamModels,
-		scheduledTestService:  scheduledTestService,
-		concurrencyService:    concurrencyService,
-		crsSyncService:        crsSyncService,
-		tokenCacheInvalidator: tokenCacheInvalidator,
+		adminService:         adminService,
+		rateLimitService:     rateLimitService,
+		accountUsageService:  accountUsageService,
+		accountTestService:   accountTestService,
+		upstreamModels:       upstreamModels,
+		scheduledTestService: scheduledTestService,
+		concurrencyService:   concurrencyService,
 	}
 }
 
@@ -84,7 +77,7 @@ type CreateAccountRequest struct {
 	Name                    string         `json:"name" binding:"required"`
 	Notes                   *string        `json:"notes"`
 	Platform                string         `json:"platform" binding:"required"`
-	Type                    string         `json:"type" binding:"required,oneof=oauth setup-token apikey upstream"`
+	Type                    string         `json:"type" binding:"required,oneof=apikey upstream"`
 	Credentials             map[string]any `json:"credentials" binding:"required"`
 	Extra                   map[string]any `json:"extra"`
 	ProxyID                 *int64         `json:"proxy_id"`
@@ -103,7 +96,7 @@ type CreateAccountRequest struct {
 type UpdateAccountRequest struct {
 	Name                    string         `json:"name"`
 	Notes                   *string        `json:"notes"`
-	Type                    string         `json:"type" binding:"omitempty,oneof=oauth setup-token apikey upstream"`
+	Type                    string         `json:"type" binding:"omitempty,oneof=apikey upstream"`
 	Credentials             map[string]any `json:"credentials"`
 	Extra                   map[string]any `json:"extra"`
 	ProxyID                 *int64         `json:"proxy_id"`
@@ -137,12 +130,11 @@ type BulkUpdateAccountsRequest struct {
 }
 
 type BulkUpdateAccountFilters struct {
-	Platform    string `json:"platform"`
-	Type        string `json:"type"`
-	Status      string `json:"status"`
-	Group       string `json:"group"`
-	Search      string `json:"search"`
-	PrivacyMode string `json:"privacy_mode"`
+	Platform string `json:"platform"`
+	Type     string `json:"type"`
+	Status   string `json:"status"`
+	Group    string `json:"group"`
+	Search   string `json:"search"`
 }
 
 // CheckMixedChannelRequest represents check mixed channel risk request
@@ -195,8 +187,6 @@ func (h *AccountHandler) buildAccountResponseWithRuntime(ctx context.Context, ac
 		}
 	}
 
-	h.enrichShadowParents(ctx, []AccountWithConcurrency{item})
-
 	return item
 }
 
@@ -208,7 +198,6 @@ func (h *AccountHandler) List(c *gin.Context) {
 	accountType := c.Query("type")
 	status := c.Query("status")
 	search := c.Query("search")
-	privacyMode := strings.TrimSpace(c.Query("privacy_mode"))
 	sortBy := c.DefaultQuery("sort_by", "name")
 	sortOrder := c.DefaultQuery("sort_order", "asc")
 	// 标准化和验证 search 参数
@@ -237,7 +226,7 @@ func (h *AccountHandler) List(c *gin.Context) {
 		}
 	}
 
-	accounts, total, err := h.adminService.ListAccounts(c.Request.Context(), page, pageSize, platform, accountType, status, search, groupID, privacyMode, sortBy, sortOrder)
+	accounts, total, err := h.adminService.ListAccounts(c.Request.Context(), page, pageSize, platform, accountType, status, search, groupID, sortBy, sortOrder)
 	if err != nil {
 		response.ErrorFrom(c, err)
 		return
@@ -274,8 +263,6 @@ func (h *AccountHandler) List(c *gin.Context) {
 
 		result[i] = item
 	}
-
-	h.enrichShadowParents(c.Request.Context(), result)
 
 	etag := buildAccountsListETag(result, total, page, pageSize, platform, accountType, status, search, lite)
 	if etag != "" {
@@ -420,7 +407,7 @@ func (h *AccountHandler) Create(c *gin.Context) {
 		return
 	}
 	// base_rpm 输入校验：负值归零，超过 10000 截断
-	sanitizeExtraBaseRPM(req.Extra)
+	req.Extra = sanitizeAccountExtra(req.Extra)
 
 	// 确定是否跳过混合渠道检查
 	skipCheck := req.ConfirmMixedChannelRisk != nil && *req.ConfirmMixedChannelRisk
@@ -451,8 +438,6 @@ func (h *AccountHandler) Create(c *gin.Context) {
 			return nil, execErr
 		}
 		createdAccount = account
-		// OpenAI OAuth: 新账号直接设置隐私
-		h.adminService.ForceOpenAIPrivacy(ctx, account)
 		return h.buildAccountResponseWithRuntime(ctx, account), nil
 	})
 	if err != nil {
@@ -508,7 +493,7 @@ func (h *AccountHandler) Update(c *gin.Context) {
 		return
 	}
 	// base_rpm 输入校验：负值归零，超过 10000 截断
-	sanitizeExtraBaseRPM(req.Extra)
+	req.Extra = sanitizeAccountExtra(req.Extra)
 
 	// 确定是否跳过混合渠道检查
 	skipCheck := req.ConfirmMixedChannelRisk != nil && *req.ConfirmMixedChannelRisk
@@ -604,20 +589,6 @@ type TestAccountRequest struct {
 	Mode    string `json:"mode"`
 }
 
-type SyncFromCRSRequest struct {
-	BaseURL            string   `json:"base_url" binding:"required"`
-	Username           string   `json:"username" binding:"required"`
-	Password           string   `json:"password" binding:"required"`
-	SyncProxies        *bool    `json:"sync_proxies"`
-	SelectedAccountIDs []string `json:"selected_account_ids"`
-}
-
-type PreviewFromCRSRequest struct {
-	BaseURL  string `json:"base_url" binding:"required"`
-	Username string `json:"username" binding:"required"`
-	Password string `json:"password" binding:"required"`
-}
-
 // Test handles testing account connectivity with SSE streaming
 // POST /api/v1/admin/accounts/:id/test
 func (h *AccountHandler) Test(c *gin.Context) {
@@ -694,59 +665,6 @@ func (h *AccountHandler) RecoverState(c *gin.Context) {
 	response.Success(c, h.buildAccountResponseWithRuntime(c.Request.Context(), account))
 }
 
-// SyncFromCRS handles syncing accounts from claude-relay-service (CRS)
-// POST /api/v1/admin/accounts/sync/crs
-func (h *AccountHandler) SyncFromCRS(c *gin.Context) {
-	var req SyncFromCRSRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
-		return
-	}
-
-	// Default to syncing proxies (can be disabled by explicitly setting false)
-	syncProxies := true
-	if req.SyncProxies != nil {
-		syncProxies = *req.SyncProxies
-	}
-
-	result, err := h.crsSyncService.SyncFromCRS(c.Request.Context(), service.SyncFromCRSInput{
-		BaseURL:            req.BaseURL,
-		Username:           req.Username,
-		Password:           req.Password,
-		SyncProxies:        syncProxies,
-		SelectedAccountIDs: req.SelectedAccountIDs,
-	})
-	if err != nil {
-		// Provide detailed error message for CRS sync failures
-		response.InternalError(c, "CRS sync failed: "+err.Error())
-		return
-	}
-
-	response.Success(c, result)
-}
-
-// PreviewFromCRS handles previewing accounts from CRS before sync
-// POST /api/v1/admin/accounts/sync/crs/preview
-func (h *AccountHandler) PreviewFromCRS(c *gin.Context) {
-	var req PreviewFromCRSRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		response.BadRequest(c, "Invalid request: "+err.Error())
-		return
-	}
-
-	result, err := h.crsSyncService.PreviewFromCRS(c.Request.Context(), service.SyncFromCRSInput{
-		BaseURL:  req.BaseURL,
-		Username: req.Username,
-		Password: req.Password,
-	})
-	if err != nil {
-		response.InternalError(c, "CRS preview failed: "+err.Error())
-		return
-	}
-
-	response.Success(c, result)
-}
-
 // GetStats handles getting account statistics
 // GET /api/v1/admin/accounts/:id/stats
 func (h *AccountHandler) GetStats(c *gin.Context) {
@@ -791,14 +709,6 @@ func (h *AccountHandler) ClearError(c *gin.Context) {
 	if err != nil {
 		response.ErrorFrom(c, err)
 		return
-	}
-
-	// 清除错误后，同时清除 token 缓存，确保下次请求会获取最新的 token（触发刷新或从 DB 读取）
-	// 这解决了管理员重置账号状态后，旧的失效 token 仍在缓存中导致立即再次 401 的问题
-	if h.tokenCacheInvalidator != nil && account.IsOAuth() {
-		if invalidateErr := h.tokenCacheInvalidator.InvalidateToken(c.Request.Context(), account); invalidateErr != nil {
-			log.Printf("[WARN] Failed to invalidate token cache for account %d: %v", accountID, invalidateErr)
-		}
 	}
 
 	response.Success(c, h.buildAccountResponseWithRuntime(c.Request.Context(), account))
@@ -848,7 +758,7 @@ func (h *AccountHandler) BatchClearError(c *gin.Context) {
 	for _, id := range req.AccountIDs {
 		accountID := id // 闭包捕获
 		g.Go(func() error {
-			account, err := h.adminService.ClearAccountError(gctx, accountID)
+			_, err := h.adminService.ClearAccountError(gctx, accountID)
 			if err != nil {
 				mu.Lock()
 				failedCount++
@@ -858,13 +768,6 @@ func (h *AccountHandler) BatchClearError(c *gin.Context) {
 				})
 				mu.Unlock()
 				return nil
-			}
-
-			// 清除错误后，同时清除 token 缓存
-			if h.tokenCacheInvalidator != nil && account.IsOAuth() {
-				if invalidateErr := h.tokenCacheInvalidator.InvalidateToken(gctx, account); invalidateErr != nil {
-					log.Printf("[WARN] Failed to invalidate token cache for account %d: %v", accountID, invalidateErr)
-				}
 			}
 
 			mu.Lock()
@@ -902,11 +805,13 @@ func (h *AccountHandler) BatchCreate(c *gin.Context) {
 		success := 0
 		failed := 0
 		results := make([]gin.H, 0, len(req.Accounts))
-		// 收集需要异步设置隐私的 OAuth 账号
-		var antigravityPrivacyAccounts []*service.Account
-		var openaiPrivacyAccounts []*service.Account
 
 		for _, item := range req.Accounts {
+			if err := domain.RetiredSupplyError(item.Platform, item.Type); err != nil {
+				failed++
+				results = append(results, gin.H{"name": item.Name, "success": false, "error": infraerrors.Message(err)})
+				continue
+			}
 			if item.RateMultiplier != nil && *item.RateMultiplier < 0 {
 				failed++
 				results = append(results, gin.H{
@@ -918,7 +823,7 @@ func (h *AccountHandler) BatchCreate(c *gin.Context) {
 			}
 
 			// base_rpm 输入校验：负值归零，超过 10000 截断
-			sanitizeExtraBaseRPM(item.Extra)
+			item.Extra = sanitizeAccountExtra(item.Extra)
 
 			skipCheck := item.ConfirmMixedChannelRisk != nil && *item.ConfirmMixedChannelRisk
 
@@ -947,15 +852,6 @@ func (h *AccountHandler) BatchCreate(c *gin.Context) {
 				})
 				continue
 			}
-			// 收集需要异步设置隐私的 OAuth 账号
-			if account.Type == service.AccountTypeOAuth {
-				switch account.Platform {
-				case service.PlatformAntigravity:
-					antigravityPrivacyAccounts = append(antigravityPrivacyAccounts, account)
-				case service.PlatformOpenAI:
-					openaiPrivacyAccounts = append(openaiPrivacyAccounts, account)
-				}
-			}
 			// OpenAI APIKey 账号异步探测 /v1/responses 能力。
 			h.scheduleOpenAIResponsesProbe(account)
 			success++
@@ -964,23 +860,6 @@ func (h *AccountHandler) BatchCreate(c *gin.Context) {
 				"id":      account.ID,
 				"success": true,
 			})
-		}
-
-		// 异步设置隐私，避免批量创建时阻塞请求
-		adminSvc := h.adminService
-		if len(openaiPrivacyAccounts) > 0 {
-			accounts := openaiPrivacyAccounts
-			go func() {
-				defer func() {
-					if r := recover(); r != nil {
-						slog.Error("batch_create_openai_privacy_panic", "recover", r)
-					}
-				}()
-				bgCtx := context.Background()
-				for _, acc := range accounts {
-					adminSvc.ForceOpenAIPrivacy(bgCtx, acc)
-				}
-			}()
 		}
 
 		return gin.H{
@@ -1097,7 +976,7 @@ func (h *AccountHandler) BulkUpdate(c *gin.Context) {
 		return
 	}
 	// base_rpm 输入校验：负值归零，超过 10000 截断
-	sanitizeExtraBaseRPM(req.Extra)
+	req.Extra = sanitizeAccountExtra(req.Extra)
 
 	// 确定是否跳过混合渠道检查
 	skipCheck := req.ConfirmMixedChannelRisk != nil && *req.ConfirmMixedChannelRisk
@@ -1162,12 +1041,11 @@ func toServiceBulkUpdateAccountFilters(filters *BulkUpdateAccountFilters) *servi
 		return nil
 	}
 	return &service.BulkUpdateAccountFilters{
-		Platform:    filters.Platform,
-		Type:        filters.Type,
-		Status:      filters.Status,
-		Group:       filters.Group,
-		Search:      filters.Search,
-		PrivacyMode: filters.PrivacyMode,
+		Platform: filters.Platform,
+		Type:     filters.Type,
+		Status:   filters.Status,
+		Group:    filters.Group,
+		Search:   filters.Search,
 	}
 }
 
@@ -1180,15 +1058,9 @@ func (h *AccountHandler) GetUsage(c *gin.Context) {
 		return
 	}
 
-	source := c.DefaultQuery("source", "active")
 	force := c.Query("force") == "true"
 
-	var usage *service.UsageInfo
-	if source == "passive" {
-		usage, err = h.accountUsageService.GetPassiveUsage(c.Request.Context(), accountID)
-	} else {
-		usage, err = h.accountUsageService.GetUsage(c.Request.Context(), accountID, force)
-	}
+	usage, err := h.accountUsageService.GetUsage(c.Request.Context(), accountID, force)
 	if err != nil {
 		response.ErrorFrom(c, err)
 		return
@@ -1489,7 +1361,7 @@ func modelIDsFromMapping(mapping map[string]string) []string {
 	return ids
 }
 
-func openAIModelsFromIDsWithRetired(ids []string, includeRetired bool) []openai.Model {
+func openAIModelsFromIDs(ids []string) []openai.Model {
 	seen := make(map[string]struct{}, len(ids))
 	defaultByID := make(map[string]openai.Model, len(openai.CurrentDefaultModels()))
 	for _, model := range openai.CurrentDefaultModels() {
@@ -1499,7 +1371,7 @@ func openAIModelsFromIDsWithRetired(ids []string, includeRetired bool) []openai.
 	models := make([]openai.Model, 0, len(ids))
 	for _, id := range ids {
 		id = strings.TrimSpace(id)
-		if id == "" || (!includeRetired && openai.IsRetiredModelID(id)) {
+		if id == "" || openai.IsRetiredModelID(id) {
 			continue
 		}
 		if _, ok := seen[id]; ok {
@@ -1550,20 +1422,13 @@ func (h *AccountHandler) GetAvailableModels(c *gin.Context) {
 			return
 		}
 
-		includeRetired := account.ParentAccountID != nil && account.QuotaDimension == service.QuotaDimensionSpark
-		response.Success(c, openAIModelsFromIDsWithRetired(modelIDsFromMapping(mapping), includeRetired))
+		response.Success(c, openAIModelsFromIDs(modelIDsFromMapping(mapping)))
 		return
 	}
 
 	// Handle Gemini accounts
 	if account.IsGemini() {
-		// For OAuth accounts: return default Gemini models
-		if account.IsOAuth() {
-			response.Success(c, service.GeminiDefaultModels())
-			return
-		}
-
-		// For API Key accounts: return models based on model_mapping
+		// Return models based on model_mapping
 		mapping := account.GetModelMapping()
 		if len(mapping) == 0 {
 			response.Success(c, service.GeminiDefaultModels())
@@ -1654,13 +1519,7 @@ func (h *AccountHandler) GetAvailableModels(c *gin.Context) {
 	}
 
 	// Handle Claude/Anthropic accounts
-	// For OAuth and Setup-Token accounts: return default models
-	if account.IsOAuth() {
-		response.Success(c, claude.CurrentDefaultModels())
-		return
-	}
-
-	// For API Key accounts: return models based on model_mapping
+	// Return models based on model_mapping
 	mapping := account.GetModelMapping()
 	if len(mapping) == 0 {
 		// No mapping configured, return default models
@@ -1741,7 +1600,7 @@ func (h *AccountHandler) SyncUpstreamModels(c *gin.Context) {
 func (h *AccountHandler) SyncUpstreamModelsPreview(c *gin.Context) {
 	var req struct {
 		Platform string `json:"platform" binding:"required"`
-		Type     string `json:"type" binding:"required"`
+		Type     string `json:"type" binding:"required,oneof=apikey upstream"`
 		BaseURL  string `json:"base_url"`
 		APIKey   string `json:"api_key" binding:"required"`
 	}
@@ -1786,167 +1645,6 @@ func (h *AccountHandler) SyncUpstreamModelsPreview(c *gin.Context) {
 	response.Success(c, gin.H{"models": models})
 }
 
-// SetPrivacy handles setting privacy for a single OpenAI/Antigravity OAuth account
-// POST /api/v1/admin/accounts/:id/set-privacy
-func (h *AccountHandler) SetPrivacy(c *gin.Context) {
-	accountID, err := strconv.ParseInt(c.Param("id"), 10, 64)
-	if err != nil {
-		response.BadRequest(c, "Invalid account ID")
-		return
-	}
-	account, err := h.adminService.GetAccount(c.Request.Context(), accountID)
-	if err != nil {
-		response.NotFound(c, "Account not found")
-		return
-	}
-	if account.Type != service.AccountTypeOAuth {
-		response.BadRequest(c, "Only OAuth accounts support privacy setting")
-		return
-	}
-	var mode string
-	switch account.Platform {
-	case service.PlatformOpenAI:
-		mode = h.adminService.ForceOpenAIPrivacy(c.Request.Context(), account)
-	default:
-		response.BadRequest(c, "Only OpenAI OAuth accounts support privacy setting")
-		return
-	}
-	if mode == "" {
-		response.BadRequest(c, "Cannot set privacy: missing access_token")
-		return
-	}
-	// 从 DB 重新读取以确保返回最新状态
-	updated, err := h.adminService.GetAccount(c.Request.Context(), accountID)
-	if err != nil {
-		// 隐私已设置成功但读取失败，回退到内存更新
-		if account.Extra == nil {
-			account.Extra = make(map[string]any)
-		}
-		account.Extra["privacy_mode"] = mode
-		response.Success(c, h.buildAccountResponseWithRuntime(c.Request.Context(), account))
-		return
-	}
-	response.Success(c, h.buildAccountResponseWithRuntime(c.Request.Context(), updated))
-}
-
-// RefreshTier handles refreshing Google One tier for a single account
-// POST /api/v1/admin/accounts/:id/refresh-tier
-func (h *AccountHandler) RefreshTier(c *gin.Context) {
-	accountID, err := strconv.ParseInt(c.Param("id"), 10, 64)
-	if err != nil {
-		response.BadRequest(c, "Invalid account ID")
-		return
-	}
-
-	ctx := c.Request.Context()
-	account, err := h.adminService.GetAccount(ctx, accountID)
-	if err != nil {
-		response.NotFound(c, "Account not found")
-		return
-	}
-
-	if account.Platform != service.PlatformGemini || account.Type != service.AccountTypeOAuth {
-		response.BadRequest(c, "Only Gemini OAuth accounts support tier refresh")
-		return
-	}
-
-	oauthType, _ := account.Credentials["oauth_type"].(string)
-	if oauthType != "google_one" {
-		response.BadRequest(c, "Only google_one OAuth accounts support tier refresh")
-		return
-	}
-
-	response.Error(c, http.StatusGone, "gemini platform/OAuth has been retired")
-}
-
-// BatchRefreshTierRequest represents batch tier refresh request
-type BatchRefreshTierRequest struct {
-	AccountIDs []int64 `json:"account_ids"`
-}
-
-// BatchRefreshTier handles batch refreshing Google One tier
-// POST /api/v1/admin/accounts/batch-refresh-tier
-func (h *AccountHandler) BatchRefreshTier(c *gin.Context) {
-	var req BatchRefreshTierRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		req = BatchRefreshTierRequest{}
-	}
-
-	ctx := c.Request.Context()
-	accounts := make([]*service.Account, 0)
-
-	if len(req.AccountIDs) == 0 {
-		allAccounts, _, err := h.adminService.ListAccounts(ctx, 1, 10000, "gemini", "oauth", "", "", 0, "", "name", "asc")
-		if err != nil {
-			response.ErrorFrom(c, err)
-			return
-		}
-		for i := range allAccounts {
-			acc := &allAccounts[i]
-			oauthType, _ := acc.Credentials["oauth_type"].(string)
-			if oauthType == "google_one" {
-				accounts = append(accounts, acc)
-			}
-		}
-	} else {
-		fetched, err := h.adminService.GetAccountsByIDs(ctx, req.AccountIDs)
-		if err != nil {
-			response.ErrorFrom(c, err)
-			return
-		}
-
-		for _, acc := range fetched {
-			if acc == nil {
-				continue
-			}
-			if acc.Platform != service.PlatformGemini || acc.Type != service.AccountTypeOAuth {
-				continue
-			}
-			oauthType, _ := acc.Credentials["oauth_type"].(string)
-			if oauthType != "google_one" {
-				continue
-			}
-			accounts = append(accounts, acc)
-		}
-	}
-
-	const maxConcurrency = 10
-	g, _ := errgroup.WithContext(ctx)
-	g.SetLimit(maxConcurrency)
-
-	var mu sync.Mutex
-	var successCount, failedCount int
-	var errors []gin.H
-
-	for _, account := range accounts {
-		acc := account // 闭包捕获
-		g.Go(func() error {
-			mu.Lock()
-			failedCount++
-			errors = append(errors, gin.H{
-				"account_id": acc.ID,
-				"error":      service.ErrRetiredGeminiOAuthAccount.Error(),
-			})
-			mu.Unlock()
-			return nil
-		})
-	}
-
-	if err := g.Wait(); err != nil {
-		response.ErrorFrom(c, err)
-		return
-	}
-
-	results := gin.H{
-		"total":   len(accounts),
-		"success": successCount,
-		"failed":  failedCount,
-		"errors":  errors,
-	}
-
-	response.Success(c, results)
-}
-
 // GetModelCatalog returns the global model catalog (platforms, mappings, presets, fallback pricing keys).
 // GET /api/v1/admin/model-catalog
 func (h *AccountHandler) GetModelCatalog(c *gin.Context) {
@@ -1959,15 +1657,11 @@ func (h *AccountHandler) GetAntigravityDefaultModelMapping(c *gin.Context) {
 	response.Success(c, domain.CurrentDefaultAntigravityModelMapping())
 }
 
-// sanitizeExtraBaseRPM 对 extra map 中的 base_rpm 值进行范围校验和归一化。
-// 负值归零，超过 10000 截断为 10000。extra 为 nil 或不含 base_rpm 时无操作。
-func sanitizeExtraBaseRPM(extra map[string]any) {
-	if extra == nil {
-		return
-	}
+func sanitizeAccountExtra(extra map[string]any) map[string]any {
+	extra = dto.FilterAccountExtra(extra)
 	raw, ok := extra["base_rpm"]
 	if !ok {
-		return
+		return extra
 	}
 	v := service.ParseExtraInt(raw)
 	if v < 0 {
@@ -1976,4 +1670,5 @@ func sanitizeExtraBaseRPM(extra map[string]any) {
 		v = 10000
 	}
 	extra["base_rpm"] = v
+	return extra
 }

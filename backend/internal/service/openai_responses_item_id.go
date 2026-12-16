@@ -105,7 +105,7 @@ func stripOpenAIResponsesInputItemIDs(body []byte, shouldStrip func(string, stri
 	return sanitized, true, nil
 }
 
-// Copy on write: WS payload construction shallow-copies the request map, so its
+// Copy on write: callers may shallow-copy the request map, so its
 // input slice and item maps may still belong to the caller.
 func stripOverlongOpenAIResponsesInputItemIDsInMap(body map[string]any) bool {
 	items, ok := body["input"].([]any)

@@ -13,7 +13,6 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/app/scheduling"
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/ctxkey"
-	"github.com/Wei-Shaw/sub2api/internal/pkg/xai"
 	"github.com/gin-gonic/gin"
 	"github.com/tidwall/gjson"
 )
@@ -89,8 +88,7 @@ func (s *OpenAIGatewayService) GenerateSessionHash(c *gin.Context, body []byte) 
 }
 
 // GenerateSessionHashWithFallback 先按常规信号生成会话哈希；
-// 当未携带 session_id/conversation_id/prompt_cache_key 时，使用 fallbackSeed 生成稳定哈希。
-// 该方法用于 WS ingress，避免会话信号缺失时发生跨账号漂移。
+// 无法从请求生成哈希时，使用 fallbackSeed 保持会话亲和。
 func (s *OpenAIGatewayService) GenerateSessionHashWithFallback(c *gin.Context, body []byte, fallbackSeed string) string {
 	sessionHash := s.GenerateSessionHash(c, body)
 	if sessionHash != "" {
@@ -125,8 +123,8 @@ func (s *OpenAIGatewayService) BindStickySession(ctx context.Context, groupID *i
 		return nil
 	}
 	ttl := openaiStickySessionTTL
-	if s != nil && s.cfg != nil && s.cfg.Gateway.OpenAIWS.StickySessionTTLSeconds > 0 {
-		ttl = time.Duration(s.cfg.Gateway.OpenAIWS.StickySessionTTLSeconds) * time.Second
+	if s != nil && s.cfg != nil && s.cfg.Gateway.OpenAIScheduler.StickySessionTTLSeconds > 0 {
+		ttl = time.Duration(s.cfg.Gateway.OpenAIScheduler.StickySessionTTLSeconds) * time.Second
 	}
 	if err := s.setStickySessionAccountID(ctx, groupID, sessionHash, accountID, ttl); err != nil {
 		return err
@@ -240,23 +238,6 @@ var (
 	openAICompatiblePolicy = scheduling.NewCandidatePolicy("openai_compatible", func(_ context.Context, account *Account, _ scheduling.Request) bool {
 		return account != nil && account.IsOpenAICompatible()
 	})
-	providerQuotaPolicy = scheduling.NewCandidatePolicy("provider_quota_cooldown", func(_ context.Context, account *Account, _ scheduling.Request) bool {
-		if account == nil {
-			return false
-		}
-		if account.IsGrok() {
-			if paused, reason := shouldAutoPauseGrokAccountByQuota(account); paused {
-				slog.Debug("grok_account_auto_paused_by_quota",
-					"account_id", account.ID,
-					"window", reason.window,
-					"threshold", reason.threshold,
-					"utilization", reason.utilization,
-				)
-				return false
-			}
-		}
-		return true
-	})
 	openAIRequestedModelPolicy = scheduling.NewCandidatePolicy("requested_model", func(_ context.Context, account *Account, req scheduling.Request) bool {
 		return account != nil && (req.RequestedModel == "" || account.IsModelSupported(req.RequestedModel))
 	})
@@ -269,10 +250,7 @@ var (
 )
 
 // isOpenAICompatibleAccountEligibleForRequest 判断 OpenAI 兼容账号是否满足本次请求的调度条件。
-// 检查内容包括：平台匹配、账号可用性、quota 自动暂停、spark 路由限制、模型支持及端点能力。
-//
-// 注意：对 spark 影子账号，调用方还须额外调用 parentHealthyForShadow(account, lookup)
-// 检查母账号凭据可用性；该检查未内置于本函数，以避免注入 DB 依赖。
+// 检查内容包括：平台匹配、账号可用性、模型支持及端点能力。
 func isOpenAICompatibleAccountEligibleForRequest(ctx context.Context, account *Account, platform string, requestedModel string, requireCompact bool, requiredCapability OpenAIEndpointCapability) bool {
 	platform = normalizeOpenAICompatiblePlatform(platform)
 	return scheduling.EvaluateCandidate(
@@ -287,81 +265,10 @@ func isOpenAICompatibleAccountEligibleForRequest(ctx context.Context, account *A
 		scheduling.PlatformPolicy,
 		scheduling.SchedulableForModelPolicy,
 		openAICompatiblePolicy,
-		providerQuotaPolicy,
 		openAIRequestedModelPolicy,
 		openAIEndpointCapabilityPolicy,
 		openAICompactPolicy,
 	).Allowed
-}
-
-type grokQuotaPauseDecision struct {
-	window      string
-	threshold   float64
-	utilization float64
-}
-
-func shouldAutoPauseGrokAccountByQuota(account *Account) (bool, grokQuotaPauseDecision) {
-	if account == nil || !account.IsGrok() || account.Type != AccountTypeOAuth {
-		return false, grokQuotaPauseDecision{}
-	}
-	snapshot, err := grokQuotaSnapshotFromExtra(account.Extra)
-	if err != nil || snapshot == nil {
-		return false, grokQuotaPauseDecision{}
-	}
-	now := time.Now()
-	if grokQuotaSnapshotStaleForPause(snapshot, now) {
-		return false, grokQuotaPauseDecision{}
-	}
-	if grokQuotaRetryAfterActive(snapshot, now) {
-		return true, grokQuotaPauseDecision{window: "retry_after", threshold: 1, utilization: 1}
-	}
-	if paused, decision := shouldAutoPauseGrokQuotaWindow("requests", snapshot.Requests, now); paused {
-		return true, decision
-	}
-	if paused, decision := shouldAutoPauseGrokQuotaWindow("tokens", snapshot.Tokens, now); paused {
-		return true, decision
-	}
-	return false, grokQuotaPauseDecision{}
-}
-
-func grokQuotaRetryAfterActive(snapshot *xai.QuotaSnapshot, now time.Time) bool {
-	if snapshot == nil || snapshot.RetryAfterSeconds == nil || *snapshot.RetryAfterSeconds <= 0 {
-		return false
-	}
-	if strings.TrimSpace(snapshot.UpdatedAt) == "" {
-		return true
-	}
-	updatedAt, err := parseTime(snapshot.UpdatedAt)
-	if err != nil {
-		return true
-	}
-	retryAfterUntil := updatedAt.Add(time.Duration(*snapshot.RetryAfterSeconds) * time.Second)
-	return now.Before(retryAfterUntil)
-}
-
-func shouldAutoPauseGrokQuotaWindow(name string, window *xai.QuotaWindow, now time.Time) (bool, grokQuotaPauseDecision) {
-	if window == nil || window.Limit == nil || window.Remaining == nil || *window.Limit <= 0 {
-		return false, grokQuotaPauseDecision{}
-	}
-	if window.ResetUnix != nil && *window.ResetUnix > 0 && !now.Before(time.Unix(*window.ResetUnix, 0)) {
-		return false, grokQuotaPauseDecision{}
-	}
-	utilization := float64(*window.Limit-*window.Remaining) / float64(*window.Limit)
-	if *window.Remaining <= 0 || utilization >= 1 {
-		return true, grokQuotaPauseDecision{window: name, threshold: 1, utilization: utilization}
-	}
-	return false, grokQuotaPauseDecision{}
-}
-
-func grokQuotaSnapshotStaleForPause(snapshot *xai.QuotaSnapshot, now time.Time) bool {
-	if snapshot == nil || strings.TrimSpace(snapshot.UpdatedAt) == "" {
-		return false
-	}
-	updatedAt, err := parseTime(snapshot.UpdatedAt)
-	if err != nil {
-		return false
-	}
-	return now.Sub(updatedAt) >= grokQuotaPauseStaleAfter
 }
 
 // resolveOpenAIAccountUpstreamModelForRequest resolves the upstream model that
@@ -384,7 +291,7 @@ func (s *OpenAIGatewayService) SelectAccountWithLoadAwareness(ctx context.Contex
 }
 
 func (s *OpenAIGatewayService) selectAccountWithLoadAwareness(ctx context.Context, groupID *int64, platform string, sessionHash string, requestedModel string, excludedIDs map[int64]struct{}, requireCompact bool, requiredCapability OpenAIEndpointCapability) (*AccountSelectionResult, error) {
-	selection, _, err := s.selectAccountThroughEngine(ctx, groupID, "", sessionHash, requestedModel, excludedIDs, OpenAIUpstreamTransportAny, requiredCapability, "", requireCompact, platform, false)
+	selection, _, err := s.selectAccountThroughEngine(ctx, groupID, "", sessionHash, requestedModel, excludedIDs, requiredCapability, "", requireCompact, platform, false)
 	return selection, err
 }
 
@@ -412,27 +319,6 @@ func (s *OpenAIGatewayService) tryAcquireAccountSlot(ctx context.Context, reques
 	return tryAcquireAccountSlot(ctx, s.concurrencyService, requestedModel, accountID, maxConcurrency)
 }
 
-// parentAccountLookup 返回供 parentHealthyForShadow 使用的母账号解析闭包:经 accountRepo
-// 按 ID 取当前 Account(repo 为空时 fail-closed 返回 nil)。统一调度/粘连各路径的母账号解析,
-// 取代各调用点重复内联的同一闭包(历史上 recheck 等路径还漏写过 accountRepo==nil 守卫)。
-// L2 候选循环改用带 per-pass 缓存的 parentLookupL2,不走此方法。
-// 请求级预取 map 存在时优先查 map,避免对母账号裸 GetByID。
-func (s *OpenAIGatewayService) parentAccountLookup(ctx context.Context) func(int64) *Account {
-	prefetch := accountPrefetchFromContext(ctx)
-	return func(id int64) *Account {
-		if s.accountRepo == nil {
-			return nil
-		}
-		if prefetch != nil {
-			if a, ok := prefetch[id]; ok {
-				return a
-			}
-		}
-		a, _ := s.accountRepo.GetByID(ctx, id)
-		return a
-	}
-}
-
 func (s *OpenAIGatewayService) recheckSelectedOpenAIAccountFromDB(ctx context.Context, account *Account, platform string, requestedModel string, requireCompact bool, requiredCapability OpenAIEndpointCapability) *Account {
 	if account == nil {
 		return nil
@@ -442,13 +328,10 @@ func (s *OpenAIGatewayService) recheckSelectedOpenAIAccountFromDB(ctx context.Co
 		if !isOpenAICompatibleAccountEligibleForRequest(ctx, account, platform, requestedModel, requireCompact, requiredCapability) {
 			return nil
 		}
-		if !parentHealthyForShadow(account, s.parentAccountLookup(ctx)) {
-			return nil
-		}
 		return account
 	}
 
-	// 请求级预取 map 优先:调度入口已对全部候选(含 shadow 母账号)做一次性 GetByIDs,
+	// 请求级预取 map 优先:调度入口已对全部候选做一次性 GetByIDs,
 	// 避免对每个候选账号逐个裸 GetByID(N+1)。map 缺失该 ID 时回退单查,语义与现状一致
 	// (GetByID 返回 ErrAccountNotFound 时同样返回 nil)。
 	var latest *Account
@@ -465,9 +348,6 @@ func (s *OpenAIGatewayService) recheckSelectedOpenAIAccountFromDB(ctx context.Co
 		}
 	}
 	if !isOpenAICompatibleAccountEligibleForRequest(ctx, latest, platform, requestedModel, requireCompact, requiredCapability) {
-		return nil
-	}
-	if !parentHealthyForShadow(latest, s.parentAccountLookup(ctx)) {
 		return nil
 	}
 	if s.isOpenAIAccountRuntimeBlocked(latest) {
@@ -501,8 +381,8 @@ type accountBatchRepo interface {
 	GetByIDs(ctx context.Context, ids []int64) ([]*Account, error)
 }
 
-// prefetchOpenAIAccountsForRequest 对候选账号(含 shadow 母账号)做一次性 GetByIDs 预取,
-// 并以带预取 map 的 context 返回。recheck / parent 解析在 map 命中时不再裸 GetByID,
+// prefetchOpenAIAccountsForRequest 对候选账号做一次性 GetByIDs 预取,
+// 并以带预取 map 的 context 返回。recheck在 map 命中时不再裸 GetByID,
 // 把循环内 N 次单查压成 1 次批量读。
 // 仅在 schedulerSnapshot 可用(recheck 走 DB 分支)且仓库支持批量读取时执行;
 // GetByIDs 失败仅记日志,返回原 ctx,各调用点回退逐账号查询,行为与未优化前一致(fail-open)。
@@ -517,8 +397,8 @@ func (s *OpenAIGatewayService) prefetchOpenAIAccountsForRequest(ctx context.Cont
 	if !ok {
 		return ctx
 	}
-	ids := make([]int64, 0, len(candidates)*2)
-	seen := make(map[int64]struct{}, len(candidates)*2)
+	ids := make([]int64, 0, len(candidates))
+	seen := make(map[int64]struct{}, len(candidates))
 	add := func(id int64) {
 		if id <= 0 {
 			return
@@ -534,9 +414,6 @@ func (s *OpenAIGatewayService) prefetchOpenAIAccountsForRequest(ctx context.Cont
 			continue
 		}
 		add(acc.ID)
-		if acc.ParentAccountID != nil {
-			add(*acc.ParentAccountID)
-		}
 	}
 	if len(ids) == 0 {
 		return ctx

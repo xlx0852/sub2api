@@ -31,7 +31,7 @@ func (s *availableModelsAdminService) GetAccount(_ context.Context, id int64) (*
 func setupAvailableModelsRouter(adminSvc service.AdminService) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
-	handler := NewAccountHandler(adminSvc, nil, nil, nil, nil, nil, nil, nil)
+	handler := NewAccountHandler(adminSvc, nil, nil, nil, nil, nil)
 	router.GET("/api/v1/admin/accounts/:id/models", handler.GetAvailableModels)
 	return router
 }
@@ -53,14 +53,10 @@ func setupSyncUpstreamModelsRouter(adminSvc service.AdminService, upstream servi
 	router := gin.New()
 	accountTestSvc := service.NewAccountTestService(
 		nil,
-		nil,
-		nil,
-		nil,
 		upstream,
 		&config.Config{Security: config.SecurityConfig{URLAllowlist: config.URLAllowlistConfig{Enabled: false}}},
-		nil,
 	)
-	handler := NewAccountHandler(adminSvc, nil, nil, accountTestSvc, nil, nil, nil, nil)
+	handler := NewAccountHandler(adminSvc, nil, nil, accountTestSvc, nil, nil)
 	router.POST("/api/v1/admin/accounts/:id/models/sync-upstream", handler.SyncUpstreamModels)
 	return router
 }
@@ -70,9 +66,9 @@ func TestAccountHandlerGetAvailableModels_GrokUsesXAIModels(t *testing.T) {
 		stubAdminService: newStubAdminService(),
 		account: service.Account{
 			ID:       44,
-			Name:     "grok-oauth",
+			Name:     "grok-apikey",
 			Platform: service.PlatformGrok,
-			Type:     service.AccountTypeOAuth,
+			Type:     service.AccountTypeAPIKey,
 			Status:   service.StatusActive,
 			Credentials: map[string]any{
 				"model_mapping": map[string]any{
@@ -104,9 +100,9 @@ func TestAccountHandlerGetAvailableModels_GrokDefaultsToXAIModelsWithoutMapping(
 		stubAdminService: newStubAdminService(),
 		account: service.Account{
 			ID:       45,
-			Name:     "grok-oauth-defaults",
+			Name:     "grok-apikey-defaults",
 			Platform: service.PlatformGrok,
-			Type:     service.AccountTypeOAuth,
+			Type:     service.AccountTypeAPIKey,
 			Status:   service.StatusActive,
 		},
 	}
@@ -139,14 +135,14 @@ func TestAccountHandlerGetAvailableModels_GrokDefaultsToXAIModelsWithoutMapping(
 	require.Contains(t, ids, "grok-build-0.1")
 }
 
-func TestAccountHandlerGetAvailableModels_OpenAIOAuthUsesExplicitModelMapping(t *testing.T) {
+func TestAccountHandlerGetAvailableModels_OpenAIAPIKeyUsesExplicitModelMapping(t *testing.T) {
 	svc := &availableModelsAdminService{
 		stubAdminService: newStubAdminService(),
 		account: service.Account{
 			ID:       42,
-			Name:     "openai-oauth",
+			Name:     "openai-apikey",
 			Platform: service.PlatformOpenAI,
-			Type:     service.AccountTypeOAuth,
+			Type:     service.AccountTypeAPIKey,
 			Status:   service.StatusActive,
 			Credentials: map[string]any{
 				"model_mapping": map[string]any{
@@ -173,14 +169,14 @@ func TestAccountHandlerGetAvailableModels_OpenAIOAuthUsesExplicitModelMapping(t 
 	require.Equal(t, "gpt-5", resp.Data[0].ID)
 }
 
-func TestAccountHandlerGetAvailableModels_OpenAIOAuthPassthroughFallsBackToDefaults(t *testing.T) {
+func TestAccountHandlerGetAvailableModels_OpenAIAPIKeyPassthroughFallsBackToDefaults(t *testing.T) {
 	svc := &availableModelsAdminService{
 		stubAdminService: newStubAdminService(),
 		account: service.Account{
 			ID:       43,
-			Name:     "openai-oauth-passthrough",
+			Name:     "openai-apikey-passthrough",
 			Platform: service.PlatformOpenAI,
-			Type:     service.AccountTypeOAuth,
+			Type:     service.AccountTypeAPIKey,
 			Status:   service.StatusActive,
 			Credentials: map[string]any{
 				"model_mapping": map[string]any{
@@ -208,48 +204,6 @@ func TestAccountHandlerGetAvailableModels_OpenAIOAuthPassthroughFallsBackToDefau
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
 	require.NotEmpty(t, resp.Data)
 	require.NotEqual(t, "gpt-5", resp.Data[0].ID)
-}
-
-func TestAccountHandlerGetAvailableModels_OpenAISparkShadowReturnsMappingModels(t *testing.T) {
-	parentID := int64(100)
-	svc := &availableModelsAdminService{
-		stubAdminService: newStubAdminService(),
-		account: service.Account{
-			ID:              44,
-			Name:            "openai-spark-shadow",
-			Platform:        service.PlatformOpenAI,
-			Type:            service.AccountTypeOAuth,
-			Status:          service.StatusActive,
-			ParentAccountID: &parentID,
-			QuotaDimension:  service.QuotaDimensionSpark,
-			Credentials: map[string]any{
-				"model_mapping": map[string]any{
-					"gpt-5.3-codex-spark": "gpt-5.3-codex-spark",
-				},
-			},
-		},
-	}
-	router := setupAvailableModelsRouter(svc)
-
-	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/admin/accounts/44/models", nil)
-	router.ServeHTTP(rec, req)
-
-	require.Equal(t, http.StatusOK, rec.Code)
-
-	var resp struct {
-		Data []struct {
-			ID string `json:"id"`
-		} `json:"data"`
-	}
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
-	ids := make([]string, 0, len(resp.Data))
-	for _, m := range resp.Data {
-		ids = append(ids, m.ID)
-	}
-	require.ElementsMatch(t, []string{
-		"gpt-5.3-codex-spark",
-	}, ids, "影子可用模型由 model_mapping 派生（非写死）")
 }
 
 func TestAccountHandlerSyncUpstreamModels_ConfigErrorReturnsBadRequest(t *testing.T) {

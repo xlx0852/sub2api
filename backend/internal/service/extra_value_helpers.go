@@ -223,11 +223,6 @@ func extraFloat(extra map[string]any, key string) *float64 {
 	return nil
 }
 
-// isSubscriptionAccountType 判断账号类型是否为订阅制账号（OAuth / Setup Token）。
-func isSubscriptionAccountType(accountType string) bool {
-	return accountType == AccountTypeOAuth || accountType == AccountTypeSetupToken
-}
-
 // classifyQuotaWindow 将上游窗口分钟数归类为 5h / 24h / 7d / 30d 等标准窗口。
 func classifyQuotaWindow(defaultKind string, minutes int) (kind, label string) {
 	label = formatQuotaWindowLabel(minutes)

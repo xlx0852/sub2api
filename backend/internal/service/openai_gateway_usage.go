@@ -36,7 +36,7 @@ type OpenAIRecordUsageInput struct {
 }
 
 // CyberPolicyUsageInput 是 cyber 拒绝、未走正常 RecordUsage 的请求记录用量的入参。
-// 用量按上游真实 token 计费，与 WS cyber 及正常请求口径一致（InputTokens/OutputTokens
+// 用量按上游真实 token 计费，与 正常请求口径一致（InputTokens/OutputTokens
 // 取自上游 response.failed 报告的 usage，即 mark.UpstreamInTok/OutTok）。
 type CyberPolicyUsageInput struct {
 	APIKey       *APIKey
@@ -58,7 +58,7 @@ type CyberPolicyUsageInput struct {
 }
 
 // RecordCyberPolicyUsageLog 为被上游 cyber_policy 拒绝、未走正常 RecordUsage 的请求
-// （HTTP forward 返回错误路径）记录用量并按上游真实 token 计费，使其与 WS cyber 路径、
+// （HTTP forward 返回错误路径）记录用量并按上游真实 token 计费，使其与
 // 与正常请求的计费口径统一（不再是 tokens=0 免费行）。token 取自上游 response.failed
 // 报告的 usage（非流式直接拒通常为 0，cost 随之为 0）。复用 RecordUsage 完成成本计算、
 // 扣费与用量行写入（request_type=cyber 由 CyberBlocked 置位）。仅 forward 返回错误的
@@ -161,22 +161,11 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		result.UpstreamModel,
 		result.Model,
 	)
-	billingAccount := account
-	if account != nil && account.IsShadow() && s.accountRepo != nil {
-		if resolved, resolveErr := resolveCredentialAccount(ctx, s.accountRepo, account); resolveErr == nil && resolved != nil {
-			billingAccount = resolved
-		}
-	}
-	longContextBillingEnabled := billingAccount.IsOpenAILongContextBillingEnabled()
+	longContextBillingEnabled := account.IsOpenAILongContextBillingEnabled()
 	accountRateMultiplier := account.BillingRateMultiplier()
 	requestID := resolveUsageBillingRequestID(ctx, result.RequestID)
 	if billingRequestID := strings.TrimSpace(result.BillingRequestID); billingRequestID != "" {
 		requestID = "local:" + billingRequestID
-	}
-	if result.OpenAIWSMode && strings.TrimSpace(result.BillingRequestID) == "" && (s.usageSettlement == nil || !s.usageSettlement.Enabled()) {
-		if upstreamRequestID := strings.TrimSpace(result.RequestID); upstreamRequestID != "" {
-			requestID = upstreamRequestID
-		}
 	}
 
 	// 确定 RequestedModel（渠道映射前的原始模型）
@@ -250,12 +239,6 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		CompactRetryCount:     result.CompactRetryCount,
 		CompactClientCanceled: result.CompactClientCanceled,
 		CyberBlocked:          input.CyberBlocked,
-		OpenAIWSMode:          result.OpenAIWSMode,
-		WSPayloadBytes:        result.WSPayloadBytes,
-		WSEventCount:          result.WSEventCount,
-		WSConnReused:          result.WSConnReused,
-		WSConnPickMs:          result.WSConnPickMs,
-		WSQueueWaitMs:         result.WSQueueWaitMs,
 		Account:               account,
 		APIKey:                apiKey,
 		User:                  user,
@@ -589,9 +572,6 @@ func buildCodexUsageExtraUpdates(snapshot *OpenAICodexUsageSnapshot, fallbackNow
 
 // updateCodexUsageSnapshot saves the Codex usage snapshot to account's Extra field
 // updateCodexUsageSnapshot 把 /responses 的 x-codex-* 全局头快照写入账号 codex_* Extra。
-// ⚠️ 调用方必须排除 spark 影子账号(account.IsShadow()):影子的 codex_* 仅由 QueryUsage
-// (/wham/usage bengalfox 道)更新,不能被全局头口径污染(外审第7轮 P1)。本函数仅持 accountID,
-// 无法在此自检影子,故守卫前置到各调用点。
 func (s *OpenAIGatewayService) updateCodexUsageSnapshot(ctx context.Context, accountID int64, snapshot *OpenAICodexUsageSnapshot) {
 	if snapshot == nil {
 		return

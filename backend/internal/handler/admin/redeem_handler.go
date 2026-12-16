@@ -143,10 +143,10 @@ func (h *RedeemHandler) Generate(c *gin.Context) {
 
 	executeAdminIdempotentJSON(c, h.idempotency, "admin.redeem_codes.generate", req, h.idempotency.WriteTTL(), func(ctx context.Context) (any, error) {
 		codes, execErr := h.adminService.GenerateRedeemCodes(ctx, &service.GenerateRedeemCodesInput{
-			Count:        req.Count,
-			Type:         req.Type,
-			Value:        req.Value,
-			ExpiresAt:    expiresAt,
+			Count:     req.Count,
+			Type:      req.Type,
+			Value:     req.Value,
+			ExpiresAt: expiresAt,
 		})
 		if execErr != nil {
 			return nil, execErr
@@ -196,12 +196,12 @@ func (h *RedeemHandler) CreateAndRedeem(c *gin.Context) {
 		}
 
 		createErr := h.redeemService.CreateCode(ctx, &service.RedeemCode{
-			Code:         req.Code,
-			Type:         req.Type,
-			Value:        req.Value,
-			Status:       service.StatusUnused,
-			Notes:        req.Notes,
-			ExpiresAt:    expiresAt,
+			Code:      req.Code,
+			Type:      req.Type,
+			Value:     req.Value,
+			Status:    service.StatusUnused,
+			Notes:     req.Notes,
+			ExpiresAt: expiresAt,
 		})
 		if createErr != nil {
 			// Unique code race: if code now exists, use idempotent semantics by used_by.

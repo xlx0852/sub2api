@@ -171,9 +171,7 @@ func (s *GatewayService) forwardClaudeTransport(ex *pipeline.Exchange) error {
 
 	st.proxyURL = ""
 	if account.ProxyID != nil && account.Proxy != nil {
-		if !account.IsCustomBaseURLEnabled() || account.GetCustomBaseURL() == "" {
-			st.proxyURL = account.Proxy.URL()
-		}
+		st.proxyURL = account.Proxy.URL()
 	}
 
 	logger.LegacyPrintf("service.gateway", "[Forward] Using account: ID=%d Name=%s Platform=%s Type=%s Proxy=%s",

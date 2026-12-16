@@ -13,7 +13,6 @@ import (
 
 const (
 	grokForwardStateKey           = "grok.forward_state"
-	grokChatForwardStateKey       = "grok.chat_forward_state"
 	responsesChatFallbackStateKey = "openai.responses_chat_fallback_state"
 	openaiForwardStateKey         = "openai.forward_state"
 	openaiChatForwardStateKey     = "openai.chat_forward_state"
@@ -31,7 +30,6 @@ type grokForwardState struct {
 	cacheIdentity string
 	serviceTier   *string
 	token         string
-	credential    grokCredentialDescriptor
 	resp          *http.Response
 	usage         *OpenAIUsage
 	firstTokenMs  *int
@@ -86,55 +84,6 @@ func (s *OpenAIGatewayService) grokForwardStages() []pipeline.Stage {
 	}
 }
 
-type grokChatForwardState struct {
-	c             *gin.Context
-	startTime     time.Time
-	body          []byte
-	chatReq       *apicompat.ChatCompletionsRequest
-	originalModel string
-	billingModel  string
-	upstreamModel string
-	clientStream  bool
-	cacheIdentity string
-	responsesBody []byte
-	token         string
-	credential    grokCredentialDescriptor
-	resp          *http.Response
-	result        *OpenAIForwardResult
-}
-
-func grokChatForwardStateFrom(ex *pipeline.Exchange) *grokChatForwardState {
-	if ex == nil {
-		return nil
-	}
-	st, _ := ex.Get(grokChatForwardStateKey).(*grokChatForwardState)
-	return st
-}
-
-func (s *OpenAIGatewayService) grokChatForwardPipeline() *pipeline.Pipeline {
-	return pipeline.New(s.grokChatForwardStages()...)
-}
-
-func (s *OpenAIGatewayService) grokChatForwardStages() []pipeline.Stage {
-	return []pipeline.Stage{
-		pipeline.Func(pipeline.StageParse, s.forwardGrokChatParse),
-		pipeline.Func(pipeline.StageRewrite, s.forwardGrokChatRewrite),
-		pipeline.Func(pipeline.StageTransport, s.forwardGrokChatTransport),
-		pipeline.Func(pipeline.StageRelay, s.forwardGrokChatRelay),
-		pipeline.Func(pipeline.StageSettle, s.forwardGrokChatSettle),
-	}
-}
-
-func (s *OpenAIGatewayService) finishGrokChatForward(st *grokChatForwardState, err error) (*OpenAIForwardResult, error) {
-	if st != nil && st.resp != nil && st.resp.Body != nil {
-		_ = st.resp.Body.Close()
-	}
-	if st == nil {
-		return nil, err
-	}
-	return st.result, err
-}
-
 func (s *OpenAIGatewayService) finishGrokForward(st *grokForwardState, err error) (*OpenAIForwardResult, error) {
 	if st != nil && st.resp != nil && st.resp.Body != nil {
 		_ = st.resp.Body.Close()
@@ -183,7 +132,6 @@ type openaiForwardState struct {
 	upstreamModel                          string
 	isCodexCLI                             bool
 	codexImageGenerationExplicitToolPolicy string
-	wsDecision                             OpenAIWSProtocolDecision
 	bodySignalCompactV2                    bool
 	compatMessagesBridge                   bool
 	bodyModified                           bool
@@ -206,7 +154,6 @@ type openaiForwardState struct {
 	serviceTier                            *string
 	isCompactRequest                       bool
 	result                                 *OpenAIForwardResult
-	skipRemaining                          bool
 }
 
 func openaiForwardStateFrom(ex *pipeline.Exchange) *openaiForwardState {
@@ -375,7 +322,6 @@ type openaiMessagesForwardState struct {
 	compatReplayGuardEnabled    bool
 	compatContinuationEnabled   bool
 	previousResponseID          string
-	compatTurnState             string
 	responsesReq                *apicompat.ResponsesRequest
 	responsesBody               []byte
 	grokCacheIdentity           string

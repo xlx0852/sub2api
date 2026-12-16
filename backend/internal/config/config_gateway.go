@@ -121,9 +121,7 @@ type GatewayConfig struct {
 	// OpenAICompactModel: /responses/compact 上游使用的模型。
 	// compact 端点支持模型滞后于普通 /responses 时，可用该配置降级规避上游错误。
 	OpenAICompactModel string `mapstructure:"openai_compact_model"`
-	// OpenAIWS: OpenAI Responses WebSocket 配置（默认开启，可按需回滚到 HTTP）
-	OpenAIWS GatewayOpenAIWSConfig `mapstructure:"openai_ws"`
-	// OpenAIScheduler: OpenAI 高级调度器粘性逃逸配置
+	// OpenAIScheduler: OpenAI 会话粘连与调度配置
 	OpenAIScheduler GatewayOpenAISchedulerConfig `mapstructure:"openai_scheduler"`
 	// OpenAIHTTP2: OpenAI HTTP 上游协议策略（默认启用 HTTP/2，可按代理能力回退 HTTP/1.1）
 	OpenAIHTTP2 GatewayOpenAIHTTP2Config `mapstructure:"openai_http2"`
@@ -226,115 +224,9 @@ type GatewayOpenAIHTTP2Config struct {
 	FallbackTTLSeconds int `mapstructure:"fallback_ttl_seconds"`
 }
 
-// DefaultOpenAIWSClientFirstMessageTimeoutSeconds preserves the legacy ingress deadline.
-const DefaultOpenAIWSClientFirstMessageTimeoutSeconds = 30
-
-// GatewayOpenAIWSConfig OpenAI Responses WebSocket 配置。
-// 注意：默认全局开启；如需回滚可使用 force_http 或关闭 enabled。
-type GatewayOpenAIWSConfig struct {
-	// ModeRouterV2Enabled: 新版 WS mode 路由开关（默认 false；关闭时保持 legacy 行为）
-	ModeRouterV2Enabled bool `mapstructure:"mode_router_v2_enabled"`
-	// IngressModeDefault: ingress 默认模式（off/ctx_pool/passthrough/http_bridge）
-	IngressModeDefault string `mapstructure:"ingress_mode_default"`
-	// ClientFirstMessageTimeoutSeconds bounds the total time to read and decompress
-	// the first client response.create message after the WebSocket upgrade.
-	ClientFirstMessageTimeoutSeconds int `mapstructure:"client_first_message_timeout_seconds"`
-	// IngressInterTurnIdleTimeoutSeconds bounds the time a client may remain idle
-	// between completed ingress turns. Zero disables this protection.
-	IngressInterTurnIdleTimeoutSeconds int `mapstructure:"ingress_inter_turn_idle_timeout_seconds"`
-	// MaxIngressConnectionsPerAPIKey bounds live client WebSocket ingress sessions
-	// per API key across all instances. Zero disables this protection.
-	MaxIngressConnectionsPerAPIKey int `mapstructure:"max_ingress_connections_per_api_key"`
-	// Enabled: 全局总开关（默认 true）
-	Enabled bool `mapstructure:"enabled"`
-	// OAuthEnabled: 是否允许 OpenAI OAuth 账号使用 WS
-	OAuthEnabled bool `mapstructure:"oauth_enabled"`
-	// APIKeyEnabled: 是否允许 OpenAI API Key 账号使用 WS
-	APIKeyEnabled bool `mapstructure:"apikey_enabled"`
-	// ForceHTTP: 全局强制 HTTP（用于紧急回滚）
-	ForceHTTP bool `mapstructure:"force_http"`
-	// AllowStoreRecovery: 允许在 WSv2 下按策略恢复 store=true（默认 false）
-	AllowStoreRecovery bool `mapstructure:"allow_store_recovery"`
-	// IngressPreviousResponseRecoveryEnabled: ingress 模式收到 previous_response_not_found 时，是否允许自动去掉 previous_response_id 重试一次（默认 true）
-	IngressPreviousResponseRecoveryEnabled bool `mapstructure:"ingress_previous_response_recovery_enabled"`
-	// StoreDisabledConnMode: store=false 且无可复用会话连接时的建连策略（strict/adaptive/off）
-	// - strict: 强制新建连接（隔离优先）
-	// - adaptive: 仅在高风险失败后强制新建连接（性能与隔离折中）
-	// - off: 不强制新建连接（复用优先）
-	StoreDisabledConnMode string `mapstructure:"store_disabled_conn_mode"`
-	// StoreDisabledForceNewConn: store=false 且无可复用粘连连接时是否强制新建连接（默认 true，保障会话隔离）
-	// 兼容旧配置；当 StoreDisabledConnMode 为空时才生效。
-	StoreDisabledForceNewConn bool `mapstructure:"store_disabled_force_new_conn"`
-	// PrewarmGenerateEnabled: 是否启用 WSv2 generate=false 预热（默认 false）
-	PrewarmGenerateEnabled bool `mapstructure:"prewarm_generate_enabled"`
-	// CodexSessionExclusiveEnabled: Codex ingress 会话独占上游连接；首次可领取未承载请求的预连接，会话结束后销毁。
-	CodexSessionExclusiveEnabled bool `mapstructure:"codex_session_exclusive_enabled"`
-	// ClientReadLimitBytes: 入站客户端 WS 单帧读取上限。
-	ClientReadLimitBytes int64 `mapstructure:"client_read_limit_bytes"`
-	// HTTPBridgeEnabled: 首包过大时，保持客户端 WS，改用 HTTP Responses 上游。
-	HTTPBridgeEnabled bool `mapstructure:"http_bridge_enabled"`
-	// HTTPBridgeThresholdBytes: 触发 HTTP bridge 的入站 WS payload 阈值。
-	HTTPBridgeThresholdBytes int64 `mapstructure:"http_bridge_threshold_bytes"`
-
-	// Feature 开关：v2 优先于 v1
-	ResponsesWebsockets   bool `mapstructure:"responses_websockets"`
-	ResponsesWebsocketsV2 bool `mapstructure:"responses_websockets_v2"`
-
-	// 连接池参数
-	MaxConnsPerAccount int `mapstructure:"max_conns_per_account"`
-	MinIdlePerAccount  int `mapstructure:"min_idle_per_account"`
-	MaxIdlePerAccount  int `mapstructure:"max_idle_per_account"`
-	// DynamicMaxConnsByAccountConcurrencyEnabled: 是否按账号并发动态计算连接池上限
-	DynamicMaxConnsByAccountConcurrencyEnabled bool `mapstructure:"dynamic_max_conns_by_account_concurrency_enabled"`
-	// OAuthMaxConnsFactor: OAuth 账号连接池系数（effective=ceil(concurrency*factor)）
-	OAuthMaxConnsFactor float64 `mapstructure:"oauth_max_conns_factor"`
-	// APIKeyMaxConnsFactor: API Key 账号连接池系数（effective=ceil(concurrency*factor)）
-	APIKeyMaxConnsFactor  float64 `mapstructure:"apikey_max_conns_factor"`
-	DialTimeoutSeconds    int     `mapstructure:"dial_timeout_seconds"`
-	ReadTimeoutSeconds    int     `mapstructure:"read_timeout_seconds"`
-	WriteTimeoutSeconds   int     `mapstructure:"write_timeout_seconds"`
-	PoolTargetUtilization float64 `mapstructure:"pool_target_utilization"`
-	QueueLimitPerConn     int     `mapstructure:"queue_limit_per_conn"`
-	// EventFlushBatchSize: WS 流式写出批量 flush 阈值（事件条数）
-	EventFlushBatchSize int `mapstructure:"event_flush_batch_size"`
-	// EventFlushIntervalMS: WS 流式写出最大等待时间（毫秒）；0 表示仅按 batch 触发
-	EventFlushIntervalMS int `mapstructure:"event_flush_interval_ms"`
-	// PrewarmCooldownMS: 连接池预热触发冷却时间（毫秒）
-	PrewarmCooldownMS int `mapstructure:"prewarm_cooldown_ms"`
-	// FallbackCooldownSeconds: WS 回退冷却窗口，避免 WS/HTTP 抖动；0 表示关闭冷却
-	FallbackCooldownSeconds int `mapstructure:"fallback_cooldown_seconds"`
-	// RetryBackoffInitialMS: WS 重试初始退避（毫秒）；<=0 表示关闭退避
-	RetryBackoffInitialMS int `mapstructure:"retry_backoff_initial_ms"`
-	// RetryBackoffMaxMS: WS 重试最大退避（毫秒）
-	RetryBackoffMaxMS int `mapstructure:"retry_backoff_max_ms"`
-	// RetryJitterRatio: WS 重试退避抖动比例（0-1）
-	RetryJitterRatio float64 `mapstructure:"retry_jitter_ratio"`
-	// RetryTotalBudgetMS: WS 单次请求重试总预算（毫秒）；0 表示关闭预算限制
-	RetryTotalBudgetMS int `mapstructure:"retry_total_budget_ms"`
-	// PayloadLogSampleRate: payload_schema 日志采样率（0-1）
-	PayloadLogSampleRate float64 `mapstructure:"payload_log_sample_rate"`
-
-	// Deprecated: retained only for configuration compatibility; no candidate truncation.
-	LBTopK int `mapstructure:"lb_top_k"`
-	// StickySessionTTLSeconds: session_hash -> account_id 粘连 TTL
-	StickySessionTTLSeconds int `mapstructure:"sticky_session_ttl_seconds"`
-	// SessionHashReadOldFallback: 会话哈希迁移期是否允许“新 key 未命中时回退读旧 SHA-256 key”
-	SessionHashReadOldFallback bool `mapstructure:"session_hash_read_old_fallback"`
-	// SessionHashDualWriteOld: 会话哈希迁移期是否双写旧 SHA-256 key（短 TTL）
-	SessionHashDualWriteOld bool `mapstructure:"session_hash_dual_write_old"`
-	// MetadataBridgeEnabled: RequestMetadata 迁移期是否保留旧 ctxkey.* 兼容桥接
-	MetadataBridgeEnabled bool `mapstructure:"metadata_bridge_enabled"`
-	// StickyResponseIDTTLSeconds: response_id -> account_id 粘连 TTL
-	StickyResponseIDTTLSeconds int `mapstructure:"sticky_response_id_ttl_seconds"`
-	// StickyPreviousResponseTTLSeconds: 兼容旧键（当新键未设置时回退）
-	StickyPreviousResponseTTLSeconds int `mapstructure:"sticky_previous_response_ttl_seconds"`
-
-	SchedulerScoreWeights GatewayOpenAIWSSchedulerScoreWeights `mapstructure:"scheduler_score_weights"`
-}
-
-// GatewayOpenAIWSSchedulerScoreWeights is deprecated config/API compatibility data.
+// GatewayOpenAISchedulerScoreWeights is deprecated config/API compatibility data.
 // No production selector consumes these weights.
-type GatewayOpenAIWSSchedulerScoreWeights struct {
+type GatewayOpenAISchedulerScoreWeights struct {
 	Priority  float64 `mapstructure:"priority"`
 	Load      float64 `mapstructure:"load"`
 	Queue     float64 `mapstructure:"queue"`
@@ -354,8 +246,23 @@ type GatewayOpenAIWSSchedulerScoreWeights struct {
 	SessionSticky    float64 `mapstructure:"session_sticky"`
 }
 
-// GatewayOpenAISchedulerConfig OpenAI 高级调度器配置。
+// GatewayOpenAISchedulerConfig OpenAI 会话粘连与调度配置。
 type GatewayOpenAISchedulerConfig struct {
+	// Deprecated: retained only for configuration compatibility; no candidate truncation.
+	LBTopK int `mapstructure:"lb_top_k"`
+	// StickySessionTTLSeconds: session_hash -> account_id 粘连 TTL
+	StickySessionTTLSeconds int `mapstructure:"sticky_session_ttl_seconds"`
+	// SessionHashReadOldFallback: 会话哈希迁移期是否允许“新 key 未命中时回退读旧 SHA-256 key”
+	SessionHashReadOldFallback bool `mapstructure:"session_hash_read_old_fallback"`
+	// SessionHashDualWriteOld: 会话哈希迁移期是否双写旧 SHA-256 key（短 TTL）
+	SessionHashDualWriteOld bool `mapstructure:"session_hash_dual_write_old"`
+	// MetadataBridgeEnabled: RequestMetadata 迁移期是否保留旧 ctxkey.* 兼容桥接
+	MetadataBridgeEnabled bool `mapstructure:"metadata_bridge_enabled"`
+	// StickyResponseIDTTLSeconds: response_id -> account_id 粘连 TTL
+	StickyResponseIDTTLSeconds int `mapstructure:"sticky_response_id_ttl_seconds"`
+
+	SchedulerScoreWeights GatewayOpenAISchedulerScoreWeights `mapstructure:"scheduler_score_weights"`
+
 	// Deprecated sticky-escape tuning fields: accepted for compatibility only.
 	StickyEscapeEnabled bool `mapstructure:"sticky_escape_enabled"`
 	// Deprecated: not a selection input.

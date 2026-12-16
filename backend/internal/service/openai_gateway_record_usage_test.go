@@ -68,7 +68,7 @@ func TestRecordCyberPolicyUsageLog_BillsRealUpstreamTokens(t *testing.T) {
 	usage := OpenAIUsage{InputTokens: 1200, OutputTokens: 300}
 
 	// 流式 cyber：上游 response.failed 报告了真实 token，须按真实 token 计费并扣费，
-	// 与 WS cyber / 正常请求口径一致（不再是 tokens=0 免费行）。
+	// 与 正常请求口径一致（不再是 tokens=0 免费行）。
 	svc.RecordCyberPolicyUsageLog(context.Background(), CyberPolicyUsageInput{
 		APIKey:       &APIKey{ID: 2, User: &User{ID: 1}},
 		Account:      &Account{ID: 3},
@@ -90,7 +90,7 @@ func TestRecordCyberPolicyUsageLog_BillsRealUpstreamTokens(t *testing.T) {
 	expected := expectedOpenAICost(t, svc, "gpt-5.1", usage, 1.1)
 	require.Greater(t, usageRepo.lastLog.ActualCost, 0.0, "流式 cyber 有真实 token，须计费")
 	require.InDelta(t, QuantizeUsageBillingAmount(expected.ActualCost), usageRepo.lastLog.ActualCost, 1e-12)
-	require.Equal(t, 1, userRepo.deductCalls, "按真实 token 扣费，与 WS/正常请求一致")
+	require.Equal(t, 1, userRepo.deductCalls, "按真实 token 扣费，与 正常请求一致")
 	require.InDelta(t, QuantizeUsageBillingAmount(expected.ActualCost), userRepo.lastAmount, 1e-12)
 }
 
@@ -204,31 +204,9 @@ func i64p(v int64) *int64 {
 func newOpenAIRecordUsageServiceForTest(usageRepo UsageLogRepository, userRepo UserRepository, rateRepo UserGroupRateRepository) *OpenAIGatewayService {
 	cfg := &config.Config{}
 	cfg.Default.RateMultiplier = 1.1
-	svc := NewOpenAIGatewayService(
-		nil,
-		usageRepo,
-		nil,
-		userRepo,
-		rateRepo,
-		nil,
-		cfg,
-		nil,
-		nil,
-		NewBillingService(cfg, nil),
-		nil,
-		&BillingCacheService{},
-		nil,
-		&DeferredService{},
-		nil,
-		nil,
-		nil, // kimiTokenProvider
-		nil,
-		nil,
-		nil,
-		nil,
-		nil, // userPlatformQuotaRepo
-		nil,
-	)
+	svc := NewOpenAIGatewayService(nil, usageRepo, nil, userRepo, rateRepo, nil, cfg, nil, nil, NewBillingService(cfg, nil), nil, &BillingCacheService{}, nil, &DeferredService{}, // kimiTokenProvider
+		nil, nil, nil, nil, nil, // userPlatformQuotaRepo
+		nil)
 	svc.userGroupRateResolver = newUserGroupRateResolver(
 		rateRepo,
 		nil,
@@ -836,37 +814,7 @@ func TestOpenAIGatewayServiceRecordUsage_PrefersClientRequestIDOverUpstreamReque
 	require.Equal(t, "client:openai-client-stable-123", usageRepo.lastLog.RequestID)
 }
 
-func TestOpenAIGatewayServiceRecordUsage_WSModePrefersUpstreamRequestIDOverClientRequestID(t *testing.T) {
-	usageRepo := &openAIRecordUsageLogRepoStub{}
-	billingRepo := &openAIRecordUsageBillingRepoStub{result: &UsageBillingApplyResult{Applied: true}}
-	userRepo := &openAIRecordUsageUserRepoStub{}
-	svc := newOpenAIRecordUsageServiceWithBillingRepoForTest(usageRepo, billingRepo, userRepo, nil)
-
-	ctx := context.WithValue(context.Background(), ctxkey.ClientRequestID, "openai-ws-connection-123")
-	err := svc.RecordUsage(ctx, &OpenAIRecordUsageInput{
-		Result: &OpenAIForwardResult{
-			RequestID:    "resp_openai_ws_turn_456",
-			OpenAIWSMode: true,
-			Usage: OpenAIUsage{
-				InputTokens:  8,
-				OutputTokens: 4,
-			},
-			Model:    "gpt-5.1",
-			Duration: time.Second,
-		},
-		APIKey:  &APIKey{ID: 10050},
-		User:    &User{ID: 20050},
-		Account: &Account{ID: 30050},
-	})
-
-	require.NoError(t, err)
-	require.NotNil(t, billingRepo.lastCmd)
-	require.Equal(t, "resp_openai_ws_turn_456", billingRepo.lastCmd.RequestID)
-	require.NotNil(t, usageRepo.lastLog)
-	require.Equal(t, "resp_openai_ws_turn_456", usageRepo.lastLog.RequestID)
-}
-
-func TestOpenAIGatewayServiceRecordUsage_WSModePrefersLocalBillingRequestID(t *testing.T) {
+func TestOpenAIGatewayServiceRecordUsage_PrefersLocalBillingRequestID(t *testing.T) {
 	usageRepo := &openAIRecordUsageLogRepoStub{}
 	billingRepo := &openAIRecordUsageBillingRepoStub{result: &UsageBillingApplyResult{Applied: true}}
 	svc := newOpenAIRecordUsageServiceWithBillingRepoForTest(usageRepo, billingRepo, &openAIRecordUsageUserRepoStub{}, nil)
@@ -874,8 +822,7 @@ func TestOpenAIGatewayServiceRecordUsage_WSModePrefersLocalBillingRequestID(t *t
 	err := svc.RecordUsage(context.Background(), &OpenAIRecordUsageInput{
 		Result: &OpenAIForwardResult{
 			RequestID:        "reused-upstream-response-id",
-			BillingRequestID: "ws-turn-local-123",
-			OpenAIWSMode:     true,
+			BillingRequestID: "http-local-123",
 			Usage:            OpenAIUsage{InputTokens: 8, OutputTokens: 4},
 			Model:            "gpt-5.1",
 			Duration:         time.Second,
@@ -886,43 +833,8 @@ func TestOpenAIGatewayServiceRecordUsage_WSModePrefersLocalBillingRequestID(t *t
 	})
 
 	require.NoError(t, err)
-	require.Equal(t, "local:ws-turn-local-123", billingRepo.lastCmd.RequestID)
-	require.Equal(t, "local:ws-turn-local-123", usageRepo.lastLog.RequestID)
-}
-
-func TestOpenAIGatewayServiceRecordUsage_CopiesWSHTTPBridgeMetrics(t *testing.T) {
-	usageRepo := &openAIRecordUsageLogRepoStub{}
-	billingRepo := &openAIRecordUsageBillingRepoStub{result: &UsageBillingApplyResult{Applied: true}}
-	userRepo := &openAIRecordUsageUserRepoStub{}
-	svc := newOpenAIRecordUsageServiceWithBillingRepoForTest(usageRepo, billingRepo, userRepo, nil)
-
-	wsPayloadBytes := int64(45 * 1024 * 1024)
-	wsEventCount := 23
-	err := svc.RecordUsage(context.Background(), &OpenAIRecordUsageInput{
-		Result: &OpenAIForwardResult{
-			RequestID:      "resp_openai_ws_bridge",
-			OpenAIWSMode:   true,
-			WSPayloadBytes: &wsPayloadBytes,
-			WSEventCount:   &wsEventCount,
-			Usage: OpenAIUsage{
-				InputTokens:  8,
-				OutputTokens: 4,
-			},
-			Model:    "gpt-5.1",
-			Duration: time.Second,
-		},
-		APIKey:  &APIKey{ID: 10051},
-		User:    &User{ID: 20051},
-		Account: &Account{ID: 30051},
-	})
-
-	require.NoError(t, err)
-	require.NotNil(t, usageRepo.lastLog)
-	require.True(t, usageRepo.lastLog.OpenAIWSMode)
-	require.NotNil(t, usageRepo.lastLog.WSPayloadBytes)
-	require.Equal(t, wsPayloadBytes, *usageRepo.lastLog.WSPayloadBytes)
-	require.NotNil(t, usageRepo.lastLog.WSEventCount)
-	require.Equal(t, wsEventCount, *usageRepo.lastLog.WSEventCount)
+	require.Equal(t, "local:http-local-123", billingRepo.lastCmd.RequestID)
+	require.Equal(t, "local:http-local-123", usageRepo.lastLog.RequestID)
 }
 
 func TestOpenAIGatewayServiceRecordUsage_GeneratesRequestIDWhenAllSourcesMissing(t *testing.T) {

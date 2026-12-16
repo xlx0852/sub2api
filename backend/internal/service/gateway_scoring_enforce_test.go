@@ -53,9 +53,9 @@ func captureGatewayScoringEnforceSelection(t *testing.T, mode scheduling.Rollout
 	}
 	cfg := &config.Config{RunMode: config.RunModeStandard}
 	cfg.Gateway.Scheduling.LoadBatchEnabled = true
-	cfg.Gateway.OpenAIWS.LBTopK = 1
-	cfg.Gateway.OpenAIWS.SchedulerScoreWeights.ErrorRate = 2
-	cfg.Gateway.OpenAIWS.SchedulerScoreWeights.TTFT = 2
+	cfg.Gateway.OpenAIScheduler.LBTopK = 1
+	cfg.Gateway.OpenAIScheduler.SchedulerScoreWeights.ErrorRate = 2
+	cfg.Gateway.OpenAIScheduler.SchedulerScoreWeights.TTFT = 2
 	settingRepo := &openAIAdvancedSchedulerSettingRepoStub{values: map[string]string{
 		SettingKeySchedulerScoringRollout: fmt.Sprintf(`{"platforms":{"anthropic":%q}}`, mode),
 	}}

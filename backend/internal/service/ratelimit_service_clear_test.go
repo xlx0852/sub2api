@@ -79,11 +79,6 @@ type tempUnschedCacheRecorder struct {
 	deleteErr  error
 }
 
-type recoverTokenInvalidatorStub struct {
-	accounts []*Account
-	err      error
-}
-
 func (c *tempUnschedCacheRecorder) SetTempUnsched(ctx context.Context, accountID int64, state *TempUnschedState) error {
 	return nil
 }
@@ -95,11 +90,6 @@ func (c *tempUnschedCacheRecorder) GetTempUnsched(ctx context.Context, accountID
 func (c *tempUnschedCacheRecorder) DeleteTempUnsched(ctx context.Context, accountID int64) error {
 	c.deletedIDs = append(c.deletedIDs, accountID)
 	return c.deleteErr
-}
-
-func (s *recoverTokenInvalidatorStub) InvalidateToken(ctx context.Context, account *Account) error {
-	s.accounts = append(s.accounts, account)
-	return s.err
 }
 
 func TestRateLimitService_ClearRateLimit_AlsoClearsTempUnschedulable(t *testing.T) {
@@ -322,30 +312,6 @@ func TestRateLimitService_RecoverAccountAfterSuccessfulTest_ClearErrorFailed(t *
 	require.Equal(t, 1, repo.getByIDCalls)
 	require.Equal(t, 1, repo.clearErrorCalls)
 	require.Equal(t, 0, repo.clearRateLimitCalls)
-}
-
-func TestRateLimitService_RecoverAccountState_InvalidatesOAuthTokenOnErrorRecovery(t *testing.T) {
-	repo := &rateLimitClearRepoStub{
-		getByIDAccount: &Account{
-			ID:     21,
-			Type:   AccountTypeOAuth,
-			Status: StatusError,
-		},
-	}
-	invalidator := &recoverTokenInvalidatorStub{}
-	svc := NewRateLimitService(repo, nil, &config.Config{}, nil, nil)
-	svc.SetTokenCacheInvalidator(invalidator)
-
-	result, err := svc.RecoverAccountState(context.Background(), 21, AccountRecoveryOptions{
-		InvalidateToken: true,
-	})
-	require.NoError(t, err)
-	require.NotNil(t, result)
-	require.True(t, result.ClearedError)
-	require.False(t, result.ClearedRateLimit)
-	require.Equal(t, 1, repo.clearErrorCalls)
-	require.Len(t, invalidator.accounts, 1)
-	require.Equal(t, int64(21), invalidator.accounts[0].ID)
 }
 
 func TestRateLimitService_RecoverAccountAfterScheduledDiagnostics_DoesNotRestoreSchedulable(t *testing.T) {

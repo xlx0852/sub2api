@@ -1829,9 +1829,9 @@ func TestGetModelPricingWithChannel_UnknownModelReturnsError(t *testing.T) {
 func TestGetModelPricingWithChannel_NilImageOutputPricePreservesDefault(t *testing.T) {
 	svc := newTestBillingServiceWithPricing(map[string]*LiteLLMModelPricing{
 		"vision-model": {
-			Currency:               "USD",
-			InputCostPerToken:      3e-6,
-			OutputCostPerToken:     15e-6,
+			Currency:                "USD",
+			InputCostPerToken:       3e-6,
+			OutputCostPerToken:      15e-6,
 			OutputCostPerImageToken: 4e-5,
 		},
 	})

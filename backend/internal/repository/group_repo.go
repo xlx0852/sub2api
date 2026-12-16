@@ -31,7 +31,7 @@ type groupRepository struct {
 	client *dbent.Client
 	sql    sqlExecutor
 
-	// liteCache 缓存 GetByIDLite 结果（30s TTL）。网关热路径(调度 RequirePrivacySet 检查)
+	// liteCache 缓存 GetByIDLite 结果（30s TTL）。网关热路径(调度分组解析)
 	// 每请求读取同一 group，短 TTL 进程内缓存避免每请求 4 条 SQL(1 主查 + 3 个 AccountCount)。
 	// 变更时在 Update/Delete/绑定账号等写路径主动失效；30s 容忍度对低频管理操作可接受。
 	liteCache *ttlcache.Cache[*domain.Group]
@@ -78,8 +78,6 @@ func (r *groupRepository) Create(ctx context.Context, groupIn *domain.Group) err
 		SetModelRoutingEnabled(groupIn.ModelRoutingEnabled).
 		SetMcpXMLInject(groupIn.MCPXMLInject).
 		SetAllowMessagesDispatch(groupIn.AllowMessagesDispatch).
-		SetRequireOauthOnly(groupIn.RequireOAuthOnly).
-		SetRequirePrivacySet(groupIn.RequirePrivacySet).
 		SetDefaultMappedModel(groupIn.DefaultMappedModel).
 		SetMessagesDispatchModelConfig(groupIn.MessagesDispatchModelConfig).
 		SetModelsListConfig(groupIn.ModelsListConfig).
@@ -194,8 +192,6 @@ func (r *groupRepository) Update(ctx context.Context, groupIn *domain.Group) err
 		SetModelRoutingEnabled(groupIn.ModelRoutingEnabled).
 		SetMcpXMLInject(groupIn.MCPXMLInject).
 		SetAllowMessagesDispatch(groupIn.AllowMessagesDispatch).
-		SetRequireOauthOnly(groupIn.RequireOAuthOnly).
-		SetRequirePrivacySet(groupIn.RequirePrivacySet).
 		SetDefaultMappedModel(groupIn.DefaultMappedModel).
 		SetMessagesDispatchModelConfig(groupIn.MessagesDispatchModelConfig).
 		SetModelsListConfig(groupIn.ModelsListConfig).
@@ -773,6 +769,7 @@ const (
 	groupAccountAvailableSQL = `a.deleted_at IS NULL
 				AND a.status = 'active'
 				AND a.schedulable = true
+			AND ` + availableSupplySQL + `
 				AND (a.rate_limit_reset_at IS NULL OR a.rate_limit_reset_at <= NOW())
 				AND (a.overload_until IS NULL OR a.overload_until <= NOW())
 				AND (a.temp_unschedulable_until IS NULL OR a.temp_unschedulable_until <= NOW())`
@@ -781,6 +778,7 @@ const (
 	groupAccountTemporarilyLimitedSQL = `a.deleted_at IS NULL
 				AND a.status = 'active'
 				AND a.schedulable = true
+			AND ` + availableSupplySQL + `
 				AND (
 					a.rate_limit_reset_at > NOW() OR
 					a.overload_until > NOW() OR

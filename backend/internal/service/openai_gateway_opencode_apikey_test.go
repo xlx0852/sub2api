@@ -16,7 +16,7 @@ import (
 // opencode.ai 的推理请求必须带 x-opencode-session，且 UA 必须是 opencode 客户端形态
 // （否则被 Cloudflare 1010 拦成 403，还会被误判成账号凭据故障）。
 //
-// 这些规则此前只挂在 OAuth 分支里，而 deepseek 账号是 openai + apikey +
+// deepseek 账号是 openai + apikey +
 // base_url=https://opencode.ai/inference/go —— 结果 apikey 路径从未注入过 session 头，
 // 上游直接 400 MissingSessionID。以下测试按真实构建函数断言，避免以后再漏。
 

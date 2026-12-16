@@ -130,10 +130,8 @@ func (r *UsageSettlementRecovery) retrieveStoredResponse(ctx context.Context, ac
 	if err != nil {
 		return nil, err
 	}
-	headers, err := r.openAI.buildOpenAIAuthenticationHeaders(ctx, account, token)
-	if err != nil {
-		return nil, err
-	}
+	headers := http.Header{}
+	headers.Set("Authorization", "Bearer "+token)
 	req.Header = headers
 	proxyURL := ""
 	if account.Proxy != nil {

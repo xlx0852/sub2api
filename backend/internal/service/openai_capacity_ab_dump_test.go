@@ -42,7 +42,7 @@ func TestMaybeDumpOpenAICapacityABWritesCapacityAndSamplesOK(t *testing.T) {
 	svc.cfg.Gateway.OpenAICapacityABDumpOKEvery = 1
 	account := &Account{
 		ID:   42,
-		Type: AccountTypeOAuth,
+		Type: AccountTypeAPIKey,
 		Extra: map[string]any{
 			"codex_5h_used_percent": 7.0,
 			"codex_7d_used_percent": 20.0,
@@ -187,11 +187,11 @@ func TestOpenAICapacityABDumpUsesGinEntryOverride(t *testing.T) {
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
 	c.Request = httptest.NewRequest(http.MethodGet, "/", nil)
-	c.Set(openAICapacityABDumpEntryKey, "ws_v2")
+	c.Set(openAICapacityABDumpEntryKey, "http")
 
 	svc.dumpOpenAICapacityABStream(
 		c,
-		&Account{ID: 7, Type: AccountTypeOAuth},
+		&Account{ID: 7, Type: AccountTypeAPIKey},
 		"http_stream",
 		http.StatusOK,
 		nil,
@@ -204,7 +204,7 @@ func TestOpenAICapacityABDumpUsesGinEntryOverride(t *testing.T) {
 	require.Len(t, files, 1)
 	raw, err := os.ReadFile(files[0])
 	require.NoError(t, err)
-	require.Contains(t, string(raw), `"entry": "ws_v2"`)
+	require.Contains(t, string(raw), `"entry": "http"`)
 	require.NotContains(t, string(raw), `"entry": "http_stream"`)
 	require.True(t, strings.Contains(string(raw), "server_is_overloaded"))
 }

@@ -102,7 +102,7 @@ func (s *AccountRepoSuite) TestCreate() {
 	account := &domain.Account{
 		Name:        "test-create",
 		Platform:    domain.PlatformAnthropic,
-		Type:        domain.AccountTypeOAuth,
+		Type:        domain.AccountTypeAPIKey,
 		Status:      domain.StatusActive,
 		Credentials: map[string]any{},
 		Extra:       map[string]any{},
@@ -238,16 +238,16 @@ func (s *AccountRepoSuite) TestList() {
 
 func (s *AccountRepoSuite) TestListWithFilters() {
 	tests := []struct {
-		name        string
-		setup       func(client *dbent.Client)
-		platform    string
-		accType     string
-		status      string
-		search      string
-		groupID     int64
-		privacyMode string
-		wantCount   int
-		validate    func(accounts []domain.Account)
+		name     string
+		setup    func(client *dbent.Client)
+		platform string
+		accType  string
+		status   string
+		search   string
+		groupID  int64
+
+		wantCount int
+		validate  func(accounts []domain.Account)
 	}{
 		{
 			name: "filter_by_platform",
@@ -407,32 +407,6 @@ func (s *AccountRepoSuite) TestListWithFilters() {
 				s.Require().Empty(accounts[0].GroupIDs)
 			},
 		},
-		{
-			name: "filter_by_privacy_mode",
-			setup: func(client *dbent.Client) {
-				mustCreateAccount(s.T(), client, &domain.Account{Name: "privacy-ok", Extra: map[string]any{"privacy_mode": domain.PrivacyModeTrainingOff}})
-				mustCreateAccount(s.T(), client, &domain.Account{Name: "privacy-fail", Extra: map[string]any{"privacy_mode": domain.PrivacyModeFailed}})
-			},
-			privacyMode: domain.PrivacyModeTrainingOff,
-			wantCount:   1,
-			validate: func(accounts []domain.Account) {
-				s.Require().Equal("privacy-ok", accounts[0].Name)
-			},
-		},
-		{
-			name: "filter_by_privacy_mode_unset",
-			setup: func(client *dbent.Client) {
-				mustCreateAccount(s.T(), client, &domain.Account{Name: "privacy-unset", Extra: nil})
-				mustCreateAccount(s.T(), client, &domain.Account{Name: "privacy-empty", Extra: map[string]any{"privacy_mode": ""}})
-				mustCreateAccount(s.T(), client, &domain.Account{Name: "privacy-set", Extra: map[string]any{"privacy_mode": domain.PrivacyModeTrainingOff}})
-			},
-			privacyMode: domain.AccountPrivacyModeUnsetFilter,
-			wantCount:   2,
-			validate: func(accounts []domain.Account) {
-				names := []string{accounts[0].Name, accounts[1].Name}
-				s.ElementsMatch([]string{"privacy-unset", "privacy-empty"}, names)
-			},
-		},
 	}
 
 	for _, tt := range tests {
@@ -445,7 +419,7 @@ func (s *AccountRepoSuite) TestListWithFilters() {
 
 			tt.setup(client)
 
-			accounts, page, err := repo.ListWithFilters(ctx, pagination.PaginationParams{Page: 1, PageSize: 10}, tt.platform, tt.accType, tt.status, tt.search, tt.groupID, tt.privacyMode)
+			accounts, page, err := repo.ListWithFilters(ctx, pagination.PaginationParams{Page: 1, PageSize: 10}, tt.platform, tt.accType, tt.status, tt.search, tt.groupID)
 			s.Require().NoError(err)
 			s.Require().Len(accounts, tt.wantCount)
 			// Regression guard for issue #3601: when the whole result set fits on a single page,
@@ -517,7 +491,7 @@ func (s *AccountRepoSuite) TestPreload_And_VirtualFields() {
 	s.Require().Len(got.Groups, 1, "expected Groups to be populated")
 	s.Require().Equal(group.ID, got.Groups[0].ID)
 
-	accounts, page, err := s.repo.ListWithFilters(s.ctx, pagination.PaginationParams{Page: 1, PageSize: 10}, "", "", "", "acc", 0, "")
+	accounts, page, err := s.repo.ListWithFilters(s.ctx, pagination.PaginationParams{Page: 1, PageSize: 10}, "", "", "", "acc", 0)
 	s.Require().NoError(err, "ListWithFilters")
 	s.Require().Equal(int64(1), page.Total)
 	s.Require().Len(accounts, 1)
@@ -564,6 +538,37 @@ func (s *AccountRepoSuite) TestBindGroups_EmptyList() {
 }
 
 // --- Schedulable ---
+
+func (s *AccountRepoSuite) TestHistoricalSupplyIsReadableButNotSchedulable() {
+	group := mustCreateGroup(s.T(), s.client, &domain.Group{Name: "legacy-supply"})
+	for _, typ := range []string{domain.AccountTypeOAuth, domain.AccountTypeSetupToken} {
+		legacy := &domain.Account{Name: typ, Type: typ, Platform: domain.PlatformOpenAI}
+		s.Require().ErrorIs(s.repo.Create(s.ctx, legacy), domain.ErrRetiredOAuthAccount)
+		legacy = mustCreateAccount(s.T(), s.client, legacy)
+		mustBindAccountToGroup(s.T(), s.client, legacy.ID, group.ID, 1)
+		got, err := s.repo.GetByID(s.ctx, legacy.ID)
+		s.Require().NoError(err)
+		s.Require().Equal(typ, got.Type)
+		s.Require().False(got.Schedulable)
+		s.Require().ErrorIs(s.repo.SetSchedulable(s.ctx, legacy.ID, true), domain.ErrRetiredOAuthAccount)
+		s.Require().ErrorIs(s.repo.Restore(s.ctx, legacy.ID), domain.ErrRetiredOAuthAccount)
+		enable := true
+		_, err = s.repo.BulkUpdate(s.ctx, []int64{legacy.ID}, domain.AccountBulkUpdate{Schedulable: &enable})
+		s.Require().NoError(err)
+		row, err := s.client.Account.Get(s.ctx, legacy.ID)
+		s.Require().NoError(err)
+		s.Require().False(row.Schedulable)
+	}
+	current := mustCreateAccount(s.T(), s.client, &domain.Account{Name: "key", Type: domain.AccountTypeAPIKey})
+	mustBindAccountToGroup(s.T(), s.client, current.ID, group.ID, 1)
+	accounts, err := s.repo.ListSchedulableByGroupID(s.ctx, group.ID)
+	s.Require().NoError(err)
+	s.Require().Equal([]int64{current.ID}, idsOfAccounts(accounts))
+	capacity, err := s.repo.ListSchedulableCapacityByGroupIDs(s.ctx, []int64{group.ID})
+	s.Require().NoError(err)
+	s.Require().Len(capacity, 1)
+	s.Require().Equal(current.ID, capacity[0].AccountID)
+}
 
 func (s *AccountRepoSuite) TestListSchedulable() {
 	now := time.Now()
@@ -1037,72 +1042,6 @@ func (s *AccountRepoSuite) TestUpdateExtra_SchedulerRelevantStillEnqueuesOutbox(
 	err = scanSingleRow(s.ctx, s.repo.sql, "SELECT COUNT(*) FROM scheduler_outbox", nil, &count)
 	s.Require().NoError(err)
 	s.Require().Equal(1, count)
-}
-
-// --- GetByCRSAccountID ---
-
-func (s *AccountRepoSuite) TestGetByCRSAccountID() {
-	crsID := "crs-12345"
-	mustCreateAccount(s.T(), s.client, &domain.Account{
-		Name:  "acc-crs",
-		Extra: map[string]any{"crs_account_id": crsID},
-	})
-
-	got, err := s.repo.GetByCRSAccountID(s.ctx, crsID)
-	s.Require().NoError(err)
-	s.Require().NotNil(got)
-	s.Require().Equal("acc-crs", got.Name)
-}
-
-func (s *AccountRepoSuite) TestGetByCRSAccountID_NotFound() {
-	got, err := s.repo.GetByCRSAccountID(s.ctx, "non-existent")
-	s.Require().NoError(err)
-	s.Require().Nil(got)
-}
-
-func (s *AccountRepoSuite) TestGetByCRSAccountID_EmptyString() {
-	got, err := s.repo.GetByCRSAccountID(s.ctx, "")
-	s.Require().NoError(err)
-	s.Require().Nil(got)
-}
-
-// TestGetByCRSAccountID_ExcludesSparkShadow 验证外审第7轮 P1:即便 spark 影子的 Extra 被误写入
-// crs_account_id,CRS 查询也绝不能命中影子(否则会被当普通账号更新而覆盖 type/credentials/proxy)。
-func (s *AccountRepoSuite) TestGetByCRSAccountID_ExcludesSparkShadow() {
-	crsID := "crs-shadow-only-99"
-	parent := mustCreateAccount(s.T(), s.client, &domain.Account{
-		Name: "crs-mother", Platform: domain.PlatformOpenAI, Type: domain.AccountTypeOAuth,
-	})
-	mustCreateAccount(s.T(), s.client, &domain.Account{
-		Name: "crs-shadow", Platform: domain.PlatformOpenAI, Type: domain.AccountTypeOAuth,
-		ParentAccountID: &parent.ID,
-		QuotaDimension:  domain.QuotaDimensionSpark,
-		Extra:           map[string]any{"crs_account_id": crsID},
-	})
-
-	got, err := s.repo.GetByCRSAccountID(s.ctx, crsID)
-	s.Require().NoError(err)
-	s.Require().Nil(got, "spark 影子即便带 crs_account_id 也不应被 CRS 命中")
-}
-
-// TestListCRSAccountIDs_ExcludesSparkShadow 验证外审第7轮 P1:影子的 crs_account_id 不应进入
-// CRS 同步映射(否则后续 CRS 同步会把影子当普通账号更新)。
-func (s *AccountRepoSuite) TestListCRSAccountIDs_ExcludesSparkShadow() {
-	parent := mustCreateAccount(s.T(), s.client, &domain.Account{
-		Name: "crs-list-mother", Platform: domain.PlatformOpenAI, Type: domain.AccountTypeOAuth,
-	})
-	shadowCRSID := "crs-list-shadow-77"
-	mustCreateAccount(s.T(), s.client, &domain.Account{
-		Name: "crs-list-shadow", Platform: domain.PlatformOpenAI, Type: domain.AccountTypeOAuth,
-		ParentAccountID: &parent.ID,
-		QuotaDimension:  domain.QuotaDimensionSpark,
-		Extra:           map[string]any{"crs_account_id": shadowCRSID},
-	})
-
-	ids, err := s.repo.ListCRSAccountIDs(s.ctx)
-	s.Require().NoError(err)
-	_, ok := ids[shadowCRSID]
-	s.Require().False(ok, "影子的 crs_account_id 不应进入 CRS 映射")
 }
 
 // --- BulkUpdate ---

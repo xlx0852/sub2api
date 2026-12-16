@@ -15,7 +15,7 @@ import (
 	"github.com/tidwall/gjson"
 )
 
-func TestForwardAlphaSearchOAuthPreservesWire(t *testing.T) {
+func TestForwardAlphaSearchAPIKeyPreservesWire(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	body := []byte(`{
 		"id":"search-session",
@@ -44,11 +44,10 @@ func TestForwardAlphaSearchOAuthPreservesWire(t *testing.T) {
 	account := &Account{
 		ID:          42,
 		Platform:    PlatformOpenAI,
-		Type:        AccountTypeOAuth,
+		Type:        AccountTypeAPIKey,
 		Concurrency: 1,
 		Credentials: map[string]any{
-			"access_token":       "oauth-token",
-			"chatgpt_account_id": "chatgpt-account",
+			"api_key": "apikey-token",
 		},
 	}
 
@@ -57,10 +56,10 @@ func TestForwardAlphaSearchOAuthPreservesWire(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, http.StatusOK, recorder.Code)
 	require.JSONEq(t, `{"encrypted_output":"ciphertext","output":"search result"}`, recorder.Body.String())
-	require.Equal(t, chatgptCodexAlphaSearchURL+"?feature=standalone", upstream.lastReq.URL.String())
-	require.Equal(t, "chatgpt.com", upstream.lastReq.Host)
-	require.Equal(t, "Bearer oauth-token", upstream.lastReq.Header.Get("Authorization"))
-	require.Equal(t, "chatgpt-account", upstream.lastReq.Header.Get("chatgpt-account-id"))
+	require.Equal(t, openAIPlatformAlphaSearchURL+"?feature=standalone", upstream.lastReq.URL.String())
+	require.Equal(t, "api.openai.com", upstream.lastReq.URL.Host)
+	require.Equal(t, "Bearer apikey-token", upstream.lastReq.Header.Get("Authorization"))
+	require.Empty(t, upstream.lastReq.Header.Get("chatgpt-account-id"))
 	require.Equal(t, "application/json", upstream.lastReq.Header.Get("Accept"))
 	require.Empty(t, upstream.lastReq.Header.Get("Version"), "真实客户端不发 version 头")
 	require.Empty(t, upstream.lastReq.Header.Get("OpenAI-Beta"))

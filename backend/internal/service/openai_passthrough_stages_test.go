@@ -40,7 +40,7 @@ func TestPassthroughFirstOutputStagesIncludeUpstreamWait(t *testing.T) {
 	c.Request = httptest.NewRequest("POST", "/responses", nil).WithContext(ctx)
 	upstream := &passthroughStagesUpstream{t: t, tracker: tracker}
 	svc := &OpenAIGatewayService{cfg: &config.Config{}, httpUpstream: upstream}
-	account := &Account{ID: 123, Platform: PlatformOpenAI, Type: AccountTypeOAuth, Credentials: map[string]any{"access_token": "test"}, Extra: map[string]any{"openai_passthrough": true}}
+	account := &Account{ID: 123, Platform: PlatformOpenAI, Type: AccountTypeAPIKey, Credentials: map[string]any{"api_key": "test"}, Extra: map[string]any{"openai_passthrough": true}}
 	_, err := svc.Forward(ctx, c, account, []byte(`{"model":"gpt-5.2","stream":true,"instructions":"test","input":"hi"}`))
 	require.NoError(t, err)
 	stages := tracker.Snapshot()

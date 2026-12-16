@@ -174,7 +174,7 @@ func (r *openAI429SnapshotRepo) BulkUpdate(_ context.Context, ids []int64, updat
 func TestHandle429_OpenAIPersistsCodexSnapshotImmediately(t *testing.T) {
 	repo := &openAI429SnapshotRepo{}
 	svc := NewRateLimitService(repo, nil, nil, nil, nil)
-	account := &Account{ID: 123, Platform: PlatformOpenAI, Type: AccountTypeOAuth}
+	account := &Account{ID: 123, Platform: PlatformOpenAI, Type: AccountTypeAPIKey}
 
 	headers := http.Header{}
 	headers.Set("x-codex-primary-used-percent", "100")
@@ -206,7 +206,7 @@ func TestHandle429_OpenAISyncsObservedPlanType(t *testing.T) {
 	account := &Account{
 		ID:          124,
 		Platform:    PlatformOpenAI,
-		Type:        AccountTypeOAuth,
+		Type:        AccountTypeAPIKey,
 		Credentials: map[string]any{"plan_type": "plus"},
 	}
 	body := []byte(`{"error":{"type":"usage_limit_reached","message":"limit reached","plan_type":"free","resets_at":1777283883}}`)
@@ -219,9 +219,7 @@ func TestHandle429_OpenAISyncsObservedPlanType(t *testing.T) {
 	require.Equal(t, account.ID, repo.rateLimitedID)
 }
 
-// TestHandle429_SkipsSparkShadow 外审第8轮 P1:spark 影子的限流状态只由 QueryUsage(/wham/usage
-// codex_bengalfox)维护;/responses 429 携带的 global x-codex-* 不得对影子做任何 DB 限流写入,
-// 否则会把 spark 误耦合到 global codex 窗口、冷却到 global reset。
+// Historical shadows must never acquire new quota state from upstream headers.
 func TestHandle429_SkipsSparkShadow(t *testing.T) {
 	headers := http.Header{}
 	headers.Set("x-codex-primary-used-percent", "100")
@@ -237,7 +235,7 @@ func TestHandle429_SkipsSparkShadow(t *testing.T) {
 	shadow := &Account{
 		ID:              901,
 		Platform:        PlatformOpenAI,
-		Type:            AccountTypeOAuth,
+		Type:            AccountTypeAPIKey,
 		ParentAccountID: &parentID,
 		QuotaDimension:  QuotaDimensionSpark,
 	}
@@ -247,14 +245,14 @@ func TestHandle429_SkipsSparkShadow(t *testing.T) {
 	require.Zero(t, shadowRepo.rateLimitedID, "spark shadow must not be SetRateLimited from /responses global 429")
 	require.Empty(t, shadowRepo.updatedExtra, "spark shadow must not get a codex snapshot from /responses 429")
 
-	// 反向对照:普通 OpenAI OAuth 账号仍按 global 429 限流。
+	// 反向对照:普通 OpenAI API Key 账号仍按 global 429 限流。
 	normalRepo := &openAI429SnapshotRepo{}
 	normalSvc := NewRateLimitService(normalRepo, nil, nil, nil, nil)
-	normal := &Account{ID: 902, Platform: PlatformOpenAI, Type: AccountTypeOAuth}
+	normal := &Account{ID: 902, Platform: PlatformOpenAI, Type: AccountTypeAPIKey}
 
 	normalSvc.handle429(context.Background(), normal, headers, nil)
 
-	require.Equal(t, normal.ID, normalRepo.rateLimitedID, "normal OpenAI OAuth account should still be rate limited")
+	require.Equal(t, normal.ID, normalRepo.rateLimitedID, "normal OpenAI API key account should still be rate limited")
 }
 
 func TestNormalizedCodexLimits(t *testing.T) {
@@ -333,7 +331,7 @@ func TestRateLimitService_HandleUpstreamError_403PreservesOriginalUpstreamMessag
 	account := &Account{
 		ID:       201,
 		Platform: PlatformOpenAI,
-		Type:     AccountTypeOAuth,
+		Type:     AccountTypeAPIKey,
 	}
 
 	shouldDisable := service.HandleUpstreamError(
@@ -356,7 +354,7 @@ func TestRateLimitService_HandleUpstreamError_403FallsBackToRawBody(t *testing.T
 	account := &Account{
 		ID:       202,
 		Platform: PlatformOpenAI,
-		Type:     AccountTypeOAuth,
+		Type:     AccountTypeAPIKey,
 	}
 
 	shouldDisable := service.HandleUpstreamError(

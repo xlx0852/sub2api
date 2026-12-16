@@ -41,13 +41,6 @@ func (a *Account) GetAnthropicAPIKeyAuthScheme() string {
 	}
 }
 
-func (a *Account) IsOpenAIAgentIdentity() bool {
-	if a == nil || !a.IsOpenAIOAuth() {
-		return false
-	}
-	return strings.EqualFold(strings.TrimSpace(a.GetCredential(openAIAuthModeCredentialKey)), OpenAIAuthModeAgentIdentity)
-}
-
 func (a *Account) CodexImageGenerationBridgeOverride() *bool {
 	if a == nil || a.Platform != PlatformOpenAI || a.Extra == nil {
 		return nil
@@ -318,13 +311,6 @@ func (a *Account) IsSchedulableForModel(requestedModel string) bool {
 
 func (a *Account) IsSchedulableForModelWithContext(ctx context.Context, requestedModel string) bool {
 	if a == nil {
-		return false
-	}
-	// 关键约束（改动前请先读）：Anthropic OAuth / Setup Token 已退役。
-	// 历史账号行保留用于审计、删除与数据读取，但不得进入任何调度候选池；
-	// 其它平台的 OAuth / Setup Token 仍保持原有供给能力。
-	if strings.EqualFold(a.Platform, PlatformAnthropic) &&
-		(strings.EqualFold(a.Type, AccountTypeOAuth) || strings.EqualFold(a.Type, AccountTypeSetupToken)) {
 		return false
 	}
 	if !a.IsSchedulable() {

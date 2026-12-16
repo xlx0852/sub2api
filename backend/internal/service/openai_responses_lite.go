@@ -32,12 +32,12 @@ func openAIModelUsesResponsesLite(model string) bool {
 }
 
 // isOpenAIResponsesLiteInbound detects the client-side Responses-Lite pair:
-// HTTP header and/or WS client_metadata key.
+// HTTP header and/or legacy client_metadata key.
 func isOpenAIResponsesLiteInbound(c *gin.Context, body []byte) bool {
 	if c != nil && isOpenAIResponsesLiteHeader(c.GetHeader(responsesLiteHeader)) {
 		return true
 	}
-	return isOpenAIResponsesLiteWebSocketPayload(body)
+	return isOpenAIResponsesLitePayload(body)
 }
 
 // shouldDemoteOpenAIResponsesLite is true when the client spoke Lite but the
@@ -108,7 +108,7 @@ func stripOpenAIResponsesLiteHeader(header interface{ Del(string) }) {
 //   - additional_tools input items → top-level tools
 //   - developer base-instructions message → instructions
 //   - reasoning.context=all_turns dropped
-//   - WS Lite client_metadata key dropped
+//   - legacy Lite client_metadata key dropped
 func demoteOpenAIResponsesLiteBody(body []byte) ([]byte, bool, error) {
 	if len(body) == 0 || !gjson.ValidBytes(body) {
 		return body, false, nil

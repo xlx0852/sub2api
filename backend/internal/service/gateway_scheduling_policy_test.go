@@ -33,7 +33,7 @@ func TestGatewayLimitDecisionAllowsUnconfiguredLimits(t *testing.T) {
 	account := &Account{
 		ID:          7,
 		Platform:    PlatformAnthropic,
-		Type:        AccountTypeOAuth,
+		Type:        AccountTypeAPIKey,
 		Status:      StatusActive,
 		Schedulable: true,
 	}
@@ -78,21 +78,16 @@ func TestGatewayCandidatePoliciesKeepStableFirstRejectionAndInputOrder(t *testin
 	}, decision.Trace)
 }
 
-func TestGatewayCandidatePoliciesPutPrivacyBeforePlatformAndModel(t *testing.T) {
+func TestGatewayCandidatePoliciesRejectLegacySupplyFromSnapshot(t *testing.T) {
 	service := &GatewayService{}
-	group := &Group{RequirePrivacySet: true, Name: "private"}
-	account := &Account{
-		ID:          9,
-		Platform:    PlatformOpenAI,
-		Type:        AccountTypeAPIKey,
-		Status:      StatusActive,
-		Schedulable: true,
+	for _, accountType := range []string{AccountTypeOAuth, AccountTypeSetupToken, AccountTypeAPIKey} {
+		account := &Account{
+			Platform: PlatformAnthropic, Type: accountType, Status: StatusActive, Schedulable: true,
+			Extra: map[string]any{"privacy_mode": "training_set_failed"},
+		}
+		decision := scheduling.EvaluateCandidate(context.Background(), account, scheduling.Request{
+			Platform: PlatformAnthropic,
+		}, service.gatewayCandidatePolicies()...)
+		require.Equal(t, accountType == AccountTypeAPIKey, decision.Allowed, accountType)
 	}
-
-	decision := scheduling.EvaluateCandidate(context.Background(), account, scheduling.Request{
-		Platform: PlatformAnthropic,
-	}, service.gatewayCandidatePoliciesFor(gatewayCandidatePolicyOptions{group: group})...)
-
-	require.False(t, decision.Allowed)
-	require.Equal(t, "privacy", decision.RejectedPolicy)
 }

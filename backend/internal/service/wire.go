@@ -34,138 +34,23 @@ func ProvideEmailQueueService(emailService *EmailService) *EmailQueueService {
 	return NewEmailQueueService(emailService, 3)
 }
 
-// ProvideOAuthRefreshAPI creates OAuthRefreshAPI with the default lock TTL.
-func ProvideOAuthRefreshAPI(accountRepo AccountRepository, tokenCache GeminiTokenCache) *OAuthRefreshAPI {
-	return NewOAuthRefreshAPI(accountRepo, tokenCache)
-}
-
-// ProvideGrokOAuthService creates GrokOAuthService for runtime token refresh.
-func ProvideGrokOAuthService(proxyRepo ProxyRepository, oauthClient GrokOAuthClient) *GrokOAuthService {
-	return NewGrokOAuthService(proxyRepo, oauthClient)
-}
-
-// ProvideOpenAIOAuthService creates OpenAIOAuthService with privacy/account enrichment support.
-func ProvideOpenAIOAuthService(
-	proxyRepo ProxyRepository,
-	oauthClient OpenAIOAuthClient,
-	privacyClientFactory PrivacyClientFactory,
-) *OpenAIOAuthService {
-	svc := NewOpenAIOAuthService(proxyRepo, oauthClient)
-	svc.SetPrivacyClientFactory(privacyClientFactory)
-	return svc
-}
-
-// ProvideTokenRefreshService creates and starts TokenRefreshService
-func ProvideTokenRefreshService(
-	accountRepo AccountRepository,
-	openaiOAuthService *OpenAIOAuthService,
-	grokOAuthService *GrokOAuthService,
-	kimiOAuthService *KimiOAuthService,
-	cacheInvalidator TokenCacheInvalidator,
-	schedulerCache SchedulerCache,
-	cfg *config.Config,
-	tempUnschedCache TempUnschedCache,
-	privacyClientFactory PrivacyClientFactory,
-	proxyRepo ProxyRepository,
-	refreshAPI *OAuthRefreshAPI,
-	runtimeBlocker AccountRuntimeBlocker,
-) *TokenRefreshService {
-	svc := NewTokenRefreshService(accountRepo, openaiOAuthService, cacheInvalidator, schedulerCache, cfg, tempUnschedCache, grokOAuthService)
-	// 注入 OpenAI privacy opt-out 依赖
-	svc.SetPrivacyDeps(privacyClientFactory, proxyRepo)
-	// 注入统一 OAuth 刷新 API（消除 TokenRefreshService 与 TokenProvider 之间的竞争条件）
-	svc.SetRefreshAPI(refreshAPI)
-	svc.RegisterKimiOAuthService(kimiOAuthService)
-	// 调用侧显式注入后台刷新策略，避免策略漂移
-	svc.SetRefreshPolicy(DefaultBackgroundRefreshPolicy())
-	svc.SetAccountRuntimeBlocker(runtimeBlocker)
-	svc.Start()
-	return svc
-}
-
-// ProvideOpenAITokenProvider creates OpenAITokenProvider with OAuthRefreshAPI injection
-func ProvideOpenAITokenProvider(
-	accountRepo AccountRepository,
-	tokenCache GeminiTokenCache,
-	openaiOAuthService *OpenAIOAuthService,
-	refreshAPI *OAuthRefreshAPI,
-) *OpenAITokenProvider {
-	p := NewOpenAITokenProvider(accountRepo, tokenCache, openaiOAuthService)
-	executor := NewOpenAITokenRefresher(openaiOAuthService, accountRepo)
-	p.SetRefreshAPI(refreshAPI, executor)
-	p.SetRefreshPolicy(OpenAIProviderRefreshPolicy())
-	return p
-}
-
-// ProvideOpenAIQuotaService wires the OpenAI quota query/reset service.
-// It depends on the OpenAI token provider for refreshed access tokens and the
-// privacy client factory for the impersonated upstream HTTP client.
-func ProvideOpenAIQuotaService(
-	accountRepo AccountRepository,
-	proxyRepo ProxyRepository,
-	tokenProvider *OpenAITokenProvider,
-	privacyClientFactory PrivacyClientFactory,
-	openAIGatewayService *OpenAIGatewayService,
-	quotaWindowLedger *QuotaWindowLedger,
-) *OpenAIQuotaService {
-	service := NewOpenAIQuotaService(accountRepo, proxyRepo, tokenProvider, privacyClientFactory)
-	service.agentIdentityWS = openAIGatewayService
-	service.SetQuotaWindowLedger(quotaWindowLedger)
-	openAIGatewayService.SetQuotaWindowLedger(quotaWindowLedger)
-	return service
-}
-
-// ProvideQuotaWindowSweepService builds and starts the low-frequency quota ledger sweeper.
-func ProvideQuotaWindowSweepService(
-	accountRepo AccountRepository,
-	openAI *OpenAIQuotaService,
-	kimi KimiQuotaQuerier,
-	grok GrokQuotaProber,
-	settingRepo SettingRepository,
-) *QuotaWindowSweepService {
-	svc := NewQuotaWindowSweepService(accountRepo, openAI, kimi, grok, settingRepo)
-	svc.Start()
-	return svc
-}
-
-// ProvideKimiQuotaService wires the Kimi official quota query service.
-func ProvideKimiQuotaService(
-	accountRepo AccountRepository,
-	proxyRepo ProxyRepository,
-	tokenProvider *KimiTokenProvider,
-	httpUpstream HTTPUpstream,
-	quotaWindowLedger *QuotaWindowLedger,
-) *KimiQuotaService {
-	svc := NewKimiQuotaService(accountRepo, proxyRepo, tokenProvider, httpUpstream)
-	svc.SetQuotaWindowLedger(quotaWindowLedger)
-	return svc
-}
-
+// ProvideAccountUsageService wires the usage service with API-key/passive snapshots.
 func ProvideAccountUsageService(
 	accountRepo AccountRepository,
 	usageLogRepo UsageLogRepository,
-	usageFetcher ClaudeUsageFetcher,
 	geminiQuotaService *GeminiQuotaService,
 	grokQuotaFetcher *GrokQuotaFetcher,
-	grokQuotaService *GrokQuotaService,
-	openAIQuotaService *OpenAIQuotaService,
-	kimiQuotaService *KimiQuotaService,
 	mirasimMetadataService *MirasimMetadataService,
 	cache *UsageCache,
-	openAIGatewayService *OpenAIGatewayService,
 	quotaWindowLedger *QuotaWindowLedger,
 ) *AccountUsageService {
 	service := NewAccountUsageService(
 		accountRepo,
 		usageLogRepo,
-		usageFetcher,
 		geminiQuotaService,
 		grokQuotaFetcher,
-		openAIQuotaService,
 		cache,
 	)
-	service.SetKimiQuotaService(kimiQuotaService)
-	service.SetGrokQuotaService(grokQuotaService)
 	service.SetMirasimMetadataService(mirasimMetadataService)
 	service.SetQuotaWindowLedger(quotaWindowLedger)
 	if quotaWindowLedger != nil {
@@ -173,41 +58,23 @@ func ProvideAccountUsageService(
 			quotaWindowLedger.SetObservationStatsReader(rangeReader)
 		}
 	}
-	if kimiQuotaService != nil {
-		kimiQuotaService.SetQuotaWindowLedger(quotaWindowLedger)
-	}
-	if grokQuotaService != nil {
-		grokQuotaService.SetQuotaWindowLedger(quotaWindowLedger)
-	}
-	openAIGatewayService.SetKimiQuotaService(kimiQuotaService)
-	openAIGatewayService.SetGrokQuotaService(grokQuotaService)
-	service.agentIdentityWS = openAIGatewayService
 	return service
 }
 
 func ProvideAccountTestService(
 	mirasimRegistry *MirasimRelayRegistry,
 	accountRepo AccountRepository,
-	geminiTokenProvider *GeminiTokenProvider,
-	grokTokenProvider *GrokTokenProvider,
-	kimiTokenProvider *KimiTokenProvider,
 	httpUpstream HTTPUpstream,
 	cfg *config.Config,
-	openAIGatewayService *OpenAIGatewayService,
 	mirasimMetadataService *MirasimMetadataService,
 	typesafeGatewayService *TypesafeGatewayService,
 ) *AccountTestService {
 	service := NewAccountTestService(
 		accountRepo,
-		geminiTokenProvider,
-		grokTokenProvider,
-		kimiTokenProvider,
 		httpUpstream,
 		cfg,
 		mirasimRegistry,
 	)
-	service.agentIdentityWS = openAIGatewayService
-	service.openAIGatewayService = openAIGatewayService
 	service.SetMirasimMetadataService(mirasimMetadataService)
 	service.typesafeGatewayService = typesafeGatewayService
 	return service
@@ -222,53 +89,6 @@ func ProvideMirasimMetadataService(
 	httpUpstream HTTPUpstream,
 ) *MirasimMetadataService {
 	return NewMirasimMetadataService(accountRepo, httpUpstream, mirasimRegistry)
-}
-
-func ProvideGrokQuotaService(
-	accountRepo AccountRepository,
-	proxyRepo ProxyRepository,
-	tokenProvider *GrokTokenProvider,
-	httpUpstream HTTPUpstream,
-	quotaWindowLedger *QuotaWindowLedger,
-) *GrokQuotaService {
-	svc := NewGrokQuotaService(accountRepo, proxyRepo, tokenProvider, httpUpstream)
-	svc.SetQuotaWindowLedger(quotaWindowLedger)
-	return svc
-}
-
-// ProvideGeminiTokenProvider creates the legacy-only Gemini token reader.
-func ProvideGeminiTokenProvider(
-	accountRepo AccountRepository,
-	tokenCache GeminiTokenCache,
-) *GeminiTokenProvider {
-	return NewGeminiTokenProvider(accountRepo, tokenCache)
-}
-
-// ProvideGrokTokenProvider creates GrokTokenProvider with OAuthRefreshAPI injection.
-func ProvideGrokTokenProvider(
-	accountRepo AccountRepository,
-	tokenCache GeminiTokenCache,
-	grokOAuthService *GrokOAuthService,
-	refreshAPI *OAuthRefreshAPI,
-	tempUnschedCache TempUnschedCache,
-) *GrokTokenProvider {
-	p := NewGrokTokenProvider(accountRepo, tokenCache)
-	executor := NewGrokTokenRefresher(grokOAuthService)
-	p.SetRefreshAPI(refreshAPI, executor)
-	p.SetRefreshPolicy(GenericProviderRefreshPolicy())
-	p.SetTempUnschedCache(tempUnschedCache)
-	return p
-}
-
-func ProvideKimiTokenProvider(
-	accountRepo AccountRepository,
-	tokenCache GeminiTokenCache,
-	kimiOAuthService *KimiOAuthService,
-	refreshAPI *OAuthRefreshAPI,
-) *KimiTokenProvider {
-	provider := NewKimiTokenProvider(accountRepo, tokenCache)
-	provider.SetRefreshAPI(refreshAPI, NewKimiTokenRefresher(kimiOAuthService))
-	return provider
 }
 
 // ProvideDashboardAggregationService 创建并启动仪表盘聚合服务
@@ -361,14 +181,12 @@ func ProvideRateLimitService(
 	timeoutCounterCache TimeoutCounterCache,
 	openAI403CounterCache OpenAI403CounterCache,
 	settingService *SettingService,
-	tokenCacheInvalidator TokenCacheInvalidator,
 	quotaWindowLedger *QuotaWindowLedger,
 ) *RateLimitService {
 	svc := NewRateLimitService(accountRepo, usageRepo, cfg, geminiQuotaService, tempUnschedCache, mirasimRegistry)
 	svc.SetTimeoutCounterCache(timeoutCounterCache)
 	svc.SetOpenAI403CounterCache(openAI403CounterCache)
 	svc.SetSettingService(settingService)
-	svc.SetTokenCacheInvalidator(tokenCacheInvalidator)
 	svc.SetQuotaWindowLedger(quotaWindowLedger)
 	return svc
 }
@@ -667,22 +485,7 @@ var ProviderSet = wire.NewSet(
 	NewUsageSettlementPostCommit,
 	NewUsageSettlementRecovery,
 	wire.Bind(new(AccountRuntimeBlocker), new(*OpenAIGatewayService)),
-	ProvideOpenAIOAuthService,
-	ProvideGrokOAuthService,
-	NewKimiOAuthService,
 	NewGeminiQuotaService,
-	NewCompositeTokenCacheInvalidator,
-	wire.Bind(new(TokenCacheInvalidator), new(*CompositeTokenCacheInvalidator)),
-	ProvideOAuthRefreshAPI,
-	ProvideGeminiTokenProvider,
-	ProvideGrokTokenProvider,
-	ProvideKimiTokenProvider,
-	ProvideOpenAITokenProvider,
-	ProvideOpenAIQuotaService,
-	ProvideKimiQuotaService,
-	wire.Bind(new(KimiQuotaQuerier), new(*KimiQuotaService)),
-	ProvideGrokQuotaService,
-	wire.Bind(new(GrokQuotaProber), new(*GrokQuotaService)),
 	ProvideRateLimitService,
 	ProvideAccountUsageService,
 	ProvideAccountTestService,
@@ -703,8 +506,6 @@ var ProviderSet = wire.NewSet(
 	ProvideConcurrencyService,
 	NewUsageRecordWorkerPool,
 	ProvideSchedulerSnapshotService,
-	NewCRSSyncService,
-	ProvideTokenRefreshService,
 	ProvideAccountExpiryService,
 	ProvideProxyExpiryService,
 	ProvideTimingWheelService,
@@ -712,7 +513,6 @@ var ProviderSet = wire.NewSet(
 	ProvideUsageCleanupService,
 	ProvideDeferredService,
 	NewQuotaWindowLedger,
-	ProvideQuotaWindowSweepService,
 	NewGrokQuotaFetcher,
 	NewUsageCache,
 	NewErrorPassthroughService,

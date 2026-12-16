@@ -22,11 +22,6 @@ const (
 	OpsUpstreamLatencyMsKey  = "ops_upstream_latency_ms"
 	OpsResponseLatencyMsKey  = "ops_response_latency_ms"
 	OpsTimeToFirstTokenMsKey = "ops_time_to_first_token_ms"
-	// OpenAI WS 关键观测字段
-	OpsOpenAIWSQueueWaitMsKey = "ops_openai_ws_queue_wait_ms"
-	OpsOpenAIWSConnPickMsKey  = "ops_openai_ws_conn_pick_ms"
-	OpsOpenAIWSConnReusedKey  = "ops_openai_ws_conn_reused"
-	OpsOpenAIWSConnIDKey      = "ops_openai_ws_conn_id"
 
 	// OpsSkipPassthroughKey 由 applyErrorPassthroughRule 在命中 skip_monitoring=true 的规则时设置。
 	// ops_error_logger 中间件检查此 key，为 true 时跳过错误记录。
@@ -124,29 +119,6 @@ func MarkOpsStreamError(c *gin.Context, errType, message string, intendedStatus 
 		Message:        strings.TrimSpace(message),
 		IntendedStatus: intendedStatus,
 	})
-}
-
-// ClearOpsStreamError clears the per-turn marker used by long-lived WebSocket
-// ingress sessions. HTTP requests never need to call it because their gin
-// context ends after one response.
-func ClearOpsStreamError(c *gin.Context) {
-	if c == nil {
-		return
-	}
-	c.Set(OpsStreamErrorKey, nil)
-}
-
-// ClearOpsUpstreamErrorContext resets per-turn upstream evidence after a
-// WebSocket turn has been persisted. Without this, a later successful turn on
-// the same connection could inherit the previous turn's failure metadata.
-func ClearOpsUpstreamErrorContext(c *gin.Context) {
-	if c == nil {
-		return
-	}
-	c.Set(OpsUpstreamStatusCodeKey, nil)
-	c.Set(OpsUpstreamErrorMessageKey, nil)
-	c.Set(OpsUpstreamErrorDetailKey, nil)
-	c.Set(OpsUpstreamErrorsKey, nil)
 }
 
 // GetOpsStreamError 返回本请求记录的就地 SSE 错误（若有）。

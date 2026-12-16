@@ -34,7 +34,7 @@ func (s *OpenAIGatewayService) forwardOpenAIChatParse(ex *pipeline.Exchange) err
 
 	st.promptCacheKey = strings.TrimSpace(st.promptCacheKey)
 	compatPromptCacheInjected := false
-	if st.promptCacheKey == "" && account.Type == AccountTypeOAuth && shouldAutoInjectPromptCacheKeyForCompat(st.upstreamModel) {
+	if st.promptCacheKey == "" && account.Type == AccountTypeAPIKey && shouldAutoInjectPromptCacheKeyForCompat(st.upstreamModel) {
 		st.promptCacheKey = deriveCompatPromptCacheKey(&chatReq, st.upstreamModel)
 		compatPromptCacheInjected = st.promptCacheKey != ""
 	}
@@ -113,32 +113,6 @@ func (s *OpenAIGatewayService) forwardOpenAIChatRewrite(ex *pipeline.Exchange) e
 	c := st.c
 	ctx := ex.Ctx
 
-	if account.Type == AccountTypeOAuth {
-		var reqBody map[string]any
-		if err := json.Unmarshal(st.responsesBody, &reqBody); err != nil {
-			return fmt.Errorf("unmarshal for codex transform: %w", err)
-		}
-		codexResult := applyCodexOAuthTransformWithOptions(reqBody, codexOAuthTransformOptions{
-			SkipDefaultInstructions: !st.isResponsesShape,
-		})
-		if !st.isResponsesShape {
-			ensureCodexOAuthInstructionsField(reqBody)
-		}
-		if codexResult.NormalizedModel != "" {
-			st.upstreamModel = codexResult.NormalizedModel
-		}
-		if codexResult.PromptCacheKey != "" {
-			st.promptCacheKey = codexResult.PromptCacheKey
-		} else if st.promptCacheKey != "" {
-			reqBody["prompt_cache_key"] = st.promptCacheKey
-		}
-		remarshaled, err := json.Marshal(reqBody)
-		if err != nil {
-			return fmt.Errorf("remarshal after codex transform: %w", err)
-		}
-		st.responsesBody = remarshaled
-	}
-
 	if account.Type == AccountTypeAPIKey {
 		if trimmedKey := strings.TrimSpace(st.promptCacheKey); trimmedKey != "" {
 			var reqBody map[string]any
@@ -209,16 +183,6 @@ func (s *OpenAIGatewayService) forwardOpenAIChatTransport(ex *pipeline.Exchange)
 
 	if resp.StatusCode >= 400 {
 		respBody, upstreamMsg := s.readOpenAIUpstreamError(resp)
-		if !agentIdentityTaskRecoveryWasTried(ctx) && s.isAgentIdentityAccount(ctx, account) && isAgentIdentityTaskInvalidHTTPResponse(resp.StatusCode, respBody) {
-			expectedTaskID := account.GetCredential("task_id")
-			if err := s.recoverAgentIdentityTask(ctx, account, expectedTaskID); err != nil {
-				return fmt.Errorf("agent identity task recovery failed: %w", err)
-			}
-			result, recErr := s.ForwardAsChatCompletions(markAgentIdentityTaskRecoveryTried(ctx), c, account, st.body, st.promptCacheKey, st.defaultMappedModel)
-			st.result = result
-			st.skipRemaining = true
-			return recErr
-		}
 		if account.Type == AccountTypeAPIKey &&
 			openai_compat.ResolveResponsesSupport(account.Extra) == openai_compat.ResponsesSupportUnknown &&
 			!isResponsesEndpointSupportedByStatus(resp.StatusCode) {
@@ -250,7 +214,6 @@ func (s *OpenAIGatewayService) forwardOpenAIChatRelay(ex *pipeline.Exchange) err
 	}
 	account := ex.Account
 	c := st.c
-	ctx := ex.Ctx
 
 	var result *OpenAIForwardResult
 	var handleErr error
@@ -279,11 +242,6 @@ func (s *OpenAIGatewayService) forwardOpenAIChatRelay(ex *pipeline.Exchange) err
 		}
 	}
 
-	if handleErr == nil && account.Type == AccountTypeOAuth && !account.IsShadow() {
-		if snapshot := ParseCodexRateLimitHeaders(st.resp.Header); snapshot != nil {
-			s.updateCodexUsageSnapshot(ctx, account.ID, snapshot)
-		}
-	}
 	if handleErr == nil && st.resp != nil {
 		s.dumpOpenAICapacityABHTTP(c, account, st.resp, "http_chat", firstNonEmpty(st.originalModel, st.billingModel, st.upstreamModel), "", nil, true)
 	}

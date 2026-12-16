@@ -226,33 +226,6 @@ func (s *OpenAIGatewayService) forwardOpenAIRewrite(ex *pipeline.Exchange) error
 		}
 	}
 
-	if account.Type == AccountTypeOAuth {
-		decoded, decodeErr := st.ensureReqBody()
-		if decodeErr != nil {
-			return decodeErr
-		}
-		codexResult := codexTransformResult{}
-		if st.compatMessagesBridge {
-			codexResult = applyCodexOAuthTransformWithOptions(decoded, codexOAuthTransformOptions{IsCodexCLI: st.isCodexCLI, IsCompact: st.isCompactRequest, SkipDefaultInstructions: true, PreserveToolCallIDs: true})
-			ensureCodexOAuthInstructionsField(decoded)
-			st.markDecodedModified()
-		} else {
-			codexResult = applyCodexOAuthTransform(decoded, st.isCodexCLI, st.isCompactRequest)
-		}
-		if codexResult.Modified {
-			st.markDecodedModified()
-		}
-		if !st.isCompactRequest && applyCodexClientMetadata(decoded, account) {
-			st.markDecodedModified()
-		}
-		if codexResult.NormalizedModel != "" {
-			st.upstreamModel = codexResult.NormalizedModel
-		}
-		if codexResult.PromptCacheKey != "" {
-			st.promptCacheKey = codexResult.PromptCacheKey
-		}
-	}
-
 	if !SupportsVerbosity(st.upstreamModel) && gjson.GetBytes(st.body, "text.verbosity").Exists() {
 		st.markPatchDelete("text.verbosity")
 	}
@@ -288,7 +261,7 @@ func (s *OpenAIGatewayService) forwardOpenAIRewrite(ex *pipeline.Exchange) error
 			}
 		}
 	}
-	if st.wsDecision.Transport != OpenAIUpstreamTransportResponsesWebsocketV2 && gjson.GetBytes(st.body, "previous_response_id").Exists() {
+	if prev := gjson.GetBytes(st.body, "previous_response_id"); prev.Exists() && strings.TrimSpace(prev.String()) == "" {
 		st.markPatchDelete("previous_response_id")
 	}
 	if openAIRequestBodyMayContainEmptyBase64InputImage(st.body) {
@@ -378,231 +351,6 @@ func (s *OpenAIGatewayService) forwardOpenAITransport(ex *pipeline.Exchange) err
 		return err
 	}
 
-	// 命中 WS 时仅走 WebSocket Mode；不再自动回退 HTTP。
-	if st.wsDecision.Transport == OpenAIUpstreamTransportResponsesWebsocketV2 {
-		// WS 分支需要结构化 payload 与重连恢复，命中后再触发 full-map decode。
-		wsReqBody, err := st.ensureReqBody()
-		if err != nil {
-			return err
-		}
-		_, hasPreviousResponseID := wsReqBody["previous_response_id"]
-		logOpenAIWSModeDebug(
-			"forward_start account_id=%d account_type=%s model=%s stream=%v has_previous_response_id=%v",
-			account.ID,
-			account.Type,
-			st.upstreamModel,
-			st.reqStream,
-			hasPreviousResponseID,
-		)
-		maxAttempts := openAIWSReconnectRetryLimit + 1
-		wsAttempts := 0
-		var wsResult *OpenAIForwardResult
-		var wsErr error
-		wsLastFailureReason := ""
-		agentTaskRecoveryTried := false
-		wsPrevResponseRecoveryTried := false
-		wsInvalidEncryptedContentRecoveryTried := false
-		recoverPrevResponseNotFound := func(attempt int) bool {
-			if wsPrevResponseRecoveryTried {
-				return false
-			}
-			previousResponseID := openAIWSPayloadString(wsReqBody, "previous_response_id")
-			if previousResponseID == "" {
-				logOpenAIWSModeInfo(
-					"reconnect_prev_response_recovery_skip account_id=%d attempt=%d reason=missing_previous_response_id previous_response_id_present=false",
-					account.ID,
-					attempt,
-				)
-				return false
-			}
-			if HasFunctionCallOutput(wsReqBody) {
-				logOpenAIWSModeInfo(
-					"reconnect_prev_response_recovery_skip account_id=%d attempt=%d reason=has_function_call_output previous_response_id_present=true",
-					account.ID,
-					attempt,
-				)
-				return false
-			}
-			delete(wsReqBody, "previous_response_id")
-			wsPrevResponseRecoveryTried = true
-			logOpenAIWSModeInfo(
-				"reconnect_prev_response_recovery account_id=%d attempt=%d action=drop_previous_response_id retry=1 previous_response_id=%s previous_response_id_kind=%s",
-				account.ID,
-				attempt,
-				truncateOpenAIWSLogValue(previousResponseID, openAIWSIDValueMaxLen),
-				normalizeOpenAIWSLogValue(ClassifyOpenAIPreviousResponseIDKind(previousResponseID)),
-			)
-			return true
-		}
-		recoverInvalidEncryptedContent := func(attempt int) bool {
-			if wsInvalidEncryptedContentRecoveryTried {
-				return false
-			}
-			removedReasoningItems := trimOpenAIEncryptedReasoningItems(wsReqBody)
-			if !removedReasoningItems {
-				logOpenAIWSModeInfo(
-					"reconnect_invalid_encrypted_content_recovery_skip account_id=%d attempt=%d reason=missing_encrypted_reasoning_items",
-					account.ID,
-					attempt,
-				)
-				return false
-			}
-			previousResponseID := openAIWSPayloadString(wsReqBody, "previous_response_id")
-			hasFunctionCallOutput := HasFunctionCallOutput(wsReqBody)
-			if previousResponseID != "" && !hasFunctionCallOutput {
-				delete(wsReqBody, "previous_response_id")
-			}
-			wsInvalidEncryptedContentRecoveryTried = true
-			logOpenAIWSModeInfo(
-				"reconnect_invalid_encrypted_content_recovery account_id=%d attempt=%d action=drop_encrypted_reasoning_items retry=1 previous_response_id_present=%v previous_response_id=%s previous_response_id_kind=%s has_function_call_output=%v dropped_previous_response_id=%v",
-				account.ID,
-				attempt,
-				previousResponseID != "",
-				truncateOpenAIWSLogValue(previousResponseID, openAIWSIDValueMaxLen),
-				normalizeOpenAIWSLogValue(ClassifyOpenAIPreviousResponseIDKind(previousResponseID)),
-				hasFunctionCallOutput,
-				previousResponseID != "" && !hasFunctionCallOutput,
-			)
-			return true
-		}
-		retryBudget := s.openAIWSRetryTotalBudget()
-		retryStartedAt := time.Now()
-	wsRetryLoop:
-		for attempt := 1; attempt <= maxAttempts; attempt++ {
-			wsAttempts = attempt
-			wsResult, wsErr = s.forwardOpenAIWSV2(
-				ex.Ctx,
-				st.c,
-				account,
-				wsReqBody,
-				st.token,
-				st.wsDecision,
-				st.isCodexCLI,
-				st.reqStream,
-				st.originalModel,
-				st.upstreamModel,
-				st.startTime,
-				attempt,
-				wsLastFailureReason,
-				&agentTaskRecoveryTried,
-			)
-			if wsErr == nil {
-				break
-			}
-			if st.c != nil && st.c.Writer != nil && st.c.Writer.Written() {
-				break
-			}
-			var taskRecoveredErr *agentIdentityTaskRecoveredError
-			if errors.As(wsErr, &taskRecoveredErr) {
-				continue
-			}
-
-			reason, retryable := classifyOpenAIWSReconnectReason(wsErr)
-			if reason != "" {
-				wsLastFailureReason = reason
-			}
-			// previous_response_not_found 说明续链锚点不可用：
-			// 对非 function_call_output 场景，允许一次“去掉 previous_response_id 后重放”。
-			if reason == "previous_response_not_found" && recoverPrevResponseNotFound(attempt) {
-				continue
-			}
-			if reason == "invalid_encrypted_content" && recoverInvalidEncryptedContent(attempt) {
-				continue
-			}
-			if retryable && attempt < maxAttempts {
-				backoff := s.openAIWSRetryBackoff(attempt)
-				if retryBudget > 0 && time.Since(retryStartedAt)+backoff > retryBudget {
-					s.recordOpenAIWSRetryExhausted()
-					logOpenAIWSModeInfo(
-						"reconnect_budget_exhausted account_id=%d attempts=%d max_retries=%d reason=%s elapsed_ms=%d budget_ms=%d",
-						account.ID,
-						attempt,
-						openAIWSReconnectRetryLimit,
-						normalizeOpenAIWSLogValue(reason),
-						time.Since(retryStartedAt).Milliseconds(),
-						retryBudget.Milliseconds(),
-					)
-					break
-				}
-				s.recordOpenAIWSRetryAttempt(backoff)
-				logOpenAIWSModeInfo(
-					"reconnect_retry account_id=%d retry=%d max_retries=%d reason=%s backoff_ms=%d",
-					account.ID,
-					attempt,
-					openAIWSReconnectRetryLimit,
-					normalizeOpenAIWSLogValue(reason),
-					backoff.Milliseconds(),
-				)
-				if backoff > 0 {
-					timer := time.NewTimer(backoff)
-					select {
-					case <-ex.Ctx.Done():
-						if !timer.Stop() {
-							<-timer.C
-						}
-						wsErr = wrapOpenAIWSFallback("retry_backoff_canceled", ex.Ctx.Err())
-						break wsRetryLoop
-					case <-timer.C:
-					}
-				}
-				continue
-			}
-			if retryable {
-				s.recordOpenAIWSRetryExhausted()
-				logOpenAIWSModeInfo(
-					"reconnect_exhausted account_id=%d attempts=%d max_retries=%d reason=%s",
-					account.ID,
-					attempt,
-					openAIWSReconnectRetryLimit,
-					normalizeOpenAIWSLogValue(reason),
-				)
-			} else if reason != "" {
-				s.recordOpenAIWSNonRetryableFastFallback()
-				logOpenAIWSModeInfo(
-					"reconnect_stop account_id=%d attempt=%d reason=%s",
-					account.ID,
-					attempt,
-					normalizeOpenAIWSLogValue(reason),
-				)
-			}
-			break
-		}
-		if wsErr == nil {
-			wsFirstTokenMs := int64(0)
-			hasFirstTokenMs := wsResult != nil && wsResult.FirstTokenMs != nil
-			if hasFirstTokenMs {
-				wsFirstTokenMs = int64(*wsResult.FirstTokenMs)
-			}
-			requestID := ""
-			if wsResult != nil {
-				requestID = strings.TrimSpace(wsResult.RequestID)
-			}
-			logOpenAIWSModeDebug(
-				"forward_succeeded account_id=%d request_id=%s stream=%v has_first_token_ms=%v first_token_ms=%d ws_attempts=%d",
-				account.ID,
-				requestID,
-				st.reqStream,
-				hasFirstTokenMs,
-				wsFirstTokenMs,
-				wsAttempts,
-			)
-			wsResult.UpstreamModel = st.upstreamModel
-			if wsResult.BillingModel == "" {
-				wsResult.BillingModel = st.billingModel
-			}
-			if wsResult.ImageCount > 0 {
-				wsResult.ImageSize = st.imageSizeTier
-				wsResult.ImageInputSize = st.imageInputSize
-				wsResult.BillingModel = st.imageBillingModel
-			}
-			st.result = wsResult
-			st.skipRemaining = true
-			return nil
-		}
-		s.writeOpenAIWSFallbackErrorResponse(st.c, account, wsErr)
-		return wsErr
-	}
-
 	// Body-signal v2: client stays on streaming /responses, upstream uses legacy
 	// /responses/compact JSON, then we bridge to Codex v2 SSE terminal events.
 	upstreamBody := st.body
@@ -619,7 +367,6 @@ func (s *OpenAIGatewayService) forwardOpenAITransport(ex *pipeline.Exchange) err
 
 	httpInvalidEncryptedContentRetryTried := false
 	rejectedFieldRetryState := newOpenAIResponsesRejectedFieldRetryState(st.body)
-	agentTaskRecoveryTried := false
 	// compact v2 每轮重试都会 detach 出一个带软超时的 upstream context。用单一变量跟踪，
 	// 下一轮开始时释放上一轮、函数返回时释放最后一轮，避免 defer 在循环内堆积 cancel/timer。
 	var pendingCompactCancel context.CancelFunc
@@ -732,16 +479,6 @@ func (s *OpenAIGatewayService) forwardOpenAITransport(ex *pipeline.Exchange) err
 			upstreamMsg := strings.TrimSpace(extractUpstreamErrorMessage(respBody))
 			upstreamMsg = sanitizeUpstreamErrorMessage(upstreamMsg)
 			upstreamCode := extractUpstreamErrorCode(respBody)
-			if !agentTaskRecoveryTried && s.isAgentIdentityAccount(ex.Ctx, account) && isAgentIdentityTaskInvalidHTTPResponse(resp.StatusCode, respBody) {
-				markFirstOutputAttemptFailed(ex.Ctx)
-				agentTaskRecoveryTried = true
-				expectedTaskID := account.GetCredential("task_id")
-				if err := s.recoverAgentIdentityTask(ex.Ctx, account, expectedTaskID); err != nil {
-					return fmt.Errorf("agent identity task recovery failed: %w", err)
-				}
-				continue
-			}
-			respBody = s.redactAgentIdentitySensitiveBody(ex.Ctx, account, respBody)
 			resp.Body = io.NopCloser(bytes.NewReader(respBody))
 			if !httpInvalidEncryptedContentRetryTried && resp.StatusCode == http.StatusBadRequest && upstreamCode == "invalid_encrypted_content" {
 				markFirstOutputAttemptFailed(ex.Ctx)
@@ -764,10 +501,10 @@ func (s *OpenAIGatewayService) forwardOpenAITransport(ex *pipeline.Exchange) err
 					}
 					httpInvalidEncryptedContentRetryTried = true
 					rejectedFieldRetryState.remember(st.body)
-					logger.LegacyPrintf("service.openai_gateway", "[OpenAI] Retrying non-WSv2 request once after invalid_encrypted_content (account: %s)", account.Name)
+					logger.LegacyPrintf("service.openai_gateway", "[OpenAI] Retrying HTTP request once after invalid_encrypted_content (account: %s)", account.Name)
 					continue
 				}
-				logger.LegacyPrintf("service.openai_gateway", "[OpenAI] Skip non-WSv2 invalid_encrypted_content retry because encrypted reasoning items are missing (account: %s)", account.Name)
+				logger.LegacyPrintf("service.openai_gateway", "[OpenAI] Skip HTTP invalid_encrypted_content retry because encrypted reasoning items are missing (account: %s)", account.Name)
 			}
 			if retryBody, reason, changed, retryErr := normalizeOpenAIResponsesRejectedFieldRetryBody(resp.StatusCode, st.body, respBody); retryErr != nil {
 				return fmt.Errorf("normalize rejected Responses field retry st.body: %w", retryErr)
@@ -784,7 +521,7 @@ func (s *OpenAIGatewayService) forwardOpenAITransport(ex *pipeline.Exchange) err
 					}
 					upstreamBody = prepared
 				}
-				logger.LegacyPrintf("service.openai_gateway", "[OpenAI] Retrying non-WSv2 request after %s (account: %s)", reason, account.Name)
+				logger.LegacyPrintf("service.openai_gateway", "[OpenAI] Retrying HTTP request after %s (account: %s)", reason, account.Name)
 				continue
 			}
 			if s.shouldFailoverOpenAIUpstreamResponse(resp.StatusCode, upstreamMsg, respBody) {
@@ -870,7 +607,6 @@ func (s *OpenAIGatewayService) forwardOpenAITransport(ex *pipeline.Exchange) err
 						ServiceTier:           st.serviceTier,
 						ReasoningEffort:       st.reasoningEffort,
 						Stream:                true,
-						OpenAIWSMode:          false,
 						Duration:              time.Since(st.startTime),
 						Compact:               true,
 						CompactPayloadBytes:   &payloadBytes,
@@ -921,13 +657,6 @@ func (s *OpenAIGatewayService) forwardOpenAITransport(ex *pipeline.Exchange) err
 		st.serviceTier = billedServiceTier(st.serviceTier, upstreamServiceTier)
 		s.bindHTTPResponseAccount(ex.Ctx, st.c, account, st.responseID)
 
-		// Extract and save Codex usage snapshot from response headers (for OAuth accounts).
-		// 排除 spark 影子:其 codex_* 仅由 QueryUsage(/wham/usage bengalfox)更新(外审第7轮 P1)。
-		if account.Type == AccountTypeOAuth && !account.IsShadow() {
-			if snapshot := ParseCodexRateLimitHeaders(resp.Header); snapshot != nil {
-				s.updateCodexUsageSnapshot(ex.Ctx, account.ID, snapshot)
-			}
-		}
 		s.dumpOpenAICapacityABHTTP(st.c, account, resp, "http_responses", firstNonEmpty(st.originalModel, st.billingModel, st.upstreamModel), "", nil, true)
 
 		if usage == nil {
@@ -945,7 +674,6 @@ func (s *OpenAIGatewayService) forwardOpenAITransport(ex *pipeline.Exchange) err
 			ServiceTier:     st.serviceTier,
 			ReasoningEffort: st.reasoningEffort,
 			Stream:          st.reqStream,
-			OpenAIWSMode:    false,
 			Duration:        time.Since(st.startTime),
 			FirstTokenMs:    st.firstTokenMs,
 		}
@@ -975,9 +703,6 @@ func (s *OpenAIGatewayService) forwardOpenAIRelay(ex *pipeline.Exchange) error {
 	if st == nil {
 		return fmt.Errorf("parse request: empty request")
 	}
-	if st.skipRemaining || st.result != nil {
-		return nil
-	}
 	return nil
 }
 
@@ -985,9 +710,6 @@ func (s *OpenAIGatewayService) forwardOpenAISettle(ex *pipeline.Exchange) error 
 	st := openaiForwardStateFrom(ex)
 	if st == nil {
 		return fmt.Errorf("parse request: empty request")
-	}
-	if st.skipRemaining {
-		return nil
 	}
 	if st.result == nil {
 		return fmt.Errorf("upstream request failed: empty response")

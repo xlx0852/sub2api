@@ -17,7 +17,7 @@ func setupAccountListRouter() (*gin.Engine, *stubAdminService) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 	adminSvc := newStubAdminService()
-	handler := NewAccountHandler(adminSvc, nil, nil, nil, nil, nil, nil, nil)
+	handler := NewAccountHandler(adminSvc, nil, nil, nil, nil, nil)
 	router.GET("/api/v1/admin/accounts", handler.List)
 	return router, adminSvc
 }
@@ -91,7 +91,7 @@ func TestAccountHandlerListSkipsSchedulerScoresByDefault(t *testing.T) {
 
 func TestAccountHandlerListIgnoresRetiredScoreQuery(t *testing.T) {
 	router, adminSvc := setupAccountListRouter()
-	adminSvc.accounts = []service.Account{{ID: 132, Name: "fixture", Platform: service.PlatformOpenAI, Type: service.AccountTypeOAuth, Status: service.StatusActive, Schedulable: true}}
+	adminSvc.accounts = []service.Account{{ID: 132, Name: "fixture", Platform: service.PlatformOpenAI, Type: service.AccountTypeAPIKey, Status: service.StatusActive, Schedulable: true}}
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/admin/accounts?include_scheduler_score=1", nil)
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, req)

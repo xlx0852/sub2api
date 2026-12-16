@@ -190,7 +190,7 @@ func TestOpsErrorLoggerMiddleware_PrefersTerminalStreamErrorOverRecoveredUpstrea
 	ops := service.NewOpsService(nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	r := gin.New()
 	r.Use(OpsErrorLoggerMiddleware(ops))
-	r.GET("/v1/responses", func(c *gin.Context) {
+	r.POST("/v1/responses", func(c *gin.Context) {
 		setOpsRequestContext(c, "gpt-5.6-sol", true)
 		service.SetOpsUpstreamError(c, http.StatusBadRequest, "Invalid prompt", `{"error":{"code":"invalid_prompt"}}`)
 		c.Set(service.OpsUpstreamErrorsKey, []*service.OpsUpstreamErrorEvent{{
@@ -204,7 +204,7 @@ func TestOpsErrorLoggerMiddleware_PrefersTerminalStreamErrorOverRecoveredUpstrea
 	})
 
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, "/v1/responses", nil)
+	req := httptest.NewRequest(http.MethodPost, "/v1/responses", nil)
 	r.ServeHTTP(rec, req)
 
 	require.Equal(t, int64(1), OpsErrorLogEnqueuedTotal())

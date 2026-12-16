@@ -34,67 +34,6 @@ func (r *accountUsageCodexProbeRepo) SetRateLimited(_ context.Context, _ int64, 
 	return nil
 }
 
-func TestShouldRefreshOpenAICodexSnapshot(t *testing.T) {
-	t.Parallel()
-
-	rateLimitedUntil := time.Now().Add(5 * time.Minute)
-	now := time.Now()
-	usage := &UsageInfo{
-		FiveHour: &UsageProgress{Utilization: 0},
-		SevenDay: &UsageProgress{Utilization: 0},
-	}
-
-	if !shouldRefreshOpenAICodexSnapshot(&Account{RateLimitResetAt: &rateLimitedUntil}, usage, now) {
-		t.Fatal("expected rate-limited account to force codex snapshot refresh")
-	}
-
-	if shouldRefreshOpenAICodexSnapshot(&Account{}, usage, now) {
-		t.Fatal("expected complete non-rate-limited usage to skip codex snapshot refresh")
-	}
-
-	if shouldRefreshOpenAICodexSnapshot(&Account{}, &UsageInfo{FiveHour: nil, SevenDay: &UsageProgress{}}, now) {
-		t.Fatal("expected a weekly-only snapshot to be complete")
-	}
-
-	if !shouldRefreshOpenAICodexSnapshot(&Account{}, &UsageInfo{}, now) {
-		t.Fatal("expected usage with no upstream windows to require refresh")
-	}
-
-	staleAt := now.Add(-(openAIProbeCacheTTL + time.Minute)).Format(time.RFC3339)
-	if !shouldRefreshOpenAICodexSnapshot(&Account{
-		Platform: PlatformOpenAI,
-		Type:     AccountTypeOAuth,
-		Extra: map[string]any{
-			"openai_oauth_responses_websockets_v2_enabled": true,
-			"codex_usage_updated_at":                       staleAt,
-		},
-	}, usage, now) {
-		t.Fatal("expected stale ws snapshot to trigger refresh")
-	}
-}
-
-func TestIsGrokBillingSnapshotStale(t *testing.T) {
-	t.Parallel()
-
-	now := time.Now().UTC()
-	base := &Account{Platform: PlatformGrok, Type: AccountTypeOAuth}
-	if !isGrokBillingSnapshotStale(base, now) {
-		t.Fatal("missing Grok billing snapshot must be stale")
-	}
-
-	base.Extra = map[string]any{
-		grokBillingSnapshotKey: &xai.BillingSnapshot{FetchedAt: now.Add(-time.Minute).Format(time.RFC3339)},
-	}
-	if isGrokBillingSnapshotStale(base, now) {
-		t.Fatal("fresh Grok billing snapshot must not be stale")
-	}
-
-	base.Extra[grokBillingSnapshotKey] = &xai.BillingSnapshot{FetchedAt: now.Add(-(openAIProbeCacheTTL + time.Minute)).Format(time.RFC3339)}
-	if !isGrokBillingSnapshotStale(base, now) {
-		t.Fatal("expired Grok billing snapshot must be stale")
-	}
-}
-
 func TestGrokBillingWindowStart(t *testing.T) {
 	t.Parallel()
 
@@ -117,52 +56,34 @@ func TestGrokBillingWindowStart(t *testing.T) {
 	}
 }
 
-// TestShouldRefreshOpenAICodexSnapshot_SparkShadowIgnoresWSv2 外审第9轮 P1:spark 影子用量走
-// QueryUsage(/wham/usage,与 WSv2 无关),staleness 不得被 WSv2 门控,否则首刷后窗口永久冻结。
-func TestShouldRefreshOpenAICodexSnapshot_SparkShadowIgnoresWSv2(t *testing.T) {
-	t.Parallel()
+func TestAccountUsageService_PassiveUsageDoesNotClearAuthenticationError(t *testing.T) {
+	for _, platform := range []string{PlatformOpenAI, PlatformGemini, PlatformGrok} {
+		t.Run(platform, func(t *testing.T) {
+			account := Account{ID: 1, Platform: platform, Type: AccountTypeAPIKey, Status: StatusError, ErrorMessage: "unauthenticated"}
+			repo := &stubOpenAIAccountRepo{accounts: []Account{account}}
+			svc := &AccountUsageService{accountRepo: repo}
+			usage, err := svc.GetUsage(context.Background(), account.ID, true)
+			require.NoError(t, err)
+			require.NotNil(t, usage)
+			require.Equal(t, StatusError, repo.accounts[0].Status)
+			require.Equal(t, account.ErrorMessage, repo.accounts[0].ErrorMessage)
+		})
+	}
+}
 
-	now := time.Now()
-	usage := &UsageInfo{
-		FiveHour: &UsageProgress{Utilization: 0},
-		SevenDay: &UsageProgress{Utilization: 0},
-	}
-	staleAt := now.Add(-(openAIProbeCacheTTL + time.Minute)).Format(time.RFC3339)
-	freshAt := now.Add(-time.Minute).Format(time.RFC3339)
-	parentID := int64(7001)
-
-	// 影子无 WSv2,但首刷后窗口已存在;过期 codex_usage_updated_at 必须触发再刷新。
-	shadowStale := &Account{
-		Platform:        PlatformOpenAI,
-		Type:            AccountTypeOAuth,
-		ParentAccountID: &parentID,
-		QuotaDimension:  QuotaDimensionSpark,
-		Extra:           map[string]any{"codex_usage_updated_at": staleAt},
-	}
-	if !shouldRefreshOpenAICodexSnapshot(shadowStale, usage, now) {
-		t.Fatal("expected stale spark shadow (no WSv2) to trigger refresh")
-	}
-
-	// 影子时间戳仍新鲜→不刷(TTL 生效)。
-	shadowFresh := &Account{
-		Platform:        PlatformOpenAI,
-		Type:            AccountTypeOAuth,
-		ParentAccountID: &parentID,
-		QuotaDimension:  QuotaDimensionSpark,
-		Extra:           map[string]any{"codex_usage_updated_at": freshAt},
-	}
-	if shouldRefreshOpenAICodexSnapshot(shadowFresh, usage, now) {
-		t.Fatal("expected fresh spark shadow to skip refresh (TTL not elapsed)")
-	}
-
-	// 反向对照:普通账号无 WSv2 + 过期时间戳→仍不刷(WSv2 门控普通账号的 probe 刷新)。
-	normalNoWS := &Account{
-		Platform: PlatformOpenAI,
-		Type:     AccountTypeOAuth,
-		Extra:    map[string]any{"codex_usage_updated_at": staleAt},
-	}
-	if shouldRefreshOpenAICodexSnapshot(normalNoWS, usage, now) {
-		t.Fatal("expected non-WSv2 normal account to skip codex probe refresh")
+func TestAccountUsageService_RejectsRetiredSupply(t *testing.T) {
+	for _, typ := range []string{AccountTypeOAuth, AccountTypeSetupToken} {
+		for _, platform := range []string{PlatformOpenAI, PlatformGrok, PlatformGemini, PlatformAnthropic, PlatformKimi} {
+			t.Run(platform+"/"+typ, func(t *testing.T) {
+				account := Account{ID: 1, Platform: platform, Type: typ, Status: StatusError}
+				repo := &stubOpenAIAccountRepo{accounts: []Account{account}}
+				svc := &AccountUsageService{accountRepo: repo}
+				usage, err := svc.GetUsage(context.Background(), account.ID, true)
+				require.Error(t, err)
+				require.ErrorIs(t, err, rejectRetiredSupplyAccount(&account))
+				require.Nil(t, usage)
+			})
+		}
 	}
 }
 
@@ -192,35 +113,6 @@ func TestExtractOpenAICodexProbeUpdatesAccepts429WithCodexHeaders(t *testing.T) 
 	}
 }
 
-func TestAccountUsageService_PersistOpenAICodexProbeSnapshotOnlyUpdatesExtra(t *testing.T) {
-	t.Parallel()
-
-	repo := &accountUsageCodexProbeRepo{
-		updateExtraCh: make(chan map[string]any, 1),
-		rateLimitCh:   make(chan time.Time, 1),
-	}
-	svc := &AccountUsageService{accountRepo: repo}
-	svc.persistOpenAICodexProbeSnapshot(321, map[string]any{
-		"codex_7d_used_percent": 100.0,
-		"codex_7d_reset_at":     time.Now().Add(2 * time.Hour).UTC().Truncate(time.Second).Format(time.RFC3339),
-	})
-
-	select {
-	case updates := <-repo.updateExtraCh:
-		if got := updates["codex_7d_used_percent"]; got != 100.0 {
-			t.Fatalf("codex_7d_used_percent = %v, want 100", got)
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("等待 codex 探测快照写入 extra 超时")
-	}
-
-	select {
-	case got := <-repo.rateLimitCh:
-		t.Fatalf("不应将探测快照写入运行时限流状态: %v", got)
-	case <-time.After(200 * time.Millisecond):
-	}
-}
-
 func TestAccountUsageService_GetOpenAIUsage_DoesNotPromoteCodexExtraToRateLimit(t *testing.T) {
 	t.Parallel()
 
@@ -231,7 +123,7 @@ func TestAccountUsageService_GetOpenAIUsage_DoesNotPromoteCodexExtraToRateLimit(
 	svc := &AccountUsageService{accountRepo: repo}
 	account := &Account{
 		Platform: PlatformOpenAI,
-		Type:     AccountTypeOAuth,
+		Type:     AccountTypeAPIKey,
 		Extra: map[string]any{
 			"codex_5h_used_percent": 1.0,
 			"codex_5h_reset_at":     time.Now().Add(2 * time.Hour).UTC().Truncate(time.Second).Format(time.RFC3339),
@@ -240,15 +132,16 @@ func TestAccountUsageService_GetOpenAIUsage_DoesNotPromoteCodexExtraToRateLimit(
 		},
 	}
 
-	usage, err := svc.getOpenAIUsage(context.Background(), account, false)
+	repo.accounts = []Account{*account}
+	usage, err := svc.GetUsage(context.Background(), account.ID, true)
 	if err != nil {
 		t.Fatalf("getOpenAIUsage() error = %v", err)
 	}
 	if usage.SevenDay == nil || usage.SevenDay.Utilization != 100.0 {
 		t.Fatalf("预期 7 天用量仍然可见，实际为 %#v", usage.SevenDay)
 	}
-	if account.RateLimitResetAt != nil {
-		t.Fatalf("不应让已耗尽的 codex extra 改写运行时限流状态: %v", account.RateLimitResetAt)
+	if repo.accounts[0].RateLimitResetAt != nil {
+		t.Fatalf("不应让已耗尽的 codex extra 改写运行时限流状态: %v", repo.accounts[0].RateLimitResetAt)
 	}
 	select {
 	case got := <-repo.rateLimitCh:

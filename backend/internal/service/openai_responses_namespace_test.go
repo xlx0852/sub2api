@@ -13,7 +13,6 @@ import (
 )
 
 func TestShouldFlattenOpenAIResponsesNamespaces(t *testing.T) {
-	oauth := &Account{Type: AccountTypeOAuth}
 	apiKey := &Account{Type: AccountTypeAPIKey}
 	externalBridge := &Account{
 		Type: AccountTypeAPIKey,
@@ -24,26 +23,18 @@ func TestShouldFlattenOpenAIResponsesNamespaces(t *testing.T) {
 	}
 
 	tests := []struct {
-		name               string
-		account            *Account
-		transport          OpenAIUpstreamTransport
-		passthroughEnabled bool
-		want               bool
+		name    string
+		account *Account
+		want    bool
 	}{
-		{name: "oauth_http", account: oauth, transport: OpenAIUpstreamTransportHTTPSSE, want: true},
-		{name: "oauth_http_passthrough", account: oauth, transport: OpenAIUpstreamTransportHTTPSSE, passthroughEnabled: true, want: true},
-		// WSv2 出口原样转发上游事件、不做回程还原，摊平会让客户端收到无法匹配的平名。
-		{name: "oauth_wsv2", account: oauth, transport: OpenAIUpstreamTransportResponsesWebsocketV2, want: false},
-		// 透传账号先于 WSv2 分支经 HTTP 转发返回，仍需摊平。
-		{name: "oauth_wsv2_passthrough", account: oauth, transport: OpenAIUpstreamTransportResponsesWebsocketV2, passthroughEnabled: true, want: true},
-		{name: "apikey_http", account: apiKey, transport: OpenAIUpstreamTransportHTTPSSE, want: false},
+		{name: "apikey_http", account: apiKey, want: false},
 		// Devin 等 external bridge 必须摊平 namespace，否则 tools 在桥接侧被整表丢弃。
-		{name: "external_bridge_http", account: externalBridge, transport: OpenAIUpstreamTransportHTTPSSE, passthroughEnabled: true, want: true},
-		{name: "nil_account", account: nil, transport: OpenAIUpstreamTransportHTTPSSE, want: false},
+		{name: "external_bridge_http", account: externalBridge, want: true},
+		{name: "nil_account", account: nil, want: false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			require.Equal(t, tt.want, shouldFlattenOpenAIResponsesNamespaces(tt.account, tt.transport, tt.passthroughEnabled))
+			require.Equal(t, tt.want, shouldFlattenOpenAIResponsesNamespaces(tt.account))
 		})
 	}
 }

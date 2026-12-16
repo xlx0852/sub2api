@@ -20,7 +20,6 @@ func provideCleanup(
 	opsScheduledReport *service.OpsScheduledReportService,
 	opsSystemLogSink *service.OpsSystemLogSink,
 	schedulerSnapshot *service.SchedulerSnapshotService,
-	tokenRefresh *service.TokenRefreshService,
 	accountExpiry *service.AccountExpiryService,
 	proxyExpiry *service.ProxyExpiryService,
 	usageCleanup *service.UsageCleanupService,
@@ -30,12 +29,10 @@ func provideCleanup(
 	billingCache *service.BillingCacheService,
 	usageRecordWorkerPool *service.UsageRecordWorkerPool,
 	usageSettlementBindings *usageSettlementBindings,
-	openAIGateway *service.OpenAIGatewayService,
 	scheduledTestRunner *service.ScheduledTestRunnerService,
 	paymentOrderExpiry *service.PaymentOrderExpiryService,
 	quotaFlusher *service.UserPlatformQuotaUsageFlusher,
 	upstreamBillingProbe *service.UpstreamBillingProbeService,
-	quotaWindowSweep *service.QuotaWindowSweepService,
 ) func() {
 	return func() {
 		reg := lifecycle.New()
@@ -45,12 +42,6 @@ func provideCleanup(
 			name string
 			fn   func() error
 		}{
-			{"QuotaWindowSweepService", func() error {
-				if quotaWindowSweep != nil {
-					quotaWindowSweep.Stop()
-				}
-				return nil
-			}},
 			{"OpsScheduledReportService", func() error {
 				if opsScheduledReport != nil {
 					opsScheduledReport.Stop()
@@ -105,10 +96,6 @@ func provideCleanup(
 				}
 				return nil
 			}},
-			{"TokenRefreshService", func() error {
-				tokenRefresh.Stop()
-				return nil
-			}},
 			{"AccountExpiryService", func() error {
 				accountExpiry.Stop()
 				return nil
@@ -142,12 +129,6 @@ func provideCleanup(
 				ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 				defer cancel()
 				return usageSettlementBindings.worker.StopAndWait(ctx)
-			}},
-			{"OpenAIWSPool", func() error {
-				if openAIGateway != nil {
-					openAIGateway.CloseOpenAIWSPool()
-				}
-				return nil
 			}},
 			{"ScheduledTestRunnerService", func() error {
 				if scheduledTestRunner != nil {

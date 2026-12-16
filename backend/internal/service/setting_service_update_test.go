@@ -174,8 +174,8 @@ func TestSettingService_UpdateSettings_PaymentVisibleMethodsAndAdvancedScheduler
 
 func TestSettingService_GetAllSettings_OpenAIAdvancedSchedulerEffectiveValuesUseConfig(t *testing.T) {
 	cfg := &config.Config{}
-	cfg.Gateway.OpenAIWS.LBTopK = 13
-	cfg.Gateway.OpenAIWS.SchedulerScoreWeights = config.GatewayOpenAIWSSchedulerScoreWeights{
+	cfg.Gateway.OpenAIScheduler.LBTopK = 13
+	cfg.Gateway.OpenAIScheduler.SchedulerScoreWeights = config.GatewayOpenAISchedulerScoreWeights{
 		Priority:         2,
 		Load:             3,
 		Queue:            4,

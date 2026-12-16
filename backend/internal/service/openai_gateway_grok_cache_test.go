@@ -127,12 +127,11 @@ func TestGrokConversationHeaderDoesNotBecomeStickySession(t *testing.T) {
 
 func TestApplyGrokCacheIdentityWritesResponsesBodyAndHeader(t *testing.T) {
 	sourceBody := []byte(`{"model":"grok-4.5","prompt_cache_key":"raw-client-key"}`)
-	body, err := applyGrokResponsesCacheIdentity(sourceBody, sourceBody, "isolated-id", true)
+	body, err := applyGrokResponsesCacheIdentity(sourceBody, "isolated-id")
 	require.NoError(t, err)
 	require.Equal(t, "isolated-id", gjson.GetBytes(body, "prompt_cache_key").String())
-	require.Equal(t, "web_search", gjson.GetBytes(body, "tools.0.type").String())
-	require.Equal(t, "x_search", gjson.GetBytes(body, "tools.1.type").String())
-	require.Equal(t, grokFreeCacheDisabledToolChoice, gjson.GetBytes(body, "tool_choice").String())
+	require.False(t, gjson.GetBytes(body, "tools").Exists())
+	require.False(t, gjson.GetBytes(body, "tool_choice").Exists())
 
 	headers := make(http.Header)
 	headers.Set(grokConversationIDHeader, "spoofed-client-value")
@@ -146,7 +145,7 @@ func TestApplyGrokCacheIdentityWritesResponsesBodyAndHeader(t *testing.T) {
 	require.False(t, gjson.GetBytes(chatBody, "prompt_cache_key").Exists())
 
 	unscopedSourceBody := []byte(`{"model":"grok","prompt_cache_key":"raw-client-key"}`)
-	unscopedBody, err := applyGrokResponsesCacheIdentity(unscopedSourceBody, unscopedSourceBody, "", true)
+	unscopedBody, err := applyGrokResponsesCacheIdentity(unscopedSourceBody, "")
 	require.NoError(t, err)
 	require.False(t, gjson.GetBytes(unscopedBody, "prompt_cache_key").Exists())
 	require.False(t, gjson.GetBytes(unscopedBody, "tools").Exists())
@@ -192,7 +191,7 @@ func TestApplyGrokCacheIdentityPreservesExplicitClientToolFields(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			beforeTools := gjson.Get(tt.body, "tools")
 			beforeChoice := gjson.Get(tt.body, "tool_choice")
-			body, err := applyGrokResponsesCacheIdentity([]byte(tt.body), []byte(tt.body), "isolated-id", true)
+			body, err := applyGrokResponsesCacheIdentity([]byte(tt.body), "isolated-id")
 			require.NoError(t, err)
 			require.Equal(t, "isolated-id", gjson.GetBytes(body, "prompt_cache_key").String())
 			require.Equal(t, beforeTools.Exists(), gjson.GetBytes(body, "tools").Exists())
@@ -203,39 +202,9 @@ func TestApplyGrokCacheIdentityPreservesExplicitClientToolFields(t *testing.T) {
 	}
 }
 
-func TestApplyGrokCacheIdentityUsesPreSanitizationToolIntent(t *testing.T) {
-	tests := []struct {
-		name       string
-		intentBody string
-	}{
-		{
-			name:       "unsupported tools removed by sanitizer",
-			intentBody: `{"model":"grok","tools":[{"type":"namespace","name":"client_tools"}]}`,
-		},
-		{
-			name:       "tool choice removed with unsupported tool",
-			intentBody: `{"model":"grok","tools":[{"type":"namespace","name":"client_tools"}],"tool_choice":{"type":"namespace","name":"client_tools"}}`,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// This is the shape apply receives after patchGrokResponsesBody has
-			// removed unsupported tools and their associated tool_choice.
-			patchedBody := []byte(`{"model":"grok-4.5","input":"hello"}`)
-			body, err := applyGrokResponsesCacheIdentity(patchedBody, []byte(tt.intentBody), "isolated-id", true)
-
-			require.NoError(t, err)
-			require.Equal(t, "isolated-id", gjson.GetBytes(body, "prompt_cache_key").String())
-			require.False(t, gjson.GetBytes(body, "tools").Exists())
-			require.False(t, gjson.GetBytes(body, "tool_choice").Exists())
-		})
-	}
-}
-
-func TestApplyGrokCacheIdentityWithoutFreeTierRoutingOnlyWritesIdentity(t *testing.T) {
+func TestApplyGrokCacheIdentityOnlyWritesIdentity(t *testing.T) {
 	sourceBody := []byte(`{"model":"grok-4.5","input":"hello"}`)
-	body, err := applyGrokResponsesCacheIdentity(sourceBody, sourceBody, "isolated-id", false)
+	body, err := applyGrokResponsesCacheIdentity(sourceBody, "isolated-id")
 
 	require.NoError(t, err)
 	require.Equal(t, "isolated-id", gjson.GetBytes(body, "prompt_cache_key").String())
@@ -250,7 +219,7 @@ func TestGrokCompactRequestSkipsCacheIdentityAndNativeTools(t *testing.T) {
 	body := []byte(`{"model":"grok","input":"compact this","prompt_cache_key":"raw-client-key"}`)
 
 	identity := resolveGrokCacheIdentity(c, body, "", "grok-4.5")
-	patched, err := applyGrokResponsesCacheIdentity(body, body, identity, true)
+	patched, err := applyGrokResponsesCacheIdentity(body, identity)
 
 	require.NoError(t, err)
 	require.Empty(t, identity)

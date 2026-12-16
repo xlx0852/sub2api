@@ -43,6 +43,11 @@ type grokRetryHandlerAccountRepo struct {
 	events   *grokRetryHandlerEvents
 }
 
+func (r *grokRetryHandlerAccountRepo) ListByPlatform(_ context.Context, platform string) ([]service.Account, error) {
+	// The asynchronous usage refresher only scans OpenAI accounts.
+	return nil, nil
+}
+
 func (r *grokRetryHandlerAccountRepo) ListSchedulableByGroupIDAndPlatform(_ context.Context, groupID int64, platform string) ([]service.Account, error) {
 	r.events.add("select")
 	for i := range r.accounts {
@@ -152,11 +157,11 @@ func TestOpenAIGatewayHandlerChatCompletions_GrokRetryPinsAccountThenFailsOver(t
 	accounts := []service.Account{
 		{
 			ID: 101, Name: "grok-transient", Platform: service.PlatformGrok,
-			Type: service.AccountTypeOAuth, Status: service.StatusActive, Schedulable: true,
+			Type: service.AccountTypeAPIKey, Status: service.StatusActive, Schedulable: true,
 			Concurrency: 2, Priority: 0,
 			Credentials: map[string]any{
-				"access_token": "grok-first",
-				"base_url":     "https://example.invalid",
+				"api_key":  "grok-first",
+				"base_url": "https://example.invalid",
 				"model_mapping": map[string]any{
 					"grok-4.3": "grok-4.3",
 				},
@@ -164,11 +169,11 @@ func TestOpenAIGatewayHandlerChatCompletions_GrokRetryPinsAccountThenFailsOver(t
 		},
 		{
 			ID: 102, Name: "grok-healthy", Platform: service.PlatformGrok,
-			Type: service.AccountTypeOAuth, Status: service.StatusActive, Schedulable: true,
+			Type: service.AccountTypeAPIKey, Status: service.StatusActive, Schedulable: true,
 			Concurrency: 2, Priority: 1,
 			Credentials: map[string]any{
-				"access_token": "grok-second",
-				"base_url":     "https://example.invalid",
+				"api_key":  "grok-second",
+				"base_url": "https://example.invalid",
 				"model_mapping": map[string]any{
 					"grok-4.3": "grok-4.4",
 				},
@@ -199,10 +204,7 @@ func TestOpenAIGatewayHandlerChatCompletions_GrokRetryPinsAccountThenFailsOver(t
 		},
 	}
 	concurrencyService := service.NewConcurrencyService(cache)
-	gatewayService := service.NewOpenAIGatewayService(
-		accountRepo, nil, nil, billingEligibleUserRepository{}, nil, nil, cfg, nil, concurrencyService, nil, nil, nil,
-		upstream, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil,
-	)
+	gatewayService := service.NewOpenAIGatewayService(accountRepo, nil, nil, billingEligibleUserRepository{}, nil, nil, cfg, nil, concurrencyService, nil, nil, nil, upstream, nil, nil, nil, nil, nil, nil, nil)
 	billingService := newBillingEligibleCache(t, cfg)
 	handler := NewOpenAIGatewayHandler(
 		gatewayService,

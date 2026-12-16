@@ -65,19 +65,6 @@ func (s *OpenAIGatewayService) ForwardAsAnthropic(
 	return s.finishOpenAIMessagesForward(st, s.openaiMessagesForwardPipeline().Run(ex))
 }
 
-func ensureCodexOAuthInstructionsField(reqBody map[string]any) {
-	if reqBody == nil {
-		return
-	}
-	if value, ok := reqBody["instructions"]; !ok || value == nil {
-		reqBody["instructions"] = ""
-		return
-	}
-	if _, ok := reqBody["instructions"].(string); !ok {
-		reqBody["instructions"] = ""
-	}
-}
-
 // handleAnthropicErrorResponse reads an upstream error and returns it in
 // Anthropic error format.
 func (s *OpenAIGatewayService) handleAnthropicErrorResponse(

@@ -1,30 +1,22 @@
 package service
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	"log"
 	"log/slog"
 	"math"
-	"math/rand/v2"
 	"net/http"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/Wei-Shaw/sub2api/internal/domain"
-	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
-	httppool "github.com/Wei-Shaw/sub2api/internal/pkg/httpclient"
-	openaipkg "github.com/Wei-Shaw/sub2api/internal/pkg/openai"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/timezone"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/usagestats"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/xai"
 	"github.com/Wei-Shaw/sub2api/internal/ports"
 	"golang.org/x/sync/errgroup"
-	"golang.org/x/sync/singleflight"
 )
 
 type UsageLogRepository = ports.UsageLogRepository
@@ -41,59 +33,18 @@ type accountPerformanceStatsBatchReader interface {
 	GetAccountPerformanceStatsBatch(ctx context.Context, accountIDs []int64, startTime time.Time) (map[int64]*AccountPerformanceStats, error)
 }
 
-// apiUsageCache 缓存从 Anthropic API 获取的使用率数据（utilization, resets_at）
-// 同时支持缓存错误响应（负缓存），防止 429 等错误导致的重试风暴
-type apiUsageCache struct {
-	response  *ClaudeUsageResponse
-	err       error // 非 nil 表示缓存的错误（负缓存）
-	timestamp time.Time
-}
-
 // windowStatsCache 缓存从本地数据库查询的窗口统计（requests, tokens, cost）
 type windowStatsCache struct {
 	stats     map[string]*WindowStats
 	timestamp time.Time
 }
 
-// kimiUsageCache stores successful and degraded Kimi quota responses. Degraded
-// responses are cached briefly to avoid retry storms while still recovering
-// without a manual action.
-type kimiUsageCache struct {
-	usageInfo *UsageInfo
-	timestamp time.Time
-}
-
-// kimiWindowStatsCache 缓存 Kimi 额度窗口对应的本地请求统计。
-// 官方额度缓存 10 分钟，本站请求统计单独保持 1 分钟刷新，避免抽屉内的请求数长期不变。
-type kimiWindowStatsCache struct {
-	fiveHour  *WindowStats
-	sevenDay  *WindowStats
-	timestamp time.Time
-}
-
-const (
-	apiCacheTTL             = 3 * time.Minute
-	apiErrorCacheTTL        = 1 * time.Minute        // 负缓存 TTL：429 等错误缓存 1 分钟
-	apiQueryMaxJitter       = 800 * time.Millisecond // 用量查询最大随机延迟
-	windowStatsCacheTTL     = 1 * time.Minute
-	openAIProbeCacheTTL     = 10 * time.Minute
-	openAICodexProbeVersion = codexCLIVersion // 与网关出站身份同源，避免两处硬编码版本各自漂移
-	kimiQuotaCacheTTL       = 10 * time.Minute
-	kimiQuotaErrorTTL       = 1 * time.Minute
-	kimiWindowStatsCacheTTL = 1 * time.Minute
-)
+const windowStatsCacheTTL = time.Minute
 
 // UsageCache 封装账户使用量相关的缓存
 type UsageCache struct {
-	apiCache         sync.Map           // accountID -> *apiUsageCache
-	windowStatsCache sync.Map           // accountID -> *windowStatsCache
-	apiFlight        singleflight.Group // 防止同一账号的并发请求击穿缓存（Anthropic）
-	openAIProbeCache sync.Map           // accountID -> time.Time
-	grokProbeFlight  singleflight.Group // 防止同一 Grok 账号的并发 billing probe
-	kimiQuotaCache   sync.Map           // accountID -> *kimiUsageCache
-	kimiQuotaFlight  singleflight.Group // 防止同一 Kimi 账号的并发额度查询
-	kimiWindowStats  sync.Map           // accountID -> *kimiWindowStatsCache
-	externalBridge   sync.Map           // accountID -> *externalBridgeUsageCache
+	windowStatsCache sync.Map // accountID -> *windowStatsCache
+	externalBridge   sync.Map // accountID -> *externalBridgeUsageCache
 }
 
 // NewUsageCache 创建 UsageCache 实例
@@ -295,25 +246,15 @@ type UsageInfo struct {
 	Error string `json:"error,omitempty"`
 }
 
-type ClaudeUsageFetchOptions = domain.ClaudeUsageFetchOptions
-type ClaudeUsageFetcher = ports.ClaudeUsageFetcher
-
 // AccountUsageService 账号使用量查询服务
 type AccountUsageService struct {
 	accountRepo            AccountRepository
 	usageLogRepo           UsageLogRepository
-	usageFetcher           ClaudeUsageFetcher
 	geminiQuotaService     *GeminiQuotaService
 	grokQuotaFetcher       *GrokQuotaFetcher
-	openAIQuotaService     *OpenAIQuotaService
-	grokQuotaService       *GrokQuotaService
-	kimiQuotaService       KimiQuotaQuerier
 	mirasimMetadataService MirasimMetadataQuerier
 	quotaWindowLedger      *QuotaWindowLedger
 	cache                  *UsageCache
-	agentIdentityTaskMu    sync.Mutex
-	grokSnapshotMu         sync.Mutex
-	agentIdentityWS        agentIdentityWSConnectionInvalidator
 }
 
 func (s *AccountUsageService) SetQuotaWindowLedger(ledger *QuotaWindowLedger) {
@@ -326,51 +267,28 @@ func (s *AccountUsageService) SetQuotaWindowLedger(ledger *QuotaWindowLedger) {
 func NewAccountUsageService(
 	accountRepo AccountRepository,
 	usageLogRepo UsageLogRepository,
-	usageFetcher ClaudeUsageFetcher,
 	geminiQuotaService *GeminiQuotaService,
 	grokQuotaFetcher *GrokQuotaFetcher,
-	openAIQuotaService *OpenAIQuotaService,
 	cache *UsageCache,
 ) *AccountUsageService {
 	return &AccountUsageService{
 		accountRepo:        accountRepo,
 		usageLogRepo:       usageLogRepo,
-		usageFetcher:       usageFetcher,
 		geminiQuotaService: geminiQuotaService,
 		grokQuotaFetcher:   grokQuotaFetcher,
-		openAIQuotaService: openAIQuotaService,
 		cache:              cache,
 	}
 }
 
-// SetKimiQuotaService injects the Kimi quota client while keeping existing
-// constructor call sites source compatible.
-func (s *AccountUsageService) SetKimiQuotaService(service KimiQuotaQuerier) {
-	if s != nil {
-		s.kimiQuotaService = service
-	}
-}
-
 // SetMirasimMetadataService 注入 mirasim 只读元数据客户端（roster / limits），
-// 形态对标 SetKimiQuotaService：不动构造函数签名，测试可注入假实现。
 func (s *AccountUsageService) SetMirasimMetadataService(service MirasimMetadataQuerier) {
 	if s != nil {
 		s.mirasimMetadataService = service
 	}
 }
 
-// SetGrokQuotaService injects the active Grok billing probe without changing
-// the constructor signature used by service tests and integrations.
-func (s *AccountUsageService) SetGrokQuotaService(service *GrokQuotaService) {
-	if s != nil {
-		s.grokQuotaService = service
-	}
-}
-
 // GetUsage 获取账号使用量
-// OAuth账号: 按平台查询官方额度（Anthropic/OpenAI/Kimi 等），并在服务端做缓存；窗口统计缓存1分钟
-// Setup Token账号: 根据session_window推算5h窗口，7d数据不可用（没有profile scope）
-// API Key账号: 不支持usage查询
+// API Key / 外接上游账号：被动快照 + 本地统计；不支持官方主动用量查询。
 func (s *AccountUsageService) GetUsage(ctx context.Context, accountID int64, force ...bool) (*UsageInfo, error) {
 	forceProbe := len(force) > 0 && force[0]
 
@@ -378,37 +296,21 @@ func (s *AccountUsageService) GetUsage(ctx context.Context, accountID int64, for
 	if err != nil {
 		return nil, fmt.Errorf("get account failed: %w", err)
 	}
-
-	if account.Platform == PlatformOpenAI && account.Type == AccountTypeOAuth {
-		usage, err := s.getOpenAIUsage(ctx, account, forceProbe)
-		if err == nil {
-			s.tryClearRecoverableAccountError(ctx, account)
-		}
-		return usage, err
+	if err := rejectRetiredSupplyAccount(account); err != nil {
+		return nil, err
 	}
 
-	if account.Platform == PlatformKimi && account.Type == AccountTypeOAuth {
-		usage, err := s.getKimiUsage(ctx, account, forceProbe)
-		if err == nil && usage != nil && usage.Error == "" {
-			s.tryClearRecoverableAccountError(ctx, account)
-		}
-		return usage, err
+	if account.Platform == PlatformOpenAI {
+		// A passive snapshot is not evidence that upstream authentication recovered.
+		return s.getOpenAIUsage(ctx, account)
 	}
 
 	if account.Platform == PlatformGemini {
-		usage, err := s.getGeminiUsage(ctx, account)
-		if err == nil {
-			s.tryClearRecoverableAccountError(ctx, account)
-		}
-		return usage, err
+		return s.getGeminiUsage(ctx, account)
 	}
 
 	if account.Platform == PlatformGrok {
-		usage, err := s.getGrokUsage(ctx, account, forceProbe)
-		if err == nil {
-			s.tryClearRecoverableAccountError(ctx, account)
-		}
-		return usage, err
+		return s.getGrokUsage(ctx, account)
 	}
 
 	if account.IsExternalBridge() {
@@ -419,10 +321,6 @@ func (s *AccountUsageService) GetUsage(ctx context.Context, accountID int64, for
 		return usage, err
 	}
 
-	// Mirasim relay：额度窗口来自只读元数据通道 GET /v1/limits。
-	// 关键约束（改动前请先读）：该分支必须在 CanGetUsage() 之前——mirasim 账号是
-	// PlatformAnthropic + APIKey，CanGetUsage() 为 false，否则会掉到末尾的
-	// "does not support usage query"；且失败一律降级 200 + error（见 getMirasimUsage）。
 	if mirasimRelayAccountCandidate(account) {
 		usage, err := s.getMirasimUsage(ctx, account, forceProbe)
 		if err == nil && usage != nil && usage.Error == "" {
@@ -430,214 +328,11 @@ func (s *AccountUsageService) GetUsage(ctx context.Context, accountID int64, for
 		}
 		return usage, err
 	}
-	// 只有oauth类型账号可以通过API获取usage（有profile scope）
-	if account.CanGetUsage() {
-		var apiResp *ClaudeUsageResponse
 
-		// 1. 检查缓存（成功响应 3 分钟 / 错误响应 1 分钟）
-		if cached, ok := s.cache.apiCache.Load(accountID); ok {
-			if cache, ok := cached.(*apiUsageCache); ok {
-				age := time.Since(cache.timestamp)
-				if cache.err != nil && age < apiErrorCacheTTL {
-					// 负缓存命中：返回缓存的错误，避免重试风暴
-					return nil, cache.err
-				}
-				if cache.response != nil && age < apiCacheTTL {
-					apiResp = cache.response
-				}
-			}
-		}
-
-		// 2. 如果没有有效缓存，通过 singleflight 从 API 获取（防止并发击穿）
-		if apiResp == nil {
-			// 随机延迟：打散多账号并发请求，避免同一时刻大量相同请求触发上游反滥用检测。
-			// 延迟范围 0~800ms，仅在缓存未命中时生效。
-			jitter := time.Duration(rand.Int64N(int64(apiQueryMaxJitter)))
-			select {
-			case <-time.After(jitter):
-			case <-ctx.Done():
-				return nil, ctx.Err()
-			}
-
-			flightKey := fmt.Sprintf("usage:%d", accountID)
-			result, flightErr, _ := s.cache.apiFlight.Do(flightKey, func() (any, error) {
-				// 再次检查缓存（可能在等待 singleflight 期间被其他请求填充）
-				if cached, ok := s.cache.apiCache.Load(accountID); ok {
-					if cache, ok := cached.(*apiUsageCache); ok {
-						age := time.Since(cache.timestamp)
-						if cache.err != nil && age < apiErrorCacheTTL {
-							return nil, cache.err
-						}
-						if cache.response != nil && age < apiCacheTTL {
-							return cache.response, nil
-						}
-					}
-				}
-				resp, fetchErr := s.fetchOAuthUsageRaw(ctx, account)
-				if fetchErr != nil {
-					// 负缓存：缓存错误响应，防止后续请求重复触发 429
-					s.cache.apiCache.Store(accountID, &apiUsageCache{
-						err:       fetchErr,
-						timestamp: time.Now(),
-					})
-					return nil, fetchErr
-				}
-				// 缓存成功响应
-				s.cache.apiCache.Store(accountID, &apiUsageCache{
-					response:  resp,
-					timestamp: time.Now(),
-				})
-				return resp, nil
-			})
-			if flightErr != nil {
-				return nil, flightErr
-			}
-			apiResp, _ = result.(*ClaudeUsageResponse)
-		}
-
-		// 3. 构建 UsageInfo（每次都重新计算 RemainingSeconds）
-		now := time.Now()
-		usage := s.buildUsageInfo(apiResp, &now)
-
-		// 4. 添加窗口统计（有独立缓存，1 分钟）
-		s.addWindowStats(ctx, account, usage)
-
-		// 5. 将主动查询结果同步到被动缓存，下次 passive 加载即为最新值
-		s.syncActiveToPassive(ctx, account.ID, usage)
-
-		// 6. 上游 usage API 目前不一定下发 Fable 7d 窗口；缺失时回填被动采样
-		// （7d_oi 响应头）的数据，避免主动查询后 7d F 进度条丢失。
-		if usage.SevenDayFable == nil {
-			usage.SevenDayFable = buildPassiveUsageWindow(account.Extra, "passive_usage_7d_oi_utilization", "passive_usage_7d_oi_reset")
-		}
-
-		s.tryClearRecoverableAccountError(ctx, account)
-		return usage, nil
-	}
-
-	// Setup Token账号：根据session_window推算（没有profile scope，无法调用usage API）
-	if account.Type == AccountTypeSetupToken {
-		usage := s.estimateSetupTokenUsage(account)
-		// 添加窗口统计
-		s.addWindowStats(ctx, account, usage)
-		return usage, nil
-	}
-
-	// API Key账号不支持usage查询
 	return nil, fmt.Errorf("account type %s does not support usage query", account.Type)
 }
 
-// GetPassiveUsage 从 Account.Extra 中的被动采样数据构建 UsageInfo，不调用外部 API。
-// 仅适用于 Anthropic OAuth / SetupToken 账号。
-func (s *AccountUsageService) GetPassiveUsage(ctx context.Context, accountID int64) (*UsageInfo, error) {
-	account, err := s.accountRepo.GetByID(ctx, accountID)
-	if err != nil {
-		return nil, fmt.Errorf("get account failed: %w", err)
-	}
-
-	if !account.IsAnthropicOAuthOrSetupToken() {
-		return nil, fmt.Errorf("passive usage only supported for Anthropic OAuth/SetupToken accounts")
-	}
-
-	// 复用 estimateSetupTokenUsage 构建 5h 窗口（OAuth 和 SetupToken 逻辑一致）
-	info := s.estimateSetupTokenUsage(account)
-	info.Source = "passive"
-
-	// 设置采样时间
-	if raw, ok := account.Extra["passive_usage_sampled_at"]; ok {
-		if str, ok := raw.(string); ok {
-			if t, err := time.Parse(time.RFC3339, str); err == nil {
-				info.UpdatedAt = &t
-			}
-		}
-	}
-
-	// 构建 7d 窗口（从被动采样数据）
-	info.SevenDay = buildPassiveUsageWindow(account.Extra, "passive_usage_7d_utilization", "passive_usage_7d_reset")
-
-	// 构建 7d Fable 窗口（从被动采样的 7d_oi 响应头数据）
-	info.SevenDayFable = buildPassiveUsageWindow(account.Extra, "passive_usage_7d_oi_utilization", "passive_usage_7d_oi_reset")
-
-	// 添加窗口统计
-	s.addWindowStats(ctx, account, info)
-
-	return info, nil
-}
-
-// buildPassiveUsageWindow 从 Extra 中的被动采样数据（utilization 为 0-1 小数、reset 为 Unix 秒）
-// 构建用量窗口，无数据时返回 nil。
-func buildPassiveUsageWindow(extra map[string]any, utilKey, resetKey string) *UsageProgress {
-	util := parseExtraFloat64(extra[utilKey])
-	resetRaw := parseExtraFloat64(extra[resetKey])
-	if util <= 0 && resetRaw <= 0 {
-		return nil
-	}
-	var resetAt *time.Time
-	var remaining int
-	if resetRaw > 0 {
-		t := time.Unix(int64(resetRaw), 0)
-		resetAt = &t
-		remaining = int(time.Until(t).Seconds())
-		if remaining < 0 {
-			remaining = 0
-		}
-	}
-	return &UsageProgress{
-		Utilization:      roundUsagePercent2(util * 100),
-		ResetsAt:         resetAt,
-		RemainingSeconds: remaining,
-	}
-}
-
-// syncActiveToPassive 将主动查询的最新数据回写到 Extra 被动缓存，
-// 这样下次被动加载时能看到最新值。
-func (s *AccountUsageService) syncActiveToPassive(ctx context.Context, accountID int64, usage *UsageInfo) {
-	extraUpdates := make(map[string]any, 4)
-
-	if usage.FiveHour != nil {
-		extraUpdates["session_window_utilization"] = roundUsageRatio2(usage.FiveHour.Utilization / 100)
-	}
-	if usage.SevenDay != nil {
-		extraUpdates["passive_usage_7d_utilization"] = roundUsageRatio2(usage.SevenDay.Utilization / 100)
-		if usage.SevenDay.ResetsAt != nil {
-			extraUpdates["passive_usage_7d_reset"] = usage.SevenDay.ResetsAt.Unix()
-		}
-	}
-	if usage.SevenDayFable != nil {
-		extraUpdates["passive_usage_7d_oi_utilization"] = roundUsageRatio2(usage.SevenDayFable.Utilization / 100)
-		if usage.SevenDayFable.ResetsAt != nil {
-			extraUpdates["passive_usage_7d_oi_reset"] = usage.SevenDayFable.ResetsAt.Unix()
-		}
-	}
-
-	if len(extraUpdates) > 0 {
-		extraUpdates["passive_usage_sampled_at"] = time.Now().UTC().Format(time.RFC3339)
-		if err := s.accountRepo.UpdateExtra(ctx, accountID, extraUpdates); err != nil {
-			slog.Warn("sync_active_to_passive_failed", "account_id", accountID, "error", err)
-		}
-	}
-
-	// 5h ResetsAt 必须回写到 SessionWindowEnd column，estimateSetupTokenUsage
-	// 读这个字段作为窗口结束时间；只塞 Extra 会让 UI 一直拿到上个窗口的过期时间。
-	if usage.FiveHour != nil && usage.FiveHour.ResetsAt != nil {
-		if err := s.accountRepo.UpdateSessionWindowEnd(ctx, accountID, *usage.FiveHour.ResetsAt); err != nil {
-			slog.Warn("sync_active_to_passive_session_window_end_failed", "account_id", accountID, "error", err)
-		}
-		// Cross-platform ledger for Claude/Anthropic session windows.
-		if s.quotaWindowLedger != nil && s.accountRepo != nil {
-			if acc, err := s.accountRepo.GetByID(ctx, accountID); err == nil && acc != nil {
-				// Ensure start is present for ObserveAccountQuotaWindows.
-				if acc.SessionWindowEnd == nil {
-					end := *usage.FiveHour.ResetsAt
-					acc.SessionWindowEnd = &end
-				}
-				ObserveAccountQuotaWindows(ctx, s.quotaWindowLedger, acc, time.Now())
-			}
-		}
-	}
-}
-
-func (s *AccountUsageService) getOpenAIUsage(ctx context.Context, account *Account, force bool) (*UsageInfo, error) {
+func (s *AccountUsageService) getOpenAIUsage(ctx context.Context, account *Account) (*UsageInfo, error) {
 	now := time.Now()
 	usage := &UsageInfo{UpdatedAt: &now}
 
@@ -647,43 +342,6 @@ func (s *AccountUsageService) getOpenAIUsage(ctx context.Context, account *Accou
 
 	applyExtraToUsage(usage, account.Extra, now)
 	observedAt := codexUsageObservedAt(account.Extra, now)
-	usage.UpdatedAt = &observedAt
-
-	if (force || shouldRefreshOpenAICodexSnapshot(account, usage, now)) && s.shouldProbeOpenAICodexSnapshot(account.ID, now, force) {
-		if account.IsShadow() {
-			// Spark shadow accounts fetch usage from /wham/usage (bengalfox channel)
-			// via the shared OpenAIQuotaService, which resolves credentials from the
-			// parent account.  The result is written to the shadow row's own codex_*
-			// Extra keys and immediately reflected in the returned UsageInfo.
-			if s.openAIQuotaService != nil {
-				if quotaUsage, err := s.openAIQuotaService.QueryUsage(ctx, account.ID); err == nil {
-					if updates := buildCodexSparkWindowExtraUpdates(quotaUsage, now); len(updates) > 0 {
-						mergeAccountExtra(account, updates)
-						s.persistOpenAICodexProbeSnapshot(account.ID, updates)
-						if usage.UpdatedAt == nil {
-							usage.UpdatedAt = &now
-						}
-						applyExtraToUsage(usage, account.Extra, now)
-					}
-				}
-			}
-		} else {
-			// A /responses probe consumes model capability and can start a lazy
-			// weekly window. While quota is waiting for first use, only real gateway
-			// traffic may activate it; keep showing the last read-only snapshot.
-			waitingActivation := s.quotaWindowLedger != nil && s.quotaWindowLedger.IsWaitingActivation(ctx, account.ID, "7d", now)
-			if !waitingActivation {
-				if updates, err := s.probeOpenAICodexSnapshot(ctx, account); err == nil && len(updates) > 0 {
-					mergeAccountExtra(account, updates)
-					if usage.UpdatedAt == nil {
-						usage.UpdatedAt = &now
-					}
-					applyExtraToUsage(usage, account.Extra, now)
-				}
-			}
-		}
-	}
-	observedAt = codexUsageObservedAt(account.Extra, now)
 	usage.UpdatedAt = &observedAt
 
 	if s.usageLogRepo == nil {
@@ -746,156 +404,6 @@ func (s *AccountUsageService) attachOpenAIObservedWindowStats(ctx context.Contex
 	attachFullWindowEstimateFromObservations(progress.WindowStats, progress.Utilization, observations)
 }
 
-func shouldRefreshOpenAICodexSnapshot(account *Account, usage *UsageInfo, now time.Time) bool {
-	if account == nil {
-		return false
-	}
-	if usage == nil {
-		return true
-	}
-	if usage.FiveHour == nil && usage.SevenDay == nil {
-		return true
-	}
-	if account.IsRateLimited() {
-		return true
-	}
-	return isOpenAICodexSnapshotStale(account, now)
-}
-
-func isOpenAICodexSnapshotStale(account *Account, now time.Time) bool {
-	if account == nil || !account.IsOpenAIOAuth() {
-		return false
-	}
-	// 普通账号的 codex 刷新走 probe(/responses 头),要求 WSv2;但 spark 影子走 QueryUsage
-	// (/wham/usage body 的 codex_bengalfox),与 WSv2 无关——不能用 WSv2 门控其 staleness,否则首刷后
-	// codex_5h/7d 已存在→staleness 恒 false→spark 窗口永久冻结(外审第9轮 P1)。影子改按
-	// codex_usage_updated_at TTL 判定;实际查询频率仍由 shouldProbeOpenAICodexSnapshot 的缓存 TTL 节流。
-	if !account.IsShadow() && !account.IsOpenAIResponsesWebSocketV2Enabled() {
-		return false
-	}
-	if account.Extra == nil {
-		return true
-	}
-	raw, ok := account.Extra["codex_usage_updated_at"]
-	if !ok {
-		return true
-	}
-	ts, err := parseTime(fmt.Sprint(raw))
-	if err != nil {
-		return true
-	}
-	return now.Sub(ts) >= openAIProbeCacheTTL
-}
-
-func (s *AccountUsageService) shouldProbeOpenAICodexSnapshot(accountID int64, now time.Time, force ...bool) bool {
-	if s == nil || s.cache == nil || accountID <= 0 {
-		return true
-	}
-	forceProbe := len(force) > 0 && force[0]
-	if !forceProbe {
-		if cached, ok := s.cache.openAIProbeCache.Load(accountID); ok {
-			if ts, ok := cached.(time.Time); ok && now.Sub(ts) < openAIProbeCacheTTL {
-				return false
-			}
-		}
-	}
-	s.cache.openAIProbeCache.Store(accountID, now)
-	return true
-}
-
-func (s *AccountUsageService) probeOpenAICodexSnapshot(ctx context.Context, account *Account) (map[string]any, error) {
-	if account == nil || !account.IsOAuth() {
-		return nil, nil
-	}
-	accessToken := ""
-	if !account.IsOpenAIAgentIdentity() {
-		accessToken = account.GetOpenAIAccessToken()
-	}
-	if accessToken == "" && !account.IsOpenAIAgentIdentity() {
-		return nil, fmt.Errorf("no access token available")
-	}
-	modelID := openaipkg.DefaultTestModel
-	payload := createOpenAITestPayload(modelID, true)
-	payloadBytes, err := json.Marshal(payload)
-	if err != nil {
-		return nil, fmt.Errorf("marshal openai probe payload: %w", err)
-	}
-
-	reqCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	defer cancel()
-	req, err := http.NewRequestWithContext(reqCtx, http.MethodPost, chatgptCodexURL, bytes.NewReader(payloadBytes))
-	if err != nil {
-		return nil, fmt.Errorf("create openai probe request: %w", err)
-	}
-	req.Host = "chatgpt.com"
-	req.Header.Set("Content-Type", "application/json")
-	if account.IsOpenAIAgentIdentity() {
-		authHeaders, authErr := buildAgentIdentityAuthenticationHeaders(ctx, s.accountRepo, s.agentIdentityWS, &s.agentIdentityTaskMu, account)
-		if authErr != nil {
-			return nil, fmt.Errorf("build Agent Identity authentication: %w", authErr)
-		}
-		for key, values := range authHeaders {
-			for _, value := range values {
-				req.Header.Add(key, value)
-			}
-		}
-	} else {
-		req.Header.Set("Authorization", "Bearer "+accessToken)
-	}
-	req.Header.Set("Accept", "text/event-stream")
-	// 对齐 Codex 0.144 HTTP：不再注入已废弃的 responses=experimental。
-	req.Header.Set("Originator", "codex_cli_rs")
-	// 不发 version 头：实测真实客户端（App/TUI/exec）在所有 Codex 端点上都不发它。
-	req.Header.Set("User-Agent", codexCLIUserAgent)
-	// 与真实转发一致：originator 与最终 User-Agent（可能来自指纹缓存，如 codex-tui）首段配套，
-	// 否则探针被上游 404（issue #3901）。
-	setOpenAIChatGPTAccountHeaders(req.Header, account)
-
-	proxyURL := ""
-	if account.ProxyID != nil && account.Proxy != nil {
-		proxyURL = account.Proxy.URL()
-	}
-	client, err := httppool.GetClient(httppool.Options{
-		ProxyURL:              proxyURL,
-		Timeout:               15 * time.Second,
-		ResponseHeaderTimeout: 10 * time.Second,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("build openai probe client: %w", err)
-	}
-	resp, err := client.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("openai codex probe request failed: %w", err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-
-	updates, err := extractOpenAICodexProbeUpdates(resp)
-	if err != nil {
-		return nil, err
-	}
-	if len(updates) > 0 {
-		s.persistOpenAICodexProbeSnapshot(account.ID, updates)
-		return updates, nil
-	}
-	return nil, nil
-}
-
-func (s *AccountUsageService) persistOpenAICodexProbeSnapshot(accountID int64, updates map[string]any) {
-	if s == nil || s.accountRepo == nil || accountID <= 0 {
-		return
-	}
-	if len(updates) == 0 {
-		return
-	}
-
-	go func() {
-		updateCtx, updateCancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer updateCancel()
-		_ = s.accountRepo.UpdateExtra(updateCtx, accountID, updates)
-		observeCodexQuotaWindowUpdates(updateCtx, s.quotaWindowLedger, accountID, updates, time.Now())
-	}()
-}
-
 func extractOpenAICodexProbeUpdates(resp *http.Response) (map[string]any, error) {
 	if resp == nil {
 		return nil, nil
@@ -922,8 +430,7 @@ func mergeAccountExtra(account *Account, updates map[string]any) {
 }
 
 // applyExtraToUsage rebuilds the codex 5h/7d windows in usage from the
-// account's Extra map.  Called after mergeAccountExtra to make the in-memory
-// UsageInfo consistent with the just-persisted Extra values.
+// account's Extra map.
 func applyExtraToUsage(usage *UsageInfo, extra map[string]any, now time.Time) {
 	if usage == nil {
 		return
@@ -990,14 +497,10 @@ func (s *AccountUsageService) getGeminiUsage(ctx context.Context, account *Accou
 	return usage, nil
 }
 
-func (s *AccountUsageService) getGrokUsage(ctx context.Context, account *Account, force ...bool) (*UsageInfo, error) {
+func (s *AccountUsageService) getGrokUsage(ctx context.Context, account *Account) (*UsageInfo, error) {
 	if s.grokQuotaFetcher == nil {
 		now := time.Now()
 		return &UsageInfo{UpdatedAt: &now}, nil
-	}
-	forceProbe := len(force) > 0 && force[0]
-	if s.grokQuotaService != nil && account.Type == AccountTypeOAuth && (forceProbe || isGrokBillingSnapshotStale(account, time.Now())) {
-		s.refreshGrokBillingSnapshot(ctx, account, forceProbe)
 	}
 	usage := s.grokQuotaFetcher.BuildUsageInfo(account)
 	if usage.GrokQuotaSnapshotState == "" {
@@ -1046,270 +549,6 @@ func grokBillingWindowStart(billing *xai.BillingSnapshot, now time.Time) (time.T
 	return start, true
 }
 
-func isGrokBillingSnapshotStale(account *Account, now time.Time) bool {
-	if account == nil || account.Platform != PlatformGrok || account.Type != AccountTypeOAuth {
-		return false
-	}
-	billing, err := grokBillingSnapshotFromExtra(account.Extra)
-	if err != nil || billing == nil || billing.FetchedAt == "" {
-		return true
-	}
-	fetchedAt, err := time.Parse(time.RFC3339, billing.FetchedAt)
-	if err != nil {
-		return true
-	}
-	return now.Sub(fetchedAt) >= openAIProbeCacheTTL
-}
-
-// refreshGrokBillingSnapshot deduplicates in-process probes while freshness is
-// carried by the persisted snapshot. Callers that join the flight receive the
-// same current billing result instead of independently serving stale data.
-func (s *AccountUsageService) refreshGrokBillingSnapshot(ctx context.Context, account *Account, force bool) {
-	if s == nil || s.grokQuotaService == nil || account == nil || account.ID <= 0 {
-		return
-	}
-	apply := func(result *GrokQuotaProbeResult) {
-		if result == nil || result.Billing == nil {
-			return
-		}
-		s.grokSnapshotMu.Lock()
-		defer s.grokSnapshotMu.Unlock()
-		if account.Extra == nil {
-			account.Extra = make(map[string]any)
-		}
-		account.Extra[grokBillingSnapshotKey] = result.Billing
-	}
-	probe := func() (*GrokQuotaProbeResult, error) {
-		// A shared refresh must not be cancelled because the first UI request
-		// leaves the page. ProbeUsage applies its own upstream deadline.
-		probeCtx := context.Background()
-		// A queued non-force caller rechecks the DB snapshot before probing, so a
-		// successful writer in another request/process suppresses duplicate work.
-		if !force && s.accountRepo != nil {
-			if current, err := s.accountRepo.GetByID(probeCtx, account.ID); err == nil && !isGrokBillingSnapshotStale(current, time.Now()) {
-				billing, decodeErr := grokBillingSnapshotFromExtra(current.Extra)
-				if decodeErr == nil && billing != nil {
-					return &GrokQuotaProbeResult{Billing: billing, StatusCode: billing.StatusCode}, nil
-				}
-			}
-		}
-		return s.grokQuotaService.ProbeUsage(probeCtx, account.ID)
-	}
-	if s.cache == nil {
-		result, err := probe()
-		if err == nil {
-			apply(result)
-		}
-		return
-	}
-	result, err, _ := s.cache.grokProbeFlight.Do(fmt.Sprintf("grok-billing:%d", account.ID), func() (any, error) {
-		return probe()
-	})
-	if err != nil || result == nil {
-		return
-	}
-	if probeResult, ok := result.(*GrokQuotaProbeResult); ok {
-		apply(probeResult)
-	}
-}
-
-func (s *AccountUsageService) getKimiUsage(ctx context.Context, account *Account, force bool) (*UsageInfo, error) {
-	now := time.Now()
-	if account == nil || s.kimiQuotaService == nil {
-		return &UsageInfo{Source: "active", UpdatedAt: &now}, nil
-	}
-	if s.cache == nil {
-		quota, err := s.kimiQuotaService.QueryUsage(ctx, account.ID)
-		if err != nil {
-			return buildKimiDegradedUsage(err), nil
-		}
-		usage := buildKimiUsageInfo(quota, now)
-		s.addKimiWindowStats(ctx, account, usage)
-		return usage, nil
-	}
-
-	if !force {
-		if cached, ok := s.cache.kimiQuotaCache.Load(account.ID); ok {
-			if entry, ok := cached.(*kimiUsageCache); ok && time.Since(entry.timestamp) < kimiUsageCacheTTLFor(entry.usageInfo) {
-				usage := cloneKimiUsageInfo(entry.usageInfo, time.Now())
-				s.addKimiWindowStats(ctx, account, usage)
-				return usage, nil
-			}
-		}
-	}
-
-	flightKey := fmt.Sprintf("kimi-usage:%d", account.ID)
-	result, flightErr, _ := s.cache.kimiQuotaFlight.Do(flightKey, func() (any, error) {
-		if !force {
-			if cached, ok := s.cache.kimiQuotaCache.Load(account.ID); ok {
-				if entry, ok := cached.(*kimiUsageCache); ok && time.Since(entry.timestamp) < kimiUsageCacheTTLFor(entry.usageInfo) {
-					return cloneKimiUsageInfo(entry.usageInfo, time.Now()), nil
-				}
-			}
-		}
-
-		fetchCtx, cancel := context.WithTimeout(context.Background(), kimiQuotaUpstreamTimeout+5*time.Second)
-		defer cancel()
-		quota, queryErr := s.kimiQuotaService.QueryUsage(fetchCtx, account.ID)
-		if queryErr != nil {
-			degraded := buildKimiDegradedUsage(queryErr)
-			s.cache.kimiQuotaCache.Store(account.ID, &kimiUsageCache{usageInfo: degraded, timestamp: time.Now()})
-			return degraded, nil
-		}
-		usage := buildKimiUsageInfo(quota, time.Now())
-		s.cache.kimiQuotaCache.Store(account.ID, &kimiUsageCache{usageInfo: usage, timestamp: time.Now()})
-		return usage, nil
-	})
-	if flightErr != nil {
-		return nil, flightErr
-	}
-	usage, ok := result.(*UsageInfo)
-	if !ok || usage == nil {
-		return &UsageInfo{Source: "active", UpdatedAt: &now}, nil
-	}
-	usage = cloneKimiUsageInfo(usage, time.Now())
-	s.addKimiWindowStats(ctx, account, usage)
-	return usage, nil
-}
-
-// addKimiWindowStats attaches local request/token/cost statistics to the
-// official Kimi windows. The official endpoint reports quota utilization but
-// not the number of requests routed through this Sub2API account, so those
-// figures must come from usage_logs.
-func (s *AccountUsageService) addKimiWindowStats(ctx context.Context, account *Account, usage *UsageInfo) {
-	if s == nil || s.usageLogRepo == nil || account == nil || usage == nil {
-		return
-	}
-
-	var cached *kimiWindowStatsCache
-	if s.cache != nil {
-		if raw, ok := s.cache.kimiWindowStats.Load(account.ID); ok {
-			if entry, ok := raw.(*kimiWindowStatsCache); ok && time.Since(entry.timestamp) < kimiWindowStatsCacheTTL {
-				cached = entry
-			}
-		}
-	}
-
-	if cached == nil {
-		now := time.Now()
-		cached = &kimiWindowStatsCache{timestamp: now}
-		if usage.FiveHour != nil {
-			if stats, err := s.usageLogRepo.GetAccountWindowStats(ctx, account.ID, codexWindowStatsStart(usage.FiveHour, 5*time.Hour, now)); err == nil {
-				cached.fiveHour = windowStatsFromAccountStats(stats)
-			}
-		}
-		if usage.SevenDay != nil {
-			if stats, err := s.usageLogRepo.GetAccountWindowStats(ctx, account.ID, codexWindowStatsStart(usage.SevenDay, 7*24*time.Hour, now)); err == nil {
-				cached.sevenDay = windowStatsFromAccountStats(stats)
-			}
-		}
-		if s.cache != nil && (cached.fiveHour != nil || cached.sevenDay != nil) {
-			s.cache.kimiWindowStats.Store(account.ID, cached)
-		}
-	}
-
-	if usage.FiveHour != nil && cached.fiveHour != nil {
-		stats := *cached.fiveHour
-		usage.FiveHour.WindowStats = &stats
-	}
-	if usage.SevenDay != nil && cached.sevenDay != nil {
-		stats := *cached.sevenDay
-		usage.SevenDay.WindowStats = &stats
-	}
-	attachFullWindowEstimates(usage)
-}
-
-func buildKimiUsageInfo(quota *KimiQuotaUsage, now time.Time) *UsageInfo {
-	usage := &UsageInfo{Source: "active", UpdatedAt: &now}
-	if quota == nil {
-		usage.ErrorCode = errorCodeNetworkError
-		usage.Error = "Kimi quota response was empty"
-		return usage
-	}
-	usage.FiveHour = cloneUsageProgress(quota.FiveHour)
-	usage.SevenDay = cloneUsageProgress(quota.SevenDay)
-	usage.SubscriptionTier = quota.SubscriptionTier
-	usage.SubscriptionTierRaw = quota.SubscriptionTier
-	usage.SubscriptionKind = quota.SubscriptionKind
-	if quota.FetchedAt > 0 {
-		fetchedAt := time.Unix(quota.FetchedAt, 0)
-		usage.UpdatedAt = &fetchedAt
-	}
-	return usage
-}
-
-func buildKimiDegradedUsage(err error) *UsageInfo {
-	now := time.Now()
-	usage := &UsageInfo{
-		Source:    "active",
-		UpdatedAt: &now,
-		Error:     fmt.Sprintf("usage API error: %s", infraerrors.Message(err)),
-		ErrorCode: errorCodeNetworkError,
-	}
-	switch {
-	case infraerrors.Code(err) == http.StatusUnauthorized || infraerrors.Reason(err) == "KIMI_QUOTA_UNAUTHENTICATED":
-		usage.ErrorCode = errorCodeUnauthenticated
-		usage.NeedsReauth = true
-	case infraerrors.Code(err) == http.StatusForbidden || infraerrors.Reason(err) == "KIMI_QUOTA_FORBIDDEN":
-		usage.ErrorCode = errorCodeForbidden
-		usage.IsForbidden = true
-		usage.ForbiddenType = forbiddenTypeForbidden
-	case infraerrors.Code(err) == http.StatusTooManyRequests || infraerrors.Reason(err) == "KIMI_QUOTA_RATE_LIMITED":
-		usage.ErrorCode = errorCodeRateLimited
-	}
-	return usage
-}
-
-func kimiUsageCacheTTLFor(info *UsageInfo) time.Duration {
-	if info == nil || info.Error != "" || info.ErrorCode != "" {
-		return kimiQuotaErrorTTL
-	}
-	return kimiQuotaCacheTTL
-}
-
-func cloneUsageProgress(progress *UsageProgress) *UsageProgress {
-	if progress == nil {
-		return nil
-	}
-	cloned := *progress
-	if progress.WindowStats != nil {
-		stats := *progress.WindowStats
-		cloned.WindowStats = &stats
-	}
-	return &cloned
-}
-
-func cloneKimiUsageInfo(info *UsageInfo, now time.Time) *UsageInfo {
-	if info == nil {
-		return nil
-	}
-	cloned := *info
-	cloned.FiveHour = cloneUsageProgress(info.FiveHour)
-	cloned.SevenDay = cloneUsageProgress(info.SevenDay)
-	if info.UpdatedAt != nil {
-		updatedAt := *info.UpdatedAt
-		cloned.UpdatedAt = &updatedAt
-	}
-	for _, window := range []*UsageProgress{cloned.FiveHour, cloned.SevenDay} {
-		if window != nil && window.ResetsAt != nil {
-			remaining := int(window.ResetsAt.Sub(now).Seconds())
-			if remaining < 0 {
-				remaining = 0
-			}
-			window.RemainingSeconds = remaining
-		}
-	}
-	return &cloned
-}
-
-// enrichUsageWithAccountError 结合账号错误状态修正 UsageInfo
-// 场景 1（成功路径）：FetchAvailableModels 正常返回，但账号已因 403 被标记为 error，
-//
-//	需要在正常 usage 数据上附加 forbidden/validation 信息。
-//
-// 场景 2（降级路径）：被封号的账号 OAuth token 失效，FetchAvailableModels 返回 401，
-//
-//	降级逻辑设置了 needs_reauth，但账号实际是 403 封号/需验证，需覆盖为正确状态。
 func enrichUsageWithAccountError(info *UsageInfo, account *Account) {
 	if info == nil || account == nil || account.Status != StatusError {
 		return
@@ -1964,28 +1203,6 @@ func (s *AccountUsageService) GetAccountUsageStats(ctx context.Context, accountI
 	return stats, nil
 }
 
-// fetchOAuthUsageRaw 从 Anthropic API 获取原始响应（不构建 UsageInfo）
-func (s *AccountUsageService) fetchOAuthUsageRaw(ctx context.Context, account *Account) (*ClaudeUsageResponse, error) {
-	accessToken := account.GetCredential("access_token")
-	if accessToken == "" {
-		return nil, fmt.Errorf("no access token available")
-	}
-
-	var proxyURL string
-	if account.ProxyID != nil && account.Proxy != nil {
-		proxyURL = account.Proxy.URL()
-	}
-
-	// 构建完整的选项
-	opts := &ClaudeUsageFetchOptions{
-		AccessToken: accessToken,
-		ProxyURL:    proxyURL,
-		AccountID:   account.ID,
-	}
-
-	return s.usageFetcher.FetchUsageWithOptions(ctx, opts)
-}
-
 // parseTime 尝试多种格式解析时间
 func parseTime(s string) (time.Time, error) {
 	formats := []string{
@@ -2026,139 +1243,6 @@ func (s *AccountUsageService) tryClearRecoverableAccountError(ctx context.Contex
 
 	account.Status = StatusActive
 	account.ErrorMessage = ""
-}
-
-// buildUsageInfo 构建UsageInfo
-func (s *AccountUsageService) buildUsageInfo(resp *ClaudeUsageResponse, updatedAt *time.Time) *UsageInfo {
-	info := &UsageInfo{
-		UpdatedAt: updatedAt,
-	}
-
-	// 5小时窗口 - 始终创建对象（即使 ResetsAt 为空）
-	info.FiveHour = &UsageProgress{
-		Utilization: roundUsagePercent2(resp.FiveHour.Utilization),
-	}
-	if resp.FiveHour.ResetsAt != "" {
-		if fiveHourReset, err := parseTime(resp.FiveHour.ResetsAt); err == nil {
-			info.FiveHour.ResetsAt = &fiveHourReset
-			info.FiveHour.RemainingSeconds = int(time.Until(fiveHourReset).Seconds())
-		} else {
-			log.Printf("Failed to parse FiveHour.ResetsAt: %s, error: %v", resp.FiveHour.ResetsAt, err)
-		}
-	}
-
-	// 7天窗口
-	if resp.SevenDay.ResetsAt != "" {
-		if sevenDayReset, err := parseTime(resp.SevenDay.ResetsAt); err == nil {
-			info.SevenDay = &UsageProgress{
-				Utilization:      roundUsagePercent2(resp.SevenDay.Utilization),
-				ResetsAt:         &sevenDayReset,
-				RemainingSeconds: int(time.Until(sevenDayReset).Seconds()),
-			}
-		} else {
-			log.Printf("Failed to parse SevenDay.ResetsAt: %s, error: %v", resp.SevenDay.ResetsAt, err)
-			info.SevenDay = &UsageProgress{
-				Utilization: roundUsagePercent2(resp.SevenDay.Utilization),
-			}
-		}
-	}
-
-	// 7天Sonnet窗口
-	if resp.SevenDaySonnet.ResetsAt != "" {
-		if sonnetReset, err := parseTime(resp.SevenDaySonnet.ResetsAt); err == nil {
-			info.SevenDaySonnet = &UsageProgress{
-				Utilization:      roundUsagePercent2(resp.SevenDaySonnet.Utilization),
-				ResetsAt:         &sonnetReset,
-				RemainingSeconds: int(time.Until(sonnetReset).Seconds()),
-			}
-		} else {
-			log.Printf("Failed to parse SevenDaySonnet.ResetsAt: %s, error: %v", resp.SevenDaySonnet.ResetsAt, err)
-			info.SevenDaySonnet = &UsageProgress{
-				Utilization: roundUsagePercent2(resp.SevenDaySonnet.Utilization),
-			}
-		}
-	}
-
-	// 7天Fable窗口（响应头 7d_oi 对应的窗口）
-	if fable := resp.SevenDayOverageIncluded; fable.ResetsAt != "" {
-		if fableReset, err := parseTime(fable.ResetsAt); err == nil {
-			info.SevenDayFable = &UsageProgress{
-				Utilization:      roundUsagePercent2(fable.Utilization),
-				ResetsAt:         &fableReset,
-				RemainingSeconds: int(time.Until(fableReset).Seconds()),
-			}
-		} else {
-			log.Printf("Failed to parse SevenDayFable.ResetsAt: %s, error: %v", fable.ResetsAt, err)
-			info.SevenDayFable = &UsageProgress{
-				Utilization: roundUsagePercent2(fable.Utilization),
-			}
-		}
-	}
-
-	return info
-}
-
-// estimateSetupTokenUsage 根据session_window推算Setup Token账号的使用量
-func (s *AccountUsageService) estimateSetupTokenUsage(account *Account) *UsageInfo {
-	info := &UsageInfo{}
-
-	// 如果有session_window信息
-	if account.SessionWindowEnd != nil {
-		remaining := int(time.Until(*account.SessionWindowEnd).Seconds())
-		if remaining < 0 {
-			remaining = 0
-		}
-
-		// 优先使用响应头中存储的真实 utilization 值（0-1 小数，转为 0-100 百分比）
-		var utilization float64
-		var found bool
-		if stored, ok := account.Extra["session_window_utilization"]; ok {
-			switch v := stored.(type) {
-			case float64:
-				utilization = v * 100
-				found = true
-			case json.Number:
-				if f, err := v.Float64(); err == nil {
-					utilization = f * 100
-					found = true
-				}
-			}
-		}
-
-		// 如果没有存储的 utilization，回退到状态估算
-		if !found {
-			switch account.SessionWindowStatus {
-			case "rejected":
-				utilization = 100.0
-			case "allowed_warning":
-				utilization = 80.0
-			}
-		}
-
-		info.FiveHour = &UsageProgress{
-			Utilization:      roundUsagePercent2(utilization),
-			ResetsAt:         account.SessionWindowEnd,
-			RemainingSeconds: remaining,
-		}
-
-		// 窗口已过期（resetAt 在 now 之前）→ 额度已重置，归零；
-		// 与 Codex 分支 buildCodexUsageProgressFromExtra 保持一致，避免
-		// UI 在 active poll 没回写 SessionWindowEnd 时渲染矛盾状态。
-		if info.FiveHour.ResetsAt != nil && !time.Now().Before(*info.FiveHour.ResetsAt) {
-			info.FiveHour.Utilization = 0
-			info.FiveHour.ResetsAt = nil
-			info.FiveHour.RemainingSeconds = 0
-		}
-	} else {
-		// 没有窗口信息，返回空数据
-		info.FiveHour = &UsageProgress{
-			Utilization:      0,
-			RemainingSeconds: 0,
-		}
-	}
-
-	// Setup Token无法获取7d数据
-	return info
 }
 
 func buildGeminiUsageProgress(used, limit int64, resetAt time.Time, tokens int64, cost float64, now time.Time) *UsageProgress {

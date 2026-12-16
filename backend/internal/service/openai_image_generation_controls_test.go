@@ -102,7 +102,7 @@ func TestOpenAIGatewayServiceForward_CodexImageInjectionRespectsGroupCapability(
 				resp: &http.Response{
 					StatusCode: http.StatusOK,
 					Header:     http.Header{"Content-Type": []string{"application/json"}},
-					Body:       io.NopCloser(strings.NewReader(`{"id":"resp_codex","model":"gpt-5.4","usage":{"input_tokens":1,"output_tokens":1}}`)),
+					Body:       io.NopCloser(strings.NewReader(`{"id":"resp_codex","model":"gpt-5.6-sol","usage":{"input_tokens":1,"output_tokens":1}}`)),
 				},
 			}
 			svc := newOpenAIImageGenerationControlTestService(upstream)
@@ -113,7 +113,7 @@ func TestOpenAIGatewayServiceForward_CodexImageInjectionRespectsGroupCapability(
 			}
 			account := newOpenAIImageGenerationControlTestAccount()
 
-			result, err := svc.Forward(context.Background(), c, account, []byte(`{"model":"gpt-5.4","input":"write code","stream":false}`))
+			result, err := svc.Forward(context.Background(), c, account, []byte(`{"model":"gpt-5.6-sol","input":"write code","stream":false}`))
 
 			require.NoError(t, err)
 			require.NotNil(t, result)
@@ -573,11 +573,10 @@ func TestHandleStreamingResponse_CyberPolicyCapturesRealUpstreamTokens(t *testin
 func newOpenAIImageGenerationControlTestService(upstream *httpUpstreamRecorder) *OpenAIGatewayService {
 	cfg := &config.Config{}
 	return &OpenAIGatewayService{
-		cfg:              cfg,
-		httpUpstream:     upstream,
-		cache:            &stubGatewayCache{},
-		openaiWSResolver: NewOpenAIWSProtocolResolver(cfg),
-		toolCorrector:    NewCodexToolCorrector(),
+		cfg:           cfg,
+		httpUpstream:  upstream,
+		cache:         &stubGatewayCache{},
+		toolCorrector: NewCodexToolCorrector(),
 	}
 }
 

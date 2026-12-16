@@ -18,33 +18,6 @@ import (
 	"github.com/tidwall/gjson"
 )
 
-type alphaSearchCancellationAccountRepo struct {
-	service.AccountRepository
-	accounts []service.Account
-}
-
-func (r alphaSearchCancellationAccountRepo) ListSchedulableByGroupIDAndPlatform(_ context.Context, _ int64, platform string) ([]service.Account, error) {
-	return r.accountsForPlatform(platform), nil
-}
-
-func (r alphaSearchCancellationAccountRepo) ListSchedulableByPlatform(_ context.Context, platform string) ([]service.Account, error) {
-	return r.accountsForPlatform(platform), nil
-}
-
-func (r alphaSearchCancellationAccountRepo) ListSchedulableUngroupedByPlatform(_ context.Context, platform string) ([]service.Account, error) {
-	return r.accountsForPlatform(platform), nil
-}
-
-func (r alphaSearchCancellationAccountRepo) accountsForPlatform(platform string) []service.Account {
-	accounts := make([]service.Account, 0, len(r.accounts))
-	for _, account := range r.accounts {
-		if account.Platform == platform {
-			accounts = append(accounts, account)
-		}
-	}
-	return accounts
-}
-
 type alphaSearchCancellationUpstream struct {
 	service.HTTPUpstream
 	mu         sync.Mutex
@@ -71,6 +44,7 @@ func TestOpenAIGatewayHandlerAlphaSearch_ContextCanceledDoesNotFailOverOrPenaliz
 		{
 			ID:          41,
 			Name:        "alpha-account-1",
+			GroupIDs:    []int64{groupID},
 			Platform:    service.PlatformOpenAI,
 			Type:        service.AccountTypeAPIKey,
 			Status:      service.StatusActive,
@@ -81,6 +55,7 @@ func TestOpenAIGatewayHandlerAlphaSearch_ContextCanceledDoesNotFailOverOrPenaliz
 		{
 			ID:          42,
 			Name:        "alpha-account-2",
+			GroupIDs:    []int64{groupID},
 			Platform:    service.PlatformOpenAI,
 			Type:        service.AccountTypeAPIKey,
 			Status:      service.StatusActive,
@@ -89,34 +64,11 @@ func TestOpenAIGatewayHandlerAlphaSearch_ContextCanceledDoesNotFailOverOrPenaliz
 			Credentials: map[string]any{"api_key": "sk-test-2"},
 		},
 	}
-	accountRepo := alphaSearchCancellationAccountRepo{accounts: accounts}
+	accountRepo := openAIImagesFailoverAccountRepo{accounts: accounts}
 	upstream := &alphaSearchCancellationUpstream{}
 	cfg := &config.Config{RunMode: config.RunModeStandard}
-	gatewayService := service.NewOpenAIGatewayService(
-		accountRepo,
-		nil,
-		nil,
-		nil, // kimiTokenProvider
-		nil,
-		nil,
-		cfg,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		upstream,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-		nil,
-	)
+	gatewayService := service.NewOpenAIGatewayService(accountRepo, nil, nil, nil, // kimiTokenProvider
+		nil, nil, cfg, nil, nil, nil, nil, nil, upstream, nil, nil, nil, nil, nil, nil, nil)
 	billingService := newBillingEligibleCache(t, cfg)
 	concurrencyService := service.NewConcurrencyService(nil)
 	h := NewOpenAIGatewayHandler(

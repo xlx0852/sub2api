@@ -44,6 +44,9 @@ func (s *ScheduledTestService) CreatePlan(ctx context.Context, plan *ScheduledTe
 	if plan == nil {
 		return nil, fmt.Errorf("plan is required")
 	}
+	if err := s.validateEnabledPlan(ctx, plan); err != nil {
+		return nil, err
+	}
 	if plan.AccountID > 0 {
 		existing, err := s.planRepo.ListByAccountID(ctx, plan.AccountID)
 		if err != nil {
@@ -76,8 +79,22 @@ func (s *ScheduledTestService) ListPlansByAccount(ctx context.Context, accountID
 	return s.planRepo.ListByAccountID(ctx, accountID)
 }
 
+func (s *ScheduledTestService) validateEnabledPlan(ctx context.Context, plan *ScheduledTestPlan) error {
+	if !plan.Enabled || s.accountRepo == nil || plan.AccountID <= 0 {
+		return nil
+	}
+	account, err := s.accountRepo.GetByID(ctx, plan.AccountID)
+	if err != nil {
+		return err
+	}
+	return rejectRetiredSupplyAccount(account)
+}
+
 // UpdatePlan validates cron and updates the plan.
 func (s *ScheduledTestService) UpdatePlan(ctx context.Context, plan *ScheduledTestPlan) (*ScheduledTestPlan, error) {
+	if err := s.validateEnabledPlan(ctx, plan); err != nil {
+		return nil, err
+	}
 	nextRun, err := computeNextRun(plan.CronExpression, time.Now())
 	if err != nil {
 		return nil, fmt.Errorf("invalid cron expression: %w", err)
@@ -161,7 +178,7 @@ func (s *ScheduledTestService) EnsureDefaultDiagnosticsPlansForAllActiveAccounts
 	}
 	for i := range accounts {
 		account := accounts[i]
-		if account.ID <= 0 {
+		if account.ID <= 0 || rejectRetiredSupplyAccount(&account) != nil {
 			continue
 		}
 		if _, made, ensureErr := s.EnsureDefaultDiagnosticsPlan(ctx, account.ID); ensureErr != nil {

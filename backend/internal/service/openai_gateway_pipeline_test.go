@@ -35,23 +35,6 @@ func TestOpenAIForwardPipelineStageOrder(t *testing.T) {
 	}, names)
 }
 
-func TestGrokChatForwardPipelineStageOrder(t *testing.T) {
-	svc := &OpenAIGatewayService{}
-	stages := svc.grokChatForwardStages()
-	require.Len(t, stages, 5)
-	names := make([]pipeline.StageName, 0, len(stages))
-	for _, stage := range stages {
-		names = append(names, stage.Name())
-	}
-	require.Equal(t, []pipeline.StageName{
-		pipeline.StageParse,
-		pipeline.StageRewrite,
-		pipeline.StageTransport,
-		pipeline.StageRelay,
-		pipeline.StageSettle,
-	}, names)
-}
-
 func TestGrokForwardPipelineStageOrder(t *testing.T) {
 	svc := &OpenAIGatewayService{}
 	stages := svc.grokForwardStages()
@@ -170,8 +153,8 @@ func TestKimiForwardRoutesResponsesToChatCompletions(t *testing.T) {
 		httpUpstream: upstream,
 	}
 	account := &Account{
-		ID: 201, Name: "kimi", Platform: PlatformKimi, Type: AccountTypeOAuth, Concurrency: 1,
-		Credentials: map[string]any{"access_token": "kimi-token", "base_url": "http://kimi.example/coding"},
+		ID: 201, Name: "kimi", Platform: PlatformKimi, Type: AccountTypeAPIKey, Concurrency: 1,
+		Credentials: map[string]any{"api_key": "kimi-token", "base_url": "http://kimi.example/coding"},
 	}
 
 	result, err := svc.Forward(context.Background(), c, account, body)

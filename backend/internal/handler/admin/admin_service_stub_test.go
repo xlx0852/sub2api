@@ -28,7 +28,6 @@ type stubAdminService struct {
 	testedProxyIDs                      []int64
 	getUserErr                          error
 	createAccountErr                    error
-	createSparkShadowErr                error
 	updateAccountErr                    error
 	bulkUpdateAccountErr                error
 	checkMixedErr                       error
@@ -43,7 +42,6 @@ type stubAdminService struct {
 		status      string
 		search      string
 		groupID     int64
-		privacyMode string
 		sortBy      string
 		sortOrder   string
 		calls       int
@@ -106,7 +104,7 @@ func newStubAdminService() *stubAdminService {
 		ID:        3,
 		Name:      "account",
 		Platform:  service.PlatformAnthropic,
-		Type:      service.AccountTypeOAuth,
+		Type:      service.AccountTypeAPIKey,
 		Status:    service.StatusActive,
 		CreatedAt: now,
 		UpdatedAt: now,
@@ -275,13 +273,12 @@ func (s *stubAdminService) BatchSetGroupRPMOverrides(_ context.Context, _ int64,
 	return nil
 }
 
-func (s *stubAdminService) ListAccounts(ctx context.Context, page, pageSize int, platform, accountType, status, search string, groupID int64, privacyMode string, sortBy, sortOrder string) ([]service.Account, int64, error) {
+func (s *stubAdminService) ListAccounts(ctx context.Context, page, pageSize int, platform, accountType, status, search string, groupID int64, sortBy, sortOrder string) ([]service.Account, int64, error) {
 	s.lastListAccounts.platform = platform
 	s.lastListAccounts.accountType = accountType
 	s.lastListAccounts.status = status
 	s.lastListAccounts.search = search
 	s.lastListAccounts.groupID = groupID
-	s.lastListAccounts.privacyMode = privacyMode
 	s.lastListAccounts.sortBy = sortBy
 	s.lastListAccounts.sortOrder = sortOrder
 	s.lastListAccounts.calls++
@@ -304,7 +301,7 @@ func (s *stubAdminService) ListAccounts(ctx context.Context, page, pageSize int,
 	return accounts[start:end], int64(total), nil
 }
 
-func (s *stubAdminService) ListAccountsForSchedulerScoreFilter(_ context.Context, platform, accountType, status, search string, groupID int64, privacyMode string) ([]service.Account, error) {
+func (s *stubAdminService) ListAccountsForSchedulerScoreFilter(_ context.Context, platform, accountType, status, search string, groupID int64) ([]service.Account, error) {
 	s.schedulerScoreFilterCalls++
 	if s.accountSchedulerScoreFilterAccounts != nil {
 		return s.accountSchedulerScoreFilterAccounts, nil
@@ -619,48 +616,12 @@ func (s *stubAdminService) ResetAccountQuota(ctx context.Context, id int64) erro
 	return nil
 }
 
-func (s *stubAdminService) EnsureOpenAIPrivacy(ctx context.Context, account *service.Account) string {
-	return ""
-}
-
-func (s *stubAdminService) EnsureAntigravityPrivacy(ctx context.Context, account *service.Account) string {
-	return ""
-}
-
-func (s *stubAdminService) ForceOpenAIPrivacy(ctx context.Context, account *service.Account) string {
-	return ""
-}
-
-func (s *stubAdminService) ForceAntigravityPrivacy(ctx context.Context, account *service.Account) string {
-	return ""
-}
-
 func (s *stubAdminService) ReplaceUserGroup(ctx context.Context, userID, oldGroupID, newGroupID int64) (*service.ReplaceUserGroupResult, error) {
 	return &service.ReplaceUserGroupResult{MigratedKeys: 0}, nil
 }
 
 func (s *stubAdminService) RevertAccountProxyFallback(ctx context.Context, id int64) error {
 	return nil
-}
-
-func (s *stubAdminService) CreateShadow(ctx context.Context, parentID int64, opts service.ShadowOptions) (*service.Account, error) {
-	if s.createSparkShadowErr != nil {
-		return nil, s.createSparkShadowErr
-	}
-	pid := parentID
-	return &service.Account{
-		ID:              9001,
-		Name:            opts.Name,
-		Platform:        service.PlatformOpenAI,
-		Type:            service.AccountTypeOAuth,
-		Priority:        opts.Priority,
-		Concurrency:     opts.Concurrency,
-		GroupIDs:        opts.GroupIDs,
-		ParentAccountID: &pid,
-		QuotaDimension:  service.QuotaDimensionSpark,
-		Credentials:     map[string]any{},
-		Extra:           map[string]any{},
-	}, nil
 }
 
 // Ensure stub implements interface.

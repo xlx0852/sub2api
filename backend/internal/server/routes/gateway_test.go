@@ -10,6 +10,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/handler"
 	servermiddleware "github.com/Wei-Shaw/sub2api/internal/server/middleware"
 	"github.com/Wei-Shaw/sub2api/internal/service"
+	"github.com/Wei-Shaw/sub2api/internal/web"
 	"github.com/gin-gonic/gin"
 	"github.com/stretchr/testify/require"
 )
@@ -214,25 +215,35 @@ func TestGatewayRoutesGrokAllowsCLICompatibilityEntrypoints(t *testing.T) {
 	}
 }
 
-func TestGatewayRoutesGrokResponsesWebSocketFallsBackBeforeHandshake(t *testing.T) {
-	router := newGatewayRoutesTestRouter(service.PlatformGrok)
+func TestGatewayRoutesResponsesGETNotFound(t *testing.T) {
+	router := newGatewayRoutesTestRouter()
+	// Exercise the SPA fallback for unmatched routes in embed builds.
+	if web.HasEmbeddedFrontend() {
+		frontend, err := web.NewFrontendServer(nil)
+		require.NoError(t, err)
+		router.Use(frontend.Middleware())
+	}
 
 	for _, path := range []string{
 		"/v1/responses",
 		"/responses",
 		"/backend-api/codex/responses",
 	} {
-		req := httptest.NewRequest(http.MethodGet, path, nil)
-		req.Header.Set("Upgrade", "websocket")
-		req.Header.Set("Connection", "Upgrade")
-		w := httptest.NewRecorder()
+		for _, upgrade := range []bool{false, true} {
+			req := httptest.NewRequest(http.MethodGet, path, nil)
+			req.Header.Set("Accept", "text/html")
+			if upgrade {
+				req.Header.Set("Connection", "Upgrade")
+				req.Header.Set("Upgrade", "websocket")
+				req.Header.Set("Sec-WebSocket-Version", "13")
+				req.Header.Set("Sec-WebSocket-Key", "dGhlIHNhbXBsZSBub25jZQ==")
+			}
+			w := httptest.NewRecorder()
+			router.ServeHTTP(w, req)
 
-		router.ServeHTTP(w, req)
-
-		require.Equal(t, http.StatusUpgradeRequired, w.Code, "path=%s", path)
-		require.NotEqual(t, http.StatusSwitchingProtocols, w.Code, "path=%s", path)
-		require.Contains(t, w.Body.String(), "websocket_not_supported", "path=%s", path)
-		require.Contains(t, w.Body.String(), "HTTP Responses/SSE", "path=%s", path)
+			require.Equal(t, http.StatusNotFound, w.Code, "path=%s upgrade=%t", path, upgrade)
+			require.NotContains(t, w.Header().Get("Content-Type"), "text/html", "path=%s upgrade=%t", path, upgrade)
+		}
 	}
 }
 

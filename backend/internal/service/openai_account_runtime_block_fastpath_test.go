@@ -12,82 +12,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-type kimi429QuotaQuerier struct{ calls chan int64 }
-
-func (q *kimi429QuotaQuerier) QueryUsage(_ context.Context, accountID int64) (*KimiQuotaUsage, error) {
-	q.calls <- accountID
-	return &KimiQuotaUsage{}, nil
-}
-
-func TestKimi429TriggersOfficialQuotaRefresh(t *testing.T) {
-	querier := &kimi429QuotaQuerier{calls: make(chan int64, 1)}
-	svc := &OpenAIGatewayService{kimiQuotaService: querier}
-	account := &Account{ID: 105, Platform: PlatformKimi, Type: AccountTypeOAuth}
-
-	require.False(t, svc.handleOpenAIAccountUpstreamError(context.Background(), account, http.StatusTooManyRequests, http.Header{}, nil))
-	select {
-	case accountID := <-querier.calls:
-		require.EqualValues(t, 105, accountID)
-	case <-time.After(time.Second):
-		t.Fatal("Kimi quota refresh was not triggered")
-	}
-}
-
-func TestKimiQuota403TriggersOfficialQuotaRefresh(t *testing.T) {
-	querier := &kimi429QuotaQuerier{calls: make(chan int64, 1)}
-	svc := &OpenAIGatewayService{kimiQuotaService: querier}
-	account := &Account{ID: 106, Platform: PlatformKimi, Type: AccountTypeOAuth}
-	body := []byte(`{"error":"You've reached your usage limit for this billing cycle. Your quota will be refreshed in the next cycle."}`)
-
-	require.False(t, svc.handleOpenAIAccountUpstreamError(context.Background(), account, http.StatusForbidden, http.Header{}, body))
-	select {
-	case accountID := <-querier.calls:
-		require.EqualValues(t, 106, accountID)
-	case <-time.After(time.Second):
-		t.Fatal("Kimi quota refresh was not triggered")
-	}
-}
-
-func TestOpenAI429FastPath_MarksOAuthAccountCoolingDown(t *testing.T) {
-	svc := &OpenAIGatewayService{}
-	account := &Account{ID: 42, Platform: PlatformOpenAI, Type: AccountTypeOAuth}
-	apiKeyAccount := &Account{ID: 43, Platform: PlatformOpenAI, Type: AccountTypeAPIKey}
-
-	shouldDisable := svc.handleOpenAIAccountUpstreamError(context.Background(), account, http.StatusTooManyRequests, http.Header{}, nil)
-	apiKeyShouldDisable := svc.handleOpenAIAccountUpstreamError(context.Background(), apiKeyAccount, http.StatusTooManyRequests, http.Header{}, nil)
-
-	require.False(t, shouldDisable)
-	require.False(t, apiKeyShouldDisable)
-	require.True(t, svc.isOpenAIAccountRuntimeBlocked(account))
-	require.False(t, svc.isOpenAIAccountRuntimeBlocked(apiKeyAccount))
-}
-
-// TestOpenAI429FastPath_SkipsSparkShadow 外审第8轮 P1:spark 影子被选中后若 /responses 返回 429,
-// 不得按 global x-codex-* 信号写内存运行时熔断(否则 spark 被冷却到 global reset、单影子场景无可用账号)。
-func TestOpenAI429FastPath_SkipsSparkShadow(t *testing.T) {
-	svc := &OpenAIGatewayService{}
-	parentID := int64(800)
-	shadow := &Account{
-		ID:              801,
-		Platform:        PlatformOpenAI,
-		Type:            AccountTypeOAuth,
-		ParentAccountID: &parentID,
-		QuotaDimension:  QuotaDimensionSpark,
-	}
-	normal := &Account{ID: 802, Platform: PlatformOpenAI, Type: AccountTypeOAuth}
-
-	headers := http.Header{}
-	headers.Set("x-codex-primary-used-percent", "100")
-	headers.Set("x-codex-primary-reset-after-seconds", "18000")
-	headers.Set("x-codex-primary-window-minutes", "300")
-
-	svc.markOpenAIOAuth429RateLimited(context.Background(), shadow, headers, nil)
-	svc.markOpenAIOAuth429RateLimited(context.Background(), normal, headers, nil)
-
-	require.False(t, svc.isOpenAIAccountRuntimeBlocked(shadow), "spark shadow must not be runtime-blocked by /responses global 429")
-	require.True(t, svc.isOpenAIAccountRuntimeBlocked(normal), "normal OpenAI OAuth account should still be runtime-blocked")
-}
-
 func TestOpenAIRuntimeBlock_AppliesToOpenAIAPIKeyWhenRateLimitServiceStopsScheduling(t *testing.T) {
 	svc := &OpenAIGatewayService{}
 	account := &Account{ID: 44, Platform: PlatformOpenAI, Type: AccountTypeAPIKey}
@@ -99,7 +23,7 @@ func TestOpenAIRuntimeBlock_AppliesToOpenAIAPIKeyWhenRateLimitServiceStopsSchedu
 
 func TestOpenAIRuntimeBlock_DoesNotApplyToOtherPlatforms(t *testing.T) {
 	svc := &OpenAIGatewayService{}
-	account := &Account{ID: 45, Platform: PlatformGemini, Type: AccountTypeOAuth}
+	account := &Account{ID: 45, Platform: PlatformGemini, Type: AccountTypeAPIKey}
 
 	svc.BlockAccountScheduling(account, time.Time{}, "custom_error_code")
 
@@ -111,7 +35,7 @@ func TestOpenAIRuntimeBlocker_IgnoresNonOpenAIFromRateLimitService(t *testing.T)
 	repo := &rateLimitAccountRepoStub{}
 	rateLimitService := NewRateLimitService(repo, nil, &config.Config{}, nil, nil)
 	rateLimitService.SetAccountRuntimeBlocker(gateway)
-	account := &Account{ID: 45, Platform: PlatformGemini, Type: AccountTypeOAuth}
+	account := &Account{ID: 45, Platform: PlatformGemini, Type: AccountTypeAPIKey}
 
 	shouldDisable := rateLimitService.HandleUpstreamError(context.Background(), account, http.StatusForbidden, http.Header{}, []byte("forbidden"))
 
@@ -143,10 +67,10 @@ func TestOpenAIModelNotFound_DoesNotRuntimeBlockWholeAccount(t *testing.T) {
 
 func TestOpenAIRuntimeBlock_DoesNotShortenExistingBlock(t *testing.T) {
 	svc := &OpenAIGatewayService{}
-	account := &Account{ID: 46, Platform: PlatformOpenAI, Type: AccountTypeOAuth}
+	account := &Account{ID: 46, Platform: PlatformOpenAI, Type: AccountTypeAPIKey}
 	longUntil := time.Now().Add(10 * time.Minute)
 
-	svc.BlockAccountScheduling(account, longUntil, "oauth_401")
+	svc.BlockAccountScheduling(account, longUntil, "apikey_401")
 	svc.BlockAccountScheduling(account, time.Time{}, "upstream_disable")
 
 	value, ok := svc.openaiAccountRuntimeBlockUntil.Load(account.ID)
@@ -158,39 +82,11 @@ func TestOpenAIRuntimeBlock_DoesNotShortenExistingBlock(t *testing.T) {
 
 func TestOpenAIRuntimeBlock_ClearAccountSchedulingBlock(t *testing.T) {
 	svc := &OpenAIGatewayService{}
-	account := &Account{ID: 47, Platform: PlatformOpenAI, Type: AccountTypeOAuth}
+	account := &Account{ID: 47, Platform: PlatformOpenAI, Type: AccountTypeAPIKey}
 
 	svc.BlockAccountScheduling(account, time.Now().Add(time.Minute), "429")
 	require.True(t, svc.isOpenAIAccountRuntimeBlocked(account))
 
 	svc.ClearAccountSchedulingBlock(account.ID)
 	require.False(t, svc.isOpenAIAccountRuntimeBlocked(account))
-}
-
-func TestShouldStopOpenAIOAuth429Failover_OnlyDuringStorm(t *testing.T) {
-	svc := &OpenAIGatewayService{}
-	account := &Account{ID: 42, Platform: PlatformOpenAI, Type: AccountTypeOAuth}
-	apiKeyAccount := &Account{ID: 43, Platform: PlatformOpenAI, Type: AccountTypeAPIKey}
-
-	require.False(t, svc.ShouldStopOpenAIOAuth429Failover(account, http.StatusTooManyRequests, 1))
-
-	for i := 0; i < openAIOAuth429StormThreshold; i++ {
-		svc.recordOpenAIOAuth429()
-	}
-
-	require.True(t, svc.ShouldStopOpenAIOAuth429Failover(account, http.StatusTooManyRequests, 1))
-	require.False(t, svc.ShouldStopOpenAIOAuth429Failover(apiKeyAccount, http.StatusTooManyRequests, 1))
-	require.False(t, svc.ShouldStopOpenAIOAuth429Failover(account, http.StatusInternalServerError, 1))
-	require.False(t, svc.ShouldStopOpenAIOAuth429Failover(account, http.StatusTooManyRequests, 0))
-}
-
-func TestShouldStopOpenAIOAuth429Failover_StopsGrokAfterFirst429Switch(t *testing.T) {
-	svc := &OpenAIGatewayService{}
-	account := &Account{ID: 44, Platform: PlatformGrok, Type: AccountTypeOAuth}
-	apiKeyAccount := &Account{ID: 45, Platform: PlatformGrok, Type: AccountTypeAPIKey}
-
-	require.True(t, svc.ShouldStopOpenAIOAuth429Failover(account, http.StatusTooManyRequests, 1))
-	require.False(t, svc.ShouldStopOpenAIOAuth429Failover(account, http.StatusTooManyRequests, 0))
-	require.False(t, svc.ShouldStopOpenAIOAuth429Failover(apiKeyAccount, http.StatusTooManyRequests, 1))
-	require.False(t, svc.ShouldStopOpenAIOAuth429Failover(account, http.StatusInternalServerError, 1))
 }

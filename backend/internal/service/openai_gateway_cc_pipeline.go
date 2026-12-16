@@ -148,18 +148,10 @@ func (s *OpenAIGatewayService) openAIChatCompletionsTargetURL(account *Account) 
 }
 
 // resolveCCFallbackTarget 解析两条 CC 回退路径共用的账号凭证与上游端点
-// Kimi OAuth 使用 token provider，其余账号使用 API key。
 func (s *OpenAIGatewayService) resolveCCFallbackTarget(ctx context.Context, account *Account) (apiKey string, targetURL string, err error) {
-	if account != nil && account.Platform == PlatformKimi {
-		apiKey, _, err = s.GetAccessToken(ctx, account)
-		if err != nil {
-			return "", "", err
-		}
-	} else {
-		apiKey = account.GetOpenAIApiKey()
-	}
-	if apiKey == "" {
-		return "", "", fmt.Errorf("account %d missing api_key", account.ID)
+	apiKey, _, err = s.GetAccessToken(ctx, account)
+	if err != nil {
+		return "", "", err
 	}
 	targetURL, err = s.openAIChatCompletionsTargetURL(account)
 	if err != nil {
@@ -169,8 +161,8 @@ func (s *OpenAIGatewayService) resolveCCFallbackTarget(ctx context.Context, acco
 }
 
 // sendCCUpstreamRequest 构建并发送 CC 上游请求：分离的上游 context、OpenAI HTTP
-// profile、标准头（含流式 Accept 切换）、客户端 header 白名单透传、自定义 UA 与
-// 账号级 header 覆写，最后经代理发出。传输层失败（DNS/TCP/TLS，无 HTTP 响应）
+// profile、标准头（含流式 Accept 切换）、客户端 header 白名单透传、自定义 UA，
+// 最后经代理发出。传输层失败（DNS/TCP/TLS，无 HTTP 响应）
 // 统一由 handleOpenAIUpstreamTransportError 归一为 failover。
 //
 // userAgent 为空时保留默认 UA；Grok 的默认 UA 兜底由调用方解析后传入。
@@ -231,7 +223,6 @@ func (s *OpenAIGatewayService) sendCCUpstreamRequest(
 	// 是否生效由 targetURL 主机判定，其它主机 no-op。
 	applyOpenCodeUpstreamHeaders(upstreamReq.Header, account, targetURL, openCodeSessionSeedForClientRequest(c, body))
 
-	// 账号级请求头覆写（OpenAI/Anthropic api_key + Grok api_key/oauth）
 	if account.Platform == PlatformGrok {
 		applyGrokCacheHeaders(upstreamReq.Header, grokCacheIdentity)
 		applyGrokRequestIdentityHeaders(upstreamReq.Header, c, grokCacheIdentity, gjson.GetBytes(body, "model").String())
@@ -253,30 +244,6 @@ func (s *OpenAIGatewayService) sendCCUpstreamRequest(
 		return nil, s.handleOpenAIUpstreamTransportError(ctx, c, account, err, false)
 	}
 	return resp, nil
-}
-
-func (s *OpenAIGatewayService) sendCCUpstreamRequestWithKimiRefresh(
-	ctx context.Context,
-	c *gin.Context,
-	account *Account,
-	targetURL string,
-	body []byte,
-	stream bool,
-	bearerToken string,
-	userAgent string,
-	grokCacheIdentity string,
-) (*http.Response, error) {
-	resp, err := s.sendCCUpstreamRequest(ctx, c, account, targetURL, body, stream, bearerToken, userAgent, grokCacheIdentity)
-	if err != nil || account == nil || account.Platform != PlatformKimi || resp == nil || resp.StatusCode != http.StatusUnauthorized || s.kimiTokenProvider == nil {
-		return resp, err
-	}
-	_ = resp.Body.Close()
-	markFirstOutputAttemptFailed(ctx)
-	refreshedToken, refreshErr := s.kimiTokenProvider.ForceRefresh(ctx, account)
-	if refreshErr != nil {
-		return nil, fmt.Errorf("refresh Kimi token after 401: %w", refreshErr)
-	}
-	return s.sendCCUpstreamRequest(ctx, c, account, targetURL, body, stream, refreshedToken, userAgent, grokCacheIdentity)
 }
 
 // ccStreamScanState 是 scanCCStream 返回的读取状态快照。

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -580,6 +581,7 @@ func (s *SettingService) GetBetaPolicySettings(ctx context.Context) (*BetaPolicy
 		return DefaultBetaPolicySettings(), nil
 	}
 
+	settings.Rules = slices.DeleteFunc(settings.Rules, func(r BetaPolicyRule) bool { return r.Scope == "oauth" })
 	return &settings, nil
 }
 
@@ -593,7 +595,7 @@ func (s *SettingService) SetBetaPolicySettings(ctx context.Context, settings *Be
 		BetaPolicyActionPass: true, BetaPolicyActionFilter: true, BetaPolicyActionBlock: true,
 	}
 	validScopes := map[string]bool{
-		BetaPolicyScopeAll: true, BetaPolicyScopeOAuth: true, BetaPolicyScopeAPIKey: true, BetaPolicyScopeBedrock: true,
+		BetaPolicyScopeAll: true, BetaPolicyScopeAPIKey: true, BetaPolicyScopeBedrock: true,
 	}
 
 	for i, rule := range settings.Rules {
@@ -652,6 +654,7 @@ func (s *SettingService) GetOpenAIFastPolicySettings(ctx context.Context) (*Open
 		return DefaultOpenAIFastPolicySettings(), nil
 	}
 
+	settings.Rules = slices.DeleteFunc(settings.Rules, func(r OpenAIFastPolicyRule) bool { return r.Scope == "oauth" })
 	return &settings, nil
 }
 
@@ -666,7 +669,7 @@ func (s *SettingService) SetOpenAIFastPolicySettings(ctx context.Context, settin
 		OpenAIFastPolicyActionForcePriority: true,
 	}
 	validScopes := map[string]bool{
-		BetaPolicyScopeAll: true, BetaPolicyScopeOAuth: true, BetaPolicyScopeAPIKey: true, BetaPolicyScopeBedrock: true,
+		BetaPolicyScopeAll: true, BetaPolicyScopeAPIKey: true, BetaPolicyScopeBedrock: true,
 	}
 	validTiers := map[string]bool{
 		OpenAIFastTierAny: true, OpenAIFastTierPriority: true, OpenAIFastTierFlex: true,

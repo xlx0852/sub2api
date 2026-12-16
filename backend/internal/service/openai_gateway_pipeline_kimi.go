@@ -123,7 +123,7 @@ func (s *OpenAIGatewayService) forwardResponsesChatFallbackTransport(ex *pipelin
 	if err != nil {
 		return err
 	}
-	resp, err := s.sendCCUpstreamRequestWithKimiRefresh(ctx, st.c, account, targetURL, st.chatBody, st.clientStream, apiKey, account.GetOpenAIUserAgent(), "")
+	resp, err := s.sendCCUpstreamRequest(ctx, st.c, account, targetURL, st.chatBody, st.clientStream, apiKey, account.GetOpenAIUserAgent(), "")
 	if err != nil {
 		return err
 	}

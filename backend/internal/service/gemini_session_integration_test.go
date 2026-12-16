@@ -2,7 +2,6 @@ package service
 
 import (
 	"testing"
-
 )
 
 // TestGeminiSessionContinuousConversation 测试连续会话的摘要链匹配

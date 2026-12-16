@@ -56,7 +56,6 @@ func TestOpenAIGatewayService_SelectAccountWithScheduler_CompactAllowsSupportedA
 		"",
 		"gpt-5.4",
 		nil,
-		OpenAIUpstreamTransportAny,
 		true,
 	)
 	require.NoError(t, err)
@@ -111,7 +110,6 @@ func TestOpenAIGatewayService_SelectAccountWithScheduler_CompactRejectsExplicitl
 		"",
 		"gpt-5.4",
 		nil,
-		OpenAIUpstreamTransportAny,
 		true,
 	)
 	require.Error(t, err)
@@ -165,7 +163,6 @@ func TestOpenAIGatewayService_SelectAccountWithScheduler_CompactFallsBackToUnkno
 		"",
 		"gpt-5.4",
 		nil,
-		OpenAIUpstreamTransportAny,
 		true,
 	)
 	require.NoError(t, err)

@@ -293,6 +293,27 @@ func TestRetiredBedrockPolicyScopeRoundTripsButNeverMatches(t *testing.T) {
 	loaded, err := svc.GetBetaPolicySettings(context.Background())
 	require.NoError(t, err)
 	require.Equal(t, BetaPolicyScopeBedrock, loaded.Rules[0].Scope)
-	require.False(t, betaPolicyScopeMatches(BetaPolicyScopeBedrock, false))
-	require.False(t, betaPolicyScopeMatches(BetaPolicyScopeBedrock, true))
+	require.False(t, betaPolicyScopeMatches(BetaPolicyScopeBedrock))
+}
+
+func TestRetiredOAuthPolicyScopeDoesNotApplyToAPIKeys(t *testing.T) {
+	ctx := context.Background()
+	repo := &betaPolicySettingRepoStub{values: map[string]string{
+		SettingKeyBetaPolicySettings:       `{"rules":[{"scope":"oauth","beta_token":"old","action":"block"},{"scope":"apikey","beta_token":"new","action":"filter"}]}`,
+		SettingKeyOpenAIFastPolicySettings: `{"rules":[{"scope":"oauth","service_tier":"priority","action":"block"},{"scope":"all","service_tier":"flex","action":"pass"}]}`,
+	}}
+	svc := NewSettingService(repo, &config.Config{})
+	beta, err := svc.GetBetaPolicySettings(ctx)
+	require.NoError(t, err)
+	require.Len(t, beta.Rules, 1)
+	require.Equal(t, BetaPolicyScopeAPIKey, beta.Rules[0].Scope)
+	fast, err := svc.GetOpenAIFastPolicySettings(ctx)
+	require.NoError(t, err)
+	require.Len(t, fast.Rules, 1)
+	require.Equal(t, BetaPolicyScopeAll, fast.Rules[0].Scope)
+	require.False(t, betaPolicyScopeMatches("oauth"))
+	beta.Rules[0].Scope = "oauth"
+	fast.Rules[0].Scope = "oauth"
+	require.ErrorContains(t, svc.SetBetaPolicySettings(ctx, beta), "invalid scope")
+	require.ErrorContains(t, svc.SetOpenAIFastPolicySettings(ctx, fast), "invalid scope")
 }

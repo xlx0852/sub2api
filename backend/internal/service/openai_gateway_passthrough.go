@@ -122,30 +122,6 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthrough(
 		body = downgradedBody
 	}
 
-	if account != nil && account.Type == AccountTypeOAuth {
-		if rejectReason := detectOpenAIPassthroughInstructionsRejectReason(reqModel, body); rejectReason != "" {
-			rejectMsg := "OpenAI codex passthrough requires a non-empty instructions field"
-			MarkOpsClientBusinessLimited(c, OpsClientBusinessLimitedReasonLocalPolicyDenied)
-			logOpenAIPassthroughInstructionsRejected(ctx, c, account, reqModel, rejectReason, body)
-			c.JSON(http.StatusForbidden, gin.H{
-				"error": gin.H{
-					"type":    "forbidden_error",
-					"message": rejectMsg,
-				},
-			})
-			return nil, fmt.Errorf("openai passthrough rejected before upstream: %s", rejectReason)
-		}
-
-		normalizedBody, normalized, err := normalizeOpenAIPassthroughOAuthBody(body, isOpenAIResponsesCompactPath(c))
-		if err != nil {
-			return nil, err
-		}
-		if normalized {
-			body = normalizedBody
-		}
-		reqStream = gjson.GetBytes(body, "stream").Bool()
-	}
-
 	sanitizedBody, sanitized, err := sanitizeEmptyBase64InputImagesInOpenAIBody(body)
 	if err != nil {
 		return nil, err
@@ -155,8 +131,7 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthrough(
 	}
 
 	// Apply OpenAI fast policy to the passthrough body (filter/block by service_tier).
-	// 统一使用 upstream 视角的 model：透传路径下 body 已经过 compact 映射 +
-	// OAuth normalize，body 中的 model 字段即上游真正会看到的 slug。
+	// 以应用完 compact 映射的上游 model 匹配策略。
 	// 这样可以与 chat-completions / messages / native /responses 入口的
 	// upstreamModel 保持一致，避免 whitelist 命中差异。当 body 中没有
 	// model 字段时退回 reqModel。
@@ -245,7 +220,6 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthrough(
 		c.Set("openai_passthrough", true)
 	}
 
-	agentTaskRecoveryTried := false
 	var resp *http.Response
 	for {
 		upstreamCtx, releaseUpstreamCtx := detachUpstreamContext(ctx)
@@ -284,15 +258,6 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthrough(
 		probeBody := s.readUpstreamErrorBody(resp)
 		_ = resp.Body.Close()
 		resp.Body = io.NopCloser(bytes.NewReader(probeBody))
-		if !agentTaskRecoveryTried && s.isAgentIdentityAccount(ctx, account) && isAgentIdentityTaskInvalidHTTPResponse(resp.StatusCode, probeBody) {
-			markFirstOutputAttemptFailed(ctx)
-			agentTaskRecoveryTried = true
-			expectedTaskID := account.GetCredential("task_id")
-			if recoveryErr := s.recoverAgentIdentityTask(ctx, account, expectedTaskID); recoveryErr != nil {
-				return nil, fmt.Errorf("agent identity task recovery failed: %w", recoveryErr)
-			}
-			continue
-		}
 
 		// 透传模式默认保持原样代理；容量错误、API-key 瞬时 5xx、账号级 body limit、
 		// Cloudflare HTML 504/524 应先触发多账号 failover，且此时尚未写入下游响应。
@@ -339,12 +304,7 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthrough(
 	}
 	s.bindHTTPResponseAccount(ctx, c, account, responseID)
 
-	// 排除 spark 影子:其 codex_* 仅由 QueryUsage(/wham/usage bengalfox)更新(外审第7轮 P1)。
-	if !account.IsShadow() {
-		if snapshot := ParseCodexRateLimitHeaders(resp.Header); snapshot != nil {
-			s.updateCodexUsageSnapshot(ctx, account.ID, snapshot)
-		}
-	}
+	s.UpdateCodexUsageSnapshotFromHeaders(ctx, account.ID, resp.Header)
 	s.dumpOpenAICapacityABHTTP(c, account, resp, "http_passthrough", firstNonEmpty(originalReqModel, reqModel), "", nil, true)
 
 	if usage == nil {
@@ -361,7 +321,6 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthrough(
 		ServiceTier:     billedServiceTier(serviceTier, upstreamServiceTier),
 		ReasoningEffort: reasoningEffort,
 		Stream:          reqStream,
-		OpenAIWSMode:    false,
 		Duration:        time.Since(startTime),
 		FirstTokenMs:    firstTokenMs,
 	}
@@ -412,13 +371,15 @@ func (s *OpenAIGatewayService) buildUpstreamRequestOpenAIPassthrough(
 	body []byte,
 	token string,
 ) (*http.Request, error) {
-	if account.Type == AccountTypeOAuth && !isOpenAIResponsesCompactPath(c) && !isOpenAIAlphaSearchRequest(c) {
+	// 上游严格 schema 编译器不接受工具参数中的 uniqueItems；透传路径同样
+	// 在出站前清洗，避免 input[].tools[].parameters 里的该关键字触发 400。
+	if sanitizedBody, changed, err := sanitizeOpenAIResponsesToolSchemas(body); err != nil {
+		return nil, fmt.Errorf("sanitize tool schemas: %w", err)
+	} else if changed {
+		body = sanitizedBody
 	}
 	targetURL := openaiPlatformAPIURL
-	switch account.Type {
-	case AccountTypeOAuth:
-		targetURL = chatgptCodexURL
-	case AccountTypeAPIKey:
+	if account.Type == AccountTypeAPIKey {
 		baseURL := account.GetOpenAIBaseURL()
 		if baseURL != "" {
 			var validatedURL string
@@ -473,71 +434,9 @@ func (s *OpenAIGatewayService) buildUpstreamRequestOpenAIPassthrough(
 	req.Header.Del("authorization")
 	req.Header.Del("x-api-key")
 	req.Header.Del("x-goog-api-key")
-	authHeaders, err := s.buildOpenAIAuthenticationHeaders(ctx, account, token)
-	if err != nil {
-		return nil, fmt.Errorf("build openai authentication headers: %w", err)
-	}
-	for key, values := range authHeaders {
-		for _, value := range values {
-			req.Header.Add(key, value)
-		}
-	}
+	req.Header.Set("Authorization", "Bearer "+token)
 
-	// OAuth 透传到 ChatGPT internal API 时补齐必要头。
-	if account.Type == AccountTypeOAuth {
-		promptCacheKey := strings.TrimSpace(gjson.GetBytes(body, "prompt_cache_key").String())
-		req.Host = "chatgpt.com"
-		if err := resolveAndSetOpenAIChatGPTAccountHeaders(ctx, s.accountRepo, req.Header, account); err != nil {
-			return nil, fmt.Errorf("resolve chatgpt account headers: %w", err)
-		}
-		apiKeyID := getAPIKeyIDFromContext(c)
-		// 先保存客户端原始值，再做 compact 补充，避免后续统一隔离时读到已处理的值。
-		// 兼容旧 session_id/conversation_id 与官方 0.144 session-id/thread-id。
-		clientSessionID := firstNonEmptyHeader(req.Header, "session_id", "session-id")
-		clientConversationID := firstNonEmptyHeader(req.Header, "conversation_id", "thread-id", "thread_id")
-		req.Header.Del("session_id")
-		req.Header.Del("session-id")
-		req.Header.Del("conversation_id")
-		req.Header.Del("thread-id")
-		req.Header.Del("thread_id")
-		// 同上：真实客户端不发 version 头，网关也不补。
-		if isOpenAIResponsesCompactPath(c) {
-			req.Header.Set("accept", "application/json")
-			if clientSessionID == "" {
-				clientSessionID = resolveOpenAICompactSessionID(c)
-			}
-		} else if req.Header.Get("accept") == "" {
-			req.Header.Set("accept", "text/event-stream")
-		}
-		// Codex 官方 HTTP 路径不再强制 OpenAI-Beta=responses=experimental。
-		// 透传模式：客户端带了就放行，没带不补（WS 仍走 responses_websockets=2026-02-06）。
-		if req.Header.Get("originator") == "" {
-			req.Header.Set("originator", "codex_cli_rs")
-		}
-		// 用隔离后的 session 标识符覆盖客户端透传值，防止跨用户会话碰撞。
-		if clientSessionID == "" {
-			clientSessionID = promptCacheKey
-		}
-		if clientConversationID == "" {
-			clientConversationID = promptCacheKey
-		}
-		if clientSessionID != "" {
-			isolatedSession := isolateOpenAISessionID(apiKeyID, clientSessionID)
-			setOpenAIIsolatedSessionHeaders(req.Header, isolatedSession, false)
-			alignCodexTurnMetadataWithIsolatedSession(req.Header, isolatedSession, "",
-				func(raw string) string { return isolateOpenAISessionID(apiKeyID, raw) })
-		}
-		if clientConversationID != "" {
-			// conversation/thread 与 session 可能不同；隔离后写官方 thread-id。
-			isolatedConversation := isolateOpenAISessionID(apiKeyID, clientConversationID)
-			req.Header.Set("thread-id", isolatedConversation)
-			if req.Header.Get("x-client-request-id") == "" {
-				req.Header.Set("x-client-request-id", isolatedConversation)
-			}
-			alignCodexTurnMetadataWithIsolatedSession(req.Header, "", isolatedConversation,
-				func(raw string) string { return isolateOpenAISessionID(apiKeyID, raw) })
-		}
-	} else if isOpenAIResponsesCompactPath(c) {
+	if isOpenAIResponsesCompactPath(c) {
 		// 透传白名单会放行客户端的 Accept: text/event-stream；compact 上游是
 		// unary JSON 协议，API-key 账号同样强制 Accept，避免上游按 SSE 返回
 		// （#3777 期望行为 4）。
@@ -550,32 +449,16 @@ func (s *OpenAIGatewayService) buildUpstreamRequestOpenAIPassthrough(
 		req.Header.Set("user-agent", customUA)
 	}
 
-	// 请求体压缩：与 forward 路径一致（官方客户端走 Codex 后端一律 zstd 压缩 /responses 体）。
-	if account.Type == AccountTypeOAuth && !isOpenAIResponsesCompactPath(c) && !isOpenAIAlphaSearchRequest(c) {
-		if compressed, enc := compressOpenAIUpstreamBodyZstd(body); enc != "" {
-			req.Body = io.NopCloser(bytes.NewReader(compressed))
-			req.ContentLength = int64(len(compressed))
-			req.GetBody = func() (io.ReadCloser, error) {
-				return io.NopCloser(bytes.NewReader(compressed)), nil
-			}
-			req.Header.Set(openAIRequestCompressionHeader, enc)
-		}
-	}
 	// APIKey 账号大请求体 gzip（白名单 + 阈值）。
-	if account.Type != AccountTypeOAuth {
-		maybeCompressOpenAIUpstreamBody(req, body, account, s.cfg)
-	}
+	maybeCompressOpenAIUpstreamBody(req, body, account, s.cfg)
 
-	// OpenCode 官方主机同样可能由 api-key 账号承载（base_url=https://opencode.ai/inference/go），
-	// 因此不能只在 OAuth 分支里写会话头与 UA；是否生效由 openCodeRequiresSessionHeader
-	// 按目标主机判定，其它主机 no-op。
+	// OpenCode 官方主机由 api-key 账号承载（base_url=https://opencode.ai/inference/go）；
+	// 是否生效由 openCodeRequiresSessionHeader 按目标主机判定，其它主机 no-op。
 	applyOpenCodeUpstreamHeaders(req.Header, account, targetURL, openCodeSessionSeedForClientRequest(c, body))
 
 	if req.Header.Get("content-type") == "" {
 		req.Header.Set("content-type", "application/json")
 	}
-
-	// 账号级请求头覆写（仅 openai api_key 账号启用时生效；OAuth 路径 no-op）
 
 	return req, nil
 }
@@ -595,7 +478,7 @@ func shouldFailoverOpenAIPassthroughResponse(account *Account, statusCode int, r
 		// Capacity/rate-limit classes: switch accounts to keep SLA.
 		return true
 	}
-	// API-key 上游的瞬时 5xx 也允许换号；OAuth 透传保持更保守，仅容量类 + HTML gateway。
+	// API-key 上游的瞬时 5xx 也允许换号。
 	if account == nil || account.Type != AccountTypeAPIKey {
 		return false
 	}
@@ -636,7 +519,6 @@ func (s *OpenAIGatewayService) handleFailoverErrorResponsePassthrough(
 	if len(body) == 0 {
 		body = s.readUpstreamErrorBody(resp)
 	}
-	body = s.redactAgentIdentitySensitiveBody(ctx, account, body)
 
 	upstreamMsg := strings.TrimSpace(extractUpstreamErrorMessage(body))
 	upstreamMsg = sanitizeUpstreamErrorMessage(upstreamMsg)
@@ -687,7 +569,6 @@ func (s *OpenAIGatewayService) handleErrorResponsePassthrough(
 	if len(body) == 0 {
 		body = s.readUpstreamErrorBody(resp)
 	}
-	body = s.redactAgentIdentitySensitiveBody(ctx, account, body)
 
 	// cyber_policy：透传账号本就把原始 body 回给客户端（下方 c.Data），此处仅打标记，
 	// 供 handler 事后写风控/邮件。cyber 是上游网络安全策略拦截，不冷却账号，

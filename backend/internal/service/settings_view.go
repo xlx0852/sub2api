@@ -124,7 +124,7 @@ type SystemSettings struct {
 	DefaultPlatformQuotas map[string]*DefaultPlatformQuotaSetting `json:"default_platform_quotas"`
 
 	// 模型级全局并发预算（key = canonical model，值 = 并发上限；0/缺失 = 不限制）。
-	// 预算满时该模型请求会被降级让路（HTTP 429 / WS 1013），不再抢占其它模型的账号并发。
+	// 预算满时该模型请求会被降级让路（HTTP 429），不再抢占其它模型的账号并发。
 	ModelConcurrencyLimits map[string]int `json:"model_concurrency_limits"`
 
 	// 允许终端用户在用量页查看自己的失败请求
@@ -235,7 +235,6 @@ const (
 	BetaPolicyActionBlock  = "block"  // 拦截，直接返回错误
 
 	BetaPolicyScopeAll     = "all"     // 所有账号类型
-	BetaPolicyScopeOAuth   = "oauth"   // 仅 OAuth 账号
 	BetaPolicyScopeAPIKey  = "apikey"  // 仅 API Key 账号
 	BetaPolicyScopeBedrock = "bedrock" // 仅 AWS Bedrock 账号
 )
@@ -244,7 +243,7 @@ const (
 type BetaPolicyRule struct {
 	BetaToken            string   `json:"beta_token"`                       // beta token 值
 	Action               string   `json:"action"`                           // "pass" | "filter" | "block"
-	Scope                string   `json:"scope"`                            // "all" | "oauth" | "apikey" | "bedrock"
+	Scope                string   `json:"scope"`                            // "all" | "apikey" | "bedrock"
 	ErrorMessage         string   `json:"error_message,omitempty"`          // 自定义错误消息 (action=block 时生效)
 	ModelWhitelist       []string `json:"model_whitelist,omitempty"`        // 模型匹配模式列表（为空=对所有模型生效）
 	FallbackAction       string   `json:"fallback_action,omitempty"`        // 未匹配白名单的模型的处理方式
@@ -351,7 +350,7 @@ const (
 type OpenAIFastPolicyRule struct {
 	ServiceTier          string   `json:"service_tier"`                     // "priority" | "flex" | "auto" | "default" | "scale" | "all"
 	Action               string   `json:"action"`                           // "pass" | "filter" | "block" | "force_priority"
-	Scope                string   `json:"scope"`                            // "all" | "oauth" | "apikey" | "bedrock"
+	Scope                string   `json:"scope"`                            // "all" | "apikey" | "bedrock"
 	ErrorMessage         string   `json:"error_message,omitempty"`          // 自定义错误消息 (action=block 时生效)
 	ModelWhitelist       []string `json:"model_whitelist,omitempty"`        // 模型匹配模式列表（为空=对所有模型生效）
 	FallbackAction       string   `json:"fallback_action,omitempty"`        // 未匹配白名单的模型的处理方式

@@ -33,7 +33,6 @@
           "supports_parallel_tool_calls": true,
           "supports_image_detail_original": true,
           "truncation_limit": 10000,
-          "prefer_websockets": true,
           "minimal_client_version": "0.153.0",
           "supported_in_api": true,
           "media": {

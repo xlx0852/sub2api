@@ -82,7 +82,7 @@ func (s *OpenAIGatewayService) bindOpenAICompatAnthropicDigestPromptCacheKey(acc
 	}
 	binding := openAICompatAnthropicDigestBinding{
 		PromptCacheKey: strings.TrimSpace(promptCacheKey),
-		ExpiresAt:      time.Now().Add(s.openAIWSResponseStickyTTL()),
+		ExpiresAt:      time.Now().Add(s.openAIResponseStickyTTL()),
 	}
 	s.openaiCompatAnthropicDigestSessions.Store(ns+digestChain, binding)
 	if oldDigestChain != "" && oldDigestChain != digestChain {

@@ -29,7 +29,6 @@ type RateLimitService struct {
 	timeoutCounterCache   TimeoutCounterCache
 	openAI403CounterCache OpenAI403CounterCache
 	settingService        *SettingService
-	tokenCacheInvalidator TokenCacheInvalidator
 	runtimeBlocker        AccountRuntimeBlocker
 	quotaWindowLedger     *QuotaWindowLedger
 	usageCacheMu          sync.RWMutex
@@ -121,11 +120,6 @@ func (s *RateLimitService) SetSettingService(settingService *SettingService) {
 	s.settingService = settingService
 }
 
-// SetTokenCacheInvalidator 设置 token 缓存清理器（可选依赖）
-func (s *RateLimitService) SetTokenCacheInvalidator(invalidator TokenCacheInvalidator) {
-	s.tokenCacheInvalidator = invalidator
-}
-
 func (s *RateLimitService) SetAccountRuntimeBlocker(blocker AccountRuntimeBlocker) {
 	s.runtimeBlocker = blocker
 }
@@ -187,7 +181,7 @@ func (s *RateLimitService) CheckErrorPolicy(ctx context.Context, account *Accoun
 // HandleUpstreamError 处理上游错误响应，标记账号状态
 // 返回是否应该停止该账号的调度
 func (s *RateLimitService) HandleUpstreamError(ctx context.Context, account *Account, statusCode int, headers http.Header, responseBody []byte, requestedModel ...string) (shouldDisable bool) {
-	if account == nil {
+	if account == nil || rejectRetiredSupplyAccount(account) != nil {
 		return false
 	}
 	if account.IsOpenAICompatible() {
@@ -271,56 +265,20 @@ func (s *RateLimitService) HandleUpstreamError(ctx context.Context, account *Acc
 		}
 		// 其他 400 错误（如参数问题）不处理，不禁用账号
 	case 401:
-		// 外审第9轮:Spark 影子无独立凭据,401 是母账号 token 问题——失效缓存 / refresh_token 判断 /
-		// 永久禁用 / 临时不可调度都必须落到凭据 owner(母账号),否则影子(无 refresh_token)必中
-		// "refresh_token missing"永久禁用分支、母账号 token cache 也不会被清,把母账号可恢复的 token
-		// 问题变成影子永久死亡。母账号被标记 temp-unschedulable 后由 parentHealthyForShadow 级联排除影子。
-		// 非影子时 resolveCredentialAccount 返回自身;母账号缺失/损坏(orphan 影子,罕见)时回退到原 account。
-		authAccount := account
-		if resolved, rerr := resolveCredentialAccount(ctx, s.accountRepo, account); rerr == nil && resolved != nil {
-			authAccount = resolved
-		}
-		if authAccount.IsIgnoreUpstream401Enabled() {
+		if account.IsIgnoreUpstream401Enabled() {
 			slog.Info("ignore_upstream_401",
-				"account_id", authAccount.ID,
+				"account_id", account.ID,
 				"status_code", 401,
 			)
-			if s.tokenCacheInvalidator != nil {
-				if err := s.tokenCacheInvalidator.InvalidateToken(ctx, authAccount); err != nil {
-					slog.Warn("oauth_401_invalidate_cache_failed", "account_id", authAccount.ID, "error", err)
-				}
-			}
 			// 本次请求仍失败转移；账号保持可调度。
-			shouldDisable = true
-			break
-		}
-		// OpenAI: token_invalidated / token_revoked 表示 token 被永久作废（非过期），直接标记 error
-		openai401Code := extractUpstreamErrorCode(responseBody)
-		if authAccount.Platform == PlatformOpenAI && (openai401Code == "token_invalidated" || openai401Code == "token_revoked") {
-			msg := "Token revoked (401): account authentication permanently revoked"
-			if upstreamMsg != "" {
-				msg = "Token revoked (401): " + upstreamMsg
-			}
-			s.handleAuthError(ctx, authAccount, msg)
-			shouldDisable = true
-			break
-		}
-		// OpenAI: {"detail":"Unauthorized"} 表示 token 完全无效（非标准 OpenAI 错误格式），直接标记 error
-		if authAccount.Platform == PlatformOpenAI && gjson.GetBytes(responseBody, "detail").String() == "Unauthorized" {
-			msg := "Unauthorized (401): account authentication failed permanently"
-			if upstreamMsg != "" {
-				msg = "Unauthorized (401): " + upstreamMsg
-			}
-			s.handleAuthError(ctx, authAccount, msg)
 			shouldDisable = true
 			break
 		}
 		// Mirasim relay 账号：凭据链（refresh token → access token → device ticket）由
 		// 网关侧自愈，401 通常只是 ticket 被拒或 access token 过期失效，重试一次就能
-		// 恢复。走临时不可调度（保留 status=active），绝不能落到下面的非 OAuth 分支
-		// 被 handleAuthError 永久禁用。
-		if isMirasimRelayAccount(authAccount) {
-			invalidateMirasimRelayClientTokens(authAccount.ID, s.mirasimRegistry)
+		// 恢复。走临时不可调度（保留 status=active），避免被永久禁用。
+		if isMirasimRelayAccount(account) {
+			invalidateMirasimRelayClientTokens(account.ID, s.mirasimRegistry)
 			msg := "Authentication failed (401): mirasim relay credentials rejected"
 			if upstreamMsg != "" {
 				msg = "Mirasim relay 401: " + upstreamMsg
@@ -330,78 +288,20 @@ func (s *RateLimitService) HandleUpstreamError(ctx context.Context, account *Acc
 				cooldownMinutes = 10
 			}
 			until := time.Now().Add(time.Duration(cooldownMinutes) * time.Minute)
-			s.notifyAccountSchedulingBlocked(authAccount, until, "mirasim_401")
-			if err := s.accountRepo.SetTempUnschedulable(ctx, authAccount.ID, until, msg); err != nil {
-				slog.Warn("mirasim_401_set_temp_unschedulable_failed", "account_id", authAccount.ID, "error", err)
+			s.notifyAccountSchedulingBlocked(account, until, "mirasim_401")
+			if err := s.accountRepo.SetTempUnschedulable(ctx, account.ID, until, msg); err != nil {
+				slog.Warn("mirasim_401_set_temp_unschedulable_failed", "account_id", account.ID, "error", err)
 			}
 			shouldDisable = true
 			break
 		}
-		// OAuth 账号在 401 错误时临时不可调度（给 token 刷新窗口）；非 OAuth 账号保持原有 SetError 行为。
-		if authAccount.Type == AccountTypeOAuth {
-			// 1. 失效缓存
-			if s.tokenCacheInvalidator != nil {
-				if err := s.tokenCacheInvalidator.InvalidateToken(ctx, authAccount); err != nil {
-					slog.Warn("oauth_401_invalidate_cache_failed", "account_id", authAccount.ID, "error", err)
-				}
-			}
-			// 缺少 refresh_token 的 OAuth 账号无法在冷却期内自愈（后台刷新服务也会跳过），
-			// 直接走 SetError 永久禁用，避免冷却结束后再被选中产生一发无意义的 502。
-			if strings.TrimSpace(authAccount.GetCredential("refresh_token")) == "" {
-				msg := "Authentication failed (401): refresh_token missing, cannot recover"
-				if upstreamMsg != "" {
-					msg = "OAuth 401 (no refresh_token): " + upstreamMsg
-				}
-				s.handleAuthError(ctx, authAccount, msg)
-				shouldDisable = true
-				break
-			}
-			// 2. 临时不可调度，替代 SetError（保持 status=active 让刷新服务能拾取）
-			// 注意：此处不再写回 account.Credentials/expires_at。
-			// 原实现使用请求开始时的 account 快照整列覆盖 credentials JSONB（见
-			// persistAccountCredentials → accountRepository.UpdateCredentials → SetCredentials），
-			// 在另一个 worker 刚刷新完 refresh_token 的窄窗口内会把新 refresh_token 回滚为旧值，
-			// 导致下一周期用旧 refresh_token 调上游拿到 invalid_grant 后，
-			// tryRecoverFromRefreshRace 重读 DB 发现 currentRT == usedRT 也救不回来，账号被错误 disable。
-			// 这里仅依赖 InvalidateToken + SetTempUnschedulable 让账号在冷却期内不被调度，
-			// 冷却结束后由 token_provider 的 NeedsRefresh / token_refresh_service 走带分布式锁的正路刷新。
-			msg := "Authentication failed (401): invalid or expired credentials"
-			if upstreamMsg != "" {
-				msg = "OAuth 401: " + upstreamMsg
-			}
-			if false {
-				extraUpdates := map[string]any{}
-				if err := s.accountRepo.UpdateExtra(ctx, authAccount.ID, extraUpdates); err != nil {
-					slog.Warn("antigravity_401_force_refresh_mark_failed", "account_id", authAccount.ID, "error", err)
-				} else {
-					if authAccount.Extra == nil {
-						authAccount.Extra = make(map[string]any, len(extraUpdates))
-					}
-					for k, v := range extraUpdates {
-						authAccount.Extra[k] = v
-					}
-					slog.Info("antigravity_401_force_refresh_marked", "account_id", authAccount.ID)
-				}
-			}
-			cooldownMinutes := s.cfg.RateLimit.OAuth401CooldownMinutes
-			if cooldownMinutes <= 0 {
-				cooldownMinutes = 10
-			}
-			until := time.Now().Add(time.Duration(cooldownMinutes) * time.Minute)
-			s.notifyAccountSchedulingBlocked(authAccount, until, "oauth_401")
-			if err := s.accountRepo.SetTempUnschedulable(ctx, authAccount.ID, until, msg); err != nil {
-				slog.Warn("oauth_401_set_temp_unschedulable_failed", "account_id", authAccount.ID, "error", err)
-			}
-			shouldDisable = true
-		} else {
-			// 非 OAuth：保持 SetError 行为
-			msg := "Authentication failed (401): invalid or expired credentials"
-			if upstreamMsg != "" {
-				msg = "Authentication failed (401): " + upstreamMsg
-			}
-			s.handleAuthError(ctx, authAccount, msg)
-			shouldDisable = true
+		// 静态凭据认证失败，直接标记账号 error。
+		msg := "Authentication failed (401): invalid or expired credentials"
+		if upstreamMsg != "" {
+			msg = "Authentication failed (401): " + upstreamMsg
 		}
+		s.handleAuthError(ctx, account, msg)
+		shouldDisable = true
 	case 402:
 		// OpenAI: deactivated_workspace 表示工作区已停用，直接标记 error
 		if account.Platform == PlatformOpenAI && gjson.GetBytes(responseBody, "detail.code").String() == "deactivated_workspace" {
@@ -458,6 +358,9 @@ func (s *RateLimitService) HandleUpstreamError(ctx context.Context, account *Acc
 // PreCheckUsage proactively checks local quota before dispatching a request.
 // Returns false when the account should be skipped.
 func (s *RateLimitService) PreCheckUsage(ctx context.Context, account *Account, requestedModel string) (bool, error) {
+	if rejectRetiredSupplyAccount(account) != nil {
+		return false, nil
+	}
 	if account == nil || account.Platform != PlatformGemini {
 		return true, nil
 	}
@@ -576,7 +479,7 @@ func (s *RateLimitService) PreCheckUsageBatch(ctx context.Context, accounts []*A
 		if account == nil {
 			continue
 		}
-		result[account.ID] = true
+		result[account.ID] = rejectRetiredSupplyAccount(account) == nil
 	}
 
 	if len(accounts) == 0 || requestedModel == "" {
@@ -597,7 +500,7 @@ func (s *RateLimitService) PreCheckUsageBatch(ctx context.Context, accounts []*A
 	}
 	quotaAccounts := make([]quotaAccount, 0, len(accounts))
 	for _, account := range accounts {
-		if account == nil || account.Platform != PlatformGemini {
+		if account == nil || !result[account.ID] || account.Platform != PlatformGemini {
 			continue
 		}
 		quota, ok := s.geminiQuotaService.QuotaForAccount(ctx, account)
@@ -894,10 +797,6 @@ func (s *RateLimitService) handle403(ctx context.Context, account *Account, upst
 		s.handleAuthError(ctx, account, buildGrokSpendingLimitErrorMessage(responseBody, upstreamMsg))
 		return true
 	}
-	if account.Platform == PlatformKimi && isKimiQuotaLimitError(responseBody, upstreamMsg) {
-		s.handleKimiQuotaLimit(ctx, account)
-		return true
-	}
 	// 非 Antigravity 平台：保持原有行为
 	msg := buildForbiddenErrorMessage(
 		"Access forbidden (403):",
@@ -909,52 +808,6 @@ func (s *RateLimitService) handle403(ctx context.Context, account *Account, upst
 	return true
 }
 
-func isKimiQuotaLimitError(responseBody []byte, upstreamMsg string) bool {
-	text := strings.ToLower(strings.TrimSpace(upstreamMsg + " " + string(responseBody)))
-	return strings.Contains(text, "reached your usage limit") ||
-		strings.Contains(text, "usage limit for this billing cycle") ||
-		(strings.Contains(text, "quota will be refreshed") && strings.Contains(text, "next cycle"))
-}
-
-func kimiQuotaLimitResetAt(account *Account, now time.Time) time.Time {
-	if account == nil {
-		return time.Time{}
-	}
-	var resetAt time.Time
-	for _, window := range []string{"5h", "7d"} {
-		if account.GetExtraFloat64("kimi_quota_"+window+"_utilization") < 100 {
-			continue
-		}
-		candidate := account.GetExtraTime("kimi_quota_" + window + "_reset_at")
-		if candidate.After(now) && candidate.After(resetAt) {
-			resetAt = candidate
-		}
-	}
-	return resetAt
-}
-
-func (s *RateLimitService) handleKimiQuotaLimit(ctx context.Context, account *Account) {
-	now := time.Now()
-	resetAt := kimiQuotaLimitResetAt(account, now)
-	if resetAt.IsZero() {
-		// The official quota refresh runs asynchronously in the gateway. Keep the
-		// account active and briefly out of rotation until that refresh supplies
-		// the authoritative window reset.
-		resetAt = now.Add(5 * time.Minute)
-	}
-	s.notifyAccountSchedulingBlocked(account, resetAt, "kimi_quota_limit")
-	if err := s.accountRepo.UpdateExtra(ctx, account.ID, map[string]any{
-		kimiQuotaRateLimitUntilKey: resetAt.UTC().Format(time.RFC3339),
-	}); err != nil {
-		slog.Warn("kimi_quota_limit_marker_failed", "account_id", account.ID, "error", err)
-	}
-	if err := s.accountRepo.SetRateLimited(ctx, account.ID, resetAt); err != nil {
-		slog.Warn("kimi_quota_limit_set_failed", "account_id", account.ID, "error", err)
-		return
-	}
-	slog.Info("kimi_account_quota_limited", "account_id", account.ID, "reset_at", resetAt, "reset_in", time.Until(resetAt).Truncate(time.Second))
-}
-
 func (s *RateLimitService) handleOpenAI403(ctx context.Context, account *Account, upstreamMsg string, responseBody []byte) (shouldDisable bool) {
 	// 上游代理 / CDN 在请求到达 OpenAI API 之前就拦下时，回的是 HTML 403 页面而不是
 	// {"error":{...}} 结构化错误。这类响应描述的是「这条链路 / 这个端点被挡了」，
@@ -964,9 +817,7 @@ func (s *RateLimitService) handleOpenAI403(ctx context.Context, account *Account
 	// 连续 openAI403DisableThreshold 次直接永久禁用；而 403 又在 failover 状态集里，
 	// 同一个坏请求会被逐个账号重放，足以把整组账号打下线。
 	//
-	// 与既有口径一致：count_tokens 路径的 isOpenAIOAuthInputTokensUnsupported 已把
-	// 「HTML 403 page without a structured error」按端点级响应处理；
-	// shouldApplyOpenAIAlphaSearchAccountErrorSideEffects 的不变式也是端点级错误
+	// 无结构化错误的 HTML 403 按端点级错误处理，
 	// 只换号、不写账号错误状态。这里只跳过账号处罚，不改变 failover 行为——
 	// 换个走不同代理的账号仍有可能成功。
 	if looksLikeHTMLUpstreamErrorBody(responseBody) {
@@ -1082,12 +933,7 @@ func (s *RateLimitService) handleCustomErrorCode(ctx context.Context, account *A
 // handle429 处理429限流错误
 // 解析响应头获取重置时间，标记账号为限流状态
 func (s *RateLimitService) handle429(ctx context.Context, account *Account, headers http.Header, responseBody []byte) {
-	// Spark 影子：限流/熔断状态 100% 由 QueryUsage(/wham/usage body 的 codex_bengalfox)驱动。
-	// /responses 的 429 携带的 x-codex-*/usage_limit_reached 是 global codex 道(plan/spec §8),
-	// 套到影子会把 spark 误耦合到 global 窗口——即便 spark 仍有配额也会被冷却到 global reset,
-	// 单影子场景直接变成无可用账号(外审第8轮 P1)。整段跳过;影子的 codex_* 仅由 account_usage 的
-	// QueryUsage→persistOpenAICodexProbeSnapshot 维护,枯竭由调度守卫处理。
-	if account.IsShadow() {
+	if account == nil || rejectRetiredSupplyAccount(account) != nil {
 		return
 	}
 	// 1. OpenAI 平台：优先 Retry-After，其次 x-codex-* 响应头；都没有时再走 body/默认路径。
@@ -1624,9 +1470,7 @@ func (s *RateLimitService) persistOpenAICodexSnapshot(ctx context.Context, accou
 	if s == nil || s.accountRepo == nil || account == nil || headers == nil {
 		return
 	}
-	// spark 影子的 codex_* 仅由 QueryUsage(/wham/usage bengalfox 道)更新,不能被 /responses 的
-	// x-codex-* 全局头快照污染(外审第7轮 P1,与 updateCodexUsageSnapshot 同口径)。
-	if account.IsShadow() {
+	if rejectRetiredSupplyAccount(account) != nil {
 		return
 	}
 	snapshot := ParseCodexRateLimitHeaders(headers)
@@ -1811,10 +1655,7 @@ func persistOpenAI429PlanType(ctx context.Context, repo AccountRepository, accou
 	if repo == nil || account == nil || account.Platform != PlatformOpenAI {
 		return
 	}
-	// spark 影子账号恒不持凭据:即便收到带 plan_type 的 429,也不能把 plan_type 写进影子 credentials
-	// ——该路径走 repo.BulkUpdate 直写、不经 persistAccountCredentials 守卫(外审第7轮 P1)。
-	// plan_type 由母账号在自己的请求上维护,影子跳过。
-	if account.IsCredentialShadow() {
+	if rejectRetiredSupplyAccount(account) != nil {
 		return
 	}
 
@@ -2113,17 +1954,15 @@ func (s *RateLimitService) RecoverAccountState(ctx context.Context, accountID in
 		return nil, err
 	}
 
+	if err := rejectRetiredSupplyAccount(account); err != nil {
+		return nil, err
+	}
 	result := &SuccessfulTestRecoveryResult{}
 	if account.Status == StatusError {
 		if err := s.accountRepo.ClearError(ctx, accountID); err != nil {
 			return nil, err
 		}
 		result.ClearedError = true
-		if options.InvalidateToken && s.tokenCacheInvalidator != nil && account.IsOAuth() {
-			if invalidateErr := s.tokenCacheInvalidator.InvalidateToken(ctx, account); invalidateErr != nil {
-				slog.Warn("recover_account_state_invalidate_token_failed", "account_id", accountID, "error", invalidateErr)
-			}
-		}
 	}
 
 	if hasRecoverableRuntimeState(account) {
@@ -2176,6 +2015,9 @@ func (s *RateLimitService) DemoteAccountAfterFailedDiagnostics(ctx context.Conte
 	}
 	account, err := s.accountRepo.GetByID(ctx, accountID)
 	if err != nil {
+		return err
+	}
+	if err := rejectRetiredSupplyAccount(account); err != nil {
 		return err
 	}
 	until := time.Now().Add(duration)
@@ -2349,7 +2191,7 @@ func (s *RateLimitService) HandleTempUnschedulable(ctx context.Context, account 
 }
 
 func (s *RateLimitService) HandleOpenAIImageRateLimit(ctx context.Context, account *Account, statusCode int, headers http.Header, responseBody []byte) bool {
-	if s == nil || account == nil || s.accountRepo == nil {
+	if s == nil || account == nil || s.accountRepo == nil || rejectRetiredSupplyAccount(account) != nil {
 		return false
 	}
 	if account.Platform != PlatformOpenAI {
@@ -2453,36 +2295,27 @@ func parseOpenAIImageTryAgainCooldown(body []byte) time.Duration {
 
 const upstreamModelNotFoundCooldown = 30 * time.Minute
 const upstreamModelNotFoundReason = "upstream_404_model_not_found"
-const upstreamCodexPlanGatedModelCooldown = 30 * time.Minute
-const upstreamCodexPlanGatedModelReason = "upstream_400_codex_plan_gated_model"
 const tempUnschedBodyMaxBytes = 64 << 10
 const tempUnschedMessageMaxBytes = 2048
 
 // HandleUpstreamModelNotFound marks the requested model as temporarily
 // unavailable on the account when the upstream deterministically reports it
-// cannot serve that model: a 404 model-not-found, or the Codex 400 rejecting a
-// plan-gated model on a ChatGPT OAuth account. Returning true tells the caller
+// cannot serve that model (404 model-not-found). Returning true tells the caller
 // to fail the current attempt over to another account; the scheduler skips the
 // (account, model) pair via IsSchedulableForModelWithContext until the
 // cooldown expires, instead of re-selecting an account that can never serve
 // the model.
 func (s *RateLimitService) HandleUpstreamModelNotFound(ctx context.Context, account *Account, requestedModel string, statusCode int, responseBody []byte) bool {
-	if s == nil || account == nil || s.accountRepo == nil {
+	if s == nil || account == nil || s.accountRepo == nil || rejectRetiredSupplyAccount(account) != nil {
 		return false
 	}
 	if !account.ShouldHandleErrorCode(statusCode) {
 		return false
 	}
-	var cooldown time.Duration
-	var reason string
-	switch {
-	case isUpstreamModelNotFoundError(statusCode, responseBody):
-		cooldown, reason = upstreamModelNotFoundCooldown, upstreamModelNotFoundReason
-	case isOpenAIOAuthAccount(account) && isOpenAICodexPlanGatedModelError(statusCode, responseBody):
-		cooldown, reason = upstreamCodexPlanGatedModelCooldown, upstreamCodexPlanGatedModelReason
-	default:
+	if !isUpstreamModelNotFoundError(statusCode, responseBody) {
 		return false
 	}
+	const cooldown, reason = upstreamModelNotFoundCooldown, upstreamModelNotFoundReason
 	modelKey := modelRateLimitKeyForUpstreamModelNotFound(ctx, account, requestedModel)
 	if modelKey == "" {
 		return false

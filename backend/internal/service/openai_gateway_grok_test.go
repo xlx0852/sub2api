@@ -22,6 +22,53 @@ import (
 	"github.com/tidwall/gjson"
 )
 
+type grokQuotaAccountRepo struct {
+	*mockAccountRepoForPlatform
+	updates               map[int64]map[string]any
+	updateExtraCalls      int
+	tempUnschedCalls      int
+	lastTempUnschedID     int64
+	lastTempUnschedUntil  time.Time
+	lastTempUnschedReason string
+	clearTempUnschedCalls int
+	rateLimitCalls        int
+	lastRateLimitUntil    time.Time
+	clearRateLimitCalls   int
+}
+
+func (r *grokQuotaAccountRepo) UpdateExtra(_ context.Context, id int64, updates map[string]any) error {
+	r.updateExtraCalls++
+	if r.updates == nil {
+		r.updates = make(map[int64]map[string]any)
+	}
+	r.updates[id] = updates
+	return nil
+}
+
+func (r *grokQuotaAccountRepo) SetTempUnschedulable(_ context.Context, id int64, until time.Time, reason string) error {
+	r.tempUnschedCalls++
+	r.lastTempUnschedID = id
+	r.lastTempUnschedUntil = until
+	r.lastTempUnschedReason = reason
+	return nil
+}
+
+func (r *grokQuotaAccountRepo) ClearTempUnschedulable(_ context.Context, _ int64) error {
+	r.clearTempUnschedCalls++
+	return nil
+}
+
+func (r *grokQuotaAccountRepo) SetRateLimited(_ context.Context, _ int64, resetAt time.Time) error {
+	r.rateLimitCalls++
+	r.lastRateLimitUntil = resetAt
+	return nil
+}
+
+func (r *grokQuotaAccountRepo) ClearRateLimit(_ context.Context, _ int64) error {
+	r.clearRateLimitCalls++
+	return nil
+}
+
 func TestUpdateGrokUsageSnapshotPersistsObservedQuota(t *testing.T) {
 	repo := &snapshotUpdateAccountRepo{updateExtraCalls: make(chan map[string]any, 1)}
 	account := &Account{ID: 123, Platform: PlatformGrok, Extra: map[string]any{"preserved": true}}
@@ -549,7 +596,7 @@ func TestBuildGrokResponsesRequestRejectsUnsafeAccountBaseURL(t *testing.T) {
 func TestBuildGrokResponsesRequestUsingAPIDoesNotAddCLIHeaders(t *testing.T) {
 	account := &Account{
 		Platform: PlatformGrok,
-		Type:     AccountTypeOAuth,
+		Type:     AccountTypeAPIKey,
 		Credentials: map[string]any{
 			"base_url":  xai.DefaultBaseURL,
 			"using_api": true,
@@ -566,7 +613,7 @@ func TestBuildGrokResponsesRequestUsingAPIDoesNotAddCLIHeaders(t *testing.T) {
 func TestBuildGrokResponsesRequestAppliesHeaderOverridesAfterDefaults(t *testing.T) {
 	account := &Account{
 		Platform: PlatformGrok,
-		Type:     AccountTypeOAuth,
+		Type:     AccountTypeAPIKey,
 		Credentials: map[string]any{
 			"base_url":                   "https://relay.example.test/v1",
 			credKeyHeaderOverrideEnabled: true,
@@ -1055,12 +1102,11 @@ func TestForwardAsChatCompletionsForGrokStopFallsBackToXAIChatCompletions(t *tes
 		ID:          51,
 		Name:        "grok",
 		Platform:    PlatformGrok,
-		Type:        AccountTypeOAuth,
+		Type:        AccountTypeAPIKey,
 		Concurrency: 1,
 		Credentials: map[string]any{
-			"access_token": "access-token",
-			"expires_at":   time.Now().Add(time.Hour).UTC().Format(time.RFC3339),
-			"base_url":     xai.DefaultCLIBaseURL,
+			"api_key":  "access-token",
+			"base_url": xai.DefaultBaseURL,
 			"model_mapping": map[string]any{
 				"grok": "grok-4.3",
 			},
@@ -1084,17 +1130,16 @@ func TestForwardAsChatCompletionsForGrokStopFallsBackToXAIChatCompletions(t *tes
 		Body: io.NopCloser(strings.NewReader(`{"id":"chatcmpl","object":"chat.completion","model":"grok-4.3","choices":[],"usage":{"prompt_tokens":1,"completion_tokens":2,"prompt_tokens_details":{"cached_tokens":1}}}`)),
 	}}
 	svc := &OpenAIGatewayService{
-		httpUpstream:      upstream,
-		grokTokenProvider: NewGrokTokenProvider(repo, nil),
-		accountRepo:       repo,
+		httpUpstream: upstream,
+		accountRepo:  repo,
 	}
 
 	result, err := svc.ForwardAsChatCompletions(context.Background(), c, account, body, "", "")
 	require.NoError(t, err)
-	require.Equal(t, xai.DefaultCLIBaseURL+"/chat/completions", upstream.lastReq.URL.String())
+	require.Equal(t, xai.DefaultBaseURL+"/chat/completions", upstream.lastReq.URL.String())
 	require.Equal(t, "Bearer access-token", upstream.lastReq.Header.Get("Authorization"))
-	require.Equal(t, xai.GrokCLITokenAuthValue, upstream.lastReq.Header.Get(xai.GrokCLITokenAuthHeader))
-	require.Equal(t, xai.GrokCLIVersionValue, upstream.lastReq.Header.Get(xai.GrokCLIVersionHeader))
+	require.Empty(t, upstream.lastReq.Header.Get(xai.GrokCLITokenAuthHeader))
+	require.Empty(t, upstream.lastReq.Header.Get(xai.GrokCLIVersionHeader))
 	require.Equal(t, HTTPUpstreamProfileGrok, HTTPUpstreamProfileFromContext(upstream.lastReq.Context()))
 	require.Equal(t, "grok-4.3", gjson.GetBytes(upstream.lastBody, "model").String())
 	require.Equal(t, "grok", result.Model)
@@ -1121,12 +1166,11 @@ func TestForwardGrokResponsesStreamingUsesXAIResponsesAndSnapshots(t *testing.T)
 		ID:          52,
 		Name:        "grok",
 		Platform:    PlatformGrok,
-		Type:        AccountTypeOAuth,
+		Type:        AccountTypeAPIKey,
 		Concurrency: 1,
 		Credentials: map[string]any{
-			"access_token": "access-token",
-			"expires_at":   time.Now().Add(time.Hour).UTC().Format(time.RFC3339),
-			"base_url":     xai.DefaultCLIBaseURL,
+			"api_key":  "access-token",
+			"base_url": xai.DefaultBaseURL,
 			"model_mapping": map[string]any{
 				"grok": "grok-4.3",
 			},
@@ -1156,17 +1200,16 @@ func TestForwardGrokResponsesStreamingUsesXAIResponsesAndSnapshots(t *testing.T)
 		Body: io.NopCloser(strings.NewReader(upstreamBody)),
 	}}
 	svc := &OpenAIGatewayService{
-		httpUpstream:      upstream,
-		grokTokenProvider: NewGrokTokenProvider(repo, nil),
-		accountRepo:       repo,
+		httpUpstream: upstream,
+		accountRepo:  repo,
 	}
 
 	result, err := svc.forwardGrokResponses(context.Background(), c, account, body, "grok", true, time.Now())
 	require.NoError(t, err)
-	require.Equal(t, xai.DefaultCLIBaseURL+"/responses", upstream.lastReq.URL.String())
+	require.Equal(t, xai.DefaultBaseURL+"/responses", upstream.lastReq.URL.String())
 	require.Equal(t, "Bearer access-token", upstream.lastReq.Header.Get("Authorization"))
-	require.Equal(t, xai.GrokCLITokenAuthValue, upstream.lastReq.Header.Get(xai.GrokCLITokenAuthHeader))
-	require.Equal(t, xai.GrokCLIVersionValue, upstream.lastReq.Header.Get(xai.GrokCLIVersionHeader))
+	require.Empty(t, upstream.lastReq.Header.Get(xai.GrokCLITokenAuthHeader))
+	require.Empty(t, upstream.lastReq.Header.Get(xai.GrokCLIVersionHeader))
 	require.Equal(t, "responses=experimental", upstream.lastReq.Header.Get("OpenAI-Beta"))
 	require.Equal(t, "grok-4.3", gjson.GetBytes(upstream.lastBody, "model").String())
 	require.Equal(t, "high", gjson.GetBytes(upstream.lastBody, "reasoning_effort").String())
@@ -1260,12 +1303,11 @@ func TestForwardAsChatCompletionsForGrokStreamingStopFallsBackToRawXAIChatComple
 		ID:          53,
 		Name:        "grok",
 		Platform:    PlatformGrok,
-		Type:        AccountTypeOAuth,
+		Type:        AccountTypeAPIKey,
 		Concurrency: 1,
 		Credentials: map[string]any{
-			"access_token": "access-token",
-			"expires_at":   time.Now().Add(time.Hour).UTC().Format(time.RFC3339),
-			"base_url":     xai.DefaultCLIBaseURL,
+			"api_key":  "access-token",
+			"base_url": xai.DefaultBaseURL,
 		},
 	}
 	repo := &grokQuotaAccountRepo{
@@ -1292,18 +1334,17 @@ func TestForwardAsChatCompletionsForGrokStreamingStopFallsBackToRawXAIChatComple
 		Body: io.NopCloser(strings.NewReader(upstreamBody)),
 	}}
 	svc := &OpenAIGatewayService{
-		cfg:               rawChatCompletionsTestConfig(),
-		httpUpstream:      upstream,
-		grokTokenProvider: NewGrokTokenProvider(repo, nil),
-		accountRepo:       repo,
+		cfg:          rawChatCompletionsTestConfig(),
+		httpUpstream: upstream,
+		accountRepo:  repo,
 	}
 
 	result, err := svc.ForwardAsChatCompletions(context.Background(), c, account, body, "", "")
 	require.NoError(t, err)
-	require.Equal(t, xai.DefaultCLIBaseURL+"/chat/completions", upstream.lastReq.URL.String())
+	require.Equal(t, xai.DefaultBaseURL+"/chat/completions", upstream.lastReq.URL.String())
 	require.Equal(t, "Bearer access-token", upstream.lastReq.Header.Get("Authorization"))
 	require.Equal(t, "text/event-stream", upstream.lastReq.Header.Get("Accept"))
-	require.Equal(t, xai.GrokCLIUserAgent, upstream.lastReq.Header.Get("User-Agent"))
+	require.NotEqual(t, xai.GrokCLIUserAgent, upstream.lastReq.Header.Get("User-Agent"))
 	require.Equal(t, xai.DefaultChatModel, gjson.GetBytes(upstream.lastBody, "model").String())
 	require.True(t, gjson.GetBytes(upstream.lastBody, "stream_options.include_usage").Bool())
 	require.True(t, result.Stream)
@@ -1328,12 +1369,11 @@ func TestForwardAsChatCompletionsForGrokComposerBridgesImageInput(t *testing.T) 
 		ID:          55,
 		Name:        "grok",
 		Platform:    PlatformGrok,
-		Type:        AccountTypeOAuth,
+		Type:        AccountTypeAPIKey,
 		Concurrency: 1,
 		Credentials: map[string]any{
-			"access_token": "access-token",
-			"expires_at":   time.Now().Add(time.Hour).UTC().Format(time.RFC3339),
-			"base_url":     xai.DefaultCLIBaseURL,
+			"api_key":  "access-token",
+			"base_url": xai.DefaultBaseURL,
 		},
 	}
 	repo := &grokQuotaAccountRepo{
@@ -1361,21 +1401,20 @@ func TestForwardAsChatCompletionsForGrokComposerBridgesImageInput(t *testing.T) 
 		},
 	}}
 	svc := &OpenAIGatewayService{
-		cfg:               rawChatCompletionsTestConfig(),
-		httpUpstream:      upstream,
-		grokTokenProvider: NewGrokTokenProvider(repo, nil),
-		accountRepo:       repo,
+		cfg:          rawChatCompletionsTestConfig(),
+		httpUpstream: upstream,
+		accountRepo:  repo,
 	}
 
 	result, err := svc.ForwardAsChatCompletions(context.Background(), c, account, body, "", "")
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	require.Len(t, upstream.requests, 2)
-	require.Equal(t, xai.DefaultCLIBaseURL+"/responses", upstream.requests[0].URL.String())
+	require.Equal(t, xai.DefaultBaseURL+"/responses", upstream.requests[0].URL.String())
 	require.Empty(t, upstream.requests[0].Header.Get(grokConversationIDHeader))
 	require.Equal(t, "grok-build-0.1", gjson.GetBytes(upstream.bodies[0], "model").String())
 	require.Equal(t, "input_image", gjson.GetBytes(upstream.bodies[0], "input.0.content.1.type").String())
-	require.Equal(t, xai.DefaultCLIBaseURL+"/chat/completions", upstream.requests[1].URL.String())
+	require.Equal(t, xai.DefaultBaseURL+"/chat/completions", upstream.requests[1].URL.String())
 	require.NotEmpty(t, upstream.requests[1].Header.Get(grokConversationIDHeader))
 	require.Equal(t, "grok-composer-2.5-fast", gjson.GetBytes(upstream.bodies[1], "model").String())
 	require.False(t, strings.Contains(string(upstream.bodies[1]), "image_url"))
@@ -1401,12 +1440,11 @@ func TestForwardAsAnthropicForGrokUsesXAIResponses(t *testing.T) {
 		ID:          54,
 		Name:        "grok",
 		Platform:    PlatformGrok,
-		Type:        AccountTypeOAuth,
+		Type:        AccountTypeAPIKey,
 		Concurrency: 1,
 		Credentials: map[string]any{
-			"access_token": "access-token",
-			"expires_at":   time.Now().Add(time.Hour).UTC().Format(time.RFC3339),
-			"base_url":     xai.DefaultCLIBaseURL,
+			"api_key":  "access-token",
+			"base_url": xai.DefaultBaseURL,
 		},
 	}
 	repo := &grokQuotaAccountRepo{
@@ -1416,16 +1454,15 @@ func TestForwardAsAnthropicForGrokUsesXAIResponses(t *testing.T) {
 	}
 	upstream := &httpUpstreamRecorder{resp: grokMessagesSSECompletedResponse("resp_grok_messages", 3)}
 	svc := &OpenAIGatewayService{
-		httpUpstream:      upstream,
-		grokTokenProvider: NewGrokTokenProvider(repo, nil),
-		accountRepo:       repo,
+		httpUpstream: upstream,
+		accountRepo:  repo,
 	}
 
 	result, err := svc.ForwardAsAnthropic(context.Background(), c, account, body, "", "")
 	require.NoError(t, err)
-	require.Equal(t, xai.DefaultCLIBaseURL+"/responses", upstream.lastReq.URL.String())
+	require.Equal(t, xai.DefaultBaseURL+"/responses", upstream.lastReq.URL.String())
 	require.Equal(t, "Bearer access-token", upstream.lastReq.Header.Get("Authorization"))
-	require.Equal(t, xai.GrokCLIUserAgent, upstream.lastReq.Header.Get("User-Agent"))
+	require.NotEqual(t, xai.GrokCLIUserAgent, upstream.lastReq.Header.Get("User-Agent"))
 	require.Equal(t, "grok-experimental", upstream.lastReq.Header.Get("OpenAI-Beta"))
 	require.Empty(t, upstream.lastReq.Header.Get("originator"))
 	require.Empty(t, upstream.lastReq.Header.Get("version"))
@@ -1455,12 +1492,11 @@ func TestForwardAsAnthropicForGrokStreamingPreservesCacheUsage(t *testing.T) {
 		ID:          57,
 		Name:        "grok",
 		Platform:    PlatformGrok,
-		Type:        AccountTypeOAuth,
+		Type:        AccountTypeAPIKey,
 		Concurrency: 1,
 		Credentials: map[string]any{
-			"access_token": "access-token",
-			"expires_at":   time.Now().Add(time.Hour).UTC().Format(time.RFC3339),
-			"base_url":     xai.DefaultCLIBaseURL,
+			"api_key":  "access-token",
+			"base_url": xai.DefaultBaseURL,
 		},
 	}
 	repo := &grokQuotaAccountRepo{
@@ -1470,9 +1506,8 @@ func TestForwardAsAnthropicForGrokStreamingPreservesCacheUsage(t *testing.T) {
 	}
 	upstream := &httpUpstreamRecorder{resp: grokMessagesSSECompletedResponse("resp_grok_messages_stream", 2)}
 	svc := &OpenAIGatewayService{
-		httpUpstream:      upstream,
-		grokTokenProvider: NewGrokTokenProvider(repo, nil),
-		accountRepo:       repo,
+		httpUpstream: upstream,
+		accountRepo:  repo,
 	}
 
 	result, err := svc.ForwardAsAnthropic(context.Background(), c, account, body, "", "")
@@ -1511,9 +1546,9 @@ func TestHandleGrokAccountUpstreamErrorTempUnschedulesReadinessStates(t *testing
 		wantMaxCooldown time.Duration
 	}{
 		{
-			name:            "unauthorized reauth",
+			name:            "unauthorized API key",
 			status:          http.StatusUnauthorized,
-			wantReason:      "grok oauth token unauthorized",
+			wantReason:      "grok API key unauthorized",
 			wantMinCooldown: 10*time.Minute - time.Second,
 			wantMaxCooldown: 10*time.Minute + time.Second,
 		},
@@ -1544,7 +1579,7 @@ func TestHandleGrokAccountUpstreamErrorTempUnschedulesReadinessStates(t *testing
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			account := &Account{ID: 61, Platform: PlatformGrok, Type: AccountTypeOAuth}
+			account := &Account{ID: 61, Platform: PlatformGrok, Type: AccountTypeAPIKey}
 			repo := &grokQuotaAccountRepo{}
 			svc := &OpenAIGatewayService{accountRepo: repo}
 			before := time.Now()
@@ -1566,7 +1601,7 @@ func TestHandleGrokAccountUpstreamErrorDoesNotShortenExistingPause(t *testing.T)
 	account := &Account{
 		ID:                      62,
 		Platform:                PlatformGrok,
-		Type:                    AccountTypeOAuth,
+		Type:                    AccountTypeAPIKey,
 		TempUnschedulableUntil:  &existingUntil,
 		TempUnschedulableReason: "existing pause",
 	}
@@ -1582,25 +1617,4 @@ func TestHandleGrokAccountUpstreamErrorDoesNotShortenExistingPause(t *testing.T)
 	runtimeUntil, ok := value.(time.Time)
 	require.True(t, ok)
 	require.WithinDuration(t, existingUntil, runtimeUntil, time.Second)
-}
-
-type grok429QuotaProber struct{ calls chan int64 }
-
-func (p *grok429QuotaProber) ProbeUsage(_ context.Context, accountID int64) (*GrokQuotaProbeResult, error) {
-	p.calls <- accountID
-	return &GrokQuotaProbeResult{}, nil
-}
-
-func TestHandleGrok429TriggersOfficialBillingRefresh(t *testing.T) {
-	prober := &grok429QuotaProber{calls: make(chan int64, 1)}
-	account := &Account{ID: 83, Platform: PlatformGrok, Type: AccountTypeOAuth}
-	svc := &OpenAIGatewayService{accountRepo: &grokQuotaAccountRepo{}, grokQuotaService: prober}
-
-	svc.handleGrokAccountUpstreamError(context.Background(), account, http.StatusTooManyRequests, http.Header{}, nil)
-	select {
-	case accountID := <-prober.calls:
-		require.EqualValues(t, 83, accountID)
-	case <-time.After(time.Second):
-		t.Fatal("Grok billing refresh was not triggered")
-	}
 }

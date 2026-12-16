@@ -2,6 +2,8 @@
 package dto
 
 import (
+	"maps"
+	"strings"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/service"
@@ -187,12 +189,32 @@ func groupFromServiceBase(g *service.Group) Group {
 		VideoPrice720P:                  g.VideoPrice720P,
 		VideoPrice1080P:                 g.VideoPrice1080P,
 		FallbackGroupIDOnInvalidRequest: g.FallbackGroupIDOnInvalidRequest,
-		RequireOAuthOnly:                g.RequireOAuthOnly,
-		RequirePrivacySet:               g.RequirePrivacySet,
 		RPMLimit:                        g.RPMLimit,
 		CreatedAt:                       g.CreatedAt,
 		UpdatedAt:                       g.UpdatedAt,
 	}
+}
+
+// FilterAccountExtra drops legacy session data without mutating cached accounts.
+func FilterAccountExtra(extra map[string]any) map[string]any {
+	var filtered map[string]any
+	for key := range extra {
+		switch key {
+		case "privacy_mode", "codex_fingerprint_mode", "codex_ticket":
+		default:
+			if !strings.HasPrefix(key, "openai_codex_turn_state") {
+				continue
+			}
+		}
+		if filtered == nil {
+			filtered = maps.Clone(extra)
+		}
+		delete(filtered, key)
+	}
+	if filtered == nil {
+		return extra
+	}
+	return filtered
 }
 
 func AccountFromServiceShallow(a *service.Account) *Account {
@@ -208,7 +230,7 @@ func AccountFromServiceShallow(a *service.Account) *Account {
 		Type:              a.Type,
 		Credentials:       redactedCreds,
 		CredentialsStatus: credsStatus,
-		Extra:             a.Extra,
+		Extra:             FilterAccountExtra(a.Extra),
 		// mirasim relay 账号的「空映射」风险位（参照 service 层唯一权威识别规则；
 		// 基于凭据原文计算，不额外下发任何凭据内容）。
 		MirasimModelMappingMissing: service.MirasimRelayAccountNeedsModelMapping(a),
@@ -237,27 +259,6 @@ func AccountFromServiceShallow(a *service.Account) *Account {
 		SessionWindowEnd:           a.SessionWindowEnd,
 		SessionWindowStatus:        a.SessionWindowStatus,
 		GroupIDs:                   a.GroupIDs,
-		ParentAccountID:            a.ParentAccountID,
-		QuotaDimension:             a.QuotaDimension,
-	}
-
-	// 提取 OAuth/SetupToken 专有调度配置（仅 Anthropic 账号有效）
-	if a.IsAnthropicOAuthOrSetupToken() {
-		// 缓存 TTL 强制替换
-		if a.IsCacheTTLOverrideEnabled() {
-			enabled := true
-			out.CacheTTLOverrideEnabled = &enabled
-			target := a.GetCacheTTLOverrideTarget()
-			out.CacheTTLOverrideTarget = &target
-		}
-		// 自定义 Base URL 中继转发
-		if a.IsCustomBaseURLEnabled() {
-			enabled := true
-			out.CustomBaseURLEnabled = &enabled
-			if customURL := a.GetCustomBaseURL(); customURL != "" {
-				out.CustomBaseURL = &customURL
-			}
-		}
 	}
 
 	// 提取账号配额限制（apikey 类型有效）

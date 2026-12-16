@@ -18,7 +18,7 @@ func (s *OpenAIGatewayService) forwardGrokParse(ex *pipeline.Exchange) error {
 		return fmt.Errorf("parse request: empty request")
 	}
 	account := ex.Account
-	if account.Type != AccountTypeOAuth && account.Type != AccountTypeAPIKey {
+	if account.Type != AccountTypeAPIKey {
 		return fmt.Errorf("grok account type %s is not supported by responses forwarding", account.Type)
 	}
 	if len(st.body) == 0 {
@@ -49,7 +49,7 @@ func (s *OpenAIGatewayService) forwardGrokRewrite(ex *pipeline.Exchange) error {
 		return err
 	}
 	setGrokCodexTranslation(st.c, translation)
-	patchedBody, err = applyGrokResponsesCacheIdentity(patchedBody, st.body, st.cacheIdentity, account.IsGrokOAuth())
+	patchedBody, err = applyGrokResponsesCacheIdentity(patchedBody, st.cacheIdentity)
 	if err != nil {
 		return fmt.Errorf("apply grok prompt cache identity: %w", err)
 	}
@@ -93,12 +93,11 @@ func (s *OpenAIGatewayService) forwardGrokTransport(ex *pipeline.Exchange) error
 	account := ex.Account
 	ctx := ex.Ctx
 
-	token, _, credential, err := s.getGrokAccessTokenWithDescriptor(ctx, account)
+	token, _, err := s.GetAccessToken(ctx, account)
 	if err != nil {
 		return err
 	}
 	st.token = token
-	st.credential = credential
 
 	upstreamCtx, releaseUpstreamCtx := detachUpstreamContext(ctx)
 	defer releaseUpstreamCtx()
@@ -128,7 +127,6 @@ func (s *OpenAIGatewayService) forwardGrokTransport(ex *pipeline.Exchange) error
 		if upstreamMsg == "" {
 			upstreamMsg = fmt.Sprintf("xAI upstream returned status %d", resp.StatusCode)
 		}
-		attribution := s.attributeGrokUnauthorized(ctx, st.c, account, resp.StatusCode, credential)
 		retryDisabled := grokUpstreamExplicitlyDisablesRetry(resp.Header)
 		if retryDisabled {
 			st.result, err = s.handleErrorResponse(ctx, resp, st.c, account, st.patchedBody, st.upstreamModel)
@@ -143,10 +141,9 @@ func (s *OpenAIGatewayService) forwardGrokTransport(ex *pipeline.Exchange) error
 			Kind:               "failover",
 			Message:            upstreamMsg,
 		}
-		applyGrokUnauthorizedAttribution(&opsEvent, attribution)
 		appendOpsUpstreamError(st.c, opsEvent)
 		grokSameAccountRetry := s.isGrokSameAccountRetry(st.c, resp.StatusCode)
-		penalizeAccount := shouldPenalizeGrokUnauthorized(resp.StatusCode, attribution)
+		penalizeAccount := true
 		if !grokSameAccountRetry && penalizeAccount {
 			s.handleGrokAccountUpstreamError(ctx, account, resp.StatusCode, resp.Header, respBody)
 		}
@@ -215,7 +212,6 @@ func (s *OpenAIGatewayService) forwardGrokSettle(ex *pipeline.Exchange) error {
 		ReasoningEffort: reasoningEffort,
 		ServiceTier:     st.serviceTier,
 		Stream:          st.reqStream,
-		OpenAIWSMode:    false,
 		ResponseHeaders: st.resp.Header.Clone(),
 		Duration:        time.Since(st.startTime),
 		FirstTokenMs:    st.firstTokenMs,

@@ -16,7 +16,7 @@ import (
 func TestGroupRepo_GetByIDLite_CacheHitSkipsDB(t *testing.T) {
 	repo := newGroupRepositoryWithSQL(nil, nil) // client 为 nil: 任何 DB 访问都会 panic
 	groupID := int64(9901)
-	cached := &domain.Group{ID: groupID, Name: "cached-group", RequirePrivacySet: true}
+	cached := &domain.Group{ID: groupID, Name: "cached-group"}
 	repo.liteCache = newTestGroupLiteCacheWith(groupID, cached)
 
 	got, err := repo.GetByIDLite(context.Background(), groupID)
@@ -24,7 +24,6 @@ func TestGroupRepo_GetByIDLite_CacheHitSkipsDB(t *testing.T) {
 	require.NotNil(t, got)
 	require.Equal(t, groupID, got.ID)
 	require.Equal(t, "cached-group", got.Name)
-	require.True(t, got.RequirePrivacySet, "热路径 schedGroup 依赖 RequirePrivacySet, 必须随缓存返回")
 }
 
 // TestGroupRepo_GetByIDLite_Invalidate 验证写路径失效后缓存不再命中。
