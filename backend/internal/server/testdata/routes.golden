@@ -17,7 +17,6 @@ DELETE /api/v1/admin/scheduled-test-plans/:id
 DELETE /api/v1/admin/sell-price-policies/:id
 DELETE /api/v1/admin/settings/admin-api-key
 DELETE /api/v1/admin/settings/price-costs/:id
-DELETE /api/v1/admin/tls-fingerprint-profiles/:id
 DELETE /api/v1/admin/users/:id
 DELETE /api/v1/keys/:id
 DELETE /api/v1/user/notify-email
@@ -147,8 +146,6 @@ GET /api/v1/admin/settings/stream-timeout
 GET /api/v1/admin/settings/web-search-emulation
 GET /api/v1/admin/system/model-catalog/status
 GET /api/v1/admin/system/version
-GET /api/v1/admin/tls-fingerprint-profiles
-GET /api/v1/admin/tls-fingerprint-profiles/:id
 GET /api/v1/admin/usage
 GET /api/v1/admin/usage/cleanup-tasks
 GET /api/v1/admin/usage/search-api-keys
@@ -313,7 +310,6 @@ POST /api/v1/admin/settings/web-search-emulation/reset-usage
 POST /api/v1/admin/settings/web-search-emulation/test
 POST /api/v1/admin/system/model-catalog/refresh
 POST /api/v1/admin/system/restart
-POST /api/v1/admin/tls-fingerprint-profiles
 POST /api/v1/admin/usage/cleanup-tasks
 POST /api/v1/admin/usage/cleanup-tasks/:id/cancel
 POST /api/v1/admin/users
@@ -412,7 +408,6 @@ PUT /api/v1/admin/settings/rate-limit-429-cooldown
 PUT /api/v1/admin/settings/rectifier
 PUT /api/v1/admin/settings/stream-timeout
 PUT /api/v1/admin/settings/web-search-emulation
-PUT /api/v1/admin/tls-fingerprint-profiles/:id
 PUT /api/v1/admin/users/:id
 PUT /api/v1/admin/users/:id/platform-quotas
 PUT /api/v1/keys/:id

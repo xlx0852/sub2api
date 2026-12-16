@@ -96,7 +96,6 @@ function mountView() {
         SyncFromCrsModal: true,
         TempUnschedStatusModal: true,
         ErrorPassthroughRulesModal: true,
-        TLSFingerprintProfilesModal: true,
         CreateAccountModal: true,
         EditAccountModal: true,
         PlatformTypeBadge: true,

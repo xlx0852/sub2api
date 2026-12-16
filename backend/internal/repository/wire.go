@@ -67,7 +67,6 @@ var ProviderSet = wire.NewSet(
 	NewSettingRepository,
 	NewOpsRepository,
 	NewUserGroupRateRepository,
-	NewTLSFingerprintProfileRepository,
 	NewChannelRepository,
 	NewAccountQuotaWindowRepository,
 	NewAffiliateRepository,
@@ -98,7 +97,6 @@ var ProviderSet = wire.NewSet(
 	NewRefreshTokenCache,
 	NewReqClientPool,
 	NewKimiOAuthClient,
-	NewTLSFingerprintProfileCache,
 
 	// HTTP service ports (DI Strategy A: return interface directly)
 	NewTurnstileVerifier,

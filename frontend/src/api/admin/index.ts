@@ -18,7 +18,6 @@ import kimiAPI from './kimi'
 import opsAPI from './ops'
 import apiKeysAPI from './apiKeys'
 import scheduledTestsAPI from './scheduledTests'
-import tlsFingerprintProfileAPI from './tlsFingerprintProfile'
 import channelsAPI from './channels'
 import adminPaymentAPI from './payment'
 import affiliatesAPI from './affiliates'
@@ -48,7 +47,6 @@ export const adminAPI = {
   ops: opsAPI,
   apiKeys: apiKeysAPI,
   scheduledTests: scheduledTestsAPI,
-  tlsFingerprintProfiles: tlsFingerprintProfileAPI,
   channels: channelsAPI,
   payment: adminPaymentAPI,
   affiliates: affiliatesAPI,
@@ -72,7 +70,6 @@ export {
   opsAPI,
   apiKeysAPI,
   scheduledTestsAPI,
-  tlsFingerprintProfileAPI,
   channelsAPI,
   adminPaymentAPI,
   affiliatesAPI,
@@ -84,7 +81,6 @@ export default adminAPI
 
 // Re-export types used by components
 export type { BalanceHistoryItem } from './users'
-export type { TLSFingerprintProfile, CreateProfileRequest, UpdateProfileRequest } from './tlsFingerprintProfile'
 export type {
   DeviceAuthorization,
   DeviceAuthorizationStatus,

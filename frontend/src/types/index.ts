@@ -716,8 +716,6 @@ export interface Account {
   session_window_status: 'allowed' | 'allowed_warning' | 'rejected' | null
 
   // TLS指纹伪装（仅 Anthropic OAuth/SetupToken 账号有效）
-  enable_tls_fingerprint?: boolean | null
-  tls_fingerprint_profile_id?: number | null
 
   // API Key 账号配额限制
   quota_limit?: number | null
