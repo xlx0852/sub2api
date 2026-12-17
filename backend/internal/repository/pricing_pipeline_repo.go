@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/Wei-Shaw/sub2api/internal/domain"
+	"github.com/lib/pq"
 )
 
 // ListPriceModifiers 读取所有启用的修饰因子（量极小：种子只有 3 行）。
@@ -26,7 +27,7 @@ func (r *channelRepository) ListPriceModifiers(ctx context.Context) ([]domain.Pr
 	var result []domain.PriceModifier
 	for rows.Next() {
 		var m domain.PriceModifier
-		var weekdays []int64
+		var weekdays pq.Int64Array
 		if err := rows.Scan(
 			&m.ID, &m.Scope, &m.Target, &m.Kind, &m.WhenMode, &m.WindowStart, &m.WindowEnd, &m.TZ,
 			&weekdays, &m.TierValue, &m.Multiplier, &m.Enabled, &m.Priority,
