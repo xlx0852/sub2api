@@ -104,6 +104,12 @@ func TestUsageLogRepositoryCreateSyncRequestTypeAndLegacyFields(t *testing.T) {
 			sqlmock.AnyArg(), // billing_mode
 			sqlmock.AnyArg(), // account_stats_cost
 			sqlmock.AnyArg(), // pricing_currency
+			sqlmock.AnyArg(), // sales_cost
+			sqlmock.AnyArg(), // purchase_cost
+			sqlmock.AnyArg(), // purchase_currency
+			sqlmock.AnyArg(), // purchase_fx_rate
+			sqlmock.AnyArg(), // gross_profit
+			sqlmock.AnyArg(), // pricing_snapshot
 			sqlmock.AnyArg(), // first_output_stages
 			createdAt,
 		).
@@ -202,6 +208,12 @@ func TestUsageLogRepositoryCreate_PersistsServiceTier(t *testing.T) {
 			sqlmock.AnyArg(), // billing_mode
 			sqlmock.AnyArg(), // account_stats_cost
 			sqlmock.AnyArg(), // pricing_currency
+			sqlmock.AnyArg(), // sales_cost
+			sqlmock.AnyArg(), // purchase_cost
+			sqlmock.AnyArg(), // purchase_currency
+			sqlmock.AnyArg(), // purchase_fx_rate
+			sqlmock.AnyArg(), // gross_profit
+			sqlmock.AnyArg(), // pricing_snapshot
 			sqlmock.AnyArg(), // first_output_stages
 			createdAt,
 		).
@@ -835,6 +847,12 @@ func usageLogScanCompactAndTail(
 		sql.NullString{},  // billing_mode
 		sql.NullFloat64{}, // account_stats_cost
 		sql.NullString{},  // pricing_currency
+		sql.NullFloat64{}, // sales_cost
+		sql.NullFloat64{}, // purchase_cost
+		sql.NullString{},  // purchase_currency
+		sql.NullFloat64{}, // purchase_fx_rate
+		sql.NullFloat64{}, // gross_profit
+		sql.NullString{},  // pricing_snapshot
 		sql.NullString{},  // first_output_stages
 		now,
 	}
@@ -1022,4 +1040,49 @@ func TestScanUsageLogRequestTypeAndLegacyFallback(t *testing.T) {
 		require.Equal(t, "priority", *log.ServiceTier)
 		require.Equal(t, domain.RequestTypeSync, log.RequestType)
 	})
+}
+
+func TestUsageLogRepositoryCreate_PersistsPricingEconomicsSnapshot(t *testing.T) {
+	db, mock := newSQLMock(t)
+	repo := &usageLogRepository{sql: db}
+	createdAt := time.Date(2025, 1, 3, 12, 0, 0, 0, time.UTC)
+	sales := 1.25
+	purchase := 0.5
+	currency := "USD"
+	fxRate := 7.0
+	profit := 3.75
+	snapshot := `{"source":"registry","fx_mode":"fx_auto"}`
+	log := &domain.UsageLog{
+		UserID: 1, APIKeyID: 2, AccountID: 3, RequestID: "req-economics", Model: "m",
+		RequestedModel: "m", TotalCost: 1.25, ActualCost: 0.25,
+		SalesCost: &sales, PurchaseCost: &purchase, PurchaseCurrency: &currency,
+		PurchaseFxRate: &fxRate, GrossProfit: &profit, PricingSnapshot: []byte(snapshot), CreatedAt: createdAt,
+	}
+
+	mock.ExpectQuery("INSERT INTO usage_logs").
+		WithArgs(
+			log.UserID, log.APIKeyID, log.AccountID, log.RequestID, log.Model, log.RequestedModel,
+			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
+			log.InputTokens, log.OutputTokens, log.CacheCreationTokens, log.CacheReadTokens,
+			log.CacheCreation5mTokens, log.CacheCreation1hTokens, log.ImageOutputTokens, log.ImageOutputCost,
+			log.InputCost, log.OutputCost, log.CacheCreationCost, log.CacheReadCost, log.TotalCost,
+			log.ActualCost, log.RateMultiplier, log.AccountRateMultiplier, log.BillingType,
+			int16(domain.RequestTypeSync), false, false,
+			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
+			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
+			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), log.ImageCount,
+			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
+			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
+			sqlmock.AnyArg(), sqlmock.AnyArg(), log.CacheTTLOverridden,
+			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
+			sqlmock.AnyArg(),
+			sales, purchase, currency, fxRate, profit, snapshot,
+			sqlmock.AnyArg(), createdAt,
+		).
+		WillReturnRows(sqlmock.NewRows([]string{"id", "created_at"}).AddRow(int64(101), createdAt))
+
+	inserted, err := repo.Create(context.Background(), log)
+	require.NoError(t, err)
+	require.True(t, inserted)
+	require.NoError(t, mock.ExpectationsWereMet())
 }

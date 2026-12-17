@@ -80,6 +80,14 @@ func BuildUsageLog(input RecordInput, cost *CostBreakdown, effectiveRateMultipli
 		usageLog.CacheReadCost = cost.CacheReadCost
 		usageLog.TotalCost = cost.TotalCost
 		usageLog.ActualCost = cost.ActualCost
+		if cost.PricingEconomics != nil {
+			usageLog.SalesCost = cost.PricingEconomics.SalesCost
+			usageLog.PurchaseCost = cost.PricingEconomics.PurchaseCost
+			usageLog.PurchaseCurrency = cost.PricingEconomics.PurchaseCurrency
+			usageLog.PurchaseFxRate = cost.PricingEconomics.PurchaseFxRate
+			usageLog.GrossProfit = cost.PricingEconomics.GrossProfit
+			usageLog.PricingSnapshot = cost.PricingEconomics.Snapshot
+		}
 	}
 	if input.Compact {
 		usageLog.RequestType = domain.RequestTypeCompact

@@ -43,6 +43,11 @@ type ResolvedPricing struct {
 
 	// 渠道定价原始配置（用于区间模式下获取 ImageOutputPrice）
 	channelPricing *ChannelModelPricing
+
+	// 注册表命中的原始价格行（P0 价格快照与采购成本计算使用）
+	registryPrice *domain.ModelPriceRow
+	// priceCost is the L1 cost basis attached to registryPrice when fx_auto is used.
+	priceCost *domain.PriceCost
 }
 
 // ModelPricingResolver 统一模型定价解析器。
@@ -145,7 +150,11 @@ func (r *ModelPricingResolver) applyRegistryPricing(ctx context.Context, input P
 
 	resolved.BasePricing = registryPricing
 	resolved.Source = PricingSourceRegistry
+	resolved.registryPrice = row
 	resolved.Currency = domain.NormalizePricingCurrency(string(registryPricing.Currency))
+	if row.CostID != nil && NormalizePricingFxMode(row.FxMode) == FxModeAuto {
+		resolved.priceCost = r.channelService.GetPriceCost(ctx, *row.CostID)
+	}
 	if row.BillingMode != "" {
 		resolved.Mode = BillingMode(row.BillingMode)
 	}

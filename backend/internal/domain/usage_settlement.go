@@ -305,6 +305,12 @@ type UsageLogSnapshot struct {
 	RateMultiplier        float64            `json:"rate_multiplier"`
 	PricingCurrency       *string            `json:"pricing_currency,omitempty"`
 	AccountRateMultiplier *float64           `json:"account_rate_multiplier,omitempty"`
+	SalesCost             *float64           `json:"sales_cost,omitempty"`
+	PurchaseCost          *float64           `json:"purchase_cost,omitempty"`
+	PurchaseCurrency      *string            `json:"purchase_currency,omitempty"`
+	PurchaseFxRate        *float64           `json:"purchase_fx_rate,omitempty"`
+	GrossProfit           *float64           `json:"gross_profit,omitempty"`
+	PricingSnapshot       []byte             `json:"pricing_snapshot,omitempty"`
 	BillingType           int8               `json:"billing_type"`
 	RequestType           RequestType        `json:"request_type"`
 	Stream                bool               `json:"stream"`
@@ -359,6 +365,8 @@ func NewUsageLogSnapshot(log *UsageLog) UsageLogSnapshot {
 		ImageOutputCost: log.ImageOutputCost, InputCost: log.InputCost, OutputCost: log.OutputCost,
 		CacheCreationCost: log.CacheCreationCost, CacheReadCost: log.CacheReadCost, TotalCost: log.TotalCost,
 		ActualCost: log.ActualCost, RateMultiplier: log.RateMultiplier, PricingCurrency: log.PricingCurrency, AccountRateMultiplier: log.AccountRateMultiplier,
+		SalesCost: log.SalesCost, PurchaseCost: log.PurchaseCost, PurchaseCurrency: log.PurchaseCurrency,
+		PurchaseFxRate: log.PurchaseFxRate, GrossProfit: log.GrossProfit, PricingSnapshot: log.PricingSnapshot,
 		BillingType: log.BillingType, RequestType: log.RequestType, Stream: log.Stream, OpenAIWSMode: log.OpenAIWSMode,
 		DurationMs: log.DurationMs, FirstTokenMs: log.FirstTokenMs, FirstOutputStages: log.FirstOutputStages,
 		WSConnReused:         log.WSConnReused,
@@ -392,7 +400,10 @@ func (s UsageLogSnapshot) UsageLog() *UsageLog {
 		ImageOutputTokens: s.ImageOutputTokens, ImageOutputCost: s.ImageOutputCost, InputCost: s.InputCost,
 		OutputCost: s.OutputCost, CacheCreationCost: s.CacheCreationCost, CacheReadCost: s.CacheReadCost,
 		TotalCost: s.TotalCost, ActualCost: s.ActualCost, RateMultiplier: s.RateMultiplier, PricingCurrency: s.PricingCurrency,
-		AccountRateMultiplier: s.AccountRateMultiplier, BillingType: s.BillingType, RequestType: s.RequestType,
+		AccountRateMultiplier: s.AccountRateMultiplier,
+		SalesCost: s.SalesCost, PurchaseCost: s.PurchaseCost, PurchaseCurrency: s.PurchaseCurrency,
+		PurchaseFxRate: s.PurchaseFxRate, GrossProfit: s.GrossProfit, PricingSnapshot: s.PricingSnapshot,
+		BillingType: s.BillingType, RequestType: s.RequestType,
 		Stream: s.Stream, OpenAIWSMode: s.OpenAIWSMode, DurationMs: s.DurationMs, FirstTokenMs: s.FirstTokenMs,
 		FirstOutputStages: s.FirstOutputStages,
 		WSConnReused:      s.WSConnReused, WSPreflightFailCount: s.WSPreflightFailCount, WSConnPickMs: s.WSConnPickMs,

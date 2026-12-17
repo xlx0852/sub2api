@@ -74,6 +74,7 @@ type CostBreakdown struct {
 	TotalCost         float64
 	ActualCost        float64
 	BillingMode       string
+	PricingEconomics  *domain.PricingEconomics
 }
 
 // RecordInput is the provider-neutral input consumed by the single settlement core.

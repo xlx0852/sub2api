@@ -106,6 +106,13 @@ type UsageLog struct {
 	AccountRateMultiplier *float64
 	// AccountStatsCost legacy overlay cost (always nil for new writes; readers fall back to total_cost × account_rate_multiplier)
 	AccountStatsCost *float64
+	// --- P0 销售/采购/毛利可观测快照（新增字段，历史行为 NULL）---
+	SalesCost        *float64
+	PurchaseCost     *float64
+	PurchaseCurrency *string
+	PurchaseFxRate   *float64
+	GrossProfit      *float64
+	PricingSnapshot  []byte
 
 	BillingType           int8
 	RequestType           RequestType

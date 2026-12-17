@@ -171,3 +171,23 @@ func fillUsageLogForSnapshotTest(value reflect.Value) {
 		}
 	}
 }
+
+func TestUsageLogSnapshotRoundTripKeepsPricingEconomicsFields(t *testing.T) {
+	sales := 1.5
+	purchase := 0.25
+	currency := "USD"
+	fx := 7.0
+	profit := 0.75
+	log := &UsageLog{
+		RequestID: "req-economics", APIKeyID: 2, UserID: 3, AccountID: 4,
+		SalesCost: &sales, PurchaseCost: &purchase, PurchaseCurrency: &currency,
+		PurchaseFxRate: &fx, GrossProfit: &profit, PricingSnapshot: []byte(`{"source":"registry"}`),
+	}
+	roundTrip := NewUsageLogSnapshot(log).UsageLog()
+	require.Equal(t, &sales, roundTrip.SalesCost)
+	require.Equal(t, &purchase, roundTrip.PurchaseCost)
+	require.Equal(t, &currency, roundTrip.PurchaseCurrency)
+	require.Equal(t, &fx, roundTrip.PurchaseFxRate)
+	require.Equal(t, &profit, roundTrip.GrossProfit)
+	require.JSONEq(t, string(log.PricingSnapshot), string(roundTrip.PricingSnapshot))
+}

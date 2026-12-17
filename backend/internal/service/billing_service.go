@@ -245,6 +245,7 @@ func (s *BillingService) CalculateCostUnified(input CostInput) (*CostBreakdown, 
 		if breakdown.BillingMode == "" {
 			breakdown.BillingMode = string(BillingModeToken)
 		}
+		breakdown.PricingEconomics = BuildPricingEconomics(resolved, input, breakdown, resolved.priceCost)
 	}
 	return breakdown, err
 }

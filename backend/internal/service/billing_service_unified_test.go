@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
+	"github.com/Wei-Shaw/sub2api/internal/domain"
 	"github.com/stretchr/testify/require"
 )
 
@@ -260,4 +261,22 @@ func newTestChannelServiceWithCache(t *testing.T, cache *channelCache) *ChannelS
 	cache.loadedAt = time.Now()
 	cs.cache.Store(cache)
 	return cs
+}
+
+func TestCalculateCostUnifiedAttachesPricingEconomicsSnapshot(t *testing.T) {
+	bs := &BillingService{}
+	groupID := int64(34)
+	row := &domain.ModelPriceRow{ID: 9, Version: 2, ModelID: "manual-model", Currency: "USD", FxMode: domain.PricingFxModeManual,
+		InputPrice: testPtrFloat64(2e-6), OutputPrice: testPtrFloat64(8e-6)}
+	resolved := &ResolvedPricing{Mode: BillingModeToken, Currency: domain.PricingCurrencyUSD,
+		Source: PricingSourceRegistry, BasePricing: &ModelPricing{Currency: domain.PricingCurrencyUSD,
+			InputPricePerToken: 2e-6, OutputPricePerToken: 8e-6}, registryPrice: row}
+	cost, err := bs.CalculateCostUnified(CostInput{Model: "manual-model", GroupID: &groupID,
+		Tokens: UsageTokens{InputTokens: 1000, OutputTokens: 100}, RateMultiplier: 0.16, Resolver: &ModelPricingResolver{}, Resolved: resolved})
+	require.NoError(t, err)
+	require.NotNil(t, cost.PricingEconomics)
+	require.NotNil(t, cost.PricingEconomics.SalesCost)
+	require.InDelta(t, cost.TotalCost, *cost.PricingEconomics.SalesCost, 1e-12)
+	require.Nil(t, cost.PricingEconomics.PurchaseCost)
+	require.NotEmpty(t, cost.PricingEconomics.Snapshot)
 }
