@@ -77,56 +77,44 @@ type PricingInput struct {
 	GroupID *int64 // nil 表示不检查渠道
 }
 
-// Resolve 解析模型定价（渠道策略 → 运行期数据 → 注册表终审，见类型注释）。
+// Resolve 解析模型定价。
+//
+// P1 后销售价格来源收敛：
+//  1. 有分组上下文时，per_request / image 仍保留 channel_model_pricing 兼容短路；
+//  2. Token 售价只信 model_prices（分组行 → 默认行），旧 Token 策略不再生效；
+//  3. 注册表无价时 fail-closed；无分组上下文仍保留旧解析供诊断/兼容调用使用。
 func (r *ModelPricingResolver) Resolve(ctx context.Context, input PricingInput) *ResolvedPricing {
-	var chPricing *ChannelModelPricing
 	if input.GroupID != nil && r.channelService != nil {
-		chPricing = r.channelService.GetChannelModelPricing(ctx, *input.GroupID, input.Model)
-		if chPricing != nil {
-			mode := chPricing.BillingMode
-			if mode == "" {
-				mode = BillingModeToken
+		chPricing := r.channelService.GetChannelModelPricing(ctx, *input.GroupID, input.Model)
+		if chPricing != nil && (chPricing.BillingMode == BillingModePerRequest || chPricing.BillingMode == BillingModeImage) {
+			resolved := &ResolvedPricing{
+				Mode:           chPricing.BillingMode,
+				Currency:       domain.NormalizePricingCurrency(string(chPricing.Currency)),
+				Source:         PricingSourceChannel,
+				channelPricing: chPricing,
 			}
-			if mode == BillingModePerRequest || mode == BillingModeImage {
-				resolved := &ResolvedPricing{
-					Mode:           mode,
-					Currency:       domain.NormalizePricingCurrency(string(chPricing.Currency)),
-					Source:         PricingSourceChannel,
-					channelPricing: chPricing,
-				}
-				r.applyRequestTierOverrides(chPricing, resolved)
-				return resolved
-			}
+			r.applyRequestTierOverrides(chPricing, resolved)
+			return resolved
 		}
 	}
 
-	// 1. 获取基础定价
-	basePricing, source := r.resolveBasePricing(input.Model)
-
-	resolved := &ResolvedPricing{
+	var basePricing *ModelPricing
+	source := PricingSourceRegistry
+	if input.GroupID != nil {
+		resolved := &ResolvedPricing{Mode: BillingModeToken, Currency: domain.PricingCurrencyUSD, Source: PricingSourceRegistry}
+		r.applyRegistryPricing(ctx, input, resolved)
+		return resolved
+	}
+	if r.billingService != nil {
+		basePricing, source = r.resolveBasePricing(input.Model)
+	}
+	return &ResolvedPricing{
 		Mode:                   BillingModeToken,
 		Currency:               domain.PricingCurrencyUSD,
 		BasePricing:            basePricing,
 		Source:                 source,
 		SupportsCacheBreakdown: basePricing != nil && basePricing.SupportsCacheBreakdown,
 	}
-	if basePricing != nil {
-		resolved.Currency = domain.NormalizePricingCurrency(string(basePricing.Currency))
-	}
-
-	// 2. 如果有 GroupID，尝试渠道覆盖
-	if chPricing != nil {
-		resolved.Source = PricingSourceChannel
-		resolved.channelPricing = chPricing
-		r.applyTokenOverrides(chPricing, resolved)
-	} else if input.GroupID != nil {
-		r.applyChannelOverrides(ctx, *input.GroupID, input.Model, resolved)
-	}
-
-	// 3. 模型注册表价格（model_prices）：命中即覆盖；dual 模式只比对打点
-	r.applyRegistryPricing(ctx, input, resolved)
-
-	return resolved
 }
 
 // applyRegistryPricing 用 model_prices 注册表价格终审：命中即覆盖，未命中保持 fail-closed

@@ -659,3 +659,38 @@ func TestApplyTokenOverrides_IntervalSetsImageOutputPriceExplicit(t *testing.T) 
 	require.True(t, pricing.ImageOutputPriceExplicit)
 	require.Equal(t, 0.0, pricing.ImageOutputPricePerToken)
 }
+
+// P1：Token 售价只信 model_prices；旧 channel_model_pricing 的 Token 价不能覆盖注册表。
+func TestResolveP1TokenIgnoresLegacyChannelPricing(t *testing.T) {
+	r := newResolverWithChannel(t, []ChannelModelPricing{{
+		Platform:    "anthropic",
+		Models:      []string{"claude-sonnet-4"},
+		BillingMode: BillingModeToken,
+		InputPrice:  testPtrFloat64(1e-9),
+		OutputPrice: testPtrFloat64(2e-9),
+	}})
+	resolved := r.Resolve(context.Background(), PricingInput{
+		Model: "claude-sonnet-4", GroupID: groupIDPtr(),
+	})
+	require.NotNil(t, resolved)
+	require.NotEqual(t, PricingSourceChannel, resolved.Source)
+	if resolved.BasePricing != nil {
+		require.NotEqual(t, 1e-9, resolved.BasePricing.InputPricePerToken)
+	}
+}
+
+// P1：per_request / image 仍保留旧策略短路，作为尚未迁移的兼容模式。
+func TestResolveP1KeepsLegacyPerRequestCompatibility(t *testing.T) {
+	price := 0.25
+	r := newResolverWithChannel(t, []ChannelModelPricing{{
+		Platform:        "anthropic",
+		Models:          []string{"legacy-image-model"},
+		BillingMode:     BillingModeImage,
+		PerRequestPrice: &price,
+	}})
+	resolved := r.Resolve(context.Background(), PricingInput{
+		Model: "legacy-image-model", GroupID: groupIDPtr(),
+	})
+	require.Equal(t, BillingModeImage, resolved.Mode)
+	require.Equal(t, PricingSourceChannel, resolved.Source)
+}

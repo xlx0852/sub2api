@@ -189,7 +189,11 @@ func (r *ModelPricingResolver) policyLayerReport(ctx context.Context, model stri
 		mode = BillingModeToken
 	}
 	report.Present = true
-	report.Detail = fmt.Sprintf("billing_mode=%s, fx_mode=%s", mode, NormalizePricingFxMode(ch.FxMode))
+	detail := fmt.Sprintf("billing_mode=%s, fx_mode=%s", mode, NormalizePricingFxMode(ch.FxMode))
+	if mode == BillingModeToken {
+		detail += " (legacy token policy retained for compatibility; model_prices wins)"
+	}
+	report.Detail = detail
 	return report
 }
 

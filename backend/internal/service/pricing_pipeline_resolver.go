@@ -20,8 +20,9 @@ type UnifiedPriceRequest struct {
 
 // UnifiedTokenPrice 按统一管线计算 token 模式单价。
 //
-// 返回 ok=false 表示当前数据不足以走统一管线（例如 fx_auto 行缺少成本基或汇率），
-// 调用方必须保持 legacy 结果 —— 灰度期间宁可少算一层，也不要静默改价。
+// 生产 Token 路径在 P1 后只从 model_prices 解析价格，已不会把旧
+// channel_model_pricing 的 Token 行放入 resolved.channelPricing；这里保留
+// channelPricing 的 fx_auto 处理仅用于兼容底层调用和既有单元测试。
 func (r *ModelPricingResolver) UnifiedTokenPrice(ctx context.Context, resolved *ResolvedPricing, req UnifiedPriceRequest) (*ModelPricing, []AppliedModifier, bool) {
 	if r == nil || resolved == nil || req.Base == nil {
 		return nil, nil, false
@@ -59,7 +60,6 @@ func (r *ModelPricingResolver) UnifiedTokenPrice(ctx context.Context, resolved *
 	}
 	return adjusted, applied, true
 }
-
 func (r *ModelPricingResolver) priceCost(ctx context.Context, id int64) *domain.PriceCost {
 	if r.channelService == nil {
 		return nil
