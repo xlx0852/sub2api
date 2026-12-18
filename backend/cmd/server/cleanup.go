@@ -29,7 +29,6 @@ func provideCleanup(
 	billingCache *service.BillingCacheService,
 	usageRecordWorkerPool *service.UsageRecordWorkerPool,
 	usageSettlementBindings *usageSettlementBindings,
-	scheduledTestRunner *service.ScheduledTestRunnerService,
 	paymentOrderExpiry *service.PaymentOrderExpiryService,
 	quotaFlusher *service.UserPlatformQuotaUsageFlusher,
 	upstreamBillingProbe *service.UpstreamBillingProbeService,
@@ -129,12 +128,6 @@ func provideCleanup(
 				ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 				defer cancel()
 				return usageSettlementBindings.worker.StopAndWait(ctx)
-			}},
-			{"ScheduledTestRunnerService", func() error {
-				if scheduledTestRunner != nil {
-					scheduledTestRunner.Stop()
-				}
-				return nil
 			}},
 			{"PaymentOrderExpiryService", func() error {
 				if paymentOrderExpiry != nil {

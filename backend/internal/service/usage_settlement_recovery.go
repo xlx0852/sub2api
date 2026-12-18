@@ -95,7 +95,7 @@ func (r *UsageSettlementRecovery) RecoverUsageSettlement(ctx context.Context, at
 		IPAddress:          recovery.IPAddress,
 		RequestPayloadHash: recovery.RequestPayloadHash,
 		QuotaPlatform:      recovery.QuotaPlatform,
-		ChannelUsageFields: recovery.ChannelUsageFields,
+		ModelRoutingFields: recovery.ModelRoutingFields,
 	})
 	if err != nil {
 		return false, err

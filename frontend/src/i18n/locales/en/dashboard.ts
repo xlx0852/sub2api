@@ -562,7 +562,6 @@ export default {
     degraded: 'Minor disruption',
     attention: 'Needs attention',
     noSamples: 'No samples',
-    allPlatforms: 'All',
     title: 'Endpoint Status',
     description: 'Inspect endpoint availability, latency and recent status',
     searchPlaceholder: 'Search endpoints...',

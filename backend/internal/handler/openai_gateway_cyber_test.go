@@ -23,7 +23,7 @@ func TestRecordCyberPolicyIfMarked_NoMark(t *testing.T) {
 	c := newTestGinContext()
 	h := &OpenAIGatewayHandler{}
 
-	h.recordCyberPolicyIfMarked(c, nil, nil, "gpt-5", true, service.ChannelUsageFields{}, "")
+	h.recordCyberPolicyIfMarked(c, nil, nil, "gpt-5", true, "")
 
 	require.False(t, c.GetBool(cyberPolicyRecordedKey),
 		"cyberPolicyRecordedKey must remain false when no cyber mark is present")
@@ -44,13 +44,13 @@ func TestRecordCyberPolicyIfMarked_WithMark(t *testing.T) {
 	h := &OpenAIGatewayHandler{} // nil services — must not panic
 
 	require.NotPanics(t, func() {
-		h.recordCyberPolicyIfMarked(c, nil, nil, "gpt-5", true, service.ChannelUsageFields{}, "")
+		h.recordCyberPolicyIfMarked(c, nil, nil, "gpt-5", true, "")
 	})
 	require.True(t, c.GetBool(cyberPolicyRecordedKey),
 		"cyberPolicyRecordedKey must be true after first call with a mark")
 
 	require.NotPanics(t, func() {
-		h.recordCyberPolicyIfMarked(c, nil, nil, "gpt-5", false, service.ChannelUsageFields{}, "")
+		h.recordCyberPolicyIfMarked(c, nil, nil, "gpt-5", false, "")
 	})
 	require.True(t, c.GetBool(cyberPolicyRecordedKey),
 		"cyberPolicyRecordedKey must remain true after second call (guard)")
@@ -69,7 +69,7 @@ func TestRecordCyberPolicyIfMarked_ForwardSuccessSkipsUsageLog(t *testing.T) {
 	h := &OpenAIGatewayHandler{}
 
 	require.NotPanics(t, func() {
-		h.recordCyberPolicyIfMarked(c, nil, nil, "gpt-5", false /* forwardErrored=false */, service.ChannelUsageFields{}, "")
+		h.recordCyberPolicyIfMarked(c, nil, nil, "gpt-5", false /* forwardErrored=false */, "")
 	})
 	require.True(t, c.GetBool(cyberPolicyRecordedKey))
 }

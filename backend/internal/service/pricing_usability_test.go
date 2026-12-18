@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// 注册表 per_request 行带价时，即使注册表来源也要让按次计费生效（不再只认 channel 短路）。
+// 注册表 per_request 行带价时按次计费生效。
 func TestResolveRegistryPerRequestRowIsChargeable(t *testing.T) {
 	price := 0.25
 	svc := newRegistryStub(map[string]*domain.ModelPriceRow{
@@ -19,10 +19,7 @@ func TestResolveRegistryPerRequestRowIsChargeable(t *testing.T) {
 			FxMode: domain.PricingFxModeManual, PerRequestPrice: regF64(price),
 		},
 	}, nil)
-	cs := svc
-	// 无渠道策略行
-	cs.cache.Store(newEmptyChannelCache())
-	r := &ModelPricingResolver{channelService: cs}
+	r := &ModelPricingResolver{channelService: svc}
 	groupID := int64(49)
 	resolved := r.Resolve(context.Background(), PricingInput{Model: "grok-imagine-image", GroupID: &groupID})
 	require.NotNil(t, resolved)

@@ -14,16 +14,6 @@ type gatewayModelCapabilityPolicy struct {
 	service *GatewayService
 }
 
-type gatewayUpstreamChannelPolicy struct {
-	service *GatewayService
-	enabled bool
-}
-
-type gatewayCandidatePolicyOptions struct {
-	includeGroup         bool
-	checkUpstreamChannel bool
-}
-
 var gatewayPlatformPolicy = scheduling.NewCandidatePolicy("gateway_platform", func(_ context.Context, account *Account, req scheduling.Request) bool {
 	if account == nil {
 		return false
@@ -41,18 +31,6 @@ func (p gatewayModelCapabilityPolicy) Name() string {
 func (p gatewayModelCapabilityPolicy) Allows(ctx context.Context, account *Account, req scheduling.Request) bool {
 	return p.service != nil && account != nil &&
 		(req.RequestedModel == "" || p.service.isModelSupportedByAccountWithContext(ctx, account, req.RequestedModel))
-}
-
-func (p gatewayUpstreamChannelPolicy) Name() string {
-	return "upstream_channel"
-}
-
-func (p gatewayUpstreamChannelPolicy) Allows(ctx context.Context, account *Account, req scheduling.Request) bool {
-	if !p.enabled {
-		return true
-	}
-	return p.service != nil && account != nil && req.GroupID != nil &&
-		!p.service.isUpstreamModelRestrictedByChannel(ctx, *req.GroupID, account, req.RequestedModel)
 }
 
 func (p gatewayQuotaPolicy) Name() string {
@@ -73,24 +51,14 @@ func (s *GatewayService) gatewayLimitDecision(ctx context.Context, account *Acco
 }
 
 func (s *GatewayService) gatewayCandidatePolicies() []scheduling.CandidatePolicy {
-	return s.gatewayCandidatePoliciesFor(gatewayCandidatePolicyOptions{})
-}
-
-func (s *GatewayService) gatewayCandidatePoliciesFor(options gatewayCandidatePolicyOptions) []scheduling.CandidatePolicy {
-	policies := []scheduling.CandidatePolicy{
+	return []scheduling.CandidatePolicy{
 		scheduling.NotExcludedPolicy,
 		scheduling.SchedulablePolicy,
-	}
-	if options.includeGroup {
-		policies = append(policies, scheduling.GroupMembershipPolicy)
-	}
-	return append(policies,
 		gatewayPlatformPolicy,
 		gatewayModelCapabilityPolicy{service: s},
-		gatewayUpstreamChannelPolicy{service: s, enabled: options.checkUpstreamChannel},
 		scheduling.SchedulableForModelPolicy,
 		gatewayQuotaPolicy{service: s},
-	)
+	}
 }
 
 func (s *GatewayService) evaluateGatewayCandidates(

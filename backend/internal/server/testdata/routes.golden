@@ -8,8 +8,6 @@ DELETE /api/v1/admin/ops/alert-rules/:id
 DELETE /api/v1/admin/payment/providers/:id
 DELETE /api/v1/admin/proxies/:id
 DELETE /api/v1/admin/redeem-codes/:id
-DELETE /api/v1/admin/scheduled-test-plans/:id
-DELETE /api/v1/admin/sell-price-policies/:id
 DELETE /api/v1/admin/settings/admin-api-key
 DELETE /api/v1/admin/settings/price-costs/:id
 DELETE /api/v1/admin/settings/price-modifiers/:id
@@ -20,7 +18,6 @@ GET /api/v1/admin/accounts
 GET /api/v1/admin/accounts/:id
 GET /api/v1/admin/accounts/:id/models
 GET /api/v1/admin/accounts/:id/opencode-go-usage
-GET /api/v1/admin/accounts/:id/scheduled-test-plans
 GET /api/v1/admin/accounts/:id/stats
 GET /api/v1/admin/accounts/:id/temp-unschedulable
 GET /api/v1/admin/accounts/:id/today-stats
@@ -50,7 +47,6 @@ GET /api/v1/admin/groups
 GET /api/v1/admin/groups/:id
 GET /api/v1/admin/groups/:id/api-keys
 GET /api/v1/admin/groups/:id/availability
-GET /api/v1/admin/groups/:id/pricing-summary
 GET /api/v1/admin/groups/:id/stats
 GET /api/v1/admin/groups/all
 GET /api/v1/admin/groups/capacity-summary
@@ -106,12 +102,6 @@ GET /api/v1/admin/redeem-codes
 GET /api/v1/admin/redeem-codes/:id
 GET /api/v1/admin/redeem-codes/export
 GET /api/v1/admin/redeem-codes/stats
-GET /api/v1/admin/scheduled-test-plans/:id/results
-GET /api/v1/admin/sell-price-policies
-GET /api/v1/admin/sell-price-policies/:id
-GET /api/v1/admin/sell-price-policies/model-pricing
-GET /api/v1/admin/sell-price-policies/overview
-GET /api/v1/admin/sell-price-policies/pricing/sync-models
 GET /api/v1/admin/settings
 GET /api/v1/admin/settings/admin-api-key
 GET /api/v1/admin/settings/beta-policy
@@ -191,7 +181,6 @@ POST /api/v1/admin/accounts/:id/reset-quota
 POST /api/v1/admin/accounts/:id/restore
 POST /api/v1/admin/accounts/:id/revert-proxy-fallback
 POST /api/v1/admin/accounts/:id/schedulable
-POST /api/v1/admin/accounts/:id/scheduled-test-plans/ensure-default
 POST /api/v1/admin/accounts/:id/test
 POST /api/v1/admin/accounts/:id/upstream-billing-probe
 POST /api/v1/admin/accounts/batch
@@ -230,9 +219,6 @@ POST /api/v1/admin/redeem-codes/batch-delete
 POST /api/v1/admin/redeem-codes/batch-update
 POST /api/v1/admin/redeem-codes/create-and-redeem
 POST /api/v1/admin/redeem-codes/generate
-POST /api/v1/admin/scheduled-test-plans
-POST /api/v1/admin/sell-price-policies
-POST /api/v1/admin/sell-price-policies/model-pricing/batch
 POST /api/v1/admin/settings/admin-api-key/regenerate
 POST /api/v1/admin/settings/email-template-preview
 POST /api/v1/admin/settings/email-templates/:event/:locale/restore-official
@@ -306,7 +292,6 @@ PUT /api/v1/admin/accounts/upstream-billing-probe/settings
 PUT /api/v1/admin/affiliates/users/:user_id
 PUT /api/v1/admin/api-keys/:id
 PUT /api/v1/admin/groups/:id
-PUT /api/v1/admin/groups/:id/sell-price-policy
 PUT /api/v1/admin/groups/sort-order
 PUT /api/v1/admin/models
 PUT /api/v1/admin/models/:id/aliases
@@ -324,8 +309,6 @@ PUT /api/v1/admin/ops/upstream-errors/:id/resolve
 PUT /api/v1/admin/payment/config
 PUT /api/v1/admin/payment/providers/:id
 PUT /api/v1/admin/proxies/:id
-PUT /api/v1/admin/scheduled-test-plans/:id
-PUT /api/v1/admin/sell-price-policies/:id
 PUT /api/v1/admin/settings
 PUT /api/v1/admin/settings/beta-policy
 PUT /api/v1/admin/settings/email-templates/:event/:locale

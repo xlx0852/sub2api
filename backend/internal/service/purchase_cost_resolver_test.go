@@ -58,7 +58,7 @@ func TestPurchaseCostMatching(t *testing.T) {
 func TestPurchaseCostCache(t *testing.T) {
 	ctx := context.Background()
 	repo := &purchaseRepoStub{}
-	s := NewChannelService(repo, nil, nil)
+	s := NewChannelService(repo)
 	lookup := func() (*domain.PriceCost, string) { return s.purchaseCosts.resolve(ctx, s, "model", nil) }
 	var wg sync.WaitGroup
 	for range 20 {
@@ -114,7 +114,7 @@ func TestPurchaseCostIndependentOfSale(t *testing.T) {
 
 func TestPurchaseCostPatternAndSettlement(t *testing.T) {
 	repo := &purchaseRepoStub{rows: []domain.PriceCost{{ID: 8, Vendor: "vendor", ModelPattern: "model*", Currency: "USD", InputPerMTok: 2}}}
-	s := NewChannelService(repo, nil, nil)
+	s := NewChannelService(repo)
 	bs := &BillingService{}
 	row := &domain.ModelPriceRow{FxMode: "manual"}
 	resolved := &ResolvedPricing{Mode: BillingModeToken, Currency: "USD", Source: PricingSourceRegistry, registryPrice: row,
@@ -151,7 +151,7 @@ func TestPurchaseCostMissingSale(t *testing.T) {
 	charges := &openAIRecordUsageBillingRepoStub{result: &UsageBillingApplyResult{Applied: true}}
 	svc := newOpenAIRecordUsageServiceWithBillingRepoForTest(logs, charges, &openAIRecordUsageUserRepoStub{})
 	repo := &purchaseRepoStub{rows: []domain.PriceCost{{ID: 1, ModelPattern: "unpriced", Currency: "USD", InputPerMTok: 2}}}
-	svc.resolver = NewModelPricingResolver(NewChannelService(repo, nil, nil), svc.billingService)
+	svc.resolver = NewModelPricingResolver(NewChannelService(repo), svc.billingService)
 	err := svc.RecordUsage(context.Background(), &OpenAIRecordUsageInput{
 		Result: &OpenAIForwardResult{RequestID: "missing-sale", Model: "unpriced", Usage: OpenAIUsage{InputTokens: 1000}},
 		APIKey: &APIKey{ID: 1, GroupID: regI64(4), Group: &Group{ID: 4, RateMultiplier: 1}},
@@ -185,7 +185,7 @@ func TestPurchaseCostFailedBindingAndFallback(t *testing.T) {
 				}
 				return nil, nil
 			}
-			cs := NewChannelService(repo, nil, nil)
+			cs := NewChannelService(repo)
 			cs.costs = map[int64]*domain.PriceCost{2: {ID: 2, Currency: "USD", InputPerMTok: 1}}
 			svc.resolver = NewModelPricingResolver(cs, svc.billingService)
 			err := svc.RecordUsage(context.Background(), &OpenAIRecordUsageInput{

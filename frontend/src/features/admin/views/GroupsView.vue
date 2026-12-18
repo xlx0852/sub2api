@@ -1337,7 +1337,6 @@ function exampleTitle(src: {
   example_fx_mode?: string;
   example_price_mode?: string;
   example_price_multiplier?: number;
-  policy_name?: string;
 }) {
   if (!src?.example_model) return "";
   const fx = src.example_price_mode === "official"

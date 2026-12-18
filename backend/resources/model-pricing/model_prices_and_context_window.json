@@ -7467,6 +7467,15 @@
     "mode": "chat",
     "output_cost_per_token": 2.4e-05
   },
+  "glm-5.2": {
+    "cache_read_input_token_cost": 2e-06,
+    "currency": "CNY",
+    "input_cost_per_token": 8e-06,
+    "litellm_provider": "openai",
+    "max_input_tokens": 1048576,
+    "mode": "chat",
+    "output_cost_per_token": 2.8e-05
+  },
   "glm-5.3": {
     "cache_read_input_token_cost": 2e-06,
     "currency": "CNY",
@@ -7513,6 +7522,24 @@
     "max_input_tokens": 1048576,
     "mode": "chat",
     "output_cost_per_token": 7e-06
+  },
+  "glm-5.3-flashx-legal": {
+    "cache_read_input_token_cost": 5.7e-07,
+    "currency": "CNY",
+    "input_cost_per_token": 2e-06,
+    "litellm_provider": "openai",
+    "max_input_tokens": 1048576,
+    "mode": "chat",
+    "output_cost_per_token": 7e-06
+  },
+  "glm-5.4": {
+    "cache_read_input_token_cost": 2e-06,
+    "currency": "CNY",
+    "input_cost_per_token": 8e-06,
+    "litellm_provider": "openai",
+    "max_input_tokens": 1048576,
+    "mode": "chat",
+    "output_cost_per_token": 2.8e-05
   },
   "k3-256k": {
     "cache_creation_input_token_cost": 2e-05,

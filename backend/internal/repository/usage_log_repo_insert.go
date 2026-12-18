@@ -81,7 +81,6 @@ var usageLogInsertArgTypes = [...]string{
 	"text",        // inbound_endpoint
 	"text",        // upstream_endpoint
 	"boolean",     // cache_ttl_overridden
-	"bigint",      // channel_id
 	"text",        // model_mapping_chain
 	"text",        // billing_tier
 	"text",        // billing_mode
@@ -155,7 +154,6 @@ const usageLogInsertColumns = `
 	inbound_endpoint,
 	upstream_endpoint,
 	cache_ttl_overridden,
-	channel_id,
 	model_mapping_chain,
 	billing_tier,
 	billing_mode,
@@ -756,7 +754,6 @@ func buildUsageLogBatchInsertQuery(keys []string, preparedByKey map[string]usage
 			inbound_endpoint,
 			upstream_endpoint,
 			cache_ttl_overridden,
-			channel_id,
 			model_mapping_chain,
 			billing_tier,
 			billing_mode,
@@ -772,7 +769,7 @@ func buildUsageLogBatchInsertQuery(keys []string, preparedByKey map[string]usage
 			created_at
 		) AS (VALUES `)
 
-	args := make([]any, 0, len(keys)*65)
+	args := make([]any, 0, len(keys)*64)
 	argPos := 1
 	for idx, key := range keys {
 		if idx > 0 {
@@ -859,7 +856,6 @@ func buildUsageLogBatchInsertQuery(keys []string, preparedByKey map[string]usage
 				inbound_endpoint,
 				upstream_endpoint,
 				cache_ttl_overridden,
-				channel_id,
 				model_mapping_chain,
 				billing_tier,
 				billing_mode,
@@ -972,7 +968,6 @@ func buildUsageLogBestEffortInsertQuery(preparedList []usageLogInsertPrepared) (
 			inbound_endpoint,
 			upstream_endpoint,
 			cache_ttl_overridden,
-			channel_id,
 			model_mapping_chain,
 			billing_tier,
 			billing_mode,
@@ -1072,7 +1067,6 @@ func buildUsageLogBestEffortInsertQuery(preparedList []usageLogInsertPrepared) (
 			inbound_endpoint,
 			upstream_endpoint,
 			cache_ttl_overridden,
-			channel_id,
 			model_mapping_chain,
 			billing_tier,
 			billing_mode,
@@ -1100,7 +1094,7 @@ const usageLogSingleRowInsertSQL = `
 			$25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35, $36,
 			$37, $38, $39, $40, $41, $42, $43, $44, $45, $46, $47, $48,
 			$49, $50, $51, $52, $53, $54, $55, $56, $57, $58, $59, $60,
-			$61, $62, $63, $64, $65, $66, $67, $68, $69, $70, $71
+			$61, $62, $63, $64, $65, $66, $67, $68, $69, $70
 		)
 		ON CONFLICT (request_id, api_key_id) DO NOTHING`
 
@@ -1163,14 +1157,6 @@ func prepareUsageLogInsert(log *domain.UsageLog) usageLogInsertPrepared {
 	reasoningEffort := nullString(log.ReasoningEffort)
 	inboundEndpoint := nullString(log.InboundEndpoint)
 	upstreamEndpoint := nullString(log.UpstreamEndpoint)
-	// P4: PricingPolicyID aliases ChannelID for sell-price policy reporting.
-	if log.ChannelID == nil && log.PricingPolicyID != nil {
-		log.ChannelID = log.PricingPolicyID
-	}
-	if log.PricingPolicyID == nil && log.ChannelID != nil {
-		log.PricingPolicyID = log.ChannelID
-	}
-	channelID := nullInt64(log.ChannelID)
 	modelMappingChain := nullString(log.ModelMappingChain)
 	billingTier := nullString(log.BillingTier)
 	billingMode := nullString(log.BillingMode)
@@ -1256,7 +1242,6 @@ func prepareUsageLogInsert(log *domain.UsageLog) usageLogInsertPrepared {
 			inboundEndpoint,
 			upstreamEndpoint,
 			log.CacheTTLOverridden,
-			channelID,
 			modelMappingChain,
 			billingTier,
 			billingMode,

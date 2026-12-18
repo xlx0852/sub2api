@@ -626,8 +626,6 @@ func UsageLogFromServiceAdmin(l *service.UsageLog) *AdminUsageLog {
 		UpstreamModel:         l.UpstreamModel,
 		UpstreamResponseModel: l.UpstreamResponseModel,
 		UpstreamModelMismatch: l.UpstreamModelMismatch,
-		ChannelID:             l.ChannelID,
-		PricingPolicyID:       firstNonNilInt64(l.PricingPolicyID, l.ChannelID),
 		ModelMappingChain:     l.ModelMappingChain,
 		BillingTier:           l.BillingTier,
 		AccountRateMultiplier: l.AccountRateMultiplier,
@@ -679,13 +677,4 @@ func requestTypeStringPtr(requestType *int16) *string {
 	}
 	value := service.RequestTypeFromInt16(*requestType).String()
 	return &value
-}
-
-func firstNonNilInt64(vals ...*int64) *int64 {
-	for _, v := range vals {
-		if v != nil {
-			return v
-		}
-	}
-	return nil
 }

@@ -117,6 +117,13 @@ func TestMigrationsRunner_IsIdempotent_AndSchemaIsUpToDate(t *testing.T) {
 	requireColumn(t, tx, "models", "supported_reasoning_levels", "jsonb", 0, false)
 	requireColumn(t, tx, "models", "default_reasoning_level", "text", 0, false)
 
+	// model registry output/input/capability profile (migration 251)
+	requireColumn(t, tx, "models", "max_output_tokens", "bigint", 0, true)
+	requireColumn(t, tx, "models", "input_types", "jsonb", 0, false)
+	requireColumn(t, tx, "models", "supports_structured_outputs", "boolean", 0, false)
+	requireColumn(t, tx, "models", "supports_web_search", "boolean", 0, false)
+	requireColumn(t, tx, "models", "supports_system_messages", "boolean", 0, false)
+
 	// settings table should exist
 	var settingsRegclass sql.NullString
 	require.NoError(t, tx.QueryRowContext(context.Background(), "SELECT to_regclass('public.settings')").Scan(&settingsRegclass))

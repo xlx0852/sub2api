@@ -26,8 +26,8 @@ export async function getStats(): Promise<DashboardStats> {
   return data
 }
 
-export async function getTrafficAvailability(platform = ''): Promise<TrafficAvailability> {
-  const { data } = await apiClient.get<TrafficAvailability>('/admin/dashboard/availability', { params: platform ? { platform } : undefined })
+export async function getTrafficAvailability(): Promise<TrafficAvailability> {
+  const { data } = await apiClient.get<TrafficAvailability>('/admin/dashboard/availability')
   return data
 }
 

@@ -20,7 +20,8 @@ func TestUpsertModelRegistryRecomputesOfficialPriceRows(t *testing.T) {
 	mock.ExpectBegin()
 	mock.ExpectQuery(`INSERT INTO models .* official_price`).
 		WithArgs(
-			"m-1", "openai", "M1", "", "", nil, nil, []byte("null"),
+			"m-1", "openai", "M1", "", "", nil, nil, nil, []byte("null"), []byte(`["text"]`),
+			false, false, false,
 			false, []byte("[]"), "",
 			true, false, false, false, "", "", []byte(`{"billing_mode":"token","currency":"USD","input_price":0.000002,"output_price":0.000008}`),
 			int64(0), true,
@@ -51,7 +52,8 @@ func TestUpsertModelRegistryPreservesOfficialPriceWhenOmitted(t *testing.T) {
 	mock.ExpectBegin()
 	mock.ExpectQuery(`INSERT INTO models .* official_price`).
 		WithArgs(
-			"m-1", "openai", "M1", "", "", nil, nil, []byte("null"),
+			"m-1", "openai", "M1", "", "", nil, nil, nil, []byte("null"), []byte(`["text"]`),
+			false, false, false,
 			false, []byte("[]"), "",
 			true, false, false, false, "", "", []byte("{}"),
 			int64(0), false,
@@ -74,7 +76,8 @@ func TestUpsertModelRegistryClearingOfficialDowngradesRows(t *testing.T) {
 	mock.ExpectBegin()
 	mock.ExpectQuery(`INSERT INTO models .* official_price`).
 		WithArgs(
-			"m-1", "openai", "M1", "", "", nil, nil, []byte("null"),
+			"m-1", "openai", "M1", "", "", nil, nil, nil, []byte("null"), []byte(`["text"]`),
+			false, false, false,
 			false, []byte("[]"), "",
 			true, false, false, false, "", "", []byte("{}"),
 			int64(0), true,

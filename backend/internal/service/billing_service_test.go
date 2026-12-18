@@ -1052,14 +1052,14 @@ func TestCalculateCostUnified_DeepSeekTimePricingRespectsPricingSource(t *testin
 	require.InDelta(t, 3.0, official.InputCost, 1e-12)
 	require.InDelta(t, 9.0, official.OutputCost, 1e-12)
 
-	channel, err := svc.CalculateCostUnified(CostInput{
+	override, err := svc.CalculateCostUnified(CostInput{
 		Model:          "deepseek-v4-flash",
 		Tokens:         tokens,
 		RateMultiplier: 1,
 		Resolver:       resolver,
 		Resolved: &ResolvedPricing{
 			Mode:   BillingModeToken,
-			Source: PricingSourceChannel,
+			Source: PricingSourceRegistry,
 			BasePricing: &ModelPricing{
 				InputPricePerToken:  2e-6,
 				OutputPricePerToken: 4e-6,
@@ -1067,8 +1067,8 @@ func TestCalculateCostUnified_DeepSeekTimePricingRespectsPricingSource(t *testin
 		},
 	})
 	require.NoError(t, err)
-	require.InDelta(t, 2.0, channel.InputCost, 1e-12)
-	require.InDelta(t, 4.0, channel.OutputCost, 1e-12)
+	require.InDelta(t, 2.0, override.InputCost, 1e-12)
+	require.InDelta(t, 4.0, override.OutputCost, 1e-12)
 }
 
 // doubao-embedding-vision 是首个图文不同价的 embedding：文本 ¥0.7/MTok、图片 ¥1.8/MTok。

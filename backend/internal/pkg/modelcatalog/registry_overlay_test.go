@@ -17,7 +17,10 @@ func TestApplyRegistryOverlaysModelsAliasesAndPrices(t *testing.T) {
 
 	snap := &RegistrySnapshot{
 		Models: []RegistryModel{
-			{ID: "custom-model-a", Platform: "openai", DisplayName: "Custom A", ContextWindow: 4096, Enabled: true, IsDefaultChat: true, IsDefaultTest: true,
+			{ID: "custom-model-a", Platform: "openai", DisplayName: "Custom A", ContextWindow: 4096, MaxOutputTokens: 8192,
+				InputTypes:         []string{"text", "image", "pdf"},
+				SupportsStructured: true, SupportsWebSearch: true, SupportsSystemMessages: true,
+				Enabled: true, IsDefaultChat: true, IsDefaultTest: true,
 				SupportedReasoningLevels: []string{"low", "medium", "high"}, DefaultReasoningLevel: "medium"},
 			{ID: "custom-model-b", Platform: "openai", DisplayName: "Custom B", Enabled: true, UpstreamID: "custom-model-b-upstream"},
 			{ID: "custom-retired", Platform: "openai", Retired: true},
@@ -42,6 +45,11 @@ func TestApplyRegistryOverlaysModelsAliasesAndPrices(t *testing.T) {
 	require.Equal(t, "custom-model-a", openai.Models[0].ID)
 	require.Equal(t, "Custom A", openai.Models[0].DisplayName)
 	require.Equal(t, 4096, openai.Models[0].ContextWindow)
+	require.Equal(t, 8192, openai.Models[0].MaxOutputTokens)
+	require.Equal(t, []string{"text", "image", "pdf"}, openai.Models[0].InputTypes)
+	require.True(t, openai.Models[0].SupportsStructured)
+	require.True(t, openai.Models[0].SupportsWebSearch)
+	require.True(t, openai.Models[0].SupportsSystemMessages)
 	require.Equal(t, []string{"low", "medium", "high"}, openai.Models[0].SupportedReasoningLevels)
 	require.Equal(t, "medium", openai.Models[0].DefaultReasoningLevel)
 	require.Equal(t, "custom-model-b-upstream", openai.DefaultMapping["custom-model-b"])

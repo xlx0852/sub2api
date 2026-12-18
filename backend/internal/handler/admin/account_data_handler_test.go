@@ -51,7 +51,7 @@ func setupAccountDataRouter() (*gin.Engine, *stubAdminService) {
 	router := gin.New()
 	adminSvc := newStubAdminService()
 
-	h := NewAccountHandler(adminSvc, nil, nil, nil, nil, nil)
+	h := NewAccountHandler(adminSvc, nil, nil, nil, nil)
 
 	router.GET("/api/v1/admin/accounts/data", h.ExportData)
 	router.POST("/api/v1/admin/accounts/data", h.ImportData)
@@ -151,7 +151,7 @@ func TestAccountSupplyTypes(t *testing.T) {
 
 func TestBatchCreateRejectsOnlyRetiredSupply(t *testing.T) {
 	adminSvc := newStubAdminService()
-	h := NewAccountHandler(adminSvc, nil, nil, nil, nil, nil)
+	h := NewAccountHandler(adminSvc, nil, nil, nil, nil)
 	rec := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(rec)
 	c.Request = httptest.NewRequest(http.MethodPost, "/api/v1/admin/accounts/batch", bytes.NewBufferString(`{"accounts":[

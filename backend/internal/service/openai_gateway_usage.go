@@ -32,7 +32,7 @@ type OpenAIRecordUsageInput struct {
 	QuotaPlatform      string // user×platform quota platform resolved by the handler before async billing.
 	// CyberBlocked 为 true 时把该用量行标记为 cyber（request_type=cyber），计费逻辑不变。
 	CyberBlocked bool
-	ChannelUsageFields
+	ModelRoutingFields
 }
 
 // CyberPolicyUsageInput 是 cyber 拒绝、未走正常 RecordUsage 的请求记录用量的入参。
@@ -47,14 +47,14 @@ type CyberPolicyUsageInput struct {
 	InputTokens  int
 	OutputTokens int
 	// 渠道归因与请求级 meta，使 cyber 计费行与正常 RecordUsage 行口径一致
-	// （否则 cyber 行 channel_id 等为空，渠道维度统计会遗漏 cyber 命中）。
+	// （否则 cyber 行缺模型映射信息，按模型维度的统计会遗漏 cyber 命中）。
 	InboundEndpoint    string
 	UpstreamEndpoint   string
 	UserAgent          string
 	IPAddress          string
 	RequestPayloadHash string
 	APIKeyService      APIKeyQuotaUpdater
-	ChannelUsageFields
+	ModelRoutingFields
 }
 
 // RecordCyberPolicyUsageLog 为被上游 cyber_policy 拒绝、未走正常 RecordUsage 的请求
@@ -87,7 +87,7 @@ func (s *OpenAIGatewayService) RecordCyberPolicyUsageLog(ctx context.Context, in
 		IPAddress:          in.IPAddress,
 		RequestPayloadHash: in.RequestPayloadHash,
 		APIKeyService:      in.APIKeyService,
-		ChannelUsageFields: in.ChannelUsageFields,
+		ModelRoutingFields: in.ModelRoutingFields,
 		CyberBlocked:       true,
 	}); err != nil {
 		logger.LegacyPrintf("service.openai_gateway", "cyber usage record failed: request_id=%s err=%v", in.RequestID, err)
@@ -145,16 +145,9 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 	if result.BillingModel != "" {
 		billingModel = strings.TrimSpace(result.BillingModel)
 	}
-	if input.BillingModelSource == BillingModelSourceChannelMapped && input.ChannelMappedModel != "" && input.ChannelMappedModel != input.OriginalModel {
-		billingModel = input.ChannelMappedModel
-	}
-	if input.BillingModelSource == BillingModelSourceRequested && input.OriginalModel != "" {
-		billingModel = input.OriginalModel
-	}
 	billingModels := usageBillingModelCandidates(
 		billingModel,
 		result.BillingModel,
-		input.ChannelMappedModel,
 		input.OriginalModel,
 		result.UpstreamModel,
 		result.Model,
@@ -166,7 +159,7 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		requestID = "local:" + billingRequestID
 	}
 
-	// 确定 RequestedModel（渠道映射前的原始模型）
+	// 确定 RequestedModel（客户端原始请求模型）
 	requestedModel := result.Model
 	if input.OriginalModel != "" {
 		requestedModel = input.OriginalModel
@@ -209,7 +202,6 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		UserAgent:             input.UserAgent,
 		IPAddress:             input.IPAddress,
 		RequestPayloadHash:    input.RequestPayloadHash,
-		ChannelID:             input.ChannelID,
 		ModelMappingChain:     input.ModelMappingChain,
 		RateMultiplier:        multiplier,
 		ImageMultiplier:       imageMultiplier,
@@ -256,7 +248,6 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 				zap.String("component", "service.openai_gateway"),
 				zap.Strings("billing_models", billingModels),
 				zap.String("requested_model", input.OriginalModel),
-				zap.String("mapped_model", input.ChannelMappedModel),
 				zap.String("upstream_model", result.UpstreamModel),
 				zap.Int64("api_key_id", apiKey.ID),
 				zap.Int64("account_id", account.ID),

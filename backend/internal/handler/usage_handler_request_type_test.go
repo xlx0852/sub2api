@@ -166,7 +166,6 @@ func TestUserUsageListKeepsUserBillingAndIPWithoutAdminCostFields(t *testing.T) 
 	ipAddress := "203.0.113.10"
 	upstreamModel := "upstream-private-model"
 	billingTier := "internal-tier"
-	channelID := int64(99)
 	accountRateMultiplier := 1.7
 	accountStatsCost := 0.12
 	repo := &userUsageRepoCapture{
@@ -187,7 +186,6 @@ func TestUserUsageListKeepsUserBillingAndIPWithoutAdminCostFields(t *testing.T) 
 			IPAddress:             &ipAddress,
 			UpstreamModel:         &upstreamModel,
 			BillingTier:           &billingTier,
-			ChannelID:             &channelID,
 			AccountRateMultiplier: &accountRateMultiplier,
 			AccountStatsCost:      &accountStatsCost,
 		}},

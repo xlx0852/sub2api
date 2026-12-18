@@ -56,7 +56,6 @@ func (h *OpenAIGatewayHandler) recordOpenAICompactSoftTimeoutUsage(
 	apiKey *service.APIKey,
 	subject middleware2.AuthSubject,
 	account *service.Account,
-	channelMapping service.ChannelMappingResult,
 	reqModel string,
 	body []byte,
 	forwardBody []byte,
@@ -101,7 +100,7 @@ func (h *OpenAIGatewayHandler) recordOpenAICompactSoftTimeoutUsage(
 			RequestPayloadHash: requestPayloadHash,
 			APIKeyService:      h.apiKeyService,
 			QuotaPlatform:      quotaPlatform,
-			ChannelUsageFields: channelMapping.ToUsageFields(reqModel, ""),
+			ModelRoutingFields: service.UsageModelRoutingFields(reqModel, ""),
 		}); err != nil {
 			logger.L().With(
 				zap.String("component", "handler.openai_gateway.responses"),
@@ -112,30 +111,6 @@ func (h *OpenAIGatewayHandler) recordOpenAICompactSoftTimeoutUsage(
 			).Warn("openai.compact_soft_timeout_record_usage_failed", zap.Error(err))
 		}
 	})
-}
-
-type openAIModelBodyReplaceFunc func([]byte, string) []byte
-
-func openAIModelMappedBody(body []byte, mapped bool, mappedModel string, replace openAIModelBodyReplaceFunc) []byte {
-	if !mapped || replace == nil {
-		return body
-	}
-	return replace(body, mappedModel)
-}
-
-func newOpenAIModelMappedBodyCache(body []byte, replace openAIModelBodyReplaceFunc) func(bool, string) []byte {
-	replacedBodies := make(map[string][]byte)
-	return func(mapped bool, mappedModel string) []byte {
-		if !mapped {
-			return body
-		}
-		if cachedBody, ok := replacedBodies[mappedModel]; ok {
-			return cachedBody
-		}
-		replacedBody := openAIModelMappedBody(body, true, mappedModel, replace)
-		replacedBodies[mappedModel] = replacedBody
-		return replacedBody
-	}
 }
 
 func openAICompatibleRequestPlatform(apiKey *service.APIKey) string {
@@ -325,9 +300,7 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 		}
 	}
 
-	// 解析渠道级模型映射
-	channelMapping, _ := h.gatewayService.ResolveChannelMappingAndRestrict(c.Request.Context(), apiKey.GroupID, reqModel)
-	forwardBody := openAIModelMappedBody(body, channelMapping.Mapped, channelMapping.MappedModel, h.gatewayService.ReplaceModelInBody)
+	forwardBody := body
 	markRequestTimingStage(c, "model_mapped")
 
 	// 提前校验 function_call_output 是否具备可关联上下文，避免上游 400。
@@ -500,11 +473,7 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 					cancelForward()
 				}
 			}()
-			mappedModel := reqModel
-			if channelMapping.Mapped {
-				mappedModel = channelMapping.MappedModel
-			}
-			if admissionErr := h.gatewayService.ValidatePricingAdmission(forwardCtx, apiKey.GroupID, channelMapping.BillingModelSource, reqModel, mappedModel, account.GetMappedModel(mappedModel)); admissionErr != nil {
+			if admissionErr := h.gatewayService.ValidatePricingAdmission(forwardCtx, apiKey.GroupID, reqModel); admissionErr != nil {
 				return nil, admissionErr
 			}
 			requestType := service.RequestTypeSync
@@ -516,8 +485,8 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 				recoveryContext = service.NewOpenAIUsageSettlementRecoveryContext(
 					body,
 					reqModel,
-					mappedModel,
-					channelMapping.ToUsageFields(reqModel, mappedModel),
+					reqModel,
+					service.UsageModelRoutingFields(reqModel, ""),
 					c.GetHeader("User-Agent"),
 					ip.GetClientIP(c),
 					service.QuotaPlatform(c.Request.Context(), apiKey),
@@ -538,7 +507,7 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 		if service.IsOpenAICompactV2SSEStarted(c) {
 			streamStarted = true
 		}
-		h.recordCyberPolicyIfMarked(c, apiKey, account, reqModel, err != nil, channelMapping.ToUsageFields(reqModel, ""), service.HashUsageRequestPayload(body))
+		h.recordCyberPolicyIfMarked(c, apiKey, account, reqModel, err != nil, service.HashUsageRequestPayload(body))
 		forwardDurationMs := time.Since(forwardStart).Milliseconds()
 		upstreamLatencyMs, _ := getContextInt64(c, service.OpsUpstreamLatencyMsKey)
 		responseLatencyMs := forwardDurationMs
@@ -597,7 +566,7 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 					)
 					// Persist a zero-token compact attempt for diagnostics/audit.
 					h.recordOpenAICompactSoftTimeoutUsage(
-						c, apiKey, subject, account, channelMapping,
+						c, apiKey, subject, account,
 						reqModel, body, forwardBody, compactLatency, compactRetryCount,
 					)
 					if switchCount >= maxAccountSwitches {
@@ -777,7 +746,7 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 				RequestPayloadHash: requestPayloadHash,
 				APIKeyService:      h.apiKeyService,
 				QuotaPlatform:      quotaPlatform,
-				ChannelUsageFields: channelMapping.ToUsageFields(reqModel, result.UpstreamModel),
+				ModelRoutingFields: service.UsageModelRoutingFields(reqModel, result.UpstreamModel),
 				CyberBlocked:       cyberBlocked,
 			}); err != nil {
 				logger.L().With(
@@ -1039,10 +1008,6 @@ func (h *OpenAIGatewayHandler) Messages(c *gin.Context) {
 	setOpsRequestContext(c, reqModel, reqStream)
 	setOpsEndpointContext(c, "", int16(service.RequestTypeFromLegacy(reqStream, false)))
 
-	// 解析渠道级模型映射
-	channelMappingMsg, _ := h.gatewayService.ResolveChannelMappingAndRestrict(c.Request.Context(), apiKey.GroupID, reqModel)
-	mappedBodyForMessages := newOpenAIModelMappedBodyCache(body, h.gatewayService.ReplaceModelInBody)
-
 	// 绑定错误透传服务，允许 service 层在非 failover 错误场景复用规则。
 	if h.errorPassthroughService != nil {
 		service.BindErrorPassthroughService(c, h.errorPassthroughService)
@@ -1145,8 +1110,7 @@ func (h *OpenAIGatewayHandler) Messages(c *gin.Context) {
 		forwardStart := time.Now()
 
 		defaultMappedModel := strings.TrimSpace(effectiveMappedModel)
-		// 应用渠道模型映射到请求体
-		forwardBody := mappedBodyForMessages(channelMappingMsg.Mapped, channelMappingMsg.MappedModel)
+		forwardBody := body
 		writerSizeBeforeForward := c.Writer.Size()
 		result, err := func() (*service.OpenAIForwardResult, error) {
 			defer func() {
@@ -1154,12 +1118,8 @@ func (h *OpenAIGatewayHandler) Messages(c *gin.Context) {
 					accountReleaseFunc()
 				}
 			}()
-			mappedModel := reqModel
-			if channelMappingMsg.Mapped {
-				mappedModel = channelMappingMsg.MappedModel
-			}
 			forwardCtx := service.WithFirstOutputStageTracker(c.Request.Context(), firstOutputTracker)
-			if admissionErr := h.gatewayService.ValidatePricingAdmission(forwardCtx, apiKey.GroupID, channelMappingMsg.BillingModelSource, reqModel, mappedModel, account.GetMappedModel(mappedModel)); admissionErr != nil {
+			if admissionErr := h.gatewayService.ValidatePricingAdmission(forwardCtx, apiKey.GroupID, reqModel); admissionErr != nil {
 				return nil, admissionErr
 			}
 			requestType := service.RequestTypeSync
@@ -1188,7 +1148,7 @@ func (h *OpenAIGatewayHandler) Messages(c *gin.Context) {
 			}
 			result.FirstOutputStages = mergeRequestTiming(firstOutputTracker.Snapshot(), c)
 		}
-		h.recordCyberPolicyIfMarked(c, apiKey, account, reqModel, err != nil, channelMappingMsg.ToUsageFields(reqModel, ""), service.HashUsageRequestPayload(body))
+		h.recordCyberPolicyIfMarked(c, apiKey, account, reqModel, err != nil, service.HashUsageRequestPayload(body))
 		forwardDurationMs := time.Since(forwardStart).Milliseconds()
 		upstreamLatencyMs, _ := getContextInt64(c, service.OpsUpstreamLatencyMsKey)
 		responseLatencyMs := forwardDurationMs
@@ -1313,7 +1273,7 @@ func (h *OpenAIGatewayHandler) Messages(c *gin.Context) {
 				RequestPayloadHash: requestPayloadHash,
 				APIKeyService:      h.apiKeyService,
 				QuotaPlatform:      quotaPlatform,
-				ChannelUsageFields: channelMappingMsg.ToUsageFields(reqModel, result.UpstreamModel),
+				ModelRoutingFields: service.UsageModelRoutingFields(reqModel, result.UpstreamModel),
 				CyberBlocked:       cyberBlocked,
 			}); err != nil {
 				logger.L().With(
@@ -2094,7 +2054,7 @@ func buildCyberPolicyOpsErrorEntry(meta cyberPolicyOpsErrorMeta, mark *service.C
 // 并在 forward 返回错误时写一条 tokens=0 用量行。标记由 gateway 服务层在透传 cyber 后设置；
 // 当前请求已发给用户，本方法只做事后记录，不影响响应。forwardErrored 为 true 时才写用量行，
 // 避免与正常 RecordUsage(forward 成功路径)重复。每请求至多记录一次。
-func (h *OpenAIGatewayHandler) recordCyberPolicyIfMarked(c *gin.Context, apiKey *service.APIKey, account *service.Account, model string, forwardErrored bool, channelFields service.ChannelUsageFields, requestPayloadHash string) {
+func (h *OpenAIGatewayHandler) recordCyberPolicyIfMarked(c *gin.Context, apiKey *service.APIKey, account *service.Account, model string, forwardErrored bool, requestPayloadHash string) {
 	mark := service.GetOpsCyberPolicy(c)
 	if mark == nil {
 		return
@@ -2180,7 +2140,7 @@ func (h *OpenAIGatewayHandler) recordCyberPolicyIfMarked(c *gin.Context, apiKey 
 				IPAddress:          clientIPStr,
 				RequestPayloadHash: requestPayloadHash,
 				APIKeyService:      apiKeySvc,
-				ChannelUsageFields: channelFields,
+				ModelRoutingFields: service.UsageModelRoutingFields(model, ""),
 			})
 		}
 		if opsSvc != nil {

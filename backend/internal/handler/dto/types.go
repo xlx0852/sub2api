@@ -145,16 +145,13 @@ type AdminGroup struct {
 	SellPriceSource *GroupSellPriceSource `json:"sell_price_source,omitempty"`
 }
 
-// GroupSellPriceSource 描述分组当前售价覆盖来源（官方 / 售价策略）。
+// GroupSellPriceSource 描述分组当前售价来源：official = 跟随平台默认价，
+// policy = 在 model_prices 里有分组专属价（group_id = 分组）。
 type GroupSellPriceSource struct {
-	Source         string   `json:"source"` // official | policy
-	PolicyID       *int64   `json:"policy_id,omitempty"`
-	PolicyName     string   `json:"policy_name,omitempty"`
-	PolicyStatus   string   `json:"policy_status,omitempty"`
-	Effective      bool     `json:"effective"`
-	InactivePolicy bool     `json:"inactive_policy"`
-	ModelCount     int      `json:"model_count"`
-	SampleModels   []string `json:"sample_models,omitempty"`
+	Source       string   `json:"source"` // official | policy
+	Effective    bool     `json:"effective"`
+	ModelCount   int      `json:"model_count"`
+	SampleModels []string `json:"sample_models,omitempty"`
 	// 卡片价格示例（售价/币种/fx 模式），Effective 由 handler 乘分组倍率回填
 	ExampleModel          string   `json:"example_model,omitempty"`
 	ExampleSellInput      *float64 `json:"example_sell_input,omitempty"`
@@ -506,10 +503,6 @@ type AdminUsageLog struct {
 	// model, otherwise whether the declared model differs from the model sent upstream.
 	UpstreamModelMismatch *bool `json:"upstream_model_mismatch,omitempty"`
 
-	// ChannelID 渠道/售价策略 ID（历史字段名）
-	ChannelID *int64 `json:"channel_id,omitempty"`
-	// PricingPolicyID 售价策略 ID（P4 别名，与 channel_id 同值）
-	PricingPolicyID *int64 `json:"pricing_policy_id,omitempty"`
 	// ModelMappingChain 模型映射链，如 "a→b→c"
 	ModelMappingChain *string `json:"model_mapping_chain,omitempty"`
 	// BillingTier 计费层级标签（per_request/image 模式）

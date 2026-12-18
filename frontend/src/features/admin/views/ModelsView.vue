@@ -31,7 +31,8 @@
               <th class="px-3 py-3">{{ t('admin.models.colId') }}</th>
               <th class="px-3 py-3">{{ t('admin.models.colPlatform') }}</th>
               <th class="px-3 py-3">{{ t('admin.models.colDisplay') }}</th>
-              <th class="px-3 py-2 text-right">{{ t('admin.models.colContext') }}</th>
+              <th class="px-3 py-2 text-right">{{ t('admin.models.colContextWindow') }}</th>
+              <th class="px-3 py-2">{{ t('admin.models.colInputsCaps') }}</th>
               <th class="px-3 py-2">{{ t('admin.models.colReasoning') }}</th>
               <th class="px-3 py-2 text-right">{{ t('admin.models.colOfficial') }}</th>
               <th class="px-3 py-2 text-right">{{ t('admin.models.colPrices') }}</th>
@@ -47,23 +48,37 @@
                 <span v-else class="rounded bg-gray-100 px-1.5 py-0.5 text-[11px] text-gray-500 dark:bg-dark-700 dark:text-gray-400" :title="t('admin.models.legacyTagHint')">{{ t('admin.models.legacyTag') }}</span>
               </td>
               <td class="px-3 py-2.5">{{ m.display_name || '-' }}</td>
-              <td class="px-3 py-2.5 text-right">{{ m.context_window ?? '-' }}</td>
+              <td class="px-3 py-2.5 text-right" :title="contextPairTitle(m)">
+                <span class="font-mono">{{ contextPair(m) }}</span>
+              </td>
               <td class="px-3 py-2.5">
-                <div v-if="reasoningDisplay(m).kind === 'levels'" class="flex flex-wrap items-center gap-1">
+                <div class="flex flex-wrap items-center gap-1.5" :title="inputsCapsTitle(m)">
                   <span
-                    class="rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 ring-1 ring-inset ring-amber-200 dark:bg-amber-900/20 dark:text-amber-300 dark:ring-amber-800"
-                    :title="t('admin.models.defaultReasoningTitle')"
-                  >{{ m.default_reasoning_level }}</span>
-                  <span
-                    v-for="lv in reasoningDisplay(m).levels"
-                    :key="lv"
-                    class="rounded bg-gray-100 px-1.5 py-0.5 text-[11px] text-gray-600 dark:bg-dark-700 dark:text-gray-300"
-                  >{{ lv }}</span>
+                    v-for="ic in inputsCapsIcons(m)"
+                    :key="ic.key"
+                    class="inline-flex h-6 w-6 items-center justify-center rounded-md bg-gray-100 text-gray-600 dark:bg-dark-700 dark:text-gray-300"
+                    :class="ic.accent ? 'bg-sky-50 text-sky-700 dark:bg-sky-900/20 dark:text-sky-300' : ''"
+                    :title="ic.label"
+                  >
+                    <Icon :name="ic.icon" size="xs" />
+                  </span>
+                  <span v-if="!inputsCapsIcons(m).length" class="text-xs text-gray-400">-</span>
                 </div>
-                <div v-else-if="reasoningDisplay(m).kind === 'fixed'" class="text-xs text-gray-500 dark:text-gray-400">
-                  {{ t('admin.models.fixedReasoning', { level: m.default_reasoning_level }) }}
+              </td>
+              <td class="px-3 py-2.5">
+                <div v-if="reasoningDisplay(m).kind === 'levels'" class="flex items-center gap-1.5" :title="reasoningTitle(m)">
+                  <span class="inline-flex h-6 w-6 items-center justify-center rounded-md bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-200 dark:bg-amber-900/20 dark:text-amber-300 dark:ring-amber-800">
+                    <Icon name="brain" size="xs" />
+                  </span>
+                  <span class="rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 ring-1 ring-inset ring-amber-200 dark:bg-amber-900/20 dark:text-amber-300 dark:ring-amber-800">{{ m.default_reasoning_level || '-' }}</span>
                 </div>
-                <div v-else class="text-xs text-gray-400">{{ t('admin.models.noReasoning') }}</div>
+                <div v-else-if="reasoningDisplay(m).kind === 'fixed'" class="flex items-center gap-1.5" :title="reasoningTitle(m)">
+                  <span class="inline-flex h-6 w-6 items-center justify-center rounded-md bg-gray-100 text-gray-500 dark:bg-dark-700 dark:text-gray-400">
+                    <Icon name="brain" size="xs" />
+                  </span>
+                  <span class="text-xs text-gray-500 dark:text-gray-400">{{ t('admin.models.fixedReasoning', { level: m.default_reasoning_level }) }}</span>
+                </div>
+                <div v-else class="text-xs text-gray-400" :title="t('admin.models.noReasoning')"><Icon name="brain" size="xs" class="opacity-30" /></div>
               </td>
               <td class="px-3 py-2.5 text-right text-xs">
                 <template v-if="m.official_price">
@@ -95,7 +110,7 @@
               </td>
             </tr>
             <tr v-if="!visibleModels.length">
-              <td colspan="9" class="px-3 py-6 text-center text-gray-400">{{ t('admin.models.empty') }}</td>
+              <td colspan="10" class="px-3 py-6 text-center text-gray-400">{{ t('admin.models.empty') }}</td>
             </tr>
           </tbody>
         </table>
@@ -124,17 +139,26 @@
             >{{ t('admin.models.enabled') }}</span>
           </div>
 
-          <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
+          <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-gray-500 dark:text-gray-400">
             <span v-if="m.platform">{{ m.platform }}</span>
             <span v-else class="rounded bg-gray-100 px-1.5 py-0.5 text-[11px] dark:bg-dark-700" :title="t('admin.models.legacyTagHint')">{{ t('admin.models.legacyTag') }}</span>
             <span v-if="m.display_name" class="min-w-0 break-words">{{ m.display_name }}</span>
-            <span v-if="m.context_window">{{ m.context_window }}</span>
-            <span v-if="reasoningDisplay(m).kind === 'levels'">
-              <span class="text-gray-700 dark:text-gray-200">{{ m.default_reasoning_level }}</span>
-              <span v-for="lv in reasoningDisplay(m).levels" :key="lv" class="ml-1 rounded bg-gray-100 px-1 text-[11px] dark:bg-dark-700">{{ lv }}</span>
+            <span v-if="m.context_window || m.max_output_tokens" class="font-mono" :title="contextPairTitle(m)">{{ contextPair(m) }}</span>
+            <span v-if="inputsCapsIcons(m).length" class="inline-flex items-center gap-1" :title="inputsCapsTitle(m)">
+              <span
+                v-for="ic in inputsCapsIcons(m)"
+                :key="ic.key"
+                class="inline-flex h-5 w-5 items-center justify-center rounded bg-gray-100 text-gray-600 dark:bg-dark-700 dark:text-gray-300"
+                :class="ic.accent ? 'bg-sky-50 text-sky-700 dark:bg-sky-900/20 dark:text-sky-300' : ''"
+                :title="ic.label"
+              ><Icon :name="ic.icon" size="xs" /></span>
             </span>
-            <span v-else-if="reasoningDisplay(m).kind === 'fixed'">{{ t('admin.models.fixedReasoning', { level: m.default_reasoning_level }) }}</span>
-            <span v-else class="text-gray-400">{{ t('admin.models.noReasoning') }}</span>
+            <span v-if="reasoningDisplay(m).kind === 'levels'" class="inline-flex items-center gap-1" :title="reasoningTitle(m)">
+              <Icon name="brain" size="xs" class="text-amber-600 dark:text-amber-400" />
+              <span class="text-gray-700 dark:text-gray-200">{{ m.default_reasoning_level || '-' }}</span>
+            </span>
+            <span v-else-if="reasoningDisplay(m).kind === 'fixed'" :title="reasoningTitle(m)">{{ t('admin.models.fixedReasoning', { level: m.default_reasoning_level }) }}</span>
+            <span v-else class="text-gray-400" :title="t('admin.models.noReasoning')"><Icon name="brain" size="xs" class="opacity-30" /></span>
             <span v-if="m.official_price" class="font-mono">
               {{ t('admin.models.colOfficial') }} {{ perMillion(m.official_price.input_price) }} / {{ perMillion(m.official_price.output_price) }}
             </span>
@@ -202,10 +226,73 @@
               <span class="mb-1.5 block font-medium text-gray-600 dark:text-gray-300">{{ t('admin.models.maxContext') }}</span>
               <input v-model.number="editing.max_context_window" type="number" class="input text-sm" />
             </label>
+            <label class="text-xs md:col-span-3">
+              <span class="mb-1.5 block font-medium text-gray-600 dark:text-gray-300">{{ t('admin.models.colMaxOutput') }}</span>
+              <input v-model.number="editing.max_output_tokens" type="number" min="0" class="input text-sm" :placeholder="t('admin.models.maxOutputPlaceholder')" />
+            </label>
             <label class="text-xs md:col-span-6">
               <span class="mb-1.5 block font-medium text-gray-600 dark:text-gray-300">{{ t('admin.models.upstreamId') }}</span>
               <input v-model="editing.upstream_id" class="input text-sm font-mono" :placeholder="t('admin.models.upstreamHint')" />
             </label>
+          </div>
+
+          <div class="mt-4 grid grid-cols-1 gap-4 border-t border-gray-100 pt-4 dark:border-dark-700 md:grid-cols-12">
+            <div class="text-xs md:col-span-4">
+              <span class="mb-1.5 block font-medium text-gray-600 dark:text-gray-300">{{ t('admin.models.inputTypes') }}</span>
+              <div class="flex flex-wrap gap-1.5">
+                <button
+                  v-for="option in inputTypeOptions"
+                  :key="option.value"
+                  type="button"
+                  class="rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors disabled:cursor-not-allowed"
+                  :class="inputTypeSelected(option.value)
+                    ? 'border-primary-500 bg-primary-600 text-white shadow-sm'
+                    : option.locked
+                      ? 'border-gray-200 bg-gray-100 text-gray-500 dark:border-dark-600 dark:bg-dark-700 dark:text-gray-400'
+                      : 'border-gray-200 bg-gray-50 text-gray-600 hover:border-gray-300 hover:bg-white dark:border-dark-600 dark:bg-dark-700 dark:text-gray-300 dark:hover:border-dark-500'"
+                  :disabled="option.locked"
+                  @click="toggleInputType(option.value)"
+                >{{ option.label }}</button>
+              </div>
+            </div>
+            <div class="text-xs md:col-span-8">
+              <span class="mb-1.5 block font-medium text-gray-600 dark:text-gray-300">{{ t('admin.models.capabilities') }}</span>
+              <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                <button
+                  type="button"
+                  class="flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-[11px] font-medium transition-colors"
+                  :class="editing.supports_structured_outputs
+                    ? 'border-primary-500 bg-primary-50 text-primary-700 dark:border-primary-500 dark:bg-primary-900/20 dark:text-primary-300'
+                    : 'border-gray-200 bg-gray-50 text-gray-600 dark:border-dark-600 dark:bg-dark-700 dark:text-gray-300'"
+                  @click="editing.supports_structured_outputs = !editing.supports_structured_outputs"
+                >
+                  <span>{{ t('admin.models.capabilityStructured') }}</span>
+                  <span>{{ editing.supports_structured_outputs ? '✓' : '' }}</span>
+                </button>
+                <button
+                  type="button"
+                  class="flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-[11px] font-medium transition-colors"
+                  :class="editing.supports_web_search
+                    ? 'border-primary-500 bg-primary-50 text-primary-700 dark:border-primary-500 dark:bg-primary-900/20 dark:text-primary-300'
+                    : 'border-gray-200 bg-gray-50 text-gray-600 dark:border-dark-600 dark:bg-dark-700 dark:text-gray-300'"
+                  @click="editing.supports_web_search = !editing.supports_web_search"
+                >
+                  <span>{{ t('admin.models.capabilityWebSearch') }}</span>
+                  <span>{{ editing.supports_web_search ? '✓' : '' }}</span>
+                </button>
+                <button
+                  type="button"
+                  class="flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-[11px] font-medium transition-colors"
+                  :class="editing.supports_system_messages
+                    ? 'border-primary-500 bg-primary-50 text-primary-700 dark:border-primary-500 dark:bg-primary-900/20 dark:text-primary-300'
+                    : 'border-gray-200 bg-gray-50 text-gray-600 dark:border-dark-600 dark:bg-dark-700 dark:text-gray-300'"
+                  @click="editing.supports_system_messages = !editing.supports_system_messages"
+                >
+                  <span>{{ t('admin.models.capabilitySystemMessages') }}</span>
+                  <span>{{ editing.supports_system_messages ? '✓' : '' }}</span>
+                </button>
+              </div>
+            </div>
           </div>
 
           <div class="mt-4 grid grid-cols-1 gap-4 border-t border-gray-100 pt-4 dark:border-dark-700 md:grid-cols-12">
@@ -507,6 +594,7 @@ import ConfirmDialog from '@/ui/ConfirmDialog.vue'
 import Select from '@/ui/Select.vue'
 import Toggle from '@/ui/Toggle.vue'
 import Icon from '@/components/icons/Icon.vue'
+import type { IconName } from '@/components/icons/Icon.vue'
 import ModelPriceForm from '@/components/admin/pricing/ModelPriceForm.vue'
 import GlobalModifiersDialog from '@/components/admin/pricing/GlobalModifiersDialog.vue'
 import adminAPI from '@/api/admin'
@@ -563,7 +651,10 @@ const deleteDialogMessage = computed(() =>
   t('admin.models.deleteConfirm', { model: deletingModel.value?.id || '' })
 )
 
-type MutableModel = Omit<ModelRegistryEntry, 'media' | 'price_row_count'> & { media?: Record<string, boolean> }
+type MutableModel = Omit<ModelRegistryEntry, 'media' | 'price_row_count'> & {
+  media?: Record<string, boolean>
+  input_types: string[]
+}
 
 const aliasKindOptions = computed(() =>
   ['alias', 'id_override', 'id_reverse', 'retired'].map((kind) => ({
@@ -581,6 +672,95 @@ const officialCurrencyOptions = [
   { value: 'CNY', label: 'CNY (¥)' },
 ]
 const reasoningLevelOptions = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'].map((lv) => ({ value: lv, label: lv }))
+
+const inputTypeOptions = computed(() => [
+  { value: 'text', label: t('admin.models.inputTypeText'), locked: true },
+  { value: 'image', label: t('admin.models.inputTypeImage'), locked: false },
+  { value: 'video', label: t('admin.models.inputTypeVideo'), locked: false },
+  { value: 'pdf', label: t('admin.models.inputTypePdf'), locked: false },
+])
+
+function inputTypesOf(m: Pick<ModelRegistryEntry, 'input_types'>): string[] {
+  const list = m.input_types || []
+  return list.includes('text') ? list : ['text', ...list]
+}
+
+function inputTypeLabel(type: string): string {
+  return t(`admin.models.inputType${type.charAt(0).toUpperCase()}${type.slice(1)}`) || type
+}
+
+function inputTypeSelected(type: string): boolean {
+  return inputTypesOf(editing.value || { input_types: [] }).includes(type)
+}
+
+function toggleInputType(type: string) {
+  if (!editing.value || type === 'text') return
+  const current = inputTypesOf(editing.value)
+  if (current.includes(type)) {
+    editing.value.input_types = current.filter((v) => v !== type)
+  } else {
+    const order = ['text', 'image', 'video', 'pdf']
+    editing.value.input_types = order.filter((v) => v === type || current.includes(v))
+  }
+}
+
+const INPUT_TYPE_ICONS: Record<string, IconName> = {
+  text: 'chat',
+  image: 'image',
+  video: 'video',
+  pdf: 'document',
+}
+
+interface InputsCapsIcon {
+  key: string
+  icon: IconName
+  label: string
+  accent?: boolean
+}
+
+function inputsCapsIcons(m: ModelRegistryEntry): InputsCapsIcon[] {
+  const out: InputsCapsIcon[] = inputTypesOf(m).map((type) => ({
+    key: `in-${type}`,
+    icon: INPUT_TYPE_ICONS[type] || 'chat',
+    label: inputTypeLabel(type),
+  }))
+  if (m.supports_structured_outputs) out.push({ key: 'cap-structured', icon: 'bolt', label: t('admin.models.capabilityStructured'), accent: true })
+  if (m.supports_web_search) out.push({ key: 'cap-web', icon: 'globe', label: t('admin.models.capabilityWebSearch'), accent: true })
+  if (m.supports_system_messages) out.push({ key: 'cap-system', icon: 'shield', label: t('admin.models.capabilitySystemMessages'), accent: true })
+  return out
+}
+
+function inputsCapsTitle(m: ModelRegistryEntry): string {
+  return inputsCapsIcons(m).map((ic) => ic.label).join(' · ')
+}
+
+function contextPair(m: Pick<ModelRegistryEntry, 'context_window' | 'max_output_tokens'>): string {
+  const left = m.context_window ? formatContext(m.context_window) : '-'
+  const right = m.max_output_tokens ? formatContext(m.max_output_tokens) : '-'
+  return `${left} / ${right}`
+}
+
+function contextPairTitle(m: ModelRegistryEntry): string {
+  const parts: string[] = []
+  if (m.context_window) parts.push(`${t('admin.models.colContext')} ${m.context_window}`)
+  if (m.max_context_window && m.max_context_window !== m.context_window) {
+    parts.push(`${t('admin.models.maxContext')} ${m.max_context_window}`)
+  }
+  if (m.max_output_tokens) parts.push(`${t('admin.models.colMaxOutput')} ${m.max_output_tokens}`)
+  return parts.join(' · ')
+}
+
+function reasoningTitle(m: ModelRegistryEntry): string {
+  const rd = reasoningDisplay(m)
+  if (rd.kind === 'levels') {
+    return t('admin.models.reasoningLevelsTitle', {
+      levels: rd.levels.join(' / '),
+      level: m.default_reasoning_level || '-',
+    }) + ' — ' + t('admin.models.defaultReasoningTitle')
+  }
+  if (rd.kind === 'fixed') return t('admin.models.reasoningHintFixed', { level: m.default_reasoning_level })
+  return t('admin.models.noReasoning')
+}
 
 function reasoningDisplay(m: ModelRegistryEntry): { kind: 'levels' | 'fixed' | 'none'; levels: string[] } {
   const levels = m.supported_reasoning_levels || []
@@ -757,7 +937,9 @@ function openCreate() {
   isExisting.value = false
   editing.value = {
     id: '', platform: 'openai', display_name: '', family: '', owned_by: '',
-    context_window: null, max_context_window: null, media: {},
+    context_window: null, max_context_window: null, max_output_tokens: null, media: {},
+    input_types: ['text'],
+    supports_structured_outputs: false, supports_web_search: false, supports_system_messages: true,
     is_reasoning: false,
     supported_reasoning_levels: [],
     default_reasoning_level: '',
@@ -776,6 +958,11 @@ async function openEdit(m: ModelRegistryEntry) {
   isExisting.value = true
   editing.value = {
     ...m,
+    max_output_tokens: m.max_output_tokens ?? null,
+    input_types: [...inputTypesOf(m)],
+    supports_structured_outputs: !!m.supports_structured_outputs,
+    supports_web_search: !!m.supports_web_search,
+    supports_system_messages: m.supports_system_messages !== false,
     supported_reasoning_levels: [...(m.supported_reasoning_levels || [])],
     default_reasoning_level: m.default_reasoning_level || '',
     official_price: m.official_price ? { ...m.official_price } : null

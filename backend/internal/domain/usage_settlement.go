@@ -112,16 +112,17 @@ type UsageSettlementAttempt struct {
 }
 
 type UsageSettlementRecoveryContextV1 struct {
-	Version            int                `json:"version"`
-	RequestPayloadHash string             `json:"request_payload_hash"`
-	OriginalModel      string             `json:"original_model"`
-	MappedModel        string             `json:"mapped_model,omitempty"`
-	ServiceTier        string             `json:"service_tier,omitempty"`
-	ReasoningEffort    string             `json:"reasoning_effort,omitempty"`
-	UserAgent          string             `json:"user_agent,omitempty"`
-	IPAddress          string             `json:"ip_address,omitempty"`
-	QuotaPlatform      string             `json:"quota_platform,omitempty"`
-	ChannelUsageFields ChannelUsageFields `json:"channel_usage_fields"`
+	Version            int    `json:"version"`
+	RequestPayloadHash string `json:"request_payload_hash"`
+	OriginalModel      string `json:"original_model"`
+	MappedModel        string `json:"mapped_model,omitempty"`
+	ServiceTier        string `json:"service_tier,omitempty"`
+	ReasoningEffort    string `json:"reasoning_effort,omitempty"`
+	UserAgent          string `json:"user_agent,omitempty"`
+	IPAddress          string `json:"ip_address,omitempty"`
+	QuotaPlatform      string `json:"quota_platform,omitempty"`
+	// JSON 键沿用历史的 channel_usage_fields：结算恢复上下文会持久化，改名会让在途记录解码后丢失字段。
+	ModelRoutingFields ModelRoutingFields `json:"channel_usage_fields"`
 }
 
 func (c *UsageSettlementRecoveryContextV1) Validate() error {
@@ -279,7 +280,6 @@ type UsageLogSnapshot struct {
 	UpstreamModel         *string            `json:"upstream_model,omitempty"`
 	UpstreamResponseModel *string            `json:"upstream_response_model,omitempty"`
 	UpstreamModelMismatch *bool              `json:"upstream_model_mismatch,omitempty"`
-	ChannelID             *int64             `json:"channel_id,omitempty"`
 	ModelMappingChain     *string            `json:"model_mapping_chain,omitempty"`
 	BillingTier           *string            `json:"billing_tier,omitempty"`
 	BillingMode           *string            `json:"billing_mode,omitempty"`
@@ -355,7 +355,6 @@ func NewUsageLogSnapshot(log *UsageLog) UsageLogSnapshot {
 		UserID: log.UserID, APIKeyID: log.APIKeyID, AccountID: log.AccountID, RequestID: log.RequestID,
 		Model: log.Model, RequestedModel: log.RequestedModel, UpstreamModel: log.UpstreamModel,
 		UpstreamResponseModel: log.UpstreamResponseModel, UpstreamModelMismatch: log.UpstreamModelMismatch,
-		ChannelID:         log.ChannelID,
 		ModelMappingChain: log.ModelMappingChain, BillingTier: log.BillingTier, BillingMode: log.BillingMode,
 		ServiceTier: log.ServiceTier, ReasoningEffort: log.ReasoningEffort, InboundEndpoint: log.InboundEndpoint,
 		UpstreamEndpoint: log.UpstreamEndpoint, GroupID: log.GroupID,
@@ -390,8 +389,7 @@ func (s UsageLogSnapshot) UsageLog() *UsageLog {
 		UserID: s.UserID, APIKeyID: s.APIKeyID, AccountID: s.AccountID, RequestID: s.RequestID,
 		Model: s.Model, RequestedModel: s.RequestedModel, UpstreamModel: s.UpstreamModel,
 		UpstreamResponseModel: s.UpstreamResponseModel, UpstreamModelMismatch: s.UpstreamModelMismatch,
-		ChannelID:       s.ChannelID,
-		PricingPolicyID: s.ChannelID, ModelMappingChain: s.ModelMappingChain, BillingTier: s.BillingTier,
+		ModelMappingChain: s.ModelMappingChain, BillingTier: s.BillingTier,
 		BillingMode: s.BillingMode, ServiceTier: s.ServiceTier, ReasoningEffort: s.ReasoningEffort,
 		InboundEndpoint: s.InboundEndpoint, UpstreamEndpoint: s.UpstreamEndpoint, GroupID: s.GroupID,
 		InputTokens: s.InputTokens, OutputTokens: s.OutputTokens,

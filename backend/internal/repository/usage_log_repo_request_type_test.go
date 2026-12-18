@@ -98,7 +98,6 @@ func TestUsageLogRepositoryCreateSyncRequestTypeAndLegacyFields(t *testing.T) {
 			sqlmock.AnyArg(), // inbound_endpoint
 			sqlmock.AnyArg(), // upstream_endpoint
 			log.CacheTTLOverridden,
-			sqlmock.AnyArg(), // channel_id
 			sqlmock.AnyArg(), // model_mapping_chain
 			sqlmock.AnyArg(), // billing_tier
 			sqlmock.AnyArg(), // billing_mode
@@ -202,7 +201,6 @@ func TestUsageLogRepositoryCreate_PersistsServiceTier(t *testing.T) {
 			sqlmock.AnyArg(),
 			sqlmock.AnyArg(),
 			log.CacheTTLOverridden,
-			sqlmock.AnyArg(), // channel_id
 			sqlmock.AnyArg(), // model_mapping_chain
 			sqlmock.AnyArg(), // billing_tier
 			sqlmock.AnyArg(), // billing_mode
@@ -841,7 +839,6 @@ func usageLogScanCompactAndTail(
 		sql.NullString{},  // inbound_endpoint
 		sql.NullString{},  // upstream_endpoint
 		false,             // cache_ttl_overridden
-		sql.NullInt64{},   // channel_id
 		sql.NullString{},  // model_mapping_chain
 		sql.NullString{},  // billing_tier
 		sql.NullString{},  // billing_mode
@@ -1075,7 +1072,6 @@ func TestUsageLogRepositoryCreate_PersistsPricingEconomicsSnapshot(t *testing.T)
 			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
 			sqlmock.AnyArg(), sqlmock.AnyArg(), log.CacheTTLOverridden,
 			sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(),
-			sqlmock.AnyArg(),
 			sales, purchase, currency, fxRate, profit, snapshot,
 			sqlmock.AnyArg(), createdAt,
 		).

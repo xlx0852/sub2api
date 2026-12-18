@@ -35,7 +35,7 @@ func (r *PurchaseCostResolver) list(ctx context.Context, s *ChannelService) ([]d
 	defer cancel()
 	rows, err := s.ListPriceCosts(ctx)
 	if err != nil {
-		r.rows, r.failed, r.expires = nil, true, time.Now().Add(channelErrorTTL)
+		r.rows, r.failed, r.expires = nil, true, time.Now().Add(pricingCacheErrorTTL)
 		return nil, false
 	}
 	r.rows, r.failed, r.expires = rows, false, time.Now().Add(time.Minute)

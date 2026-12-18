@@ -27,7 +27,7 @@ func (s *defaultOpenAIAccountScheduler) simpleCandidateDecision(ctx context.Cont
 			return OpenAICredentialClassMatches(a, req.RequiredCredentialClass)
 		}),
 		openAIRuntimePolicy{service: s.service},
-		openAIRequestedModelPolicy, openAIUpstreamChannelPolicy{service: s.service}, openAIAllCapabilitiesPolicy,
+		openAIRequestedModelPolicy, openAIAllCapabilitiesPolicy,
 	)
 }
 

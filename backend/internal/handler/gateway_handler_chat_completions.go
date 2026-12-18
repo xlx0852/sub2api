@@ -87,9 +87,6 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 	setOpsRequestContext(c, reqModel, reqStream)
 	setOpsEndpointContext(c, "", int16(service.RequestTypeFromLegacy(reqStream, false)))
 
-	// 解析渠道级模型映射
-	channelMapping, _ := h.gatewayService.ResolveChannelMappingAndRestrict(c.Request.Context(), apiKey.GroupID, reqModel)
-
 	// Error passthrough binding
 	if h.errorPassthroughService != nil {
 		service.BindErrorPassthroughService(c, h.errorPassthroughService)
@@ -238,9 +235,6 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 		// 5. Forward request
 		writerSizeBeforeForward := c.Writer.Size()
 		forwardBody := body
-		if channelMapping.Mapped {
-			forwardBody = h.gatewayService.ReplaceModelInBody(body, channelMapping.MappedModel)
-		}
 		var result *service.ForwardResult
 		attemptCtx := h.gatewayService.WithUsageSettlementAttempt(c.Request.Context(), service.UsageSettlementStartInput{
 			RequestPayloadHash: service.HashUsageRequestPayload(body),
@@ -255,13 +249,9 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 			// gemini 供给只提供原生 /v1beta 协议；这里做 OpenAI ⇄ Gemini 双向转换，
 			// 让只会说 chat/completions 的客户端（ZCode 等）也能用上 gemini 分组。
 			// 注意：不能 break —— 计费落库在同一轮循环的尾部，break 会跳过它。
-			// URL 上的模型用渠道映射后的名字（converter 只读 messages，不看 body 里的 model）。
-			gemModel := reqModel
-			if channelMapping.Mapped && channelMapping.MappedModel != "" {
-				gemModel = channelMapping.MappedModel
-			}
+			// URL 上的模型即请求模型（converter 只读 messages，不看 body 里的 model）。
 			gemResult, gemErr := h.geminiGatewayService.ForwardAsChatCompletions(
-				attemptCtx, c, account, gemModel, forwardBody, reqStream,
+				attemptCtx, c, account, reqModel, forwardBody, reqStream,
 			)
 			if accountReleaseFunc != nil {
 				accountReleaseFunc()
@@ -364,7 +354,7 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 				IPAddress:          clientIP,
 				RequestPayloadHash: requestPayloadHash,
 				APIKeyService:      h.apiKeyService,
-				ChannelUsageFields: channelMapping.ToUsageFields(reqModel, result.UpstreamModel),
+				ModelRoutingFields: service.UsageModelRoutingFields(reqModel, result.UpstreamModel),
 			}); err != nil {
 				reqLog.Error("gateway.cc.record_usage_failed",
 					zap.Int64("account_id", account.ID),

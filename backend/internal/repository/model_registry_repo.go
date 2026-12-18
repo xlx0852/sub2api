@@ -29,7 +29,10 @@ func (r *channelRepository) ListModelRegistry(ctx context.Context, platform, sea
 
 	query := fmt.Sprintf(`
 		SELECT m.id, m.platform, m.display_name, m.family, m.owned_by,
-		       m.context_window, m.max_context_window, m.media, m.is_reasoning,
+		       m.context_window, m.max_context_window, m.max_output_tokens,
+		       m.media, m.input_types,
+		       m.supports_structured_outputs, m.supports_web_search, m.supports_system_messages,
+		       m.is_reasoning,
 		       m.supported_reasoning_levels, m.default_reasoning_level,
 		       m.enabled, m.retired, m.is_default_chat, m.is_default_test,
 		       m.upstream_id, m.version, m.notes, m.official_price,
@@ -48,10 +51,12 @@ func (r *channelRepository) ListModelRegistry(ctx context.Context, platform, sea
 	var out []domain.ModelRegistryEntry
 	for rows.Next() {
 		var m domain.ModelRegistryEntry
-		var ctxWin, maxCtx sql.NullInt64
-		var media, supportedLevels, officialPrice []byte
+		var ctxWin, maxCtx, maxOutput sql.NullInt64
+		var media, inputTypes, supportedLevels, officialPrice []byte
 		if err := rows.Scan(&m.ID, &m.Platform, &m.DisplayName, &m.Family, &m.OwnedBy,
-			&ctxWin, &maxCtx, &media, &m.IsReasoning,
+			&ctxWin, &maxCtx, &maxOutput, &media, &inputTypes,
+			&m.SupportsStructured, &m.SupportsWebSearch, &m.SupportsSystemMsg,
+			&m.IsReasoning,
 			&supportedLevels, &m.DefaultReasoningLevel,
 			&m.Enabled, &m.Retired,
 			&m.IsDefaultChat, &m.IsDefaultTest, &m.UpstreamID, &m.Version, &m.Notes,
@@ -66,9 +71,14 @@ func (r *channelRepository) ListModelRegistry(ctx context.Context, platform, sea
 			v := int(maxCtx.Int64)
 			m.MaxContextWindow = &v
 		}
+		if maxOutput.Valid {
+			v := int(maxOutput.Int64)
+			m.MaxOutputTokens = &v
+		}
 		if len(media) > 0 {
 			_ = json.Unmarshal(media, &m.Media)
 		}
+		m.InputTypes = decodeInputTypes(inputTypes)
 		m.SupportedReasoningLevels = decodeSupportedReasoningLevels(supportedLevels)
 		m.OfficialPrice = decodeOfficialPrice(officialPrice)
 		out = append(out, m)
@@ -104,6 +114,28 @@ func decodeSupportedReasoningLevels(raw []byte) []string {
 	return levels
 }
 
+func decodeInputTypes(raw []byte) []string {
+	if len(raw) == 0 {
+		return []string{"text"}
+	}
+	var types []string
+	if err := json.Unmarshal(raw, &types); err != nil || len(types) == 0 {
+		return []string{"text"}
+	}
+	return types
+}
+
+func encodeInputTypes(types []string) []byte {
+	if len(types) == 0 {
+		return []byte(`["text"]`)
+	}
+	b, err := json.Marshal(types)
+	if err != nil {
+		return []byte(`["text"]`)
+	}
+	return b
+}
+
 func encodeSupportedReasoningLevels(levels []string) []byte {
 	if levels == nil {
 		levels = []string{}
@@ -136,12 +168,16 @@ func (r *channelRepository) UpsertModelRegistry(ctx context.Context, m *domain.M
 		return 0, fmt.Errorf("marshal media: %w", err)
 	}
 	supportedLevels := encodeSupportedReasoningLevels(m.SupportedReasoningLevels)
-	var ctxWin, maxCtx any
+	inputTypes := encodeInputTypes(m.InputTypes)
+	var ctxWin, maxCtx, maxOutput any
 	if m.ContextWindow != nil {
 		ctxWin = *m.ContextWindow
 	}
 	if m.MaxContextWindow != nil {
 		maxCtx = *m.MaxContextWindow
+	}
+	if m.MaxOutputTokens != nil {
+		maxOutput = *m.MaxOutputTokens
 	}
 
 	var version int64
@@ -157,11 +193,12 @@ func (r *channelRepository) UpsertModelRegistry(ctx context.Context, m *domain.M
 
 	err = tx.QueryRowContext(ctx, `
 		INSERT INTO models (id, platform, display_name, family, owned_by, context_window,
-		                    max_context_window, media, is_reasoning,
-		                    supported_reasoning_levels, default_reasoning_level,
+		                    max_context_window, max_output_tokens, media, input_types,
+		                    supports_structured_outputs, supports_web_search, supports_system_messages,
+		                    is_reasoning, supported_reasoning_levels, default_reasoning_level,
 		                    enabled, retired,
 		                    is_default_chat, is_default_test, upstream_id, notes, official_price)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10::jsonb,$11,$12,$13,$14,$15,$16,$17,$18::jsonb)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10::jsonb,$11,$12,$13,$14,$15::jsonb,$16,$17,$18,$19,$20,$21,$22,$23::jsonb)
 		ON CONFLICT (id) DO UPDATE SET
 		    platform = EXCLUDED.platform,
 		    display_name = EXCLUDED.display_name,
@@ -169,7 +206,12 @@ func (r *channelRepository) UpsertModelRegistry(ctx context.Context, m *domain.M
 		    owned_by = EXCLUDED.owned_by,
 		    context_window = EXCLUDED.context_window,
 		    max_context_window = EXCLUDED.max_context_window,
+		    max_output_tokens = EXCLUDED.max_output_tokens,
 		    media = EXCLUDED.media,
+		    input_types = EXCLUDED.input_types,
+		    supports_structured_outputs = EXCLUDED.supports_structured_outputs,
+		    supports_web_search = EXCLUDED.supports_web_search,
+		    supports_system_messages = EXCLUDED.supports_system_messages,
 		    is_reasoning = EXCLUDED.is_reasoning,
 		    supported_reasoning_levels = EXCLUDED.supported_reasoning_levels,
 		    default_reasoning_level = EXCLUDED.default_reasoning_level,
@@ -179,12 +221,14 @@ func (r *channelRepository) UpsertModelRegistry(ctx context.Context, m *domain.M
 		    is_default_test = EXCLUDED.is_default_test,
 		    upstream_id = EXCLUDED.upstream_id,
 		    notes = EXCLUDED.notes,
-		    official_price = CASE WHEN $20 THEN EXCLUDED.official_price ELSE models.official_price END,
+		    official_price = CASE WHEN $25 THEN EXCLUDED.official_price ELSE models.official_price END,
 		    version = models.version + 1,
 		    updated_at = NOW()
-		WHERE $19 = 0 OR models.version = $19
+		WHERE $24 = 0 OR models.version = $24
 		RETURNING version`,
-		m.ID, m.Platform, m.DisplayName, m.Family, m.OwnedBy, ctxWin, maxCtx, media,
+		m.ID, m.Platform, m.DisplayName, m.Family, m.OwnedBy, ctxWin, maxCtx, maxOutput,
+		media, inputTypes,
+		m.SupportsStructured, m.SupportsWebSearch, m.SupportsSystemMsg,
 		m.IsReasoning, supportedLevels, m.DefaultReasoningLevel,
 		m.Enabled, m.Retired, m.IsDefaultChat, m.IsDefaultTest,
 		m.UpstreamID, m.Notes, officialJSON, expectedVersion, hasOfficial).Scan(&version)
@@ -284,71 +328,6 @@ func (r *channelRepository) ModelRegistryReferences(ctx context.Context, modelID
 	}
 	_ = rows.Close()
 
-	// 渠道 model_mapping：platform -> {source: target}
-	rows, err = r.db.QueryContext(ctx, `
-		SELECT id, name FROM channels
-		WHERE EXISTS (
-		  SELECT 1 FROM jsonb_each(coalesce(model_mapping,'{}'::jsonb)) p,
-		                jsonb_each_text(CASE WHEN jsonb_typeof(p.value)='object' THEN p.value ELSE '{}'::jsonb END) e
-		  WHERE e.key = $1 OR e.value = $1
-		)
-		ORDER BY id`, modelID)
-	if err != nil {
-		return nil, fmt.Errorf("check channel model mapping references: %w", err)
-	}
-	for rows.Next() {
-		var id int64
-		var name string
-		if err := rows.Scan(&id, &name); err != nil {
-			_ = rows.Close()
-			return nil, fmt.Errorf("scan channel model mapping reference: %w", err)
-		}
-		refs = append(refs, domain.ModelReference{Kind: "channel_mapping", Ref: fmt.Sprintf("channel #%d (%s)", id, name)})
-	}
-	if err := rows.Err(); err != nil {
-		_ = rows.Close()
-		return nil, err
-	}
-	_ = rows.Close()
-
-	// 渠道模型定价（models 数组，支持末尾通配符）
-	rows, err = r.db.QueryContext(ctx, `
-		SELECT c.id, c.name, p.models
-		FROM channel_model_pricing p
-		JOIN channels c ON c.id = p.channel_id
-		ORDER BY c.id, p.id`)
-	if err != nil {
-		return nil, fmt.Errorf("check channel model pricing references: %w", err)
-	}
-	seenChannel := map[int64]struct{}{}
-	for rows.Next() {
-		var id int64
-		var name string
-		var modelsRaw []byte
-		if err := rows.Scan(&id, &name, &modelsRaw); err != nil {
-			_ = rows.Close()
-			return nil, fmt.Errorf("scan channel model pricing reference: %w", err)
-		}
-		var models []string
-		if json.Unmarshal(modelsRaw, &models) != nil {
-			continue
-		}
-		for _, m := range models {
-			if matchedModelPattern(m, modelID) {
-				if _, ok := seenChannel[id]; !ok {
-					seenChannel[id] = struct{}{}
-					refs = append(refs, domain.ModelReference{Kind: "channel_pricing", Ref: fmt.Sprintf("channel #%d (%s)", id, name)})
-				}
-				break
-			}
-		}
-	}
-	if err := rows.Err(); err != nil {
-		_ = rows.Close()
-		return nil, err
-	}
-	_ = rows.Close()
-
 	// 分组路由 / 默认模型 / messages 调度映射
 	rows, err = r.db.QueryContext(ctx, `
 		SELECT id, name, coalesce(default_mapped_model,''), coalesce(model_routing,'{}'::jsonb), coalesce(messages_dispatch_model_config,'{}'::jsonb)
@@ -398,27 +377,6 @@ func (r *channelRepository) ModelRegistryReferences(ctx context.Context, modelID
 		if matched {
 			refs = append(refs, domain.ModelReference{Kind: "group_routing", Ref: fmt.Sprintf("group #%d (%s)", id, name)})
 		}
-	}
-	if err := rows.Err(); err != nil {
-		_ = rows.Close()
-		return nil, err
-	}
-	_ = rows.Close()
-
-	// 定时诊断计划
-	rows, err = r.db.QueryContext(ctx, `
-		SELECT plan.id, plan.account_id FROM scheduled_test_plans plan
-		WHERE plan.model_id = $1 ORDER BY plan.id`, modelID)
-	if err != nil {
-		return nil, fmt.Errorf("check scheduled test plan references: %w", err)
-	}
-	for rows.Next() {
-		var planID, accountID int64
-		if err := rows.Scan(&planID, &accountID); err != nil {
-			_ = rows.Close()
-			return nil, fmt.Errorf("scan scheduled test plan reference: %w", err)
-		}
-		refs = append(refs, domain.ModelReference{Kind: "scheduled_test", Ref: fmt.Sprintf("scheduled test plan #%d (account #%d)", planID, accountID)})
 	}
 	if err := rows.Err(); err != nil {
 		_ = rows.Close()

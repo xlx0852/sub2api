@@ -233,48 +233,24 @@ func TestGetRequestTierPrice_NilPerRequestPrice(t *testing.T) {
 }
 
 // ===========================================================================
-// Channel override tests — exercises applyChannelOverrides via Resolve
+// 注册表按次 / 图片价（model_prices.billing_mode = per_request / image）
 // ===========================================================================
 
-// helper: creates a resolver wired to a ChannelService that returns the given
-// channel (active, groupID=100, platform=anthropic) with the specified pricing.
-func newResolverWithChannel(t *testing.T, pricing []ChannelModelPricing) *ModelPricingResolver {
-	t.Helper()
-	const groupID = 100
+// helper: 构造一个只返回给定注册表价格行的 resolver（按模型 ID 命中，忽略分组）。
+func newResolverWithRegistryRows(rows map[string]*domain.ModelPriceRow) *ModelPricingResolver {
 	repo := &mockChannelRepository{
-		listAllFn: func(_ context.Context) ([]Channel, error) {
-			return []Channel{{
-				ID:           1,
-				Name:         "test-channel",
-				Status:       StatusActive,
-				GroupIDs:     []int64{groupID},
-				ModelPricing: pricing,
-			}}, nil
-		},
-		getGroupPlatformsFn: func(_ context.Context, _ []int64) (map[int64]string, error) {
-			return map[int64]string{groupID: "anthropic"}, nil
+		getModelPriceFn: func(_ context.Context, modelID string, _ *int64) (*domain.ModelPriceRow, error) {
+			return rows[modelID], nil
 		},
 	}
-	cs := NewChannelService(repo, nil, nil)
-	bs := newTestBillingServiceForResolver()
-	return NewModelPricingResolver(cs, bs)
+	return NewModelPricingResolver(NewChannelService(repo), newTestBillingServiceForResolver())
 }
 
 // groupIDPtr returns a pointer to groupID 100 (the test constant).
 func groupIDPtr() *int64 { v := int64(100); return &v }
 
-// ---------------------------------------------------------------------------
-// 1. Token mode overrides
-// ---------------------------------------------------------------------------
-
-func TestResolve_RegistryMissingFailsClosedEvenWithChannelPrice(t *testing.T) {
-	r := newResolverWithChannel(t, []ChannelModelPricing{{
-		Platform:    "anthropic",
-		Models:      []string{"unknown-model-xyz"},
-		BillingMode: BillingModeToken,
-		InputPrice:  testPtrFloat64(7e-6),
-		OutputPrice: testPtrFloat64(21e-6),
-	}})
+func TestResolve_RegistryMissingFailsClosed(t *testing.T) {
+	r := newResolverWithRegistryRows(nil)
 
 	resolved := r.Resolve(context.Background(), PricingInput{
 		Model:   "unknown-model-xyz",
@@ -286,21 +262,12 @@ func TestResolve_RegistryMissingFailsClosedEvenWithChannelPrice(t *testing.T) {
 	require.Nil(t, resolved.BasePricing, "注册表无价 → fail-closed")
 }
 
-// ---------------------------------------------------------------------------
-// 2. Per-request mode overrides
-// ---------------------------------------------------------------------------
-
-func TestResolve_WithChannelOverride_PerRequest(t *testing.T) {
-	r := newResolverWithChannel(t, []ChannelModelPricing{{
-		Platform:        "anthropic",
-		Models:          []string{"claude-sonnet-4"},
-		BillingMode:     BillingModePerRequest,
-		PerRequestPrice: testPtrFloat64(0.05),
-		Intervals: []PricingInterval{
-			{MinTokens: 0, MaxTokens: testPtrInt(128000), PerRequestPrice: testPtrFloat64(0.03)},
-			{MinTokens: 128000, MaxTokens: nil, PerRequestPrice: testPtrFloat64(0.10)},
-		},
-	}})
+func TestResolve_RegistryPerRequest(t *testing.T) {
+	r := newResolverWithRegistryRows(map[string]*domain.ModelPriceRow{
+		"claude-sonnet-4": {ModelID: "claude-sonnet-4", Currency: "USD", FxMode: domain.PricingFxModeManual,
+			BillingMode: string(BillingModePerRequest), PerRequestPrice: testPtrFloat64(0.05),
+			ImageTiers: []byte(`[{"min":0,"max":128000,"price":0.03},{"min":128000,"max":null,"price":0.10}]`)},
+	})
 
 	resolved := r.Resolve(context.Background(), PricingInput{
 		Model:   "claude-sonnet-4",
@@ -309,7 +276,7 @@ func TestResolve_WithChannelOverride_PerRequest(t *testing.T) {
 
 	require.NotNil(t, resolved)
 	require.Equal(t, BillingModePerRequest, resolved.Mode)
-	require.Equal(t, "channel", resolved.Source)
+	require.Equal(t, PricingSourceRegistry, resolved.Source)
 	require.InDelta(t, 0.05, resolved.DefaultPerRequestPrice, 1e-12)
 	require.Len(t, resolved.RequestTiers, 2)
 
@@ -318,17 +285,13 @@ func TestResolve_WithChannelOverride_PerRequest(t *testing.T) {
 	require.InDelta(t, 0.10, r.GetRequestTierPriceByContext(resolved, 200000), 1e-12)
 }
 
-func TestResolve_WithChannelOverride_PerRequestNilPrice(t *testing.T) {
+func TestResolve_RegistryPerRequestNilPrice(t *testing.T) {
 	// PerRequestPrice nil → DefaultPerRequestPrice stays 0.
-	r := newResolverWithChannel(t, []ChannelModelPricing{{
-		Platform:    "anthropic",
-		Models:      []string{"claude-sonnet-4"},
-		BillingMode: BillingModePerRequest,
-		// PerRequestPrice intentionally nil
-		Intervals: []PricingInterval{
-			{MinTokens: 0, MaxTokens: testPtrInt(128000), PerRequestPrice: testPtrFloat64(0.02)},
-		},
-	}})
+	r := newResolverWithRegistryRows(map[string]*domain.ModelPriceRow{
+		"claude-sonnet-4": {ModelID: "claude-sonnet-4", Currency: "USD", FxMode: domain.PricingFxModeManual,
+			BillingMode: string(BillingModePerRequest),
+			ImageTiers:  []byte(`[{"min":0,"max":128000,"price":0.02}]`)},
+	})
 
 	resolved := r.Resolve(context.Background(), PricingInput{
 		Model:   "claude-sonnet-4",
@@ -341,22 +304,12 @@ func TestResolve_WithChannelOverride_PerRequestNilPrice(t *testing.T) {
 	require.Len(t, resolved.RequestTiers, 1)
 }
 
-// ---------------------------------------------------------------------------
-// 3. Image mode overrides
-// ---------------------------------------------------------------------------
-
-func TestResolve_WithChannelOverride_Image(t *testing.T) {
-	r := newResolverWithChannel(t, []ChannelModelPricing{{
-		Platform:        "anthropic",
-		Models:          []string{"claude-sonnet-4"},
-		BillingMode:     BillingModeImage,
-		PerRequestPrice: testPtrFloat64(0.08),
-		Intervals: []PricingInterval{
-			{TierLabel: "1K", PerRequestPrice: testPtrFloat64(0.04)},
-			{TierLabel: "2K", PerRequestPrice: testPtrFloat64(0.08)},
-			{TierLabel: "4K", PerRequestPrice: testPtrFloat64(0.16)},
-		},
-	}})
+func TestResolve_RegistryImageTierLabels(t *testing.T) {
+	r := newResolverWithRegistryRows(map[string]*domain.ModelPriceRow{
+		"claude-sonnet-4": {ModelID: "claude-sonnet-4", Currency: "USD", FxMode: domain.PricingFxModeManual,
+			BillingMode: string(BillingModeImage), PerRequestPrice: testPtrFloat64(0.08),
+			ImageTiers: []byte(`[{"tier":"1K","price":0.04},{"tier":"2K","price":0.08},{"tier":"4K","price":0.16}]`)},
+	})
 
 	resolved := r.Resolve(context.Background(), PricingInput{
 		Model:   "claude-sonnet-4",
@@ -365,27 +318,9 @@ func TestResolve_WithChannelOverride_Image(t *testing.T) {
 
 	require.NotNil(t, resolved)
 	require.Equal(t, BillingModeImage, resolved.Mode)
-	require.Equal(t, "channel", resolved.Source)
+	require.Equal(t, PricingSourceRegistry, resolved.Source)
 	require.InDelta(t, 0.08, resolved.DefaultPerRequestPrice, 1e-12)
 	require.Len(t, resolved.RequestTiers, 3)
-}
-
-func TestResolve_WithChannelOverride_ImageTierLabels(t *testing.T) {
-	r := newResolverWithChannel(t, []ChannelModelPricing{{
-		Platform:    "anthropic",
-		Models:      []string{"claude-sonnet-4"},
-		BillingMode: BillingModeImage,
-		Intervals: []PricingInterval{
-			{TierLabel: "1K", PerRequestPrice: testPtrFloat64(0.04)},
-			{TierLabel: "2K", PerRequestPrice: testPtrFloat64(0.08)},
-			{TierLabel: "4K", PerRequestPrice: testPtrFloat64(0.16)},
-		},
-	}})
-
-	resolved := r.Resolve(context.Background(), PricingInput{
-		Model:   "claude-sonnet-4",
-		GroupID: groupIDPtr(),
-	})
 
 	require.InDelta(t, 0.04, r.GetRequestTierPrice(resolved, "1K"), 1e-12)
 	require.InDelta(t, 0.08, r.GetRequestTierPrice(resolved, "2K"), 1e-12)
@@ -393,52 +328,6 @@ func TestResolve_WithChannelOverride_ImageTierLabels(t *testing.T) {
 	require.InDelta(t, 0.0, r.GetRequestTierPrice(resolved, "8K"), 1e-12) // not found
 }
 
-// ---------------------------------------------------------------------------
-// 4. Source tracking & default mode
-// ---------------------------------------------------------------------------
-
-// channel 的 token 区间价不再参与定价（开关退役后注册表是唯一 token 价来源）。
-func TestGetIntervalPricing_ChannelIntervalsIgnored(t *testing.T) {
-	const groupID = 100
-	repo := &mockChannelRepository{
-		listAllFn: func(_ context.Context) ([]Channel, error) {
-			return []Channel{{
-				ID: 1, Name: "test-channel", Status: StatusActive, GroupIDs: []int64{groupID},
-				ModelPricing: []ChannelModelPricing{{
-					Platform:    "anthropic",
-					Models:      []string{"claude-sonnet-4"},
-					BillingMode: BillingModeToken,
-					Intervals: []PricingInterval{
-						{MinTokens: 0, MaxTokens: testPtrInt(200000), InputPrice: testPtrFloat64(9e-6)},
-					},
-				}},
-			}}, nil
-		},
-		getGroupPlatformsFn: func(_ context.Context, _ []int64) (map[int64]string, error) {
-			return map[int64]string{groupID: "anthropic"}, nil
-		},
-		// 注册表里有 claude-sonnet-4 的官方价。
-		getModelPriceFn: func(_ context.Context, modelID string, _ *int64) (*domain.ModelPriceRow, error) {
-			if modelID != "claude-sonnet-4" {
-				return nil, nil
-			}
-			return &domain.ModelPriceRow{
-				ModelID: "claude-sonnet-4", Currency: "USD", FxMode: domain.PricingFxModeManual,
-				InputPrice: testPtrFloat64(3e-6), OutputPrice: testPtrFloat64(15e-6),
-			}, nil
-		},
-	}
-	cs := NewChannelService(repo, nil, nil)
-	r := NewModelPricingResolver(cs, newTestBillingServiceForResolver())
-	gid := int64(groupID)
-
-	resolved := r.Resolve(context.Background(), PricingInput{Model: "claude-sonnet-4", GroupID: &gid})
-
-	require.NotNil(t, resolved)
-	require.Equal(t, PricingSourceRegistry, resolved.Source)
-	require.NotNil(t, resolved.BasePricing)
-	require.InDelta(t, 3e-6, resolved.BasePricing.InputPricePerToken, 1e-12, "注册表价，不是 channel 的 9e-6")
-}
 func TestGetRequestTierPriceByContext_EmptyTiers(t *testing.T) {
 	bs := newTestBillingServiceForResolver()
 	r := NewModelPricingResolver(&ChannelService{}, bs)
@@ -487,82 +376,6 @@ func TestGetRequestTierPriceByContext_ExactBoundary(t *testing.T) {
 }
 
 // ===========================================================================
-// 8. filterValidIntervals
-// ===========================================================================
-
-func TestFilterValidIntervals(t *testing.T) {
-	tests := []struct {
-		name      string
-		intervals []PricingInterval
-		wantLen   int
-	}{
-		{
-			name:      "empty list",
-			intervals: nil,
-			wantLen:   0,
-		},
-		{
-			name: "all-nil interval filtered out",
-			intervals: []PricingInterval{
-				{MinTokens: 0, MaxTokens: testPtrInt(128000)},
-			},
-			wantLen: 0,
-		},
-		{
-			name: "interval with only InputPrice kept",
-			intervals: []PricingInterval{
-				{MinTokens: 0, MaxTokens: testPtrInt(128000), InputPrice: testPtrFloat64(1e-6)},
-			},
-			wantLen: 1,
-		},
-		{
-			name: "interval with only OutputPrice kept",
-			intervals: []PricingInterval{
-				{MinTokens: 0, MaxTokens: testPtrInt(128000), OutputPrice: testPtrFloat64(2e-6)},
-			},
-			wantLen: 1,
-		},
-		{
-			name: "interval with only CacheWritePrice kept",
-			intervals: []PricingInterval{
-				{MinTokens: 0, CacheWritePrice: testPtrFloat64(3e-6)},
-			},
-			wantLen: 1,
-		},
-		{
-			name: "interval with only CacheReadPrice kept",
-			intervals: []PricingInterval{
-				{MinTokens: 0, CacheReadPrice: testPtrFloat64(0.5e-6)},
-			},
-			wantLen: 1,
-		},
-		{
-			name: "interval with only PerRequestPrice kept",
-			intervals: []PricingInterval{
-				{TierLabel: "1K", PerRequestPrice: testPtrFloat64(0.04)},
-			},
-			wantLen: 1,
-		},
-		{
-			name: "mixed valid and invalid",
-			intervals: []PricingInterval{
-				{MinTokens: 0, MaxTokens: testPtrInt(128000), InputPrice: testPtrFloat64(1e-6)},
-				{MinTokens: 128000, MaxTokens: nil}, // all-nil → filtered out
-				{MinTokens: 256000, OutputPrice: testPtrFloat64(5e-6)},
-			},
-			wantLen: 2,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			result := filterValidIntervals(tt.intervals)
-			require.Len(t, result, tt.wantLen)
-		})
-	}
-}
-
-// ===========================================================================
 // 9. ImageOutputPriceExplicit tests（注册表图片输出价）
 // ===========================================================================
 
@@ -588,7 +401,7 @@ func TestResolveRegistry_ImageOutputPriceExplicit(t *testing.T) {
 					}, nil
 				},
 			}
-			cs := NewChannelService(repo, nil, nil)
+			cs := NewChannelService(repo)
 			r := NewModelPricingResolver(cs, newTestBillingServiceForResolver())
 			resolved := r.Resolve(context.Background(), PricingInput{
 				Model: "claude-sonnet-4", GroupID: groupIDPtr(),
@@ -616,39 +429,4 @@ func TestIntervalToModelPricingPreservesImageOutputExplicit(t *testing.T) {
 	require.InDelta(t, 50e-6, got.ImageOutputPricePerToken, 1e-12)
 	require.InDelta(t, 4e-6, got.InputPricePerToken, 1e-12)
 	require.InDelta(t, 20e-6, got.OutputPricePerToken, 1e-12)
-}
-
-// P1：Token 售价只信 model_prices；旧 channel_model_pricing 的 Token 价不能覆盖注册表。
-func TestResolveP1TokenIgnoresLegacyChannelPricing(t *testing.T) {
-	r := newResolverWithChannel(t, []ChannelModelPricing{{
-		Platform:    "anthropic",
-		Models:      []string{"claude-sonnet-4"},
-		BillingMode: BillingModeToken,
-		InputPrice:  testPtrFloat64(1e-9),
-		OutputPrice: testPtrFloat64(2e-9),
-	}})
-	resolved := r.Resolve(context.Background(), PricingInput{
-		Model: "claude-sonnet-4", GroupID: groupIDPtr(),
-	})
-	require.NotNil(t, resolved)
-	require.NotEqual(t, PricingSourceChannel, resolved.Source)
-	if resolved.BasePricing != nil {
-		require.NotEqual(t, 1e-9, resolved.BasePricing.InputPricePerToken)
-	}
-}
-
-// P1：per_request / image 仍保留旧策略短路，作为尚未迁移的兼容模式。
-func TestResolveP1KeepsLegacyPerRequestCompatibility(t *testing.T) {
-	price := 0.25
-	r := newResolverWithChannel(t, []ChannelModelPricing{{
-		Platform:        "anthropic",
-		Models:          []string{"legacy-image-model"},
-		BillingMode:     BillingModeImage,
-		PerRequestPrice: &price,
-	}})
-	resolved := r.Resolve(context.Background(), PricingInput{
-		Model: "legacy-image-model", GroupID: groupIDPtr(),
-	})
-	require.Equal(t, BillingModeImage, resolved.Mode)
-	require.Equal(t, PricingSourceChannel, resolved.Source)
 }

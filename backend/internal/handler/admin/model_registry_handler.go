@@ -23,7 +23,12 @@ type modelRegistryResponse struct {
 	OwnedBy                  string                     `json:"owned_by"`
 	ContextWindow            *int                       `json:"context_window"`
 	MaxContextWindow         *int                       `json:"max_context_window"`
+	MaxOutputTokens          *int                       `json:"max_output_tokens"`
 	Media                    map[string]bool            `json:"media"`
+	InputTypes               []string                   `json:"input_types"`
+	SupportsStructured       bool                       `json:"supports_structured_outputs"`
+	SupportsWebSearch        bool                       `json:"supports_web_search"`
+	SupportsSystemMessages   bool                       `json:"supports_system_messages"`
 	IsReasoning              bool                       `json:"is_reasoning"`
 	SupportedReasoningLevels []string                   `json:"supported_reasoning_levels"`
 	DefaultReasoningLevel    string                     `json:"default_reasoning_level"`
@@ -52,7 +57,9 @@ func (h *ChannelHandler) ListModels(c *gin.Context) {
 		out = append(out, modelRegistryResponse{
 			ID: m.ID, Platform: m.Platform, DisplayName: m.DisplayName, Family: m.Family,
 			OwnedBy: m.OwnedBy, ContextWindow: m.ContextWindow, MaxContextWindow: m.MaxContextWindow,
-			Media: m.Media, IsReasoning: m.IsReasoning,
+			MaxOutputTokens: m.MaxOutputTokens, Media: m.Media, InputTypes: m.InputTypes,
+			SupportsStructured: m.SupportsStructured, SupportsWebSearch: m.SupportsWebSearch,
+			SupportsSystemMessages: m.SupportsSystemMsg, IsReasoning: m.IsReasoning,
 			SupportedReasoningLevels: m.SupportedReasoningLevels,
 			DefaultReasoningLevel:    m.DefaultReasoningLevel,
 			Enabled:                  m.Enabled, Retired: m.Retired,
@@ -73,7 +80,12 @@ type upsertModelRequest struct {
 	OwnedBy                  string                     `json:"owned_by"`
 	ContextWindow            *int                       `json:"context_window"`
 	MaxContextWindow         *int                       `json:"max_context_window"`
+	MaxOutputTokens          *int                       `json:"max_output_tokens"`
 	Media                    map[string]bool            `json:"media"`
+	InputTypes               []string                   `json:"input_types"`
+	SupportsStructured       bool                       `json:"supports_structured_outputs"`
+	SupportsWebSearch        bool                       `json:"supports_web_search"`
+	SupportsSystemMessages   *bool                      `json:"supports_system_messages"`
 	IsReasoning              bool                       `json:"is_reasoning"`
 	SupportedReasoningLevels []string                   `json:"supported_reasoning_levels"`
 	DefaultReasoningLevel    string                     `json:"default_reasoning_level"`
@@ -99,10 +111,16 @@ func (h *ChannelHandler) UpsertModel(c *gin.Context) {
 	if req.Enabled != nil {
 		enabled = *req.Enabled
 	}
+	supportsSystemMessages := true
+	if req.SupportsSystemMessages != nil {
+		supportsSystemMessages = *req.SupportsSystemMessages
+	}
 	entry := &domain.ModelRegistryEntry{
 		ID: req.ID, Platform: req.Platform, DisplayName: req.DisplayName, Family: req.Family,
 		OwnedBy: req.OwnedBy, ContextWindow: req.ContextWindow, MaxContextWindow: req.MaxContextWindow,
-		Media: req.Media, IsReasoning: req.IsReasoning,
+		MaxOutputTokens: req.MaxOutputTokens, Media: req.Media, InputTypes: req.InputTypes,
+		SupportsStructured: req.SupportsStructured, SupportsWebSearch: req.SupportsWebSearch,
+		SupportsSystemMsg: supportsSystemMessages, IsReasoning: req.IsReasoning,
 		SupportedReasoningLevels: req.SupportedReasoningLevels,
 		DefaultReasoningLevel:    req.DefaultReasoningLevel,
 		Enabled:                  enabled, Retired: req.Retired,

@@ -36,6 +36,10 @@ type ModelEntry struct {
 	IsReasoning                 bool            `json:"is_reasoning,omitempty"`
 	SupportedGenerationMethods  []string        `json:"supported_generation_methods,omitempty"`
 	Media                       map[string]bool `json:"media,omitempty"`
+	InputTypes                  []string        `json:"input_types,omitempty"`
+	SupportsStructured          bool            `json:"supports_structured_outputs,omitempty"`
+	SupportsWebSearch           bool            `json:"supports_web_search,omitempty"`
+	SupportsSystemMessages      bool            `json:"supports_system_messages,omitempty"`
 	Flags                       map[string]bool `json:"flags,omitempty"`
 	ContextWindow               int             `json:"context_window,omitempty"`
 	MaxContextWindow            int             `json:"max_context_window,omitempty"`

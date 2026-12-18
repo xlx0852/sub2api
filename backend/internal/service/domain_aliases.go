@@ -45,7 +45,6 @@ const BillingModePerRequest = domain.BillingModePerRequest
 const BillingModeToken = domain.BillingModeToken
 const BillingModeVideo = domain.BillingModeVideo
 
-type ChannelModelPricing = domain.ChannelModelPricing
 type DeletedKeyAuditResult = domain.DeletedKeyAuditResult
 
 const DingTalkConnectSyntheticEmailDomain = domain.DingTalkConnectSyntheticEmailDomain
@@ -68,8 +67,6 @@ var ErrAffiliateCodeInvalid = domain.ErrAffiliateCodeInvalid
 var ErrAffiliateCodeTaken = domain.ErrAffiliateCodeTaken
 var ErrAffiliateProfileNotFound = domain.ErrAffiliateProfileNotFound
 var ErrAffiliateQuotaEmpty = domain.ErrAffiliateQuotaEmpty
-var ErrChannelExists = domain.ErrChannelExists
-var ErrChannelNotFound = domain.ErrChannelNotFound
 var ErrDashboardStatsCacheMiss = domain.ErrDashboardStatsCacheMiss
 var ErrGroupExists = domain.ErrGroupExists
 var ErrGroupNotFound = domain.ErrGroupNotFound
@@ -111,6 +108,7 @@ const IdempotencyStatusSucceeded = domain.IdempotencyStatusSucceeded
 
 const LinuxDoConnectSyntheticEmailDomain = domain.LinuxDoConnectSyntheticEmailDomain
 
+type ModelRoutingFields = domain.ModelRoutingFields
 type NotifyEmailEntry = domain.NotifyEmailEntry
 type NullableInt64Update = domain.NullableInt64Update
 type NullableTimeUpdate = domain.NullableTimeUpdate
@@ -209,9 +207,6 @@ const RequestTypeSync = domain.RequestTypeSync
 const RequestTypeUnknown = domain.RequestTypeUnknown
 const RequestTypeWSV2 = domain.RequestTypeWSV2
 
-type ScheduledDiagnosticsStatus = domain.ScheduledDiagnosticsStatus
-type ScheduledTestPlan = domain.ScheduledTestPlan
-type ScheduledTestResult = domain.ScheduledTestResult
 type SchedulerBucket = domain.SchedulerBucket
 type SchedulerOutboxEvent = domain.SchedulerOutboxEvent
 
@@ -272,6 +267,9 @@ const WeChatConnectSyntheticEmailDomain = domain.WeChatConnectSyntheticEmailDoma
 
 func ApplyLegacyRequestFields(requestType RequestType, fallbackStream bool, fallbackOpenAIWSMode bool) (bool, bool) {
 	return domain.ApplyLegacyRequestFields(requestType, fallbackStream, fallbackOpenAIWSMode)
+}
+func UsageModelRoutingFields(reqModel, upstreamModel string) ModelRoutingFields {
+	return domain.UsageModelRoutingFields(reqModel, upstreamModel)
 }
 func FindMatchingInterval(intervals []PricingInterval, totalTokens int) *PricingInterval {
 	return domain.FindMatchingInterval(intervals, totalTokens)

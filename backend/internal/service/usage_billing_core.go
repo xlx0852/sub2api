@@ -205,12 +205,12 @@ func calculateUsageBillingCost(ctx context.Context, deps usageBillingCostDeps, r
 		}
 	}
 	if isVideo {
-		if resolved := resolveUsageChannelPricing(ctx, deps.Resolver, billingModel, request.APIKey); resolved == nil || resolved.Mode != BillingModeToken {
+		if resolved := resolveUsagePricing(ctx, deps.Resolver, billingModel, request.APIKey); resolved == nil || resolved.Mode != BillingModeToken {
 			return calculateUsageVideoCost(ctx, deps, request, billingModel), nil
 		}
 	}
 	if request.ImageCount > 0 {
-		if resolved := resolveUsageChannelPricing(ctx, deps.Resolver, billingModel, request.APIKey); resolved == nil || resolved.Mode != BillingModeToken {
+		if resolved := resolveUsagePricing(ctx, deps.Resolver, billingModel, request.APIKey); resolved == nil || resolved.Mode != BillingModeToken {
 			return calculateUsageImageCost(ctx, deps, request, billingModel), nil
 		}
 	}
@@ -244,7 +244,7 @@ func calculateUsageBillingCost(ctx context.Context, deps usageBillingCostDeps, r
 
 func calculateUsageTokenCost(ctx context.Context, deps usageBillingCostDeps, request usageBillingCostRequest, billingModel string) (*CostBreakdown, error) {
 	if request.Platform == usageBillingPlatformGateway {
-		if resolved := resolveUsageChannelPricing(ctx, deps.Resolver, billingModel, request.APIKey); resolved != nil {
+		if resolved := resolveUsagePricing(ctx, deps.Resolver, billingModel, request.APIKey); resolved != nil {
 			groupID := request.APIKey.Group.ID
 			return deps.BillingService.CalculateCostUnified(CostInput{
 				Ctx: ctx, Model: billingModel, GroupID: &groupID, Tokens: request.Tokens,
@@ -277,7 +277,7 @@ func calculateUsageTokenCost(ctx context.Context, deps usageBillingCostDeps, req
 func calculateUsageImageCost(ctx context.Context, deps usageBillingCostDeps, request usageBillingCostRequest, billingModel string) *CostBreakdown {
 	sizeTier := NormalizeImageBillingTierOrDefault(request.ImageSize)
 	if request.Platform == usageBillingPlatformGateway {
-		if resolved := resolveUsageChannelPricing(ctx, deps.Resolver, billingModel, request.APIKey); resolved != nil {
+		if resolved := resolveUsagePricing(ctx, deps.Resolver, billingModel, request.APIKey); resolved != nil {
 			groupID := request.APIKey.Group.ID
 			mediaTokens := UsageTokens{
 				InputTokens:       request.Tokens.InputTokens,
@@ -298,7 +298,7 @@ func calculateUsageImageCost(ctx context.Context, deps usageBillingCostDeps, req
 		return deps.BillingService.CalculateImageCost(billingModel, sizeTier, request.ImageCount, nil, request.ImageMultiplier)
 	}
 
-	if resolved := resolveUsageChannelPricing(ctx, deps.Resolver, billingModel, request.APIKey); resolved != nil &&
+	if resolved := resolveUsagePricing(ctx, deps.Resolver, billingModel, request.APIKey); resolved != nil &&
 		(resolved.Mode == BillingModePerRequest || resolved.Mode == BillingModeImage) {
 		groupID := request.APIKey.Group.ID
 		cost, err := deps.BillingService.CalculateCostUnified(CostInput{
@@ -320,7 +320,7 @@ func calculateUsageVideoCost(ctx context.Context, deps usageBillingCostDeps, req
 	}
 	resolution := NormalizeVideoBillingResolutionOrDefault(request.VideoResolution)
 	durationSeconds := NormalizeVideoBillingDurationSecondsOrDefault(request.VideoDurationSeconds)
-	if resolved := resolveUsageChannelPricing(ctx, deps.Resolver, billingModel, request.APIKey); resolved != nil &&
+	if resolved := resolveUsagePricing(ctx, deps.Resolver, billingModel, request.APIKey); resolved != nil &&
 		(resolved.Mode == BillingModePerRequest || resolved.Mode == BillingModeImage) {
 		groupID := request.APIKey.Group.ID
 		cost, err := deps.BillingService.CalculateCostUnified(CostInput{
@@ -336,16 +336,15 @@ func calculateUsageVideoCost(ctx context.Context, deps usageBillingCostDeps, req
 	return deps.BillingService.CalculateVideoCost(billingModel, resolution, videoCount, durationSeconds, nil, request.VideoMultiplier)
 }
 
-func resolveUsageChannelPricing(ctx context.Context, resolver *ModelPricingResolver, billingModel string, apiKey *APIKey) *ResolvedPricing {
+func resolveUsagePricing(ctx context.Context, resolver *ModelPricingResolver, billingModel string, apiKey *APIKey) *ResolvedPricing {
 	if resolver == nil || apiKey == nil || apiKey.Group == nil {
 		return nil
 	}
 	groupID := apiKey.Group.ID
 	resolved := resolver.Resolve(ctx, PricingInput{Model: billingModel, GroupID: &groupID})
-	// 视频/图片的按次计价既可以来自 channel 策略，也可以来自注册表行
-	//（model_prices.billing_mode = per_request/image）。开关退役后注册表是主来源，
-	// 只认 channel 会让这类模型的按次计价失效、退回按分辨率兜底。
-	if resolved.Source != PricingSourceChannel && resolved.Source != PricingSourceRegistry {
+	// 视频/图片的按次计价来自注册表行（model_prices.billing_mode = per_request/image）；
+	// 非 token 行在这里返回 nil，交回按分辨率/按秒的兜底计价。
+	if resolved == nil || resolved.Source != PricingSourceRegistry {
 		return nil
 	}
 	return resolved

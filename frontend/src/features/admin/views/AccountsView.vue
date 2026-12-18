@@ -228,15 +228,11 @@
                       </p>
                     </div>
                     <div class="flex flex-none flex-col items-end gap-3">
-                      <button
-                        type="button"
-                        class="inline-flex h-7 items-center gap-1 rounded-md bg-black/[0.04] px-2 font-mono text-[11px] text-gray-500 transition-colors hover:bg-black/[0.07] dark:bg-white/[0.06] dark:text-dark-300 dark:hover:bg-white/[0.1]"
-                        :title="row.diagnostics_enabled ? t('admin.accounts.usageDetails.diagnosticsOn') : t('admin.accounts.usageDetails.diagnosticsOff')"
-                        @click.stop="openUsageDetails(row, 'diagnostics')"
+                      <span
+                        class="inline-flex h-7 items-center rounded-md bg-black/[0.04] px-2 font-mono text-[11px] text-gray-500 dark:bg-white/[0.06] dark:text-dark-300"
                       >
                         #{{ row.id }}
-                        <Icon name="bolt" size="xs" />
-                      </button>
+                      </span>
                       <div v-if="isColumnVisible('schedulable')" class="flex items-center gap-2">
                         <span class="text-[11px] font-medium text-gray-400 dark:text-dark-500">
                           {{ t('admin.accounts.columns.schedulable') }}
@@ -399,25 +395,9 @@
           <template #cell-select="{ row }">
             <input type="checkbox" :checked="isSelected(row.id)" @change="toggleSel(row.id)" class="rounded border-gray-300 text-primary-600 focus:ring-primary-500" />
           </template>
-          <template #cell-id="{ row, value }">
+          <template #cell-id="{ value }">
             <div class="inline-flex items-center gap-1">
               <span class="font-mono text-xs text-gray-500 dark:text-gray-400">#{{ value }}</span>
-              <button
-                type="button"
-                class="inline-flex h-4 w-4 items-center justify-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-primary-500/40"
-                :class="row.diagnostics_enabled
-                  ? 'text-emerald-500 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/40'
-                  : 'text-gray-300 hover:bg-gray-100 dark:text-gray-600 dark:hover:bg-dark-700'"
-                :title="row.diagnostics_enabled
-                  ? t('admin.accounts.usageDetails.diagnosticsOn')
-                  : t('admin.accounts.usageDetails.diagnosticsOff')"
-                :aria-label="row.diagnostics_enabled
-                  ? t('admin.accounts.usageDetails.diagnosticsOn')
-                  : t('admin.accounts.usageDetails.diagnosticsOff')"
-                @click.stop="openUsageDetails(row, 'diagnostics')"
-              >
-                <Icon name="bolt" size="xs" />
-              </button>
             </div>
           </template>
           <template #cell-name="{ row, value }">
@@ -1671,8 +1651,8 @@ const handleExportData = async () => {
 const closeTestModal = () => { showTest.value = false; testingAcc.value = null }
 const handleTest = (a: Account) => { testingAcc.value = a; showTest.value = true }
 const handleViewStats = (a: Account) => { openUsageDetails(a, 'statistics') }
-const usageDetailsInitialTab = ref<'quota' | 'statistics' | 'diagnostics'>('quota')
-const openUsageDetails = (account: Account, initialTab: 'quota' | 'statistics' | 'diagnostics' = 'quota') => {
+const usageDetailsInitialTab = ref<'quota' | 'statistics'>('quota')
+const openUsageDetails = (account: Account, initialTab: 'quota' | 'statistics' = 'quota') => {
   // Set tab first so drawer show/account watchers open directly on the target tab.
   usageDetailsInitialTab.value = initialTab
   usageDetailsAcc.value = account

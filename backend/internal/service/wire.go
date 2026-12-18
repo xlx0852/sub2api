@@ -298,40 +298,6 @@ func ProvideIdempotencyCleanupService(repo IdempotencyRepository, cfg *config.Co
 	return svc
 }
 
-// ProvideScheduledTestService creates ScheduledTestService.
-func ProvideScheduledTestService(
-	planRepo ScheduledTestPlanRepository,
-	resultRepo ScheduledTestResultRepository,
-	accountRepo AccountRepository,
-) *ScheduledTestService {
-	return NewScheduledTestService(planRepo, resultRepo, accountRepo)
-}
-
-// ProvideScheduledTestRunnerService creates and starts ScheduledTestRunnerService.
-func ProvideScheduledTestRunnerService(
-	planRepo ScheduledTestPlanRepository,
-	accountRepo AccountRepository,
-	scheduledSvc *ScheduledTestService,
-	accountTestSvc *AccountTestService,
-	rateLimitSvc *RateLimitService,
-	cfg *config.Config,
-) *ScheduledTestRunnerService {
-	svc := NewScheduledTestRunnerService(planRepo, accountRepo, scheduledSvc, accountTestSvc, rateLimitSvc, cfg)
-	// Auto-enable diagnostics for accounts that still have no plan.
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		if n, err := scheduledSvc.EnsureDefaultDiagnosticsPlansForAllActiveAccounts(ctx); err != nil {
-			// best-effort
-			_ = err
-		} else if n > 0 {
-			_ = n
-		}
-	}()
-	svc.Start()
-	return svc
-}
-
 // ProvideOpsScheduledReportService creates and starts OpsScheduledReportService.
 func ProvideOpsScheduledReportService(
 	opsService *OpsService,
@@ -391,13 +357,9 @@ func ProvideBillingService(cfg *config.Config, pricingService *PricingService) *
 	return NewBillingService(cfg, pricingService)
 }
 
-// ProvideChannelService 构造渠道服务。
-func ProvideChannelService(
-	repo ChannelRepository,
-	groupRepo GroupRepository,
-	authCacheInvalidator APIKeyAuthCacheInvalidator,
-) *ChannelService {
-	return NewChannelService(repo, groupRepo, authCacheInvalidator)
+// ProvideChannelService 构造模型注册表与定价管线服务。
+func ProvideChannelService(repo ChannelRepository) *ChannelService {
+	return NewChannelService(repo)
 }
 
 func ProvideSettingService(settingRepo SettingRepository, groupRepo GroupRepository, cfg *config.Config) *SettingService {
@@ -518,8 +480,6 @@ var ProviderSet = wire.NewSet(
 	ProvideIdempotencyCoordinator,
 	ProvideSystemOperationLockService,
 	ProvideIdempotencyCleanupService,
-	ProvideScheduledTestService,
-	ProvideScheduledTestRunnerService,
 	NewGroupCapacityService,
 	ProvideChannelService,
 	NewModelPricingResolver,

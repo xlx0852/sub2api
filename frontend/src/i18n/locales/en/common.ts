@@ -173,7 +173,6 @@ export default {
     groups: 'Group Plans',
     pricing: 'Pricing',
     models: 'Models',
-    channels: 'Sell-Price Policies',
     accounts: 'Account Pool',
     proxies: 'Proxies',
     redeemCodes: 'Redeem Codes',
@@ -193,9 +192,6 @@ export default {
     orderManagement: 'Orders',
     paymentDashboard: 'Payment Dashboard',
     paymentConfig: 'Payment Config',
-    channelManagement: 'Sell Prices',
-    channelPricing: 'Sell Pricing',
-    sellPricePolicies: 'Sell-Price Policies',
     endpointMonitor: 'Endpoint Monitor',
   },
 

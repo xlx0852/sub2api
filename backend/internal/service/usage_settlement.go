@@ -241,7 +241,7 @@ func NewOpenAIUsageSettlementRecoveryContext(
 	body []byte,
 	originalModel string,
 	mappedModel string,
-	channelFields ChannelUsageFields,
+	routingFields ModelRoutingFields,
 	userAgent string,
 	ipAddress string,
 	quotaPlatform string,
@@ -266,7 +266,7 @@ func NewOpenAIUsageSettlementRecoveryContext(
 		UserAgent:          strings.TrimSpace(userAgent),
 		IPAddress:          strings.TrimSpace(ipAddress),
 		QuotaPlatform:      strings.TrimSpace(quotaPlatform),
-		ChannelUsageFields: channelFields,
+		ModelRoutingFields: routingFields,
 	}
 	if serviceTier != nil {
 		context.ServiceTier = strings.TrimSpace(*serviceTier)

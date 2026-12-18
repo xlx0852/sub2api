@@ -1,17 +1,13 @@
 <template>
   <section class="flex h-full flex-col rounded-xl border border-gray-200 bg-white p-5 dark:border-dark-700 dark:bg-dark-800">
-    <div class="mb-4 flex items-center justify-between gap-3">
-      <div>
+    <div class="mb-4 flex items-start justify-between gap-3">
+      <div class="min-w-0">
         <h2 class="text-base font-semibold text-gray-900 dark:text-white">{{ t('channelStatus.availabilityTitle') }}</h2>
         <p class="mt-1 text-xs text-gray-500 dark:text-dark-400">{{ t('channelStatus.availabilitySubtitle') }}</p>
       </div>
-    </div>
-
-    <div class="mb-4 flex flex-wrap items-center gap-2">
-      <button v-for="option in platformOptions" :key="option.value" type="button" class="rounded-full border px-3 py-1.5 text-xs font-medium transition-colors" :class="platform === option.value ? 'border-primary-500 bg-primary-50 text-primary-700 dark:bg-primary-900/30 dark:text-primary-300' : 'border-gray-200 text-gray-600 hover:bg-gray-50 dark:border-dark-600 dark:text-gray-300 dark:hover:bg-dark-700'" @click="emit('update:platform', option.value)">{{ option.label }}</button>
       <button
         type="button"
-        class="ml-auto inline-flex h-7 w-7 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-900 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-dark-700 dark:hover:text-white"
+        class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-900 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-dark-700 dark:hover:text-white"
         :disabled="loading"
         :title="t('common.refresh')"
         :aria-label="t('common.refresh')"
@@ -49,16 +45,9 @@ import { useI18n } from 'vue-i18n'
 import Icon from '@/components/icons/Icon.vue'
 import type { TrafficAvailability, TrafficAvailabilityBucket } from '@/api/usage'
 
-const props = defineProps<{ data: TrafficAvailability | null; loading: boolean; platform: string }>()
-const emit = defineEmits<{ refresh: []; 'update:platform': [value: string] }>()
+const props = defineProps<{ data: TrafficAvailability | null; loading: boolean }>()
+const emit = defineEmits<{ refresh: [] }>()
 const { t } = useI18n()
-const platformOptions = computed(() => [
-  { value: '', label: t('channelStatus.allPlatforms') },
-  { value: 'openai', label: 'OpenAI' },
-  { value: 'anthropic', label: 'Claude' },
-  { value: 'grok', label: 'Grok' },
-  { value: 'kimi', label: 'Kimi' }
-])
 
 const displayPoints = computed(() => {
   const actual = props.data?.buckets || []

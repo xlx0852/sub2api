@@ -39,7 +39,6 @@ type AccountHandler struct {
 	// upstreamModels 只暴露「取上游可用模型清单」一个方法，便于单测注入桩；
 	// 生产值就是 accountTestService（nil 时保持 nil interface，语义同旧字段）。
 	upstreamModels       upstreamModelsFetcher
-	scheduledTestService *service.ScheduledTestService
 	concurrencyService   *service.ConcurrencyService
 	upstreamBillingProbe *service.UpstreamBillingProbeService
 	idempotency          *service.IdempotencyCoordinator
@@ -51,7 +50,6 @@ func NewAccountHandler(
 	rateLimitService *service.RateLimitService,
 	accountUsageService *service.AccountUsageService,
 	accountTestService *service.AccountTestService,
-	scheduledTestService *service.ScheduledTestService,
 	concurrencyService *service.ConcurrencyService,
 ) *AccountHandler {
 	// 注意：不能直接把 nil *service.AccountTestService 赋给接口字段，那会产生
@@ -61,13 +59,12 @@ func NewAccountHandler(
 		upstreamModels = accountTestService
 	}
 	return &AccountHandler{
-		adminService:         adminService,
-		rateLimitService:     rateLimitService,
-		accountUsageService:  accountUsageService,
-		accountTestService:   accountTestService,
-		upstreamModels:       upstreamModels,
-		scheduledTestService: scheduledTestService,
-		concurrencyService:   concurrencyService,
+		adminService:        adminService,
+		rateLimitService:    rateLimitService,
+		accountUsageService: accountUsageService,
+		accountTestService:  accountTestService,
+		upstreamModels:      upstreamModels,
+		concurrencyService:  concurrencyService,
 	}
 }
 
@@ -146,13 +143,9 @@ type CheckMixedChannelRequest struct {
 // AccountWithConcurrency extends Account with real-time concurrency info
 type AccountWithConcurrency struct {
 	*dto.Account
-	CurrentConcurrency      int                          `json:"current_concurrency"`
-	SchedulerScore          *AccountSchedulerScore       `json:"scheduler_score,omitempty"`
-	SchedulerScores         []AccountSchedulerGroupScore `json:"scheduler_scores,omitempty"`
-	DiagnosticsEnabled      bool                         `json:"diagnostics_enabled"`
-	DiagnosticsPlanCount    int                          `json:"diagnostics_plan_count"`
-	DiagnosticsEnabledCount int                          `json:"diagnostics_enabled_count"`
-	DiagnosticsNextRunAt    *time.Time                   `json:"diagnostics_next_run_at,omitempty"`
+	CurrentConcurrency int                          `json:"current_concurrency"`
+	SchedulerScore     *AccountSchedulerScore       `json:"scheduler_score,omitempty"`
+	SchedulerScores    []AccountSchedulerGroupScore `json:"scheduler_scores,omitempty"`
 }
 
 type AccountSchedulerScore struct {
@@ -237,13 +230,6 @@ func (h *AccountHandler) List(c *gin.Context) {
 		accountIDs[i] = acc.ID
 	}
 
-	diagnosticsStatus := map[int64]service.ScheduledDiagnosticsStatus{}
-	if h.scheduledTestService != nil && len(accountIDs) > 0 {
-		if st, stErr := h.scheduledTestService.ListDiagnosticsStatusByAccountIDs(c.Request.Context(), accountIDs); stErr == nil && st != nil {
-			diagnosticsStatus = st
-		}
-	}
-
 	concurrencyCounts := make(map[int64]int)
 	// Build response with concurrency info
 	result := make([]AccountWithConcurrency, len(accounts))
@@ -253,13 +239,6 @@ func (h *AccountHandler) List(c *gin.Context) {
 			Account:            dto.AccountFromService(acc),
 			CurrentConcurrency: concurrencyCounts[acc.ID],
 		}
-		if st, ok := diagnosticsStatus[acc.ID]; ok {
-			item.DiagnosticsEnabled = st.Enabled
-			item.DiagnosticsPlanCount = st.PlanCount
-			item.DiagnosticsEnabledCount = st.EnabledCount
-			item.DiagnosticsNextRunAt = st.NextRunAt
-		}
-
 		result[i] = item
 	}
 
@@ -464,12 +443,6 @@ func (h *AccountHandler) Create(c *gin.Context) {
 	// OpenAI APIKey 账号创建后异步探测上游 /v1/responses 能力。
 	// 探测失败不影响账号创建响应。
 	h.scheduleOpenAIResponsesProbe(createdAccount)
-	// Auto-enable scheduled diagnostics for newly created accounts.
-	if createdAccount != nil && h.scheduledTestService != nil {
-		if _, _, ensureErr := h.scheduledTestService.EnsureDefaultDiagnosticsPlan(c.Request.Context(), createdAccount.ID); ensureErr != nil {
-			slog.Warn("ensure_default_diagnostics_plan_failed", "account_id", createdAccount.ID, "error", ensureErr)
-		}
-	}
 	response.Success(c, result.Data)
 }
 

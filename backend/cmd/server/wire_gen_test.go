@@ -53,7 +53,6 @@ func TestProvideCleanup_WithMinimalDependencies_NoPanic(t *testing.T) {
 		billingCacheSvc,
 		&service.UsageRecordWorkerPool{},
 		(*usageSettlementBindings)(nil),
-		nil, // scheduledTestRunner
 		nil, // paymentOrderExpiry
 		nil, // quotaFlusher
 		nil, // upstreamBillingProbe

@@ -270,14 +270,10 @@ export interface Group {
   updated_at: string
 }
 
-/** 分组售价来源（管理员列表/详情；底层仍是 channel 绑定） */
+/** 分组售价来源（管理员列表/详情）：official = 跟随默认价，group = 有分组专属售价 */
 export interface GroupSellPriceSource {
-  source: 'official' | 'policy' | string
-  policy_id?: number | null
-  policy_name?: string
-  policy_status?: string
+  source: 'official' | 'group' | string
   effective: boolean
-  inactive_policy: boolean
   model_count: number
   sample_models?: string[]
   /** 卡片示例：售价 → 实付（售价 × 分组倍率）*/
@@ -592,10 +588,6 @@ export interface Account {
 
   // Rate limit & scheduling fields
   schedulable: boolean
-  diagnostics_enabled?: boolean
-  diagnostics_plan_count?: number
-  diagnostics_enabled_count?: number
-  diagnostics_next_run_at?: string | null
   rate_limited_at: string | null
   rate_limit_reset_at: string | null
   overload_until: string | null
@@ -1152,8 +1144,7 @@ export interface AdminUsageLog extends UsageLog {
   purchase_fx_rate?: number | null
   gross_profit?: number | null
 
-  // 渠道 ID 和计费等级（仅管理员可见）
-  channel_id?: number | null
+  // 计费等级（仅管理员可见）
   billing_tier?: string | null
 
   // 最小账号信息（仅管理员接口返回）
@@ -1520,51 +1511,6 @@ export interface AccountUsageStatsResponse {
   models: ModelStat[]
   endpoints: EndpointStat[]
   upstream_endpoints: EndpointStat[]
-}
-
-// ==================== Scheduled Test Types ====================
-
-export interface ScheduledTestPlan {
-  id: number
-  account_id: number
-  model_id: string
-  cron_expression: string
-  enabled: boolean
-  max_results: number
-  auto_recover: boolean
-  last_run_at: string | null
-  next_run_at: string | null
-  created_at: string
-  updated_at: string
-}
-
-export interface ScheduledTestResult {
-  id: number
-  plan_id: number
-  status: string
-  response_text: string
-  error_message: string
-  latency_ms: number
-  started_at: string
-  finished_at: string
-  created_at: string
-}
-
-export interface CreateScheduledTestPlanRequest {
-  account_id: number
-  model_id: string
-  cron_expression: string
-  enabled?: boolean
-  max_results?: number
-  auto_recover?: boolean
-}
-
-export interface UpdateScheduledTestPlanRequest {
-  model_id?: string
-  cron_expression?: string
-  enabled?: boolean
-  max_results?: number
-  auto_recover?: boolean
 }
 
 // Payment types

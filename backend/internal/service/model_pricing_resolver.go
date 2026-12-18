@@ -9,7 +9,6 @@ import (
 
 // PricingSource 定价来源标识
 const (
-	PricingSourceChannel  = "channel"
 	PricingSourceLiteLLM  = "litellm"
 	PricingSourceFallback = "fallback"
 	// PricingSourceRegistry 表示价格来自 model_prices（模型注册表）。
@@ -36,7 +35,7 @@ type ResolvedPricing struct {
 	DefaultPerRequestPrice float64
 
 	// 来源标识
-	Source string // "channel", "litellm", "registry"
+	Source string // "registry", "litellm", "fallback"
 
 	// 是否支持缓存细分
 	SupportsCacheBreakdown bool
@@ -48,11 +47,11 @@ type ResolvedPricing struct {
 // ModelPricingResolver 统一模型定价解析器。
 //
 // 当前解析序：
-//  1. 渠道策略行（per_request / image 直接短路；token 行作 L2 覆盖）
-//  2. 运行期数据层（BillingService.GetModelPricing，生产为空目录 → 通常未命中）
-//  3. model_prices 注册表行终审：命中即覆盖；未命中置空 BasePricing → fail-closed
+//  1. 有分组上下文：只读 model_prices 注册表行（分组行 → 默认行），命中即采用，
+//     未命中置空 BasePricing → fail-closed；
+//  2. 无分组上下文（诊断/兼容调用）：运行期数据层 BillingService.GetModelPricing。
 //
-// 历史 fallback（静态层 / catalog fallback_pricing / 文件层）与双跑开关已全部退役。
+// 渠道策略行、历史 fallback（静态层 / catalog fallback_pricing / 文件层）与双跑开关已全部退役。
 type ModelPricingResolver struct {
 	channelService *ChannelService
 	billingService *BillingService
@@ -69,38 +68,20 @@ func NewModelPricingResolver(channelService *ChannelService, billingService *Bil
 // PricingInput 定价解析输入
 type PricingInput struct {
 	Model   string
-	GroupID *int64 // nil 表示不检查渠道
+	GroupID *int64 // nil 表示无分组上下文（走运行期数据层）
 }
 
 // Resolve 解析模型定价。
 //
-// P1 后销售价格来源收敛：
-//  1. 有分组上下文时，per_request / image 仍保留 channel_model_pricing 兼容短路；
-//  2. Token 售价只信 model_prices（分组行 → 默认行），旧 Token 策略不再生效；
-//  3. 注册表无价时 fail-closed；无分组上下文仍保留旧解析供诊断/兼容调用使用。
+// 售价只信 model_prices（分组行 → 默认行 → alias 目标行）：token 与 per_request / image
+// 都取自注册表行；注册表无价时 fail-closed。无分组上下文仍保留旧解析供诊断/兼容调用使用。
 func (r *ModelPricingResolver) Resolve(ctx context.Context, input PricingInput) *ResolvedPricing {
 	if input.GroupID != nil {
 		resolved := &ResolvedPricing{Mode: BillingModeToken, Currency: domain.PricingCurrencyUSD, Source: PricingSourceRegistry}
 		if r == nil || r.channelService == nil {
 			return resolved
 		}
-		row := r.channelService.GetModelPrice(ctx, input.Model, input.GroupID)
-		if row != nil && isRegistryNonTokenMode(row.BillingMode) {
-			r.applyRegistryRow(ctx, row, resolved)
-			return resolved
-		}
-		// 注册表没有非 token 价格时，保留旧渠道策略的按次/图片兼容短路。
-		if chPricing := r.channelService.GetChannelModelPricing(ctx, *input.GroupID, input.Model); chPricing != nil &&
-			(chPricing.BillingMode == BillingModePerRequest || chPricing.BillingMode == BillingModeImage) {
-			stub := &ResolvedPricing{
-				Mode:     chPricing.BillingMode,
-				Currency: domain.NormalizePricingCurrency(string(chPricing.Currency)),
-				Source:   PricingSourceChannel,
-			}
-			r.applyRequestTierOverrides(chPricing, stub)
-			return stub
-		}
-		r.applyRegistryRow(ctx, row, resolved)
+		r.applyRegistryRow(ctx, r.channelService.GetModelPrice(ctx, input.Model, input.GroupID), resolved)
 		return resolved
 	}
 	var basePricing *ModelPricing
@@ -122,7 +103,7 @@ func isRegistryNonTokenMode(mode string) bool {
 	return m == BillingModePerRequest || m == BillingModeImage
 }
 
-// applyRegistryPricing 用 model_prices 注册表价格终审：命中即覆盖，未命中保持 fail-closed
+// applyRegistryPricing 用 model_prices 注册表价格终审：命中即采用，未命中保持 fail-closed
 // 语义（由计费层报 ErrModelPricingUnavailable）。
 func (r *ModelPricingResolver) applyRegistryPricing(ctx context.Context, input PricingInput, resolved *ResolvedPricing) {
 	if r == nil || r.channelService == nil || resolved == nil || input.GroupID == nil {
@@ -181,28 +162,6 @@ func (r *ModelPricingResolver) resolveBasePricing(model string) (*ModelPricing, 
 		return nil, PricingSourceFallback
 	}
 	return pricing, PricingSourceLiteLLM
-}
-
-// applyRequestTierOverrides 应用按次/图片模式的渠道覆盖
-func (r *ModelPricingResolver) applyRequestTierOverrides(chPricing *ChannelModelPricing, resolved *ResolvedPricing) {
-	resolved.RequestTiers = filterValidIntervals(chPricing.Intervals)
-	if chPricing.PerRequestPrice != nil {
-		resolved.DefaultPerRequestPrice = *chPricing.PerRequestPrice
-	}
-}
-
-// filterValidIntervals 过滤掉所有价格字段都为空的无效 interval。
-// 前端可能创建了只有 min/max 但无价格的空 interval。
-func filterValidIntervals(intervals []PricingInterval) []PricingInterval {
-	var valid []PricingInterval
-	for _, iv := range intervals {
-		if iv.InputPrice != nil || iv.OutputPrice != nil ||
-			iv.CacheWritePrice != nil || iv.CacheReadPrice != nil ||
-			iv.PerRequestPrice != nil {
-			valid = append(valid, iv)
-		}
-	}
-	return valid
 }
 
 // GetIntervalPricing 根据 context token 数获取区间定价。

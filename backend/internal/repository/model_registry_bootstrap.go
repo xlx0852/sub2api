@@ -38,7 +38,9 @@ func loadRegistrySnapshot(ctx context.Context, db *sql.DB) (*modelcatalog.Regist
 
 	rows, err := db.QueryContext(ctx, `
 		SELECT id, platform, display_name, family, owned_by, context_window, max_context_window,
-		       media, is_reasoning, supported_reasoning_levels, default_reasoning_level,
+		       max_output_tokens, media, input_types,
+		       supports_structured_outputs, supports_web_search, supports_system_messages,
+		       is_reasoning, supported_reasoning_levels, default_reasoning_level,
 		       enabled, retired, is_default_chat, is_default_test, upstream_id
 		FROM models ORDER BY platform, id`)
 	if err != nil {
@@ -46,10 +48,12 @@ func loadRegistrySnapshot(ctx context.Context, db *sql.DB) (*modelcatalog.Regist
 	}
 	for rows.Next() {
 		var m modelcatalog.RegistryModel
-		var media, supportedLevels []byte
-		var ctxWindow, maxCtx sql.NullInt64
+		var media, inputTypes, supportedLevels []byte
+		var ctxWindow, maxCtx, maxOutput sql.NullInt64
 		if err := rows.Scan(&m.ID, &m.Platform, &m.DisplayName, &m.Family, &m.OwnedBy,
-			&ctxWindow, &maxCtx, &media, &m.IsReasoning,
+			&ctxWindow, &maxCtx, &maxOutput, &media, &inputTypes,
+			&m.SupportsStructured, &m.SupportsWebSearch, &m.SupportsSystemMessages,
+			&m.IsReasoning,
 			&supportedLevels, &m.DefaultReasoningLevel,
 			&m.Enabled, &m.Retired,
 			&m.IsDefaultChat, &m.IsDefaultTest, &m.UpstreamID); err != nil {
@@ -62,9 +66,13 @@ func loadRegistrySnapshot(ctx context.Context, db *sql.DB) (*modelcatalog.Regist
 		if maxCtx.Valid {
 			m.MaxContextWindow = int(maxCtx.Int64)
 		}
+		if maxOutput.Valid {
+			m.MaxOutputTokens = int(maxOutput.Int64)
+		}
 		if len(media) > 0 {
 			m.Media = modelcatalog.DecodeMediaFlags(media)
 		}
+		m.InputTypes = modelcatalog.DecodeStringList(inputTypes)
 		m.SupportedReasoningLevels = modelcatalog.DecodeReasoningLevels(supportedLevels)
 		snap.Models = append(snap.Models, m)
 	}

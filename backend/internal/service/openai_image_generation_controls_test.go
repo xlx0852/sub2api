@@ -237,7 +237,7 @@ func TestOpenAIGatewayServiceForward_AccountPolicyStripsImageNamespaceTools(t *t
 	}
 }
 
-func TestOpenAIGatewayServiceForward_ChannelBridgeOverrideEnablesCodexInjection(t *testing.T) {
+func TestOpenAIGatewayServiceForward_GlobalBridgeEnablesCodexInjection(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
 	upstream := &httpUpstreamRecorder{
@@ -248,14 +248,7 @@ func TestOpenAIGatewayServiceForward_ChannelBridgeOverrideEnablesCodexInjection(
 		},
 	}
 	svc := newOpenAIImageGenerationControlTestService(upstream)
-	groupID := int64(4242)
-	svc.channelService = newOpenAIImageGenerationControlChannelService(groupID, &Channel{
-		ID:     9001,
-		Status: StatusActive,
-		FeaturesConfig: map[string]any{
-			featureKeyCodexImageGenerationBridge: map[string]any{PlatformOpenAI: true},
-		},
-	})
+	svc.cfg.Gateway.CodexImageGenerationBridgeEnabled = true
 	c, _ := newOpenAIImageGenerationControlTestContext(true, "codex_cli_rs/0.98.0")
 	account := newOpenAIImageGenerationControlTestAccount()
 
@@ -366,7 +359,6 @@ func TestOpenAIGatewayService_CodexImageGenerationBridgeOverridePrecedence(t *te
 	tests := []struct {
 		name    string
 		global  bool
-		channel *Channel
 		account *Account
 		want    bool
 	}{
@@ -379,29 +371,8 @@ func TestOpenAIGatewayService_CodexImageGenerationBridgeOverridePrecedence(t *te
 			want: true,
 		},
 		{
-			name:   "channel true overrides disabled global",
-			global: false,
-			channel: &Channel{ID: 1, Status: StatusActive, FeaturesConfig: map[string]any{
-				featureKeyCodexImageGenerationBridge: map[string]any{PlatformOpenAI: true},
-			}},
-			account: &Account{Platform: PlatformOpenAI},
-			want:    true,
-		},
-		{
-			name:   "channel false overrides enabled global",
+			name:   "account false overrides enabled global",
 			global: true,
-			channel: &Channel{ID: 1, Status: StatusActive, FeaturesConfig: map[string]any{
-				featureKeyCodexImageGenerationBridge: map[string]any{PlatformOpenAI: false},
-			}},
-			account: &Account{Platform: PlatformOpenAI},
-			want:    false,
-		},
-		{
-			name:   "account false overrides channel and global true",
-			global: true,
-			channel: &Channel{ID: 1, Status: StatusActive, FeaturesConfig: map[string]any{
-				featureKeyCodexImageGenerationBridge: map[string]any{PlatformOpenAI: true},
-			}},
 			account: &Account{
 				Platform: PlatformOpenAI,
 				Extra:    map[string]any{featureKeyCodexImageGenerationBridge: false},
@@ -409,11 +380,8 @@ func TestOpenAIGatewayService_CodexImageGenerationBridgeOverridePrecedence(t *te
 			want: false,
 		},
 		{
-			name:   "nested account true overrides channel false",
+			name:   "nested account true overrides disabled global",
 			global: false,
-			channel: &Channel{ID: 1, Status: StatusActive, FeaturesConfig: map[string]any{
-				featureKeyCodexImageGenerationBridge: map[string]any{PlatformOpenAI: false},
-			}},
 			account: &Account{
 				Platform: PlatformOpenAI,
 				Extra: map[string]any{
@@ -437,9 +405,6 @@ func TestOpenAIGatewayService_CodexImageGenerationBridgeOverridePrecedence(t *te
 		t.Run(tt.name, func(t *testing.T) {
 			svc := newOpenAIImageGenerationControlTestService(&httpUpstreamRecorder{})
 			svc.cfg.Gateway.CodexImageGenerationBridgeEnabled = tt.global
-			if tt.channel != nil {
-				svc.channelService = newOpenAIImageGenerationControlChannelService(groupID, tt.channel)
-			}
 			apiKey := &APIKey{GroupID: &groupID}
 
 			got := svc.isCodexImageGenerationBridgeEnabled(context.Background(), tt.account, apiKey)
@@ -537,18 +502,6 @@ func newOpenAIImageGenerationControlTestService(upstream *httpUpstreamRecorder) 
 		cache:         &stubGatewayCache{},
 		toolCorrector: NewCodexToolCorrector(),
 	}
-}
-
-func newOpenAIImageGenerationControlChannelService(groupID int64, ch *Channel) *ChannelService {
-	svc := &ChannelService{}
-	cache := newEmptyChannelCache()
-	if ch != nil {
-		cache.channelByGroupID[groupID] = ch
-		cache.byID[ch.ID] = ch
-	}
-	cache.loadedAt = time.Now()
-	svc.cache.Store(cache)
-	return svc
 }
 
 func newOpenAIImageGenerationControlTestContext(_ bool, userAgent string) (*gin.Context, *httptest.ResponseRecorder) {

@@ -80,9 +80,6 @@ func (s *GatewayService) selectGatewayAccountOnce(ctx context.Context, groupID *
 		return nil, stats, err
 	}
 	ctx = s.withGroupContext(ctx, group)
-	if s.checkChannelPricingRestriction(ctx, groupID, requestedModel) {
-		return nil, stats, fmt.Errorf("%w supporting model: %s (channel pricing restriction)", ErrNoAvailableAccounts, requestedModel)
-	}
 	platform, force, err := s.resolvePlatform(ctx, groupID, group)
 	if err != nil {
 		return nil, stats, err
@@ -103,12 +100,7 @@ func (s *GatewayService) selectGatewayAccountOnce(ctx context.Context, groupID *
 		stickyID, _ = s.cache.GetSessionAccountID(ctx, derefGroupID(groupID), sessionHash)
 	}
 	req := scheduling.Request{Platform: platform, GroupID: groupID, RequestedModel: requestedModel, ExcludedIDs: excludedIDs, AllowMixedPlatform: mixed}
-	checkUpstream := false
-	if groupID != nil && s.channelService != nil {
-		ch, e := s.channelService.GetChannelForGroup(ctx, *groupID)
-		checkUpstream = e == nil && ch != nil && ch.RestrictModels && ch.BillingModelSource == BillingModelSourceUpstream
-	}
-	policies := s.gatewayCandidatePoliciesFor(gatewayCandidatePolicyOptions{checkUpstreamChannel: checkUpstream})
+	policies := s.gatewayCandidatePolicies()
 	allowed := func(a *Account) bool {
 		r := req
 		r.Sticky = a != nil && a.ID == stickyID && !shouldClearStickySession(a, requestedModel)

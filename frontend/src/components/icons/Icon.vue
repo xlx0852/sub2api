@@ -78,6 +78,7 @@ import {
   MoonIcon,
   NoSymbolIcon,
   PencilSquareIcon,
+  PhotoIcon,
   PlayIcon,
   PlusIcon,
   QuestionMarkCircleIcon,
@@ -91,6 +92,7 @@ import {
   UserPlusIcon,
   UserIcon,
   UsersIcon,
+  VideoCameraIcon,
   XCircleIcon,
   XMarkIcon,
 } from '@heroicons/vue/24/outline'
@@ -180,6 +182,8 @@ const iconMap = {
   logout: ArrowLeftEndOnRectangleIcon,
   archive: ArchiveBoxIcon,
   expand: ArrowsPointingOutIcon,
+  image: PhotoIcon,
+  video: VideoCameraIcon,
 } as const
 
 export type IconName = keyof typeof iconMap

@@ -11,8 +11,15 @@ type ModelRegistryEntry struct {
 	OwnedBy          string
 	ContextWindow    *int
 	MaxContextWindow *int
-	Media            map[string]bool
-	IsReasoning      bool
+	// MaxOutputTokens 是模型单次响应的最大输出 Token；nil 表示未配置。
+	MaxOutputTokens *int
+	Media           map[string]bool
+	// InputTypes 是模型接受的输入类型（text/image/video/pdf）；文本始终允许。
+	InputTypes         []string
+	SupportsStructured bool
+	SupportsWebSearch  bool
+	SupportsSystemMsg  bool
+	IsReasoning        bool
 	// SupportedReasoningLevels 是该模型支持的思考档位（low/medium/high/...）。
 	// 空列表 + DefaultReasoningLevel 非空 = 固定档；两者都为空 = 不支持思考/未配置。
 	SupportedReasoningLevels []string

@@ -98,7 +98,6 @@ type RecordInput struct {
 	UserAgent             string
 	IPAddress             string
 	RequestPayloadHash    string
-	ChannelID             int64
 	ModelMappingChain     string
 	RateMultiplier        float64
 	ImageMultiplier       float64

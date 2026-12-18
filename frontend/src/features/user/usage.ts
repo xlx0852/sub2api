@@ -337,14 +337,12 @@ export async function getDashboardGroupAvailability(): Promise<UserGroupAvailabi
   return data
 }
 
-export async function getDashboardAvailability(platform = ''): Promise<TrafficAvailability> {
+export async function getDashboardAvailability(): Promise<TrafficAvailability> {
   const { data } = await controlPlaneRequest<
     '/api/v1/usage/dashboard/availability',
     'get',
     TrafficAvailability
-  >('get', '/api/v1/usage/dashboard/availability', {
-    query: platform ? { platform } : undefined
-  })
+  >('get', '/api/v1/usage/dashboard/availability')
   return data
 }
 

@@ -10,202 +10,36 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestBuildSellSourceFromChannel(t *testing.T) {
-	t.Parallel()
-
-	official := buildSellSourceFromChannel(nil, true)
-	require.Equal(t, SellPriceSourceOfficial, official.Source)
-	require.False(t, official.Effective)
-
-	in := 0.0000008
-	out := 0.0000048
-	ch := &Channel{
-		ID:     2,
-		Name:   "luna-x4",
-		Status: StatusActive,
-		ModelPricing: []ChannelModelPricing{
-			{Models: []string{"gpt-5.6-luna", "gpt-5.4"}, InputPrice: &in, OutputPrice: &out},
-		},
-	}
-	src := buildSellSourceFromChannel(ch, true)
-	require.Equal(t, SellPriceSourcePolicy, src.Source)
-	require.True(t, src.Effective)
-	require.NotNil(t, src.PolicyID)
-	require.Equal(t, int64(2), *src.PolicyID)
-	require.Equal(t, "luna-x4", src.PolicyName)
-	require.Equal(t, 2, src.ModelCount)
-	require.Contains(t, src.SampleModels, "gpt-5.6-luna")
-
-	inactive := buildSellSourceFromChannel(&Channel{ID: 3, Name: "off", Status: StatusDisabled}, false)
-	require.Equal(t, SellPriceSourcePolicy, inactive.Source)
-	require.False(t, inactive.Effective)
-	require.True(t, inactive.InactivePolicy)
-}
-
-func TestBuildModelPreviews_MarkupAndEffective(t *testing.T) {
-	t.Parallel()
-
-	// official-like base is not injected here; sell-only path
-	sellIn := 0.0000008  // $0.80 / 1M
-	sellOut := 0.0000048 // $4.80 / 1M
-	policy := &Channel{
-		ID:     2,
-		Status: StatusActive,
-		ModelPricing: []ChannelModelPricing{
-			{
-				Platform:    PlatformOpenAI,
-				Models:      []string{"gpt-5.6-luna"},
-				BillingMode: BillingModeToken,
-				InputPrice:  &sellIn,
-				OutputPrice: &sellOut,
-			},
-			{
-				Platform:    PlatformAnthropic, // should be skipped for openai group
-				Models:      []string{"claude-sonnet-4"},
-				BillingMode: BillingModeToken,
-				InputPrice:  &sellIn,
-			},
-		},
-	}
-	group := &Group{ID: 4, Platform: PlatformOpenAI, RateMultiplier: 1.5}
-	previews := buildModelPreviews(policy, group, nil, true)
-	require.Len(t, previews, 1)
-	p := previews[0]
-	require.Equal(t, "gpt-5.6-luna", p.Model)
-	require.Equal(t, SellPriceSourcePolicy, p.Source)
-	require.InDelta(t, 0.80, *p.SellInput, 1e-9)
-	require.InDelta(t, 4.80, *p.SellOutput, 1e-9)
-	require.InDelta(t, 1.20, *p.EffectiveInput, 1e-9) // 0.80 * 1.5
-	require.InDelta(t, 7.20, *p.EffectiveOutput, 1e-9)
-	// No official → no markup_n
-	require.Nil(t, p.MarkupN)
-}
-
-func TestBindGroupSellPricePolicy_UnbindNoop(t *testing.T) {
-	t.Parallel()
-	// nil service methods need repo; just validate input guard
-	s := &ChannelService{}
-	err := s.BindGroupSellPricePolicy(context.Background(), 0, nil)
-	require.Error(t, err)
-}
-
-func TestSampleAndCountPricingModels(t *testing.T) {
-	t.Parallel()
-	pricing := []ChannelModelPricing{
-		{Models: []string{"a", "B", "a"}},
-		{Models: []string{"b", "c", "d"}},
-	}
-	require.Equal(t, 6, countPricingModels(pricing))
-	samples := samplePricingModels(pricing, 3)
-	require.Len(t, samples, 3)
-	// case-insensitive dedupe of "a"/"A" not applied across different casing in count,
-	// but sample dedupes by lower
-	require.Equal(t, "a", samples[0])
-}
-
-func TestPopulateChannelCachePrefersGroupToPolicyMap(t *testing.T) {
-	t.Parallel()
-
-	in := 0.0000008
-	policy := Channel{
-		ID:     2,
-		Name:   "luna-x4",
-		Status: StatusActive,
-		// Intentionally empty GroupIDs — explicit policy map is the source of truth.
-		GroupIDs: nil,
-		ModelPricing: []ChannelModelPricing{
-			{Platform: PlatformOpenAI, Models: []string{"gpt-5.6-luna"}, InputPrice: &in},
-		},
-	}
-	// channel_groups still has another group for legacy fallback path
-	legacy := Channel{
-		ID:       9,
-		Name:     "legacy",
-		Status:   StatusActive,
-		GroupIDs: []int64{99},
-	}
-
-	groupToPolicy := map[int64]int64{4: 2}
-	platforms := map[int64]string{4: PlatformOpenAI, 99: PlatformOpenAI}
-	cache := populateChannelCache([]Channel{policy, legacy}, platforms, groupToPolicy)
-
-	require.NotNil(t, cache.channelByGroupID[4])
-	require.Equal(t, int64(2), cache.channelByGroupID[4].ID)
-	// When explicit map is present, legacy GroupIDs expansion is skipped (P4.1a).
-	_, hasLegacy := cache.channelByGroupID[99]
-	require.False(t, hasLegacy)
-
-	// Empty map falls back to GroupIDs expansion (pre-migration safety).
-	cache2 := populateChannelCache([]Channel{policy, legacy}, platforms, map[int64]int64{})
-	require.NotNil(t, cache2.channelByGroupID[99])
-	require.Equal(t, int64(9), cache2.channelByGroupID[99].ID)
-}
-
-// 历史 fx_auto 行归一为 manual：售价列即最终价，后台不再按成本基展示派生成本/毛利。
-func TestBuildModelPreviews_LegacyFxAutoNormalizesToManual(t *testing.T) {
-	rate := 7.0
-	sellIn := 5.6e-6
-	sellOut := 8.4e-6
-	group := &Group{ID: 49, Name: "国模abliterated", Platform: "openai", RateMultiplier: 1.5}
-	policy := &Channel{
-		ModelPricing: []ChannelModelPricing{
-			{
-				Platform:    "openai",
-				Models:      []string{"hinoki-offensive"},
-				BillingMode: BillingModeToken,
-				Currency:    domain.PricingCurrencyCNY,
-				InputPrice:  &sellIn,
-				OutputPrice: &sellOut,
-				FxMode:      "fx_auto",
-				FxRate:      &rate,
-				MarkupPct:   0,
-			},
-		},
-	}
-
-	previews := buildModelPreviews(policy, group, nil, true)
-	require.Len(t, previews, 1)
-	p := previews[0]
-	require.Equal(t, domain.PricingFxModeManual, p.FxMode)
-	require.NotNil(t, p.SellInput)
-	require.InDelta(t, 5.6, *p.SellInput, 1e-9)
-}
-
-// 售价表总览：模型清单容器（无价行）要能区分出来，示例价要乘上绑定分组的折扣。
-func TestBuildPricingOverview(t *testing.T) {
-	sellIn := 5.6e-6
-	nullRow := ChannelModelPricing{Platform: "openai", Models: []string{"a", "b"}, BillingMode: BillingModeToken, Currency: domain.PricingCurrencyUSD}
-	pricedRow := ChannelModelPricing{Platform: "openai", Models: []string{"hinoki-offensive"}, BillingMode: BillingModeToken,
-		Currency: domain.PricingCurrencyCNY, InputPrice: &sellIn, FxMode: "fx_auto"}
-
-	repo := &mockChannelRepository{
-		listAllFn: func(ctx context.Context) ([]Channel, error) {
-			return []Channel{
-				{ID: 8, Name: "国模", Status: "active", ModelPricing: []ChannelModelPricing{pricedRow}},
-				{ID: 5, Name: "Grok", Status: "active", ModelPricing: []ChannelModelPricing{nullRow}},
+// 分组售价来源只看 model_prices 的分组专属行：有行 → policy + 示例价，无行 → official。
+func TestListGroupSellPriceSources(t *testing.T) {
+	input := 1.25e-6
+	svc := NewChannelService(&mockChannelRepository{
+		listGroupModelPriceStatsFn: func(_ context.Context, groupIDs []int64) (map[int64]domain.GroupModelPriceStat, error) {
+			require.Equal(t, []int64{4, 23}, groupIDs)
+			return map[int64]domain.GroupModelPriceStat{
+				4: {Count: 3, SampleModels: []string{"gpt-a", "gpt-b", "gpt-c"},
+					ExampleModel: "gpt-a", ExampleInput: &input, ExampleCurrency: "USD", ExamplePriceMode: "official", ExampleMultiplier: 2},
 			}, nil
 		},
-		listGroupRefsFn: func(ctx context.Context) (map[int64][]domain.GroupPolicyBinding, error) {
-			return map[int64][]domain.GroupPolicyBinding{
-				8: {{GroupID: 49, Name: "国模abliterated", RateMultiplier: 1.5}},
-			}, nil
-		},
-	}
-	svc := NewChannelService(repo, nil, nil)
-	out, err := svc.BuildPricingOverview(context.Background())
+	})
+
+	out, err := svc.ListGroupSellPriceSources(context.Background(), []int64{4, 23})
 	require.NoError(t, err)
-	require.Len(t, out.Policies, 2)
 
-	// 有绑定+有定价的排前面
-	first := out.Policies[0]
-	require.Equal(t, int64(8), first.ID)
-	require.Equal(t, 1, first.PricedRowCount)
-	require.InDelta(t, 5.6, *first.ExampleSellInput, 1e-9)
-	require.InDelta(t, 8.4, *first.ExampleEffectiveInput, 1e-9, "示例实付要乘分组折扣")
-	require.Equal(t, "hinoki-offensive", first.ExampleModel)
-	require.Len(t, first.BoundGroups, 1)
+	require.Equal(t, SellPriceSourceGroup, out[4].Source)
+	require.True(t, out[4].Effective)
+	require.Equal(t, 3, out[4].ModelCount)
+	require.Equal(t, "gpt-a", out[4].ExampleModel)
+	require.NotNil(t, out[4].ExampleSellInput)
+	require.InDelta(t, 1.25, *out[4].ExampleSellInput, 1e-12, "示例价按每百万 token 展示")
+	require.Equal(t, float64(2), out[4].ExampleMultiplier)
 
-	second := out.Policies[1]
-	require.Equal(t, 0, second.PricedRowCount, "无价行只是模型清单容器")
-	require.Equal(t, 2, second.ModelCount)
+	require.Equal(t, GroupSellPriceSource{Source: SellPriceSourceOfficial}, out[23])
+}
+
+func TestListGroupSellPriceSources_EmptyInput(t *testing.T) {
+	svc := NewChannelService(&mockChannelRepository{})
+	out, err := svc.ListGroupSellPriceSources(context.Background(), nil)
+	require.NoError(t, err)
+	require.Empty(t, out)
 }

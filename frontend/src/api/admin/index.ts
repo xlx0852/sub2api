@@ -15,8 +15,6 @@ import usageAPI from './usage'
 import grokAPI from './grok'
 import opsAPI from './ops'
 import apiKeysAPI from './apiKeys'
-import scheduledTestsAPI from './scheduledTests'
-import channelsAPI from './channels'
 import adminPaymentAPI from './payment'
 import affiliatesAPI from './affiliates'
 import adminComplianceAPI from './compliance'
@@ -39,8 +37,6 @@ export const adminAPI = {
   grok: grokAPI,
   ops: opsAPI,
   apiKeys: apiKeysAPI,
-  scheduledTests: scheduledTestsAPI,
-  channels: channelsAPI,
   payment: adminPaymentAPI,
   affiliates: affiliatesAPI,
   compliance: adminComplianceAPI
@@ -59,8 +55,6 @@ export {
   grokAPI,
   opsAPI,
   apiKeysAPI,
-  scheduledTestsAPI,
-  channelsAPI,
   adminPaymentAPI,
   affiliatesAPI,
   adminComplianceAPI

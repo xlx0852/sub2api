@@ -9,7 +9,6 @@ describe('UserDashboardAvailability', () => {
     const wrapper = mount(UserDashboardAvailability, {
       props: {
         loading: false,
-        platform: '',
         data: {
           start_at: '2026-08-02T00:00:00Z', end_at: '2026-08-03T00:00:00Z', bucket_minutes: 10,
           success_count: 1, failure_count: 1, sample_count: 2, success_rate: 50, average_latency_ms: 200,
@@ -31,8 +30,6 @@ describe('UserDashboardAvailability', () => {
     expect(wrapper.findAll('[data-testid="availability-grid"] span')).toHaveLength(2)
     await wrapper.find('[aria-label="common.refresh"]').trigger('click')
     expect(wrapper.emitted('refresh')).toHaveLength(1)
-    const platformButtons = wrapper.findAll('button')
-    await platformButtons[1].trigger('click')
-    expect(wrapper.emitted('update:platform')?.[0]).toEqual(['openai'])
+    expect(wrapper.emitted('update:platform')).toBeUndefined()
   })
 })

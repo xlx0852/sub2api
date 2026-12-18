@@ -150,9 +150,6 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 	reqStream := parsedReq.Stream
 	reqLog = reqLog.With(zap.String("model", reqModel), zap.Bool("stream", reqStream))
 
-	// 解析渠道级模型映射
-	channelMapping, _ := h.gatewayService.ResolveChannelMappingAndRestrict(c.Request.Context(), apiKey.GroupID, reqModel)
-
 	// 设置 max_tokens=1 + haiku 探测请求标识到 context 中
 	// 必须在 SetClaudeCodeClientContext 之前设置，因为 ClaudeCodeValidator 需要读取此标识进行绕过判断
 	if isMaxTokensOneHaikuRequest(reqModel, parsedReq.MaxTokens) {
@@ -458,16 +455,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 		}
 		// ===== 用户消息串行队列 END =====
 
-		// 渠道模型映射只作用于本次账号尝试，避免 failover 后污染原始 ParsedRequest。
-		if channelMapping.Mapped {
-			attemptParsedReq.Model = channelMapping.MappedModel
-			if err := attemptParsedReq.ReplaceBody(h.gatewayService.ReplaceModelInBody(attemptParsedReq.Body.Bytes(), channelMapping.MappedModel)); err != nil {
-				h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", "Failed to parse request body")
-				return
-			}
-		}
-		upstreamBillingModel := account.GetMappedModel(attemptParsedReq.Model)
-		if err := h.gatewayService.ValidatePricingAdmission(c.Request.Context(), apiKey.GroupID, channelMapping.BillingModelSource, reqModel, attemptParsedReq.Model, upstreamBillingModel); err != nil {
+		if err := h.gatewayService.ValidatePricingAdmission(c.Request.Context(), apiKey.GroupID, reqModel); err != nil {
 			status, code, message, _ := billingErrorDetails(err)
 			h.errorResponse(c, status, code, message)
 			return
@@ -614,7 +602,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 				RequestPayloadHash: requestPayloadHash,
 				ForceCacheBilling:  forceCacheBilling,
 				APIKeyService:      h.apiKeyService,
-				ChannelUsageFields: channelMapping.ToUsageFields(reqModel, result.UpstreamModel),
+				ModelRoutingFields: service.UsageModelRoutingFields(reqModel, result.UpstreamModel),
 			}); err != nil {
 				logger.L().With(
 					zap.String("component", "handler.gateway.messages"),

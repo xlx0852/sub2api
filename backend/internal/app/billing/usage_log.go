@@ -47,7 +47,6 @@ func BuildUsageLog(input RecordInput, cost *CostBreakdown, effectiveRateMultipli
 		FirstTokenMs:          input.FirstTokenMs,
 		FirstOutputStages:     input.FirstOutputStages,
 		CacheTTLOverridden:    input.CacheTTLOverridden,
-		ChannelID:             optionalInt64(input.ChannelID),
 		ModelMappingChain:     optionalString(input.ModelMappingChain),
 		UserAgent:             optionalString(input.UserAgent),
 		IPAddress:             optionalString(input.IPAddress),
@@ -143,11 +142,4 @@ func upstreamModelMismatch(upstreamModel, model, upstreamResponseModel string) *
 	}
 	mismatch := sentModel == "" || !strings.EqualFold(sentModel, responseModel)
 	return &mismatch
-}
-
-func optionalInt64(value int64) *int64 {
-	if value == 0 {
-		return nil
-	}
-	return &value
 }

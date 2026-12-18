@@ -109,12 +109,11 @@ func TestUsageLogSnapshotRoundTripKeepsEveryField(t *testing.T) {
 
 	// 有意不参与快照往返的字段：
 	//   ID              —— 由数据库生成
-	//   PricingPolicyID —— ChannelID 的历史别名，UsageLog() 用 ChannelID 回填
 	//   AccountStatsCost—— legacy overlay，新写入恒为 nil
 	//   其余关联实体（User/APIKey/Account/Group/Subscription）不是 usage_logs 列，
 	//   只用于计费事务内的副作用，快照按设计不承载它们。
 	omitted := map[string]bool{
-		"ID": true, "PricingPolicyID": true, "AccountStatsCost": true,
+		"ID": true, "AccountStatsCost": true,
 		"User": true, "APIKey": true, "Account": true, "Group": true, "Subscription": true,
 	}
 

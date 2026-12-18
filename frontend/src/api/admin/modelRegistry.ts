@@ -21,7 +21,12 @@ export interface ModelRegistryEntry {
   owned_by: string
   context_window: number | null
   max_context_window: number | null
+  max_output_tokens: number | null
   media: Record<string, boolean>
+  input_types: string[]
+  supports_structured_outputs: boolean
+  supports_web_search: boolean
+  supports_system_messages: boolean
   is_reasoning: boolean
   supported_reasoning_levels: string[]
   default_reasoning_level: string

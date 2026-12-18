@@ -327,7 +327,7 @@ func TestOpenAIGatewayServiceRecordUsage_PeakRateAffectsTokenModeImageOutputToke
 	usageRepo := &openAIRecordUsageLogRepoStub{inserted: true}
 	userRepo := &openAIRecordUsageUserRepoStub{}
 	svc := newOpenAIRecordUsageServiceForTest(usageRepo, userRepo)
-	svc.resolver = newOpenAITokenImageChannelPricingResolverForTest(t, groupID, "gpt-5.1")
+	svc.resolver = newOpenAITokenImagePricingResolverForTest(t, "gpt-5.1")
 
 	err := svc.RecordUsage(context.Background(), &OpenAIRecordUsageInput{
 		Result: &OpenAIForwardResult{
@@ -1116,143 +1116,104 @@ func TestOpenAIGatewayServiceRecordUsage_BillsMappedRequestsUsingRequestedModel(
 	require.Equal(t, QuantizeUsageBillingAmount(expectedCost.ActualCost), userRepo.lastAmount)
 }
 
-func TestOpenAIGatewayServiceRecordUsage_ChannelMappedDoesNotOverrideBillingModelWhenUnmapped(t *testing.T) {
+func TestOpenAIGatewayServiceRecordUsage_BillsUsingResultBillingModel(t *testing.T) {
 	usageRepo := &openAIRecordUsageLogRepoStub{inserted: true}
 	userRepo := &openAIRecordUsageUserRepoStub{}
 	svc := newOpenAIRecordUsageServiceForTest(usageRepo, userRepo)
+	groupID := int64(140)
+	svc.resolver = newOpenAITokenImagePricingResolverForTest(t, "gpt-5.1")
 	usage := OpenAIUsage{InputTokens: 20, OutputTokens: 10}
 
-	// 渠道未发生模型映射时，应使用 result.BillingModel 中记录的实际上游计费模型，
-	// 而不是未映射的原始请求模型。
-	expectedCost, err := svc.billingService.CalculateCost("gpt-5.1", UsageTokens{
-		InputTokens:  20,
-		OutputTokens: 10,
-	}, 1.1)
-	require.NoError(t, err)
-
-	err = svc.RecordUsage(context.Background(), &OpenAIRecordUsageInput{
+	// 账号级模型映射后的实际上游计费模型（result.BillingModel）决定计费价：
+	// 请求模型 glm 在注册表里没有价格，只有按 gpt-5.1 取价才能计费成功。
+	err := svc.RecordUsage(context.Background(), &OpenAIRecordUsageInput{
 		Result: &OpenAIForwardResult{
-			RequestID:     "resp_channel_unmapped_billing",
+			RequestID:     "resp_mapped_billing_model",
 			Model:         "glm",
 			BillingModel:  "gpt-5.1",
 			UpstreamModel: "gpt-5.1",
 			Usage:         usage,
 			Duration:      time.Second,
 		},
-		APIKey:  &APIKey{ID: 10},
-		User:    &User{ID: 20},
-		Account: &Account{ID: 30},
-		ChannelUsageFields: ChannelUsageFields{
-			ChannelID:          1,
-			OriginalModel:      "glm",
-			ChannelMappedModel: "glm", // channel did NOT map
-			BillingModelSource: BillingModelSourceChannelMapped,
+		APIKey: &APIKey{
+			ID:      10,
+			GroupID: i64p(groupID),
+			Group:   &Group{ID: groupID, Platform: PlatformOpenAI, RateMultiplier: 1.1},
 		},
+		User:               &User{ID: 20},
+		Account:            &Account{ID: 30},
+		ModelRoutingFields: ModelRoutingFields{OriginalModel: "glm"},
 	})
 
 	require.NoError(t, err)
 	require.NotNil(t, usageRepo.lastLog)
-	require.Equal(t, QuantizeUsageBillingAmount(expectedCost.ActualCost), usageRepo.lastLog.ActualCost)
+	require.Equal(t, "glm", usageRepo.lastLog.Model)
+
+	expected, err := svc.billingService.CalculateCostUnified(CostInput{
+		Ctx:            context.Background(),
+		Model:          "gpt-5.1",
+		GroupID:        i64p(groupID),
+		Tokens:         UsageTokens{InputTokens: usage.InputTokens, OutputTokens: usage.OutputTokens},
+		RateMultiplier: 1.0,
+		Resolver:       svc.resolver,
+	})
+	require.NoError(t, err)
+	expectedActual := QuantizeUsageBillingAmount(expected.TotalCost * 1.1)
+
+	require.InDelta(t, expected.TotalCost, usageRepo.lastLog.TotalCost, 1e-12)
+	require.InDelta(t, expectedActual, usageRepo.lastLog.ActualCost, 1e-12)
+	require.InDelta(t, expectedActual, userRepo.lastAmount, 1e-12)
 	require.True(t, usageRepo.lastLog.ActualCost > 0, "cost must not be zero")
 }
 
-func TestOpenAIGatewayServiceRecordUsage_ChannelMappedOverridesBillingModelWhenMapped(t *testing.T) {
+// 请求模型被账号映射到另一模型时，按映射后的计费模型（result.BillingModel）取价。
+func TestOpenAIGatewayServiceRecordUsage_MappedBillingModelHonored(t *testing.T) {
 	usageRepo := &openAIRecordUsageLogRepoStub{inserted: true}
 	userRepo := &openAIRecordUsageUserRepoStub{}
 	svc := newOpenAIRecordUsageServiceForTest(usageRepo, userRepo)
+	groupID := int64(140)
+	svc.resolver = newOpenAITokenImagePricingResolverForTest(t, "gpt-5.5")
 	usage := OpenAIUsage{InputTokens: 20, OutputTokens: 10}
 
-	// When channel DID map the model (ChannelMappedModel != OriginalModel),
-	// billing should use the channel-mapped model, honoring admin intent.
-	expectedCost, err := svc.billingService.CalculateCost("gpt-5.1", UsageTokens{
-		InputTokens:  20,
-		OutputTokens: 10,
-	}, 1.1)
-	require.NoError(t, err)
-
-	err = svc.RecordUsage(context.Background(), &OpenAIRecordUsageInput{
+	// gpt-5.4 在注册表里没有价格：计费必须走映射后的 gpt-5.5，用量记录仍保存请求模型。
+	err := svc.RecordUsage(context.Background(), &OpenAIRecordUsageInput{
 		Result: &OpenAIForwardResult{
-			RequestID:     "resp_channel_mapped_billing",
-			Model:         "glm",
-			BillingModel:  "gpt-5.1-codex",
-			UpstreamModel: "gpt-5.1-codex",
+			RequestID:     "resp_mapped_billing_model_source",
+			Model:         "gpt-5.4",
+			BillingModel:  "gpt-5.5",
+			UpstreamModel: "gpt-5.5",
 			Usage:         usage,
 			Duration:      time.Second,
 		},
-		APIKey:  &APIKey{ID: 10},
-		User:    &User{ID: 20},
-		Account: &Account{ID: 30},
-		ChannelUsageFields: ChannelUsageFields{
-			ChannelID:          1,
-			OriginalModel:      "glm",
-			ChannelMappedModel: "gpt-5.1", // channel mapped glm → gpt-5.1
-			BillingModelSource: BillingModelSourceChannelMapped,
+		APIKey: &APIKey{
+			ID:      11,
+			GroupID: i64p(groupID),
+			Group:   &Group{ID: groupID, Platform: PlatformOpenAI, RateMultiplier: 1.1},
 		},
+		User:               &User{ID: 20},
+		Account:            &Account{ID: 30},
+		ModelRoutingFields: ModelRoutingFields{OriginalModel: "gpt-5.4"},
 	})
 
 	require.NoError(t, err)
 	require.NotNil(t, usageRepo.lastLog)
-	require.Equal(t, QuantizeUsageBillingAmount(expectedCost.ActualCost), usageRepo.lastLog.ActualCost)
+	require.Equal(t, "gpt-5.4", usageRepo.lastLog.Model)
+
+	expected, err := svc.billingService.CalculateCostUnified(CostInput{
+		Ctx:            context.Background(),
+		Model:          "gpt-5.5",
+		GroupID:        i64p(groupID),
+		Tokens:         UsageTokens{InputTokens: usage.InputTokens, OutputTokens: usage.OutputTokens},
+		RateMultiplier: 1.0,
+		Resolver:       svc.resolver,
+	})
+	require.NoError(t, err)
+	expectedActual := QuantizeUsageBillingAmount(expected.TotalCost * 1.1)
+
+	require.InDelta(t, expected.TotalCost, usageRepo.lastLog.TotalCost, 1e-12)
+	require.InDelta(t, expectedActual, usageRepo.lastLog.ActualCost, 1e-12)
+	require.InDelta(t, expectedActual, userRepo.lastAmount, 1e-12)
 	require.True(t, usageRepo.lastLog.ActualCost > 0, "cost must not be zero")
-}
-
-func TestOpenAIGatewayServiceRecordUsage_ResponsesMappedBillingModelHonorsBillingModelSource(t *testing.T) {
-	usage := OpenAIUsage{InputTokens: 20, OutputTokens: 10}
-	tokens := UsageTokens{InputTokens: 20, OutputTokens: 10}
-
-	tests := []struct {
-		name               string
-		billingModelSource string
-		wantBillingModel   string
-	}{
-		{
-			name:               "upstream uses mapped billing model",
-			billingModelSource: BillingModelSourceUpstream,
-			wantBillingModel:   "gpt-5.5",
-		},
-		{
-			name:               "requested overrides mapped billing model",
-			billingModelSource: BillingModelSourceRequested,
-			wantBillingModel:   "gpt-5.4",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			usageRepo := &openAIRecordUsageLogRepoStub{inserted: true}
-			userRepo := &openAIRecordUsageUserRepoStub{}
-			svc := newOpenAIRecordUsageServiceForTest(usageRepo, userRepo)
-
-			expectedCost, err := svc.billingService.CalculateCost(tt.wantBillingModel, tokens, 1.1)
-			require.NoError(t, err)
-
-			err = svc.RecordUsage(context.Background(), &OpenAIRecordUsageInput{
-				Result: &OpenAIForwardResult{
-					RequestID:     "resp_mapped_billing_model_source",
-					Model:         "gpt-5.4",
-					BillingModel:  "gpt-5.5",
-					UpstreamModel: "gpt-5.5",
-					Usage:         usage,
-					Duration:      time.Second,
-				},
-				APIKey:  &APIKey{ID: 10},
-				User:    &User{ID: 20},
-				Account: &Account{ID: 30},
-				ChannelUsageFields: ChannelUsageFields{
-					OriginalModel:      "gpt-5.4",
-					ChannelMappedModel: "gpt-5.4",
-					BillingModelSource: tt.billingModelSource,
-				},
-			})
-
-			require.NoError(t, err)
-			require.NotNil(t, usageRepo.lastLog)
-			require.Equal(t, "gpt-5.4", usageRepo.lastLog.Model)
-			require.InDelta(t, QuantizeUsageBillingAmount(expectedCost.ActualCost), usageRepo.lastLog.ActualCost, 1e-12)
-			require.InDelta(t, QuantizeUsageBillingAmount(expectedCost.ActualCost), userRepo.lastAmount, 1e-12)
-			require.True(t, usageRepo.lastLog.ActualCost > 0, "cost must not be zero")
-		})
-	}
 }
 
 func TestOpenAIGatewayServiceRecordUsage_BillsCompactOpenAIModelAlias(t *testing.T) {
@@ -1449,15 +1410,15 @@ func TestOpenAIGatewayServiceRecordUsage_GrokVideoUsesDefaultRateCard(t *testing
 // 视频请求命中渠道 token 计费时走 token 路径；此时行是 billing_mode='token'、image_count=1、
 // image_size=NULL，必须携带 video_count>0 才能通过 usage_logs 的 image_size check 约束
 // （迁移 172），否则整个计费事务会因约束违反而丢失。
-func TestOpenAIGatewayServiceRecordUsage_GrokVideoWithTokenChannelPricingKeepsVideoMetadata(t *testing.T) {
+func TestOpenAIGatewayServiceRecordUsage_GrokVideoWithTokenPricingKeepsVideoMetadata(t *testing.T) {
 	groupID := int64(132)
 	usageRepo := &openAIRecordUsageLogRepoStub{inserted: true}
 	svc := newOpenAIRecordUsageServiceForTest(usageRepo, &openAIRecordUsageUserRepoStub{})
-	svc.resolver = newOpenAITokenImageChannelPricingResolverForTest(t, groupID, "grok-imagine-video")
+	svc.resolver = newOpenAITokenImagePricingResolverForTest(t, "grok-imagine-video")
 
 	err := svc.RecordUsage(context.Background(), &OpenAIRecordUsageInput{
 		Result: &OpenAIForwardResult{
-			RequestID:            "resp_grok_video_token_channel",
+			RequestID:            "resp_grok_video_token_pricing",
 			Model:                "grok-imagine-video",
 			BillingModel:         "grok-imagine-video",
 			ImageCount:           1,
@@ -1493,21 +1454,28 @@ func TestOpenAIGatewayServiceRecordUsage_GrokVideoWithTokenChannelPricingKeepsVi
 	require.Equal(t, 5, *usageRepo.lastLog.VideoDurationSeconds)
 }
 
-func newOpenAIImageChannelPricingResolverForTest(t *testing.T, groupID int64, model string, price float64) *ModelPricingResolver {
+// newOpenAIImagePricingResolverForTest 构造一个 image 模式按次计价的注册表 resolver：
+// 默认价 price，可选分辨率分层 tiers（image_tiers JSON，如 [{"tier":"4K","price":0.40}]）。
+func newOpenAIImagePricingResolverForTest(t *testing.T, model string, price float64, tiers []byte) *ModelPricingResolver {
 	t.Helper()
-	cache := newEmptyChannelCache()
-	cache.pricingByGroupModel[channelModelKey{groupID: groupID, model: model}] = &ChannelModelPricing{
-		BillingMode:     BillingModeImage,
-		PerRequestPrice: &price,
-	}
-	cache.channelByGroupID[groupID] = &Channel{ID: groupID, Status: StatusActive}
-	cache.groupPlatform[groupID] = ""
-	cache.loadedAt = time.Now()
-	cs := &ChannelService{}
-	cs.cache.Store(cache)
-	// 开关退役后注册表是唯一 token 价来源：给这个模型补一条注册表行，
-	// 否则 resolver 会 fail-closed，测试想验证的「token 计费保留 video 元数据」就走不到。
-	cs.repo = &mockChannelRepository{
+	cs := NewChannelService(&mockChannelRepository{
+		getModelPriceFn: func(_ context.Context, modelID string, _ *int64) (*domain.ModelPriceRow, error) {
+			if modelID != model {
+				return nil, nil
+			}
+			return &domain.ModelPriceRow{
+				ModelID: model, Currency: "USD", FxMode: domain.PricingFxModeManual,
+				BillingMode: string(BillingModeImage), PerRequestPrice: &price, ImageTiers: tiers,
+			}, nil
+		},
+	})
+	return NewModelPricingResolver(cs, NewBillingService(&config.Config{}, nil))
+}
+
+// newOpenAITokenImagePricingResolverForTest 构造一个 token 模式计价（含图片输出价）的注册表 resolver。
+func newOpenAITokenImagePricingResolverForTest(t *testing.T, model string) *ModelPricingResolver {
+	t.Helper()
+	cs := NewChannelService(&mockChannelRepository{
 		getModelPriceFn: func(_ context.Context, modelID string, _ *int64) (*domain.ModelPriceRow, error) {
 			if modelID != model {
 				return nil, nil
@@ -1515,29 +1483,10 @@ func newOpenAIImageChannelPricingResolverForTest(t *testing.T, groupID int64, mo
 			return &domain.ModelPriceRow{
 				ModelID: model, Currency: "USD", FxMode: domain.PricingFxModeManual,
 				InputPrice: testPtrFloat64(3e-6), OutputPrice: testPtrFloat64(15e-6),
+				ImageOutputPrice: testPtrFloat64(15e-6),
 			}, nil
 		},
-	}
-	return NewModelPricingResolver(cs, NewBillingService(&config.Config{}, nil))
-}
-
-func newOpenAITokenImageChannelPricingResolverForTest(t *testing.T, groupID int64, model string) *ModelPricingResolver {
-	t.Helper()
-	inputPrice := 3e-6
-	outputPrice := 15e-6
-	imageOutputPrice := 15e-6
-	cache := newEmptyChannelCache()
-	cache.pricingByGroupModel[channelModelKey{groupID: groupID, model: model}] = &ChannelModelPricing{
-		BillingMode:      BillingModeToken,
-		InputPrice:       &inputPrice,
-		OutputPrice:      &outputPrice,
-		ImageOutputPrice: &imageOutputPrice,
-	}
-	cache.channelByGroupID[groupID] = &Channel{ID: groupID, Status: StatusActive}
-	cache.groupPlatform[groupID] = ""
-	cache.loadedAt = time.Now()
-	cs := &ChannelService{}
-	cs.cache.Store(cache)
+	})
 	return NewModelPricingResolver(cs, NewBillingService(&config.Config{}, nil))
 }
 
@@ -1572,12 +1521,12 @@ func calculateGatewayUsageCostForTest(
 	return cost
 }
 
-func TestGatewayServiceCalculateRecordUsageCost_ChannelImageBillingUsesImageCount(t *testing.T) {
+func TestGatewayServiceCalculateRecordUsageCost_ImageBillingUsesImageCount(t *testing.T) {
 	groupID := int64(126)
 	billingService := NewBillingService(&config.Config{}, nil)
 	svc := &GatewayService{
 		billingService: billingService,
-		resolver:       newOpenAIImageChannelPricingResolverForTest(t, groupID, "gemini-image", 0.25),
+		resolver:       newOpenAIImagePricingResolverForTest(t, "gemini-image", 0.25, nil),
 	}
 
 	cost := calculateGatewayUsageCostForTest(
@@ -1595,27 +1544,11 @@ func TestGatewayServiceCalculateRecordUsageCost_ChannelImageBillingUsesImageCoun
 	require.InDelta(t, 0.5, cost.ActualCost, 1e-12)
 }
 
-func TestGatewayServiceCalculateRecordUsageCost_ChannelImageBillingUsesSizeTier(t *testing.T) {
+func TestGatewayServiceCalculateRecordUsageCost_ImageBillingUsesSizeTier(t *testing.T) {
 	groupID := int64(127)
-	defaultPrice := 0.10
-	price4K := 0.40
-	cache := newEmptyChannelCache()
-	cache.pricingByGroupModel[channelModelKey{groupID: groupID, model: "gemini-image"}] = &ChannelModelPricing{
-		BillingMode:     BillingModeImage,
-		PerRequestPrice: &defaultPrice,
-		Intervals: []PricingInterval{{
-			TierLabel:       "4K",
-			PerRequestPrice: &price4K,
-		}},
-	}
-	cache.channelByGroupID[groupID] = &Channel{ID: groupID, Status: StatusActive}
-	cache.loadedAt = time.Now()
-	channelService := &ChannelService{}
-	channelService.cache.Store(cache)
-
 	svc := &GatewayService{
 		billingService: NewBillingService(&config.Config{}, nil),
-		resolver:       NewModelPricingResolver(channelService, NewBillingService(&config.Config{}, nil)),
+		resolver:       newOpenAIImagePricingResolverForTest(t, "gemini-image", 0.10, []byte(`[{"tier":"4K","price":0.40}]`)),
 	}
 
 	cost := calculateGatewayUsageCostForTest(
@@ -1633,27 +1566,11 @@ func TestGatewayServiceCalculateRecordUsageCost_ChannelImageBillingUsesSizeTier(
 	require.InDelta(t, 0.80, cost.ActualCost, 1e-12)
 }
 
-func TestGatewayServiceCalculateRecordUsageCost_ChannelImageBillingNormalizesMissingSizeTier(t *testing.T) {
+func TestGatewayServiceCalculateRecordUsageCost_ImageBillingNormalizesMissingSizeTier(t *testing.T) {
 	groupID := int64(128)
-	defaultPrice := 0.10
-	price2K := 0.22
-	cache := newEmptyChannelCache()
-	cache.pricingByGroupModel[channelModelKey{groupID: groupID, model: "gemini-image"}] = &ChannelModelPricing{
-		BillingMode:     BillingModeImage,
-		PerRequestPrice: &defaultPrice,
-		Intervals: []PricingInterval{{
-			TierLabel:       "2K",
-			PerRequestPrice: &price2K,
-		}},
-	}
-	cache.channelByGroupID[groupID] = &Channel{ID: groupID, Status: StatusActive}
-	cache.loadedAt = time.Now()
-	channelService := &ChannelService{}
-	channelService.cache.Store(cache)
-
 	svc := &GatewayService{
 		billingService: NewBillingService(&config.Config{}, nil),
-		resolver:       NewModelPricingResolver(channelService, NewBillingService(&config.Config{}, nil)),
+		resolver:       newOpenAIImagePricingResolverForTest(t, "gemini-image", 0.10, []byte(`[{"tier":"2K","price":0.22}]`)),
 	}
 
 	cost := calculateGatewayUsageCostForTest(

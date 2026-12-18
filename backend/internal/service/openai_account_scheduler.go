@@ -650,7 +650,6 @@ func (s *defaultOpenAIAccountScheduler) accountRequestPolicyDecision(ctx context
 		openAICandidatePolicyRequest(req),
 		openAIRuntimePolicy{service: s.service},
 		openAIRequestedModelPolicy,
-		openAIUpstreamChannelPolicy{service: s.service},
 		openAIAllCapabilitiesPolicy,
 	)
 }
@@ -797,13 +796,6 @@ func (s *OpenAIGatewayService) selectAccountWithSchedulerStrategy(
 	scheduler := s.getOpenAIAccountScheduler(ctx)
 	if scheduler == nil {
 		return nil, decision, ErrNoAvailableAccounts
-	}
-
-	if s.checkChannelPricingRestriction(ctx, groupID, requestedModel) {
-		slog.Warn("channel pricing restriction blocked request",
-			"group_id", derefGroupID(groupID),
-			"model", requestedModel)
-		return nil, decision, fmt.Errorf("%w supporting model: %s (channel pricing restriction)", ErrNoAvailableAccounts, requestedModel)
 	}
 
 	var stickyAccountID int64

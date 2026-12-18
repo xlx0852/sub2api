@@ -58,9 +58,6 @@ func RegisterAdminRoutes(
 		// API Key 管理
 		registerAdminAPIKeyRoutes(admin, h)
 
-		// 定时测试计划
-		registerScheduledTestRoutes(admin, h)
-
 		// 渠道管理
 		registerChannelRoutes(admin, h)
 
@@ -222,9 +219,7 @@ func registerGroupRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 		groups.GET("/usage-summary", h.Admin.Group.GetUsageSummary)
 		groups.GET("/capacity-summary", h.Admin.Group.GetCapacitySummary)
 		groups.PUT("/sort-order", h.Admin.Group.UpdateSortOrder)
-		groups.GET("/:id/pricing-summary", h.Admin.Group.GetPricingSummary)
 		groups.GET("/:id/availability", h.Admin.Group.GetAvailability)
-		groups.PUT("/:id/sell-price-policy", h.Admin.Group.BindSellPricePolicy)
 		groups.GET("/:id", h.Admin.Group.GetByID)
 		groups.POST("", h.Admin.Group.Create)
 		groups.PUT("/:id", h.Admin.Group.Update)
@@ -384,24 +379,8 @@ func registerUsageRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 	}
 }
 
-func registerScheduledTestRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
-	plans := admin.Group("/scheduled-test-plans")
-	{
-		plans.POST("", h.Admin.ScheduledTest.Create)
-		plans.PUT("/:id", h.Admin.ScheduledTest.Update)
-		plans.DELETE("/:id", h.Admin.ScheduledTest.Delete)
-		plans.GET("/:id/results", h.Admin.ScheduledTest.ListResults)
-	}
-	// Nested under accounts
-	admin.GET("/accounts/:id/scheduled-test-plans", h.Admin.ScheduledTest.ListByAccount)
-	admin.POST("/accounts/:id/scheduled-test-plans/ensure-default", h.Admin.ScheduledTest.EnsureDefault)
-}
-
 func registerChannelRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
-	// P4.1 product path (preferred).
-	registerSellPricePolicyRoutes(admin.Group("/sell-price-policies"), h)
-
-	// 模型注册表（models / 别名 / 各组价格）
+	// 模型注册表（models / 别名 / 各组价格）。函数名沿用历史：这些接口早期挂在「渠道」路由组下。
 	models := admin.Group("/models")
 	{
 		models.GET("", h.Admin.Channel.ListModels)
@@ -417,18 +396,6 @@ func registerChannelRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 	// 全量价目（后台价目总览/搜索）
 	admin.GET("/model-prices", h.Admin.Channel.ListAllModelPrices)
 
-}
-
-func registerSellPricePolicyRoutes(g *gin.RouterGroup, h *handler.Handlers) {
-	g.GET("", h.Admin.Channel.List)
-	g.GET("/overview", h.Admin.Channel.GetPricingOverview)
-	g.GET("/model-pricing", h.Admin.Channel.GetModelDefaultPricing)
-	g.POST("/model-pricing/batch", h.Admin.Channel.BatchGetModelDefaultPricing)
-	g.GET("/pricing/sync-models", h.Admin.Channel.SyncPricingModels)
-	g.GET("/:id", h.Admin.Channel.GetByID)
-	g.POST("", h.Admin.Channel.Create)
-	g.PUT("/:id", h.Admin.Channel.Update)
-	g.DELETE("/:id", h.Admin.Channel.Delete)
 }
 
 // registerAffiliateRoutes 注册邀请返利的管理端路由（专属用户配置）

@@ -5,7 +5,6 @@ package service
 import (
 	"context"
 	"testing"
-	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/domain"
@@ -84,22 +83,9 @@ func TestCalculateCostUnified_TokenModeAppliesRateMultiplierToImageTokens(t *tes
 }
 
 func TestCalculateCostUnified_PerRequestMode(t *testing.T) {
-	// Set up a ChannelService with a per-request pricing channel
-	cs := newTestChannelServiceWithCache(t, &channelCache{
-		pricingByGroupModel: map[channelModelKey]*ChannelModelPricing{
-			{groupID: 1, model: "claude-sonnet-4"}: {
-				BillingMode:     BillingModePerRequest,
-				PerRequestPrice: testPtrFloat64(0.05),
-			},
-		},
-		channelByGroupID: map[int64]*Channel{
-			1: {ID: 1, Status: StatusActive},
-		},
-		groupPlatform:           map[int64]string{1: ""},
-		wildcardByGroupPlatform: map[channelGroupPlatformKey][]*wildcardPricingEntry{},
-		mappingByGroupModel:     map[channelModelKey]string{},
-		wildcardMappingByGP:     map[channelGroupPlatformKey][]*wildcardMappingEntry{},
-		byID:                    map[int64]*Channel{},
+	cs := newTestChannelServiceWithRegistryRows(map[string]*domain.ModelPriceRow{
+		"claude-sonnet-4": {ModelID: "claude-sonnet-4", Currency: "USD", FxMode: domain.PricingFxModeManual,
+			BillingMode: string(BillingModePerRequest), PerRequestPrice: testPtrFloat64(0.05)},
 	})
 
 	bs := newTestBillingService()
@@ -127,21 +113,9 @@ func TestCalculateCostUnified_PerRequestMode(t *testing.T) {
 }
 
 func TestCalculateCostUnified_ImageMode(t *testing.T) {
-	cs := newTestChannelServiceWithCache(t, &channelCache{
-		pricingByGroupModel: map[channelModelKey]*ChannelModelPricing{
-			{groupID: 2, model: "gemini-image"}: {
-				BillingMode:     BillingModeImage,
-				PerRequestPrice: testPtrFloat64(0.10),
-			},
-		},
-		channelByGroupID: map[int64]*Channel{
-			2: {ID: 2, Status: StatusActive},
-		},
-		groupPlatform:           map[int64]string{2: ""},
-		wildcardByGroupPlatform: map[channelGroupPlatformKey][]*wildcardPricingEntry{},
-		mappingByGroupModel:     map[channelModelKey]string{},
-		wildcardMappingByGP:     map[channelGroupPlatformKey][]*wildcardMappingEntry{},
-		byID:                    map[int64]*Channel{},
+	cs := newTestChannelServiceWithRegistryRows(map[string]*domain.ModelPriceRow{
+		"gemini-image": {ModelID: "gemini-image", Currency: "USD", FxMode: domain.PricingFxModeManual,
+			BillingMode: string(BillingModeImage), PerRequestPrice: testPtrFloat64(0.10)},
 	})
 
 	bs := NewBillingService(&config.Config{}, NewPricingService(&config.Config{}, nil))
@@ -253,14 +227,14 @@ func TestCalculateCostUnified_UsesPreResolvedPricing(t *testing.T) {
 // helpers
 // ---------------------------------------------------------------------------
 
-// newTestChannelServiceWithCache creates a ChannelService with a pre-populated
-// cache snapshot, bypassing the repository layer entirely.
-func newTestChannelServiceWithCache(t *testing.T, cache *channelCache) *ChannelService {
-	t.Helper()
-	cs := &ChannelService{}
-	cache.loadedAt = time.Now()
-	cs.cache.Store(cache)
-	return cs
+// newTestChannelServiceWithRegistryRows 构造一个由 model_prices 注册表价格行驱动的
+// ChannelService（按模型 ID 命中，忽略分组），不经过仓储层。
+func newTestChannelServiceWithRegistryRows(rows map[string]*domain.ModelPriceRow) *ChannelService {
+	return NewChannelService(&mockChannelRepository{
+		getModelPriceFn: func(_ context.Context, modelID string, _ *int64) (*domain.ModelPriceRow, error) {
+			return rows[modelID], nil
+		},
+	})
 }
 
 func TestCalculateCostUnifiedAttachesPricingEconomicsSnapshot(t *testing.T) {

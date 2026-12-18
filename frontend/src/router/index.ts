@@ -362,23 +362,6 @@ const routes: RouteRecordRaw[] = [
     redirect: '/admin/models'
   },
   {
-    path: '/admin/sell-price-policies',
-    redirect: '/admin/models'
-  },
-  {
-    path: '/admin/sell-price-policies/pricing',
-    redirect: '/admin/models'
-  },
-  // Legacy channel paths
-  {
-    path: '/admin/channels',
-    redirect: '/admin/groups'
-  },
-  {
-    path: '/admin/channels/pricing',
-    redirect: '/admin/groups'
-  },
-  {
     path: '/admin/accounts',
     name: 'AdminAccounts',
     component: () => import('@/features/admin/views/AccountsView.vue'),

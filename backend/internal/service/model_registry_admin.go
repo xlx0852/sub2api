@@ -43,11 +43,45 @@ func (s *ChannelService) UpsertModelRegistry(ctx context.Context, m *domain.Mode
 	}
 	m.SupportedReasoningLevels = levels
 	m.DefaultReasoningLevel = defaultLevel
+	inputTypes, err := normalizeModelInputTypes(m.InputTypes)
+	if err != nil {
+		return err
+	}
+	m.InputTypes = inputTypes
+	if m.MaxOutputTokens != nil && *m.MaxOutputTokens < 0 {
+		return fmt.Errorf("%w: max_output_tokens must be >= 0", ErrInvalidInput)
+	}
 	_, err = s.repo.UpsertModelRegistry(ctx, m, expectedVersion)
 	if err == nil {
 		s.invalidateModelReasoningCache()
 	}
 	return err
+}
+
+// normalizeModelInputTypes 归一化输入类型：固定顺序 text/image/video/pdf，
+// 文本始终保留且不可移除，其余去空白/小写/去重；未知类型直接拒绝。
+func normalizeModelInputTypes(types []string) ([]string, error) {
+	allowed := map[string]struct{}{
+		"text": {}, "image": {}, "video": {}, "pdf": {},
+	}
+	seen := map[string]struct{}{"text": {}}
+	for _, raw := range types {
+		value := strings.ToLower(strings.TrimSpace(raw))
+		if value == "" {
+			continue
+		}
+		if _, ok := allowed[value]; !ok {
+			return nil, fmt.Errorf("%w: unsupported input type %q", ErrInvalidInput, value)
+		}
+		seen[value] = struct{}{}
+	}
+	ordered := make([]string, 0, len(seen))
+	for _, key := range []string{"text", "image", "video", "pdf"} {
+		if _, ok := seen[key]; ok {
+			ordered = append(ordered, key)
+		}
+	}
+	return ordered, nil
 }
 
 // DeleteModelRegistry 删除模型条目。存在账号映射/渠道映射/渠道定价/分组路由/定时诊断/

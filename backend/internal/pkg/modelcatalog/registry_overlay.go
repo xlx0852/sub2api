@@ -26,7 +26,12 @@ type RegistryModel struct {
 	OwnedBy                  string
 	ContextWindow            int
 	MaxContextWindow         int
+	MaxOutputTokens          int
 	Media                    map[string]bool
+	InputTypes               []string
+	SupportsStructured       bool
+	SupportsWebSearch        bool
+	SupportsSystemMessages   bool
 	IsReasoning              bool
 	SupportedReasoningLevels []string
 	DefaultReasoningLevel    string
@@ -130,8 +135,13 @@ func buildOverlay(current *Catalog, snap *RegistrySnapshot) (*Catalog, error) {
 				SupportedReasoningLevels: append([]string(nil), m.SupportedReasoningLevels...),
 				DefaultReasoningLevel:    m.DefaultReasoningLevel,
 				Media:                    m.Media,
+				InputTypes:               append([]string(nil), m.InputTypes...),
+				SupportsStructured:       m.SupportsStructured,
+				SupportsWebSearch:        m.SupportsWebSearch,
+				SupportsSystemMessages:   m.SupportsSystemMessages,
 				ContextWindow:            m.ContextWindow,
 				MaxContextWindow:         m.MaxContextWindow,
+				MaxOutputTokens:          m.MaxOutputTokens,
 			})
 		}
 		cfg.Models = entries
@@ -321,4 +331,16 @@ func DecodeReasoningLevels(raw []byte) []string {
 		return []string{}
 	}
 	return levels
+}
+
+// DecodeStringList 解析 JSON 字符串数组；缺失/非法时返回默认 ["text"]。
+func DecodeStringList(raw []byte) []string {
+	if len(raw) == 0 {
+		return []string{"text"}
+	}
+	var values []string
+	if err := json.Unmarshal(raw, &values); err != nil || len(values) == 0 {
+		return []string{"text"}
+	}
+	return values
 }

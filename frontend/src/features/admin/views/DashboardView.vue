@@ -219,8 +219,6 @@
         <UserDashboardAvailability
           :data="availability"
           :loading="availabilityLoading"
-          :platform="availabilityPlatform"
-          @update:platform="changeAvailabilityPlatform"
           @refresh="loadAvailability"
         />
 
@@ -388,7 +386,6 @@ const userTrendLoading = ref(false)
 const rankingLoading = ref(false)
 const rankingError = ref(false)
 const availability = ref<TrafficAvailability | null>(null)
-const availabilityPlatform = ref('')
 const availabilityLoading = ref(false)
 
 // Chart data
@@ -737,17 +734,12 @@ const loadDashboardStats = async () => {
 const loadAvailability = async () => {
   availabilityLoading.value = true
   try {
-    availability.value = await adminAPI.dashboard.getTrafficAvailability(availabilityPlatform.value)
+    availability.value = await adminAPI.dashboard.getTrafficAvailability()
   } catch {
     availability.value = null
   } finally {
     availabilityLoading.value = false
   }
-}
-
-const changeAvailabilityPlatform = (platform: string) => {
-  availabilityPlatform.value = platform
-  void loadAvailability()
 }
 
 const loadChartData = async () => {

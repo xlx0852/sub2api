@@ -566,7 +566,6 @@ export default {
     degraded: '轻微波动',
     attention: '需要关注',
     noSamples: '暂无样本',
-    allPlatforms: '全部',
     title: '端点状态',
     description: '查看端点可用性、延迟和近期状态',
     searchPlaceholder: '搜索端点...',

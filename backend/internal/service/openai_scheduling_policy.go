@@ -18,24 +18,6 @@ func (p openAIRuntimePolicy) Allows(_ context.Context, account *Account, _ sched
 	return p.service != nil && account != nil && !p.service.isOpenAIAccountRuntimeBlocked(account)
 }
 
-type openAIUpstreamChannelPolicy struct {
-	service *OpenAIGatewayService
-}
-
-func (p openAIUpstreamChannelPolicy) Name() string {
-	return "upstream_channel"
-}
-
-func (p openAIUpstreamChannelPolicy) Allows(ctx context.Context, account *Account, req scheduling.Request) bool {
-	if p.service == nil || account == nil {
-		return false
-	}
-	if req.GroupID == nil || !p.service.needsUpstreamChannelRestrictionCheck(ctx, req.GroupID) {
-		return true
-	}
-	return !p.service.isUpstreamModelRestrictedByChannel(ctx, *req.GroupID, account, req.RequestedModel, req.RequireCompact)
-}
-
 var openAIAllCapabilitiesPolicy = scheduling.NewCandidatePolicy("all_capabilities", func(_ context.Context, account *Account, req scheduling.Request) bool {
 	return accountSupportsOpenAICapabilities(
 		account,

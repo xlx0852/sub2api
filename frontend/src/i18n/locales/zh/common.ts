@@ -173,7 +173,6 @@ export default {
     groups: '分组套餐',
     pricing: '定价与售价表',
     models: '模型注册',
-    channels: '售价策略',
     accounts: '号池管理',
     proxies: 'IP管理',
     redeemCodes: '兑换码',
@@ -193,9 +192,6 @@ export default {
     orderManagement: '订单管理',
     paymentDashboard: '支付概览',
     paymentConfig: '支付配置',
-    channelManagement: '售价策略',
-    channelPricing: '售价配置',
-    sellPricePolicies: '售价策略',
     endpointMonitor: '端点监控',
   },
 
