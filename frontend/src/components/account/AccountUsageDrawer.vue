@@ -29,9 +29,6 @@
                     <h2 :id="drawerTitleId" class="text-base font-semibold text-gray-900 dark:text-white">
                       {{ t('admin.accounts.usageDetails.title') }}
                     </h2>
-                    <span :class="['inline-flex h-6 items-center rounded px-2 text-xs font-medium', statusClasses]">
-                      {{ usageState.presentation.statusLabel }}
-                    </span>
                   </div>
                   <button
                     ref="closeButtonRef"
@@ -92,10 +89,6 @@
                       <h3 class="text-sm font-semibold text-gray-900 dark:text-white">{{ t('admin.accounts.usageDetails.officialQuota') }}</h3>
                       <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">{{ t('admin.accounts.usageDetails.officialQuotaHint') }}</p>
                     </div>
-                    <span v-if="usageState.presentation.updatedAt" class="inline-flex shrink-0 items-center gap-1 text-xs text-gray-400 dark:text-gray-500">
-                      <Icon name="clock" size="xs" />
-                      {{ t('admin.accounts.usageDetails.updatedAtLabel', { time: formatRelativeTime(usageState.presentation.updatedAt, translateRelativeTime) }) }}
-                    </span>
                   </div>
                   <AccountUsageCell
                     :key="`detail-${account.id}`"
@@ -596,14 +589,6 @@ const tabs = computed<Array<{ key: UsageTab; label: string; icon: IconName }>>((
   { key: 'performance', label: t('admin.accounts.usageDetails.tabs.performance'), icon: 'clock' },
   { key: 'diagnostics', label: t('admin.accounts.usageDetails.tabs.diagnostics'), icon: 'beaker' }
 ])
-
-const statusClasses = computed(() => ({
-  neutral: 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300',
-  success: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300',
-  warning: 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300',
-  danger: 'bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-300'
-}[usageState.value.presentation.statusTone]))
-
 
 const accountSubscriptionExpiresAt = computed(() => {
   if (props.account?.expires_at) {

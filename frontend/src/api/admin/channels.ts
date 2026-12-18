@@ -34,13 +34,13 @@ export interface ChannelModelPricing {
   image_output_price: number | null
   per_request_price: number | null
   intervals: PricingInterval[]
-  /** 售价派生方式：manual / cny_native / fx_auto */
-  fx_mode?: 'manual' | 'cny_native' | 'fx_auto'
-  /** fx_auto 行引用的成本基 id */
+  /** 价格行币种标签：manual / cny_native */
+  fx_mode?: 'manual' | 'cny_native'
+  /** 采购成本基 id（仅用于成本/毛利快照） */
   cost_id?: number | null
-  /** 派生时叠加的加价百分比 */
+  /** 历史加价百分比（仅用于成本/毛利快照） */
   markup_pct?: number
-  /** 派生时使用的汇率（USD→CNY） */
+  /** 历史汇率（仅用于成本/毛利快照） */
   fx_rate?: number | null
 }
 
@@ -199,7 +199,7 @@ export interface PricingOverviewRow {
   cache_read_per_mtok?: number | null
   cache_write_per_mtok?: number | null
   per_request_price?: number | null
-  fx_mode: 'manual' | 'cny_native' | 'fx_auto'
+  fx_mode: 'manual' | 'cny_native'
   cost_id?: number | null
   fx_rate?: number | null
   markup_pct?: number
@@ -225,6 +225,8 @@ export interface PricingOverviewPolicy {
   example_effective_input?: number | null
   example_currency?: string
   example_fx_mode?: string
+  example_price_mode?: string
+  example_price_multiplier?: number
 }
 
 export interface PricingOverview {

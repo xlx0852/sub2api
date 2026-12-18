@@ -267,6 +267,11 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 				accountReleaseFunc()
 			}
 			if gemErr != nil {
+				var reasoningErr *service.ReasoningEffortValidationError
+				if errors.As(gemErr, &reasoningErr) {
+					h.chatCompletionsErrorResponse(c, http.StatusBadRequest, "invalid_request_error", reasoningErr.Error())
+					return
+				}
 				h.gatewayService.ReportGatewayAccountScheduleResult(account.ID, false, nil)
 				reqLog.Error("gateway.cc.gemini_forward_failed",
 					zap.Int64("account_id", account.ID), zap.Error(gemErr))
@@ -276,8 +281,9 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 				return
 			}
 			result = &service.ForwardResult{
-				Model:         gemResult.Model,
-				ResponseModel: gemResult.Model,
+				Model:           gemResult.Model,
+				ResponseModel:   gemResult.Model,
+				ReasoningEffort: gemResult.ReasoningEffort,
 				Usage: service.ClaudeUsage{
 					InputTokens:          gemResult.InputTokens,
 					OutputTokens:         gemResult.OutputTokens,
@@ -296,6 +302,11 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 		}
 
 		if err != nil {
+			var reasoningErr *service.ReasoningEffortValidationError
+			if errors.As(err, &reasoningErr) {
+				h.chatCompletionsErrorResponse(c, http.StatusBadRequest, "invalid_request_error", reasoningErr.Error())
+				return
+			}
 			h.gatewayService.ReportGatewayAccountScheduleResult(account.ID, false, nil)
 			var failoverErr *service.UpstreamFailoverError
 			if errors.As(err, &failoverErr) {

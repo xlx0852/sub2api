@@ -2,13 +2,12 @@
   <div
     ref="rootRef"
     v-if="variant === 'summary'"
-    :class="fullWidth ? 'w-full max-w-none' : 'w-[304px] max-w-full'"
+    :class="fullWidth ? 'w-full max-w-none' : 'w-[240px] max-w-full'"
   >
     <AccountUsageSummary
       :presentation="presentation"
       :loading="loading || todayStatsLoading"
       :error="error"
-      :show-status="showStatus"
       @open="emit('open-details')"
     />
   </div>
@@ -286,15 +285,13 @@ const props = withDefaults(
     manualRefreshToken?: number
     variant?: 'summary' | 'detail'
     fullWidth?: boolean
-    showStatus?: boolean
   }>(),
   {
     todayStats: null,
     todayStatsLoading: false,
     manualRefreshToken: 0,
     variant: 'detail',
-    fullWidth: false,
-    showStatus: true
+    fullWidth: false
   }
 )
 

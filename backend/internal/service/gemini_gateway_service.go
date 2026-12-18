@@ -17,6 +17,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/ports"
 
 	"github.com/gin-gonic/gin"
+	"github.com/tidwall/sjson"
 	"go.uber.org/zap"
 )
 
@@ -26,12 +27,17 @@ import (
 // （antigravity 需要转换成它自己的格式），只做鉴权替换、透传与 usage 提取，
 // 因此可以对接任意标准 Gemini 兼容上游（官方、第三方中转）。
 type GeminiGatewayService struct {
-	httpUpstream ports.HTTPUpstream
+	httpUpstream   ports.HTTPUpstream
+	channelService *ChannelService
 }
 
 // NewGeminiGatewayService 创建标准 Gemini 上游服务。
-func NewGeminiGatewayService(httpUpstream ports.HTTPUpstream) *GeminiGatewayService {
-	return &GeminiGatewayService{httpUpstream: httpUpstream}
+func NewGeminiGatewayService(httpUpstream ports.HTTPUpstream, channelService ...*ChannelService) *GeminiGatewayService {
+	svc := &GeminiGatewayService{httpUpstream: httpUpstream}
+	if len(channelService) > 0 {
+		svc.channelService = channelService[0]
+	}
+	return svc
 }
 
 // GeminiBaseURL 返回账号配置的 Gemini 根地址（默认官方地址）。
@@ -59,12 +65,13 @@ type GeminiForwardInput struct {
 
 // GeminiForwardResult 是一次 Gemini 转发的统计结果（响应已写入 gin.Context）。
 type GeminiForwardResult struct {
-	InputTokens  int
-	OutputTokens int
-	CacheRead    int
-	Model        string
-	StatusCode   int
-	Duration     time.Duration
+	InputTokens     int
+	OutputTokens    int
+	CacheRead       int
+	Model           string
+	ReasoningEffort *string
+	StatusCode      int
+	Duration        time.Duration
 }
 
 // Forward 把 Gemini 原生请求透传到上游，并把响应写回客户端。
@@ -85,7 +92,21 @@ func (s *GeminiGatewayService) Forward(ctx context.Context, c *gin.Context, inpu
 	}
 
 	url := fmt.Sprintf("%s/v1beta/models/%s:%s", GeminiBaseURL(input.Account), input.Model, input.Action)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(input.Body))
+	requestBody := input.Body
+	if s.channelService != nil && input.Action != "countTokens" {
+		// 客户端显式传了 thinking level 时校验是否属于模型支持的档位；不支持则本地报错。
+		if rawEffort := explicitGeminiEffort(requestBody); rawEffort != "" {
+			if err := s.channelService.validateExplicitReasoningEffort(ctx, input.Model, rawEffort); err != nil {
+				return nil, err
+			}
+		}
+		// 客户端未指定 thinking 控制时，按模型注册表注入默认档（显式传值不动）。
+		if injected := s.channelService.applyDefaultReasoningEffortToGeminiBody(ctx, requestBody, input.Model); len(injected) > 0 {
+			requestBody = injected
+		}
+	}
+	reasoningEffort := geminiRequestReasoningEffort(requestBody)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(requestBody))
 	if err != nil {
 		return nil, fmt.Errorf("build gemini request: %w", err)
 	}
@@ -100,7 +121,7 @@ func (s *GeminiGatewayService) Forward(ctx context.Context, c *gin.Context, inpu
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	result := &GeminiForwardResult{StatusCode: resp.StatusCode, Duration: time.Since(started)}
+	result := &GeminiForwardResult{StatusCode: resp.StatusCode, Duration: time.Since(started), ReasoningEffort: reasoningEffort}
 
 	// 上游错误：原样透传 Google 错误格式，不翻译。
 	if resp.StatusCode != http.StatusOK {
@@ -255,6 +276,25 @@ func (s *GeminiGatewayService) ForwardAsChatCompletions(
 	if err != nil {
 		return nil, err
 	}
+	if s.channelService != nil {
+		// 客户端显式传了推理强度时校验是否属于模型支持的档位；不支持则本地报错。
+		if rawEffort := explicitOpenAIChatEffort(body); rawEffort != "" {
+			if err := s.channelService.validateExplicitReasoningEffort(ctx, upstreamModel, rawEffort); err != nil {
+				return nil, err
+			}
+		}
+		// Chat Completions 转换本身忽略 reasoning 字段；把客户端显式档位映射到 Gemini
+		// thinkingConfig，未指定时再按模型注册表注入默认档。
+		if rawEffort := explicitOpenAIChatEffort(body); rawEffort != "" {
+			if updated, setErr := sjson.SetBytes(converted, "generationConfig.thinkingConfig.thinkingLevel", normalizeReasoningEffortValue(rawEffort)); setErr == nil {
+				converted = updated
+			}
+		}
+		if injected := s.channelService.applyDefaultReasoningEffortToGeminiBody(ctx, converted, upstreamModel); len(injected) > 0 {
+			converted = injected
+		}
+	}
+	reasoningEffort := geminiRequestReasoningEffort(converted)
 
 	action := "generateContent"
 	if stream {
@@ -281,7 +321,7 @@ func (s *GeminiGatewayService) ForwardAsChatCompletions(
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	result := &GeminiForwardResult{StatusCode: resp.StatusCode, Duration: time.Since(started)}
+	result := &GeminiForwardResult{StatusCode: resp.StatusCode, Duration: time.Since(started), ReasoningEffort: reasoningEffort}
 
 	if resp.StatusCode != http.StatusOK {
 		upstreamBody, _ := io.ReadAll(resp.Body)
@@ -462,6 +502,16 @@ func (s *GeminiGatewayService) ListModels(ctx context.Context, account *Account)
 		return nil, resp.StatusCode, fmt.Errorf("read gemini models response: %w", err)
 	}
 	return body, resp.StatusCode, nil
+}
+
+// geminiRequestReasoningEffort 提取最终出站 Gemini 请求的 thinkingLevel（含默认注入值）。
+// 递归查 thinkingConfig，与显式校验使用同一套语义；thinkingBudget 映射由 handler 的兼容展示逻辑处理。
+func geminiRequestReasoningEffort(body []byte) *string {
+	raw := explicitGeminiEffort(body)
+	if raw == "" {
+		return nil
+	}
+	return NormalizeClaudeOutputEffort(raw)
 }
 
 // truncateGeminiDebugBody 截断调试日志用的请求体/错误体，保证单行可读。

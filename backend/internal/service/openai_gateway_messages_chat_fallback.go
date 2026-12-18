@@ -72,7 +72,33 @@ func (s *OpenAIGatewayService) forwardAnthropicViaRawChatCompletions(
 		chatReq.StreamOptions = &apicompat.ChatStreamOptions{IncludeUsage: true}
 	}
 
-	reasoningEffort := extractOpenAIReasoningEffortFromBody(body, firstNonEmpty(upstreamModel, billingModel, originalModel))
+	// 客户端显式传了推理强度时校验是否属于模型支持的档位；不支持则本地报错并列出正确档位。
+	if s.channelService != nil {
+		if rawEffort := explicitAnthropicEffort(body); rawEffort != "" {
+			if err := s.channelService.validateExplicitReasoningEffort(ctx, upstreamModel, rawEffort); err != nil {
+				return nil, err
+			}
+		}
+	}
+	// 客户端未指定推理强度时按模型注册表注入默认档（Anthropic 输入映射到 Responses reasoning.effort）。
+	if s.channelService != nil && !anthropicBodyHasReasoningControl(body) {
+		if effort := s.channelService.defaultReasoningEffortForModel(ctx, upstreamModel); effort != "" {
+			mappedEffort := mapAnthropicEffortToResponsesValue(effort)
+			responsesReq.Reasoning = &apicompat.ResponsesReasoning{Effort: mappedEffort}
+			chatReq.ReasoningEffort = mappedEffort
+			body = s.channelService.applyDefaultReasoningEffortToAnthropicBody(ctx, body, upstreamModel)
+		}
+	}
+	// 记录实际出站档位：Chat 请求体经协议转换后可能带有响应/默认档，优先以它为准；
+	// 若 Chat 请求体为空再回退到 Anthropic 原始 output_config.effort。
+	reasoningEffort := stringPtrForReasoning(chatReq.ReasoningEffort)
+	if reasoningEffort == nil {
+		if raw := explicitAnthropicEffort(body); raw != "" {
+			reasoningEffort = stringPtrForReasoning(raw)
+		} else {
+			reasoningEffort = extractOpenAIReasoningEffortFromBody(body, firstNonEmpty(upstreamModel, billingModel, originalModel))
+		}
+	}
 	reasoningEffort = ApplyThinkingEnabledFallback(reasoningEffort, body, billingModel)
 	serviceTier := extractOpenAIServiceTierFromBody(body)
 
@@ -80,9 +106,7 @@ func (s *OpenAIGatewayService) forwardAnthropicViaRawChatCompletions(
 	if err != nil {
 		return nil, fmt.Errorf("marshal chat completions request: %w", err)
 	}
-	if normalizedBody, normalized := NormalizeGLMOpenAIReasoningEffort(chatBody, upstreamModel); normalized {
-		chatBody = normalizedBody
-	}
+	// 不再自动改写 GLM/DeepSeek 的推理档位；由模型注册表校验或上游决定。
 	if account.Platform == PlatformKimi {
 		chatBody, err = normalizeKimiToolMessageLinks(chatBody)
 		if err != nil {

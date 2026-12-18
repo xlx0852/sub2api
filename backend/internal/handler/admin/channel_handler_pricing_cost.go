@@ -11,7 +11,7 @@ import (
 )
 
 // L1 成本基管理（挂在 ChannelHandler 上，复用已有的 channelService 依赖）。
-// 成本基不直接参与扣费：只用于 fx_auto 派生与毛利显示，删错也不影响账单。
+// 成本基不直接参与扣费：只用于采购快照与毛利口径，删错也不影响账单。
 
 type pricingCostResponse struct {
 	ID                int64   `json:"id"`

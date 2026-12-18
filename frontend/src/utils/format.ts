@@ -226,9 +226,12 @@ export function formatReasoningEffort(effort: string | null | undefined): string
       return 'XHigh'
     case 'max':
       return 'Max'
+    case 'ultra':
+      return 'Ultra'
     case 'none':
+      return 'None'
     case 'minimal':
-      return '-'
+      return 'Minimal'
     default:
       // best-effort: Title-case first letter
       return raw.length > 1 ? raw[0].toUpperCase() + raw.slice(1) : raw.toUpperCase()

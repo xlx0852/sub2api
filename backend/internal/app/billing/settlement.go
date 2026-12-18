@@ -91,6 +91,7 @@ type RecordInput struct {
 	BillingModels         []string
 	QuotaPlatform         string
 	Usage                 Usage
+	PurchaseUsage         *Usage // 仅在销售分桶被改写时提供上游用量
 	ForceCacheBilling     bool
 	InboundEndpoint       string
 	UpstreamEndpoint      string

@@ -152,7 +152,7 @@ func TestPatchGrokResponsesBodySanitizesComposerReasoningParameters(t *testing.T
 	}
 }
 
-func TestPatchGrokResponsesBodyMapsRejectedReasoningEffortNone(t *testing.T) {
+func TestPatchGrokResponsesBodyKeepsReasoningEffortNoneMinimal(t *testing.T) {
 	t.Parallel()
 
 	body := []byte(`{
@@ -166,9 +166,9 @@ func TestPatchGrokResponsesBodyMapsRejectedReasoningEffortNone(t *testing.T) {
 	patched, err := patchGrokResponsesBody(body, "grok-4.5")
 	require.NoError(t, err)
 	require.True(t, json.Valid(patched))
-	require.Equal(t, "low", gjson.GetBytes(patched, "reasoning.effort").String())
-	require.Equal(t, "low", gjson.GetBytes(patched, "reasoning_effort").String())
-	require.Equal(t, "low", gjson.GetBytes(patched, "reasoningEffort").String())
+	require.Equal(t, "none", gjson.GetBytes(patched, "reasoning.effort").String())
+	require.Equal(t, "minimal", gjson.GetBytes(patched, "reasoning_effort").String())
+	require.Equal(t, "none", gjson.GetBytes(patched, "reasoningEffort").String())
 }
 
 func TestSanitizeGrokReasoningNullContent_StripsNullContent(t *testing.T) {

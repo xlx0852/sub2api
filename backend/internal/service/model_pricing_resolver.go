@@ -41,13 +41,8 @@ type ResolvedPricing struct {
 	// 是否支持缓存细分
 	SupportsCacheBreakdown bool
 
-	// 渠道定价原始配置（用于区间模式下获取 ImageOutputPrice）
-	channelPricing *ChannelModelPricing
-
 	// 注册表命中的原始价格行（P0 价格快照与采购成本计算使用）
 	registryPrice *domain.ModelPriceRow
-	// priceCost is the L1 cost basis attached to registryPrice when fx_auto is used.
-	priceCost *domain.PriceCost
 }
 
 // ModelPricingResolver 统一模型定价解析器。
@@ -84,27 +79,32 @@ type PricingInput struct {
 //  2. Token 售价只信 model_prices（分组行 → 默认行），旧 Token 策略不再生效；
 //  3. 注册表无价时 fail-closed；无分组上下文仍保留旧解析供诊断/兼容调用使用。
 func (r *ModelPricingResolver) Resolve(ctx context.Context, input PricingInput) *ResolvedPricing {
-	if input.GroupID != nil && r.channelService != nil {
-		chPricing := r.channelService.GetChannelModelPricing(ctx, *input.GroupID, input.Model)
-		if chPricing != nil && (chPricing.BillingMode == BillingModePerRequest || chPricing.BillingMode == BillingModeImage) {
-			resolved := &ResolvedPricing{
-				Mode:           chPricing.BillingMode,
-				Currency:       domain.NormalizePricingCurrency(string(chPricing.Currency)),
-				Source:         PricingSourceChannel,
-				channelPricing: chPricing,
-			}
-			r.applyRequestTierOverrides(chPricing, resolved)
-			return resolved
-		}
-	}
-
-	var basePricing *ModelPricing
-	source := PricingSourceRegistry
 	if input.GroupID != nil {
 		resolved := &ResolvedPricing{Mode: BillingModeToken, Currency: domain.PricingCurrencyUSD, Source: PricingSourceRegistry}
-		r.applyRegistryPricing(ctx, input, resolved)
+		if r == nil || r.channelService == nil {
+			return resolved
+		}
+		row := r.channelService.GetModelPrice(ctx, input.Model, input.GroupID)
+		if row != nil && isRegistryNonTokenMode(row.BillingMode) {
+			r.applyRegistryRow(ctx, row, resolved)
+			return resolved
+		}
+		// 注册表没有非 token 价格时，保留旧渠道策略的按次/图片兼容短路。
+		if chPricing := r.channelService.GetChannelModelPricing(ctx, *input.GroupID, input.Model); chPricing != nil &&
+			(chPricing.BillingMode == BillingModePerRequest || chPricing.BillingMode == BillingModeImage) {
+			stub := &ResolvedPricing{
+				Mode:     chPricing.BillingMode,
+				Currency: domain.NormalizePricingCurrency(string(chPricing.Currency)),
+				Source:   PricingSourceChannel,
+			}
+			r.applyRequestTierOverrides(chPricing, stub)
+			return stub
+		}
+		r.applyRegistryRow(ctx, row, resolved)
 		return resolved
 	}
+	var basePricing *ModelPricing
+	source := PricingSourceRegistry
 	if r.billingService != nil {
 		basePricing, source = r.resolveBasePricing(input.Model)
 	}
@@ -117,32 +117,56 @@ func (r *ModelPricingResolver) Resolve(ctx context.Context, input PricingInput) 
 	}
 }
 
+func isRegistryNonTokenMode(mode string) bool {
+	m := BillingMode(mode)
+	return m == BillingModePerRequest || m == BillingModeImage
+}
+
 // applyRegistryPricing 用 model_prices 注册表价格终审：命中即覆盖，未命中保持 fail-closed
 // 语义（由计费层报 ErrModelPricingUnavailable）。
 func (r *ModelPricingResolver) applyRegistryPricing(ctx context.Context, input PricingInput, resolved *ResolvedPricing) {
 	if r == nil || r.channelService == nil || resolved == nil || input.GroupID == nil {
 		return
 	}
+	r.applyRegistryRow(ctx, r.channelService.GetModelPrice(ctx, input.Model, input.GroupID), resolved)
+}
 
-	row := r.channelService.GetModelPrice(ctx, input.Model, input.GroupID)
+// applyRegistryRow 把已查到的注册表行（可为 nil）写入解析结果。
+func (r *ModelPricingResolver) applyRegistryRow(ctx context.Context, row *domain.ModelPriceRow, resolved *ResolvedPricing) {
+	if resolved == nil {
+		return
+	}
 	if row == nil {
 		// 注册表里没有价：置空 BasePricing，计费层会报 ErrModelPricingUnavailable。
 		resolved.BasePricing = nil
 		resolved.Source = PricingSourceRegistry
 		return
 	}
-	registryPricing, err := r.channelService.modelPriceRowToPricing(ctx, row)
-	if err != nil || registryPricing == nil {
+	// 即使售价派生失败，零扣款结算仍需识别原采购绑定。
+	resolved.registryPrice = row
+	if isRegistryNonTokenMode(row.BillingMode) {
+		resolved.Mode = BillingMode(row.BillingMode)
+		resolved.Source = PricingSourceRegistry
+		resolved.Currency = domain.NormalizePricingCurrency(row.Currency)
+		resolved.BasePricing = nil
+		if row.PerRequestPrice != nil {
+			resolved.DefaultPerRequestPrice = *row.PerRequestPrice
+		}
+		if tiers, err := parseImageTiers(row.ImageTiers); err != nil {
+			slog.Warn("invalid model_prices image_tiers ignored", "model", row.ModelID, "error", err)
+		} else if len(tiers) > 0 {
+			resolved.RequestTiers = imageTiersToIntervals(tiers)
+		}
 		return
 	}
-
+	registryPricing, err := registrySellPrice(row)
+	if err != nil || registryPricing == nil {
+		resolved.BasePricing = nil
+		return
+	}
 	resolved.BasePricing = registryPricing
 	resolved.Source = PricingSourceRegistry
-	resolved.registryPrice = row
 	resolved.Currency = domain.NormalizePricingCurrency(string(registryPricing.Currency))
-	if row.CostID != nil && NormalizePricingFxMode(row.FxMode) == FxModeAuto {
-		resolved.priceCost = r.channelService.GetPriceCost(ctx, *row.CostID)
-	}
 	if row.BillingMode != "" {
 		resolved.Mode = BillingMode(row.BillingMode)
 	}
@@ -157,93 +181,6 @@ func (r *ModelPricingResolver) resolveBasePricing(model string) (*ModelPricing, 
 		return nil, PricingSourceFallback
 	}
 	return pricing, PricingSourceLiteLLM
-}
-
-// applyChannelOverrides 应用渠道定价覆盖
-func (r *ModelPricingResolver) applyChannelOverrides(ctx context.Context, groupID int64, model string, resolved *ResolvedPricing) {
-	chPricing := r.channelService.GetChannelModelPricing(ctx, groupID, model)
-	if chPricing == nil {
-		return
-	}
-
-	resolved.Source = PricingSourceChannel
-	resolved.Currency = domain.NormalizePricingCurrency(string(chPricing.Currency))
-	resolved.channelPricing = chPricing
-	resolved.Mode = chPricing.BillingMode
-	if resolved.Mode == "" {
-		resolved.Mode = BillingModeToken
-	}
-
-	switch resolved.Mode {
-	case BillingModeToken:
-		r.applyTokenOverrides(chPricing, resolved)
-	case BillingModePerRequest, BillingModeImage:
-		r.applyRequestTierOverrides(chPricing, resolved)
-	}
-}
-
-// applyTokenOverrides 应用 token 模式的渠道覆盖
-func (r *ModelPricingResolver) applyTokenOverrides(chPricing *ChannelModelPricing, resolved *ResolvedPricing) {
-	resolved.Currency = domain.NormalizePricingCurrency(string(chPricing.Currency))
-	// 过滤掉所有价格字段都为空的无效 interval
-	validIntervals := filterValidIntervals(chPricing.Intervals)
-
-	// 如果有有效的区间定价，使用区间
-	if len(validIntervals) > 0 {
-		resolved.Intervals = validIntervals
-		// 区间不匹配时回退到 BasePricing，也需要覆盖图片价格
-		if resolved.BasePricing == nil {
-			resolved.BasePricing = &ModelPricing{Currency: resolved.Currency}
-		} else {
-			// 防止修改运行期数据层里的共享指针
-			cloned := *resolved.BasePricing
-			resolved.BasePricing = &cloned
-		}
-		if chPricing.ImageOutputPrice != nil {
-			resolved.BasePricing.ImageOutputPricePerToken = *chPricing.ImageOutputPrice
-		} else {
-			resolved.BasePricing.ImageOutputPricePerToken = 0
-		}
-		resolved.BasePricing.ImageOutputPriceExplicit = true
-		return
-	}
-
-	// 否则用 flat 字段覆盖 BasePricing
-	if resolved.BasePricing == nil {
-		resolved.BasePricing = &ModelPricing{Currency: resolved.Currency}
-	} else {
-		// 防止修改运行期数据层里的共享指针
-		cloned := *resolved.BasePricing
-		resolved.BasePricing = &cloned
-	}
-	resolved.BasePricing.Currency = resolved.Currency
-
-	if chPricing.InputPrice != nil {
-		resolved.BasePricing.InputPricePerToken = *chPricing.InputPrice
-		resolved.BasePricing.InputPricePerTokenPriority = *chPricing.InputPrice
-	}
-	if chPricing.OutputPrice != nil {
-		resolved.BasePricing.OutputPricePerToken = *chPricing.OutputPrice
-		resolved.BasePricing.OutputPricePerTokenPriority = *chPricing.OutputPrice
-	}
-	if chPricing.CacheWritePrice != nil {
-		resolved.BasePricing.CacheCreationPricePerToken = *chPricing.CacheWritePrice
-		resolved.BasePricing.CacheCreationPricePerTokenPriority = *chPricing.CacheWritePrice
-		resolved.BasePricing.CacheCreationPriceExplicit = true
-		resolved.BasePricing.CacheCreation5mPrice = *chPricing.CacheWritePrice
-		resolved.BasePricing.CacheCreation1hPrice = *chPricing.CacheWritePrice
-	}
-	if chPricing.CacheReadPrice != nil {
-		resolved.BasePricing.CacheReadPricePerToken = *chPricing.CacheReadPrice
-		resolved.BasePricing.CacheReadPricePerTokenPriority = *chPricing.CacheReadPrice
-	}
-	// 渠道定价覆盖一切：显式配置则用配置值，未配置则归零（不回退到 LiteLLM）
-	if chPricing.ImageOutputPrice != nil {
-		resolved.BasePricing.ImageOutputPricePerToken = *chPricing.ImageOutputPrice
-	} else {
-		resolved.BasePricing.ImageOutputPricePerToken = 0
-	}
-	resolved.BasePricing.ImageOutputPriceExplicit = true
 }
 
 // applyRequestTierOverrides 应用按次/图片模式的渠道覆盖
@@ -280,11 +217,11 @@ func (r *ModelPricingResolver) GetIntervalPricing(resolved *ResolvedPricing, tot
 		return resolved.BasePricing
 	}
 
-	return intervalToModelPricing(iv, resolved.BasePricing, resolved.SupportsCacheBreakdown, resolved.channelPricing)
+	return intervalToModelPricing(iv, resolved.BasePricing, resolved.SupportsCacheBreakdown)
 }
 
 // intervalToModelPricing 将区间定价叠加到基础定价上。
-func intervalToModelPricing(iv *PricingInterval, base *ModelPricing, supportsCacheBreakdown bool, chPricing *ChannelModelPricing) *ModelPricing {
+func intervalToModelPricing(iv *PricingInterval, base *ModelPricing, supportsCacheBreakdown bool) *ModelPricing {
 	pricing := &ModelPricing{}
 	if base != nil {
 		*pricing = *base
@@ -308,13 +245,6 @@ func intervalToModelPricing(iv *PricingInterval, base *ModelPricing, supportsCac
 	if iv.CacheReadPrice != nil {
 		pricing.CacheReadPricePerToken = *iv.CacheReadPrice
 		pricing.CacheReadPricePerTokenPriority = *iv.CacheReadPrice
-	}
-	// 渠道定价存在时，ImageOutputPrice 显式覆盖
-	if chPricing != nil {
-		pricing.ImageOutputPriceExplicit = true
-		if chPricing.ImageOutputPrice != nil {
-			pricing.ImageOutputPricePerToken = *chPricing.ImageOutputPrice
-		}
 	}
 	return pricing
 }

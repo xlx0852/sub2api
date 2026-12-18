@@ -357,11 +357,9 @@ func escapeLike(s string) string {
 	return s
 }
 
-// normalizeFxModeForWrite 保证写入的 fx_mode 一定是受支持的值（空值落 manual，永不换汇）。
+// normalizeFxModeForWrite 保证写入的 fx_mode 一定是受支持的值（空值/已退役的 fx_auto 落 manual，永不换汇）。
 func normalizeFxModeForWrite(mode string) string {
 	switch strings.ToLower(strings.TrimSpace(mode)) {
-	case domain.PricingFxModeAuto:
-		return domain.PricingFxModeAuto
 	case domain.PricingFxModeCnyNative:
 		return domain.PricingFxModeCnyNative
 	default:

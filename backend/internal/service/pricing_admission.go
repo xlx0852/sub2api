@@ -34,7 +34,9 @@ func validatePricingAdmission(ctx context.Context, resolver *ModelPricingResolve
 	if resolved.Mode == BillingModeToken && resolved.BasePricing == nil {
 		return ErrPricingUnavailable
 	}
-	if (resolved.Mode == BillingModePerRequest || resolved.Mode == BillingModeImage) && resolved.Source != PricingSourceChannel {
+	if (resolved.Mode == BillingModePerRequest || resolved.Mode == BillingModeImage) &&
+		resolved.Source != PricingSourceChannel &&
+		resolved.DefaultPerRequestPrice <= 0 && len(resolved.RequestTiers) == 0 {
 		return ErrPricingUnavailable
 	}
 	return nil

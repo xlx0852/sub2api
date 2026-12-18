@@ -130,6 +130,10 @@ type ChannelService struct {
 	modifiersAtTime time.Time
 	costsMu         sync.RWMutex
 	costs           map[int64]*domain.PriceCost
+	purchaseCosts   PurchaseCostResolver
+
+	// 模型注册表推理档位配置缓存（按模型 ID，短 TTL）。
+	reasoningCache modelReasoningCache
 }
 
 // ListPriceModifiers 返回启用的定价修饰因子（L3）。短 TTL 缓存，避免每请求查库。
@@ -571,49 +575,6 @@ func (s *ChannelService) GetChannelModelPricing(ctx context.Context, groupID int
 	return &cp
 }
 
-// HasPolicyPerRequestPricing 报告售价策略里是否存在对该模型的 per-request/image 计价行（含价）。
-// 供 coverage 审计使用：这类模型在 model_prices 模式下经 resolver 的按次/图片短路计费，
-// 不依赖注册表默认 token 行；只扫缓存快照（诊断是低频管理操作，不触发刷新）。
-// 注意与注册表侧（nonTokenRegistryPricing）的差异：渠道策略行没有 video 档
-// （视频价格在分组配置/策略里），所以这里只认 per_request / image。
-func (s *ChannelService) HasPolicyPerRequestPricing(model string) (string, bool) {
-	if s == nil || strings.TrimSpace(model) == "" {
-		return "", false
-	}
-	cached, ok := s.cache.Load().(*channelCache)
-	if !ok || cached == nil {
-		return "", false
-	}
-	modelLower := strings.ToLower(strings.TrimSpace(model))
-	for _, ch := range cached.byID {
-		if ch == nil {
-			continue
-		}
-		for i := range ch.ModelPricing {
-			row := &ch.ModelPricing[i]
-			if !isMeteredBillingMode(string(row.BillingMode)) || row.BillingMode == BillingModeVideo {
-				continue
-			}
-			matched := false
-			for _, name := range row.Models {
-				if strings.EqualFold(strings.TrimSpace(name), modelLower) {
-					matched = true
-					break
-				}
-			}
-			if !matched {
-				continue
-			}
-			hasPrice := (row.PerRequestPrice != nil && *row.PerRequestPrice > 0) ||
-				(row.ImageOutputPrice != nil && *row.ImageOutputPrice > 0) ||
-				len(row.Intervals) > 0 || len(row.ImageTiers) > 0
-			if hasPrice {
-				return string(row.BillingMode), true
-			}
-		}
-	}
-	return "", false
-}
 
 // ResolveChannelMapping 解析渠道级模型映射（热路径 O(1)）
 // 返回映射结果，包含映射后的模型名、渠道 ID、计费模型来源。
@@ -1147,4 +1108,14 @@ func stripNonPricingPolicyFields(ch *Channel) {
 	ch.BillingModelSource = BillingModelSourceRequested
 	ch.Features = ""
 	ch.FeaturesConfig = nil
+}
+
+// isMeteredBillingMode 报告计费模式是否为非 token 计量（per_request / image / video）。
+func isMeteredBillingMode(mode string) bool {
+	switch strings.ToLower(strings.TrimSpace(mode)) {
+	case string(BillingModePerRequest), string(BillingModeImage), string(BillingModeVideo):
+		return true
+	default:
+		return false
+	}
 }

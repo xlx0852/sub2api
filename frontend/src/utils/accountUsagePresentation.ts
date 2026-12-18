@@ -1,7 +1,5 @@
 import type { Account, AccountUsageInfo, MirasimQuotaWindow, WindowStats } from '@/types'
 
-export type AccountUsageTone = 'neutral' | 'success' | 'warning' | 'danger'
-
 export interface AccountUsageWindowPresentation {
   key: string
   label: string
@@ -14,21 +12,10 @@ export interface AccountUsageWindowPresentation {
   color: 'indigo' | 'emerald' | 'purple' | 'amber' | 'cyan'
 }
 
-export interface AccountUsageDiagnostic {
-  label: string
-  value: string
-  tone?: AccountUsageTone
-}
-
 export interface AccountUsagePresentation {
   windows: AccountUsageWindowPresentation[]
   today: WindowStats | null
   plan: string | null
-  statusLabel: string
-  statusTone: AccountUsageTone
-  sourceLabel: string
-  updatedAt: string | null
-  diagnostics: AccountUsageDiagnostic[]
   error: string | null
 }
 
@@ -202,7 +189,6 @@ export const buildAccountUsagePresentation = ({
   t
 }: BuildOptions): AccountUsagePresentation => {
   const windows: AccountUsageWindowPresentation[] = []
-  const diagnostics: AccountUsageDiagnostic[] = []
   const mirasimWindows = account.platform === 'anthropic' ? usageInfo?.mirasim_windows || [] : []
 
   if (account.platform === 'anthropic') {
@@ -254,77 +240,10 @@ export const buildAccountUsagePresentation = ({
     }
   }
 
-  // Mirasim model-scoped windows are useful rows but MUST NOT make the account
-  // look exhausted when the account-level window is healthy. This mirrors the
-  // backend top-level status rule: prefer non-model-scoped windows and only
-  // fall back to all windows when the upstream returned scoped windows only.
-  let statusWindows = windows
-  if (account.platform === 'anthropic' && mirasimWindows.length > 0) {
-    const accountWindows = windows.filter((_, index) => !mirasimWindows[index]?.model_scoped)
-    if (accountWindows.length > 0) statusWindows = accountWindows
-  }
-  const maxUsage = statusWindows.length > 0 ? Math.max(...statusWindows.map(window => window.utilization)) : null
-  let statusTone: AccountUsageTone = 'success'
-  let statusLabel = t('admin.accounts.usageDetails.statusNormal')
-  if (usageInfo?.is_forbidden || usageInfo?.error_code === 'unauthenticated') {
-    statusTone = 'danger'
-    statusLabel = t('admin.accounts.usageDetails.statusUnavailable')
-  } else if (usageInfo?.error) {
-    statusTone = 'warning'
-    statusLabel = t('admin.accounts.usageDetails.statusRefreshFailed')
-  } else if (maxUsage != null && maxUsage >= 100) {
-    statusTone = 'danger'
-    statusLabel = t('admin.accounts.usageDetails.statusExhausted')
-  } else if (maxUsage != null && maxUsage >= 80) {
-    statusTone = 'warning'
-    statusLabel = t('admin.accounts.usageDetails.statusNearLimit')
-  } else if (windows.length === 0 && !todayStats) {
-    statusTone = 'neutral'
-    statusLabel = t('admin.accounts.usageDetails.statusNoData')
-  }
-
-  const sourceLabel = usageInfo?.source === 'active'
-    ? t('admin.accounts.usageDetails.sourceActive')
-    : usageInfo?.source === 'passive'
-      ? t('admin.accounts.usageDetails.sourcePassive')
-      : t('admin.accounts.usageDetails.sourceLocal')
-
-  diagnostics.push({ label: t('admin.accounts.usageDetails.dataSource'), value: sourceLabel })
-  diagnostics.push({
-    label: t('admin.accounts.usageDetails.lastUpdated'),
-    value: usageInfo?.updated_at || '-'
-  })
-  if (usageInfo?.error) {
-    diagnostics.push({ label: t('admin.accounts.usageDetails.lastError'), value: usageInfo.error, tone: 'warning' })
-  }
-  // Mirasim 只读元数据：paid/degraded 由上游显式给出时透出，缺失就不猜。
-  if (mirasimWindows.length > 0 || usageInfo?.mirasim_paid != null || usageInfo?.mirasim_degraded) {
-    if (usageInfo?.mirasim_paid != null) {
-      diagnostics.push({
-        label: t('admin.accounts.usageDetails.mirasimPlan'),
-        value: usageInfo.mirasim_paid
-          ? t('admin.accounts.usageWindow.mirasimPaid')
-          : t('admin.accounts.usageWindow.mirasimFree')
-      })
-    }
-    if (usageInfo?.mirasim_degraded) {
-      diagnostics.push({
-        label: t('admin.accounts.usageDetails.mirasimDegraded'),
-        value: t('admin.accounts.usageWindow.mirasimDegradedHint'),
-        tone: 'warning'
-      })
-    }
-  }
-
   return {
     windows,
     today: todayStats || null,
     plan: readPlan(account, usageInfo),
-    statusLabel,
-    statusTone,
-    sourceLabel,
-    updatedAt: usageInfo?.updated_at || null,
-    diagnostics,
     error: usageInfo?.error || null
   }
 }

@@ -98,21 +98,21 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthrough(
 		}
 	}
 
-	if isGLMOrDeepSeekV4Model(liteUpstreamModel) {
-		for _, path := range []string{"reasoning.effort", "reasoning_effort"} {
-			raw := strings.TrimSpace(gjson.GetBytes(body, path).String())
-			mapped := GLMDeepSeekV4ReasoningEffort(raw, liteUpstreamModel)
-			if mapped == "" {
-				continue
+	// 客户端显式传了推理强度时校验是否属于模型支持的档位；不支持则本地报错并列出正确档位。
+	if s.channelService != nil {
+		if rawEffort := explicitOpenAIResponsesEffort(body); rawEffort != "" {
+			if err := s.channelService.validateExplicitReasoningEffort(ctx, liteUpstreamModel, rawEffort); err != nil {
+				return nil, err
 			}
-			nextBody, setErr := sjson.SetBytes(body, path, mapped)
-			if setErr != nil {
-				return nil, fmt.Errorf("normalize passthrough reasoning effort: %w", setErr)
-			}
-			body = nextBody
-			logger.LegacyPrintf("service.openai_gateway", "[OpenAI] Passthrough normalized %s: %s -> %s for upstream model=%s (account: %s)", path, raw, mapped, liteUpstreamModel, account.Name)
 		}
 	}
+	// 客户端未指定推理强度时按模型注册表注入默认档（显式传值不动）。
+	if s.channelService != nil {
+		if injected := s.channelService.applyDefaultReasoningEffortToOpenAIResponsesBody(ctx, body, liteUpstreamModel); len(injected) != len(body) {
+			body = injected
+		}
+	}
+	// 不再自动改写 GLM/DeepSeek 的推理档位；由模型注册表校验或上游决定。
 
 	if account != nil && account.IsExternalBridge() {
 		downgradedBody, downgradeErr := downgradeExternalBridgeResponsesTools(c, body, account.ExternalBridgeKind() == "devin")

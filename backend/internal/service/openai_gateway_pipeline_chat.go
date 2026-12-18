@@ -31,6 +31,33 @@ func (s *OpenAIGatewayService) forwardOpenAIChatParse(ex *pipeline.Exchange) err
 	st.clientStream = chatReq.Stream
 	st.billingModel = resolveOpenAIForwardModel(account, st.originalModel, st.defaultMappedModel)
 	st.upstreamModel = normalizeOpenAIModelForUpstream(account, st.billingModel)
+	// 客户端未指定推理强度时按模型注册表注入默认档（显式传值不动）。
+	// Chat 形态写 reasoning_effort；Responses 形态写 reasoning.effort；注入后重新反序列化 chatReq。
+	if s.channelService != nil {
+		isResponsesShape := !gjson.GetBytes(st.body, "messages").Exists() && gjson.GetBytes(st.body, "input").Exists()
+		// 客户端显式传了推理强度时校验是否属于模型支持的档位；不支持则本地报错并列出正确档位。
+		rawEffort := explicitOpenAIChatEffort(st.body)
+		if isResponsesShape {
+			rawEffort = explicitOpenAIResponsesEffort(st.body)
+		}
+		if rawEffort != "" {
+			if err := s.channelService.validateExplicitReasoningEffort(ex.Ctx, st.upstreamModel, rawEffort); err != nil {
+				return err
+			}
+		}
+		var injected []byte
+		if isResponsesShape {
+			injected = s.channelService.applyDefaultReasoningEffortToOpenAIResponsesBody(ex.Ctx, st.body, st.upstreamModel)
+		} else {
+			injected = s.channelService.applyDefaultReasoningEffortToOpenAIChatBody(ex.Ctx, st.body, st.upstreamModel)
+		}
+		if len(injected) != len(st.body) {
+			st.body = injected
+			if err := json.Unmarshal(st.body, &chatReq); err != nil {
+				return fmt.Errorf("parse chat completions request: %w", err)
+			}
+		}
+	}
 
 	st.promptCacheKey = strings.TrimSpace(st.promptCacheKey)
 	compatPromptCacheInjected := false

@@ -4,6 +4,7 @@ import App from './App.vue'
 import router from './router'
 import i18n, { initI18n } from './i18n'
 import { useAppStore } from '@/stores/app'
+import { isChunkLoadError, recoverFromChunkLoadError, resolveChunkReloadTarget } from '@/utils/chunkLoadError'
 import './style.css'
 
 function initThemeClass() {
@@ -14,6 +15,15 @@ function initThemeClass() {
 }
 
 async function bootstrap() {
+  // Vite fires this before rejecting a failed preload; recover before a route
+  // component import surfaces the same failure through the router.
+  window.addEventListener('vite:preloadError', (event) => {
+    if (!isChunkLoadError(event.payload)) return
+    if (recoverFromChunkLoadError(resolveChunkReloadTarget())) {
+      event.preventDefault()
+    }
+  })
+
   // Apply theme class globally before app mount to keep all routes consistent.
   initThemeClass()
 

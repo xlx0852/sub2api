@@ -12,6 +12,7 @@ import { useRoutePrefetch } from '@/composables/useRoutePrefetch'
 import { getSetupStatus } from '@/api/setup'
 import { resolveCompletedSetupRedirectPath } from './setupRedirect'
 import { resolveRouteDocumentTitle } from './title'
+import { isChunkLoadError, recoverFromChunkLoadError, resolveChunkReloadTarget } from '@/utils/chunkLoadError'
 
 /**
  * Route definitions with lazy loading
@@ -358,22 +359,15 @@ const routes: RouteRecordRaw[] = [
   },
   {
     path: '/admin/pricing',
-    name: 'admin-pricing',
-    component: () => import('@/features/admin/views/PricingView.vue'),
-    meta: {
-      requiresAuth: true,
-      requiresAdmin: true,
-      titleKey: 'admin.pricing.pageTitle',
-      descriptionKey: 'admin.pricing.subtitle'
-    }
+    redirect: '/admin/models'
   },
   {
     path: '/admin/sell-price-policies',
-    redirect: '/admin/pricing'
+    redirect: '/admin/models'
   },
   {
     path: '/admin/sell-price-policies/pricing',
-    redirect: '/admin/pricing'
+    redirect: '/admin/models'
   },
   // Legacy channel paths
   {
@@ -700,30 +694,13 @@ router.afterEach((to) => {
  * Navigation guard: Error handling
  * Handles dynamic import failures caused by deployment updates
  */
-router.onError((error) => {
+router.onError((error, to) => {
   console.error('Router error:', error)
 
-  // Check if this is a dynamic import failure (chunk loading error)
-  const isChunkLoadError =
-    error.message?.includes('Failed to fetch dynamically imported module') ||
-    error.message?.includes('Loading chunk') ||
-    error.message?.includes('Loading CSS chunk') ||
-    error.name === 'ChunkLoadError'
-
-  if (isChunkLoadError) {
-    // Avoid infinite reload loop by checking sessionStorage
-    const reloadKey = 'chunk_reload_attempted'
-    const lastReload = sessionStorage.getItem(reloadKey)
-    const now = Date.now()
-
-    // Allow reload if never attempted or more than 10 seconds ago
-    if (!lastReload || now - parseInt(lastReload) > 10000) {
-      sessionStorage.setItem(reloadKey, now.toString())
-      console.warn('Chunk load error detected, reloading page to fetch latest version...')
-      window.location.reload()
-    } else {
-      console.error('Chunk load error persists after reload. Please clear browser cache.')
-    }
+  if (isChunkLoadError(error)) {
+    // Reload the requested route so an authenticated user keeps the intended
+    // destination after a frontend release switch.
+    recoverFromChunkLoadError(resolveChunkReloadTarget(to?.fullPath))
   }
 })
 

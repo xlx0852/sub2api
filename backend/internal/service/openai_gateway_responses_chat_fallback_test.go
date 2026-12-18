@@ -213,7 +213,7 @@ func TestForwardResponses_AutoSupportedAccountStillUsesResponsesEndpoint(t *test
 	require.Equal(t, "ok", gjson.Get(rec.Body.String(), "output.0.content.0.text").String())
 }
 
-func TestForwardResponses_NativePipelineNormalizesGLMDeepSeekV4ReasoningEffort(t *testing.T) {
+func TestForwardResponses_NativePipelinePreservesGLMDeepSeekV4ReasoningEffort(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
 	tests := []struct {
@@ -225,13 +225,13 @@ func TestForwardResponses_NativePipelineNormalizesGLMDeepSeekV4ReasoningEffort(t
 		wantEffort    string
 		wantInteger   bool
 	}{
-		{name: "nested medium", requestModel: "deepseek-v4.1-flash", upstreamModel: "deepseek-v4.1-flash", path: "reasoning.effort", reasoningJSON: `"reasoning":{"effort":"medium"}`, wantEffort: "high"},
-		{name: "nested uppercase", requestModel: "deepseek-v4.1-flash", upstreamModel: "deepseek-v4.1-flash", path: "reasoning.effort", reasoningJSON: `"reasoning":{"effort":"HIGH"}`, wantEffort: "high"},
-		{name: "minimal", requestModel: "deepseek-v4-pro", upstreamModel: "deepseek-v4-pro", path: "reasoning.effort", reasoningJSON: `"reasoning":{"effort":"minimal"}`, wantEffort: "high"},
-		{name: "top level case insensitive", requestModel: "deepseek-v4-pro", upstreamModel: "deepseek-v4-pro", path: "reasoning_effort", reasoningJSON: `"reasoning_effort":"XHIGH"`, wantEffort: "max"},
+		{name: "nested medium", requestModel: "deepseek-v4.1-flash", upstreamModel: "deepseek-v4.1-flash", path: "reasoning.effort", reasoningJSON: `"reasoning":{"effort":"medium"}`, wantEffort: "medium"},
+		{name: "nested uppercase", requestModel: "deepseek-v4.1-flash", upstreamModel: "deepseek-v4.1-flash", path: "reasoning.effort", reasoningJSON: `"reasoning":{"effort":"HIGH"}`, wantEffort: "HIGH"},
+		{name: "minimal", requestModel: "deepseek-v4-pro", upstreamModel: "deepseek-v4-pro", path: "reasoning.effort", reasoningJSON: `"reasoning":{"effort":"minimal"}`, wantEffort: "minimal"},
+		{name: "top level case insensitive", requestModel: "deepseek-v4-pro", upstreamModel: "deepseek-v4-pro", path: "reasoning_effort", reasoningJSON: `"reasoning_effort":"XHIGH"`, wantEffort: "XHIGH"},
 		{name: "integer", requestModel: "deepseek-v4-flash", upstreamModel: "deepseek-v4-flash", path: "reasoning.effort", reasoningJSON: `"reasoning":{"effort":37}`, wantEffort: "37", wantInteger: true},
 		{name: "unsupported unchanged", requestModel: "deepseek-v4-pro", upstreamModel: "deepseek-v4-pro", path: "reasoning.effort", reasoningJSON: `"reasoning":{"effort":"banana"}`, wantEffort: "banana"},
-		{name: "mapped model", requestModel: "deepseek-chat", upstreamModel: "deepseek-v4.1-flash", path: "reasoning.effort", reasoningJSON: `"reasoning":{"effort":"medium"}`, wantEffort: "high"},
+		{name: "mapped model", requestModel: "deepseek-chat", upstreamModel: "deepseek-v4.1-flash", path: "reasoning.effort", reasoningJSON: `"reasoning":{"effort":"medium"}`, wantEffort: "medium"},
 	}
 
 	for _, tt := range tests {

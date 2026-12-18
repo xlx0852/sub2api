@@ -18,11 +18,6 @@ const presentation: AccountUsagePresentation = {
   ],
   today: { requests: 282, tokens: 56_000_000, cost: 49.09, user_cost: 49.09 },
   plan: 'Pro',
-  statusLabel: 'admin.accounts.usageDetails.statusNearLimit',
-  statusTone: 'warning',
-  sourceLabel: 'admin.accounts.usageDetails.sourceActive',
-  updatedAt: null,
-  diagnostics: [],
   error: null
 }
 
@@ -36,7 +31,21 @@ describe('AccountUsageSummary', () => {
     expect(wrapper.text()).toContain('82.00%')
     expect(wrapper.text()).not.toContain('extra')
     expect(wrapper.text()).toContain('282 req')
-    expect(wrapper.text()).toContain('A 49.09')
+    expect(wrapper.text()).toContain('56.0M')
+    expect(wrapper.text()).toContain('$49.09')
+    expect(wrapper.text()).not.toContain('A 49.09')
+  })
+
+  it('无官方窗口时用明确标签展示今日统计', () => {
+    const wrapper = mount(AccountUsageSummary, {
+      props: { presentation: { ...presentation, windows: [] } }
+    })
+
+    expect(wrapper.text()).toContain('usage.totalRequests')
+    expect(wrapper.text()).toContain('usage.totalTokens')
+    expect(wrapper.text()).toContain('usage.accountCost')
+    expect(wrapper.text()).toContain('282')
+    expect(wrapper.text()).toContain('$49.09')
   })
 
   it('点击摘要会请求打开详情', async () => {
@@ -45,13 +54,22 @@ describe('AccountUsageSummary', () => {
     expect(wrapper.emitted('open')).toHaveLength(1)
   })
 
-  it('列表合并状态列时可隐藏摘要状态但保留套餐', () => {
-    const wrapper = mount(AccountUsageSummary, {
-      props: { presentation, showStatus: false }
-    })
+  it('保留套餐与详情入口，不再渲染重复状态徽标', () => {
+    const wrapper = mount(AccountUsageSummary, { props: { presentation } })
 
-    expect(wrapper.text()).not.toContain('admin.accounts.usageDetails.statusNearLimit')
     expect(wrapper.text()).toContain('Pro')
-    expect(wrapper.text()).toContain('admin.accounts.usageDetails.viewDetails')
+    expect(wrapper.find('.sr-only').text()).toBe('admin.accounts.usageDetails.viewDetails')
+  })
+
+  it('将重置时间保留在悬停提示中，列表内只展示紧凑数值', () => {
+    const withReset: AccountUsagePresentation = {
+      ...presentation,
+      windows: [{ key: '5h', label: '5h', utilization: 12, resetsAt: new Date(Date.now() + 90 * 60_000).toISOString(), color: 'indigo' }]
+    }
+    const wrapper = mount(AccountUsageSummary, { props: { presentation: withReset } })
+
+    expect(wrapper.text()).toContain('12.00%')
+    expect(wrapper.text()).not.toMatch(/\d+h \d+m/)
+    expect(wrapper.get('button').attributes('title')).toMatch(/\d+h \d+m/)
   })
 })

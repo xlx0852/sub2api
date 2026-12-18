@@ -10,10 +10,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestBuildPricingEconomicsFxAutoCalculatesPurchaseAndGrossProfit(t *testing.T) {
+func TestBuildPricingEconomicsCalculatesPurchaseAndGrossProfit(t *testing.T) {
 	groupID := int64(49)
 	row := &domain.ModelPriceRow{
-		ID: 12, Version: 3, Currency: "CNY", FxMode: domain.PricingFxModeAuto,
+		ID: 12, Version: 3, Currency: "CNY", FxMode: domain.PricingFxModeManual,
 		CostID: int64Pointer(8), FxRate: float64Pointer(7), MarkupPct: 0,
 	}
 	costBasis := &domain.PriceCost{
@@ -22,7 +22,7 @@ func TestBuildPricingEconomicsFxAutoCalculatesPurchaseAndGrossProfit(t *testing.
 	}
 	resolved := &ResolvedPricing{
 		Mode: BillingModeToken, Currency: domain.PricingCurrencyCNY,
-		Source: PricingSourceRegistry, registryPrice: row, priceCost: costBasis,
+		Source: PricingSourceRegistry, registryPrice: row,
 	}
 	input := CostInput{Model: "hinoki-offensive", GroupID: &groupID, RateMultiplier: 1.5, Tokens: UsageTokens{
 		InputTokens: 1000000, CacheReadTokens: 1000000, OutputTokens: 1000000, CacheCreationTokens: 1000000,
@@ -47,7 +47,7 @@ func TestBuildPricingEconomicsFxAutoCalculatesPurchaseAndGrossProfit(t *testing.
 	var snapshot map[string]any
 	require.NoError(t, json.Unmarshal(economics.Snapshot, &snapshot))
 	require.Equal(t, "registry", snapshot["source"])
-	require.Equal(t, "fx_auto", snapshot["fx_mode"])
+	require.Equal(t, "manual", snapshot["fx_mode"])
 }
 
 func TestBuildPricingEconomicsLeavesPurchaseUnknownWithoutCostBasis(t *testing.T) {

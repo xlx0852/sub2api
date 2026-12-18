@@ -31,15 +31,13 @@ func TestMirasimThinkingAdaptiveFormEffortLadder(t *testing.T) {
 	}{
 		{"claude medium", "claude-sonnet-5", `{"thinking":{"type":"adaptive"},"output_config":{"effort":"medium"}}`, false, "medium"},
 		{"claude xhigh", "claude-opus-5", `{"output_config":{"effort":"xhigh"}}`, false, "xhigh"},
-		{"claude ultra folds to max", "claude-sonnet-5", `{"output_config":{"effort":"ultra"}}`, false, "max"},
-		// reasoning_effort 不参与 Claude 形态推导，只需把 ultra 折成 max（单独断言见下）。
-		{"claude ultra in reasoning_effort", "claude-sonnet-5", `{"output_config":{"effort":"ultra"}}`, false, "max"},
+		{"claude ultra rejected", "claude-sonnet-5", `{"output_config":{"effort":"ultra"}}`, true, ""},
 		{"claude off rejected", "claude-sonnet-5", `{"output_config":{"effort":"off"}}`, true, ""},
 		{"claude minimal rejected", "claude-sonnet-5", `{"output_config":{"effort":"minimal"}}`, true, ""},
 		{"deepseek low ok", "deepseek-flash", `{"output_config":{"effort":"low"}}`, false, "low"},
 		{"deepseek high ok", "deepseek-flash", `{"output_config":{"effort":"high"}}`, false, "high"},
 		{"deepseek medium rejected", "deepseek-flash", `{"output_config":{"effort":"medium"}}`, true, ""},
-		{"deepseek ultra folds to max then ok", "deepseek-flash", `{"output_config":{"effort":"ultra"}}`, false, "max"},
+		{"deepseek ultra rejected", "deepseek-flash", `{"output_config":{"effort":"ultra"}}`, true, ""},
 		{"glm low ok", "glm-5.3-flash", `{"output_config":{"effort":"low"}}`, false, "low"},
 		{"glm xhigh rejected", "glm-5.3-flash", `{"output_config":{"effort":"xhigh"}}`, true, ""},
 		{"kimi max ok", "kimi-k3", `{"output_config":{"effort":"max"}}`, false, "max"},

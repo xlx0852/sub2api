@@ -558,6 +558,11 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 				h.handleStreamingAwareError(c, status, code, message, streamStarted)
 				return
 			}
+			var reasoningErr *service.ReasoningEffortValidationError
+			if errors.As(err, &reasoningErr) {
+				h.handleStreamingAwareError(c, http.StatusBadRequest, "invalid_request_error", reasoningErr.Error(), streamStarted)
+				return
+			}
 			// Partial success: upstream work (image generation / compact) already
 			// produced billable usage. Fall through to usage recording instead of
 			// the pure-error retry/failover path.
@@ -1198,6 +1203,11 @@ func (h *OpenAIGatewayHandler) Messages(c *gin.Context) {
 			if errors.Is(err, service.ErrPricingUnavailable) {
 				status, code, message, _ := billingErrorDetails(err)
 				h.anthropicStreamingAwareError(c, status, code, message, streamStarted)
+				return
+			}
+			var reasoningErr *service.ReasoningEffortValidationError
+			if errors.As(err, &reasoningErr) {
+				h.anthropicStreamingAwareError(c, http.StatusBadRequest, "invalid_request_error", reasoningErr.Error(), streamStarted)
 				return
 			}
 			if result != nil && result.ImageCount > 0 {

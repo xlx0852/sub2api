@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	appbilling "github.com/Wei-Shaw/sub2api/internal/app/billing"
+	"github.com/Wei-Shaw/sub2api/internal/domain"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 	"github.com/Wei-Shaw/sub2api/internal/ports"
 )
@@ -23,6 +24,7 @@ type usageBillingCostRequest struct {
 	APIKey                     *APIKey
 	BillingModels              []string
 	Tokens                     UsageTokens
+	PurchaseUsage              *UsageTokens
 	ImageCount                 int
 	ImageSize                  string
 	VideoCount                 int
@@ -95,6 +97,7 @@ func settlePreparedUsage(ctx context.Context, input appbilling.RecordInput, deps
 		APIKey:                     input.APIKey,
 		BillingModels:              input.BillingModels,
 		Tokens:                     input.Usage,
+		PurchaseUsage:              input.PurchaseUsage,
 		ImageCount:                 input.ImageCount,
 		ImageSize:                  input.ImageSize,
 		VideoCount:                 input.VideoCount,
@@ -121,6 +124,25 @@ func settlePreparedUsage(ctx context.Context, input appbilling.RecordInput, deps
 		cost = &CostBreakdown{ActualCost: 0}
 		if input.Policy.Provider == appbilling.ProviderOpenAI {
 			cost.BillingMode = string(BillingModeToken)
+		}
+		if pricingMissingZero && !input.VideoUsage && input.ImageCount == 0 && input.VideoCount == 0 {
+			// 已有上游用量但没有售价，仍按可确认的采购报价记录损失。
+			model := firstUsageBillingModel(input.BillingModels)
+			missing := &ResolvedPricing{Mode: BillingModeToken, Source: "missing_sale"}
+			var failed *unavailableSaleError
+			if errors.As(err, &failed) {
+				model = failed.model
+				missing.registryPrice = failed.pricing.registryPrice
+				cost.PricingCurrency = domain.NormalizePricingCurrency(missing.registryPrice.Currency)
+			}
+			usage := input.Usage
+			if input.PurchaseUsage != nil {
+				usage = *input.PurchaseUsage
+			}
+			cost.PricingEconomics = BuildPricingEconomics(missing, CostInput{
+				Ctx: ctx, Resolver: deps.Cost.Resolver, Model: model, GroupID: input.APIKey.GroupID,
+				RateMultiplier: input.RateMultiplier, Tokens: usage,
+			}, cost, nil)
 		}
 	}
 
@@ -196,6 +218,7 @@ func calculateUsageBillingCost(ctx context.Context, deps usageBillingCostDeps, r
 		return nil, errors.New("usage billing model is empty")
 	}
 	var lastErr error
+	var firstUnavailable *unavailableSaleError
 	for _, candidate := range request.BillingModels {
 		candidate = strings.TrimSpace(candidate)
 		if candidate == "" {
@@ -206,9 +229,15 @@ func calculateUsageBillingCost(ctx context.Context, deps usageBillingCostDeps, r
 			return cost, nil
 		}
 		lastErr = err
+		if firstUnavailable == nil {
+			errors.As(err, &firstUnavailable)
+		}
 	}
 	if lastErr == nil {
 		lastErr = errors.New("no non-empty billing model candidates")
+	}
+	if firstUnavailable != nil && errors.Is(lastErr, ErrModelPricingUnavailable) {
+		lastErr = firstUnavailable
 	}
 	return nil, fmt.Errorf("calculate usage cost failed for billing models %s: %w", strings.Join(request.BillingModels, ","), lastErr)
 }
@@ -219,7 +248,8 @@ func calculateUsageTokenCost(ctx context.Context, deps usageBillingCostDeps, req
 			groupID := request.APIKey.Group.ID
 			return deps.BillingService.CalculateCostUnified(CostInput{
 				Ctx: ctx, Model: billingModel, GroupID: &groupID, Tokens: request.Tokens,
-				RequestCount: 1, RateMultiplier: request.RateMultiplier,
+				PurchaseUsage: request.PurchaseUsage,
+				RequestCount:  1, RateMultiplier: request.RateMultiplier,
 				Resolver: deps.Resolver, Resolved: resolved,
 			})
 		}

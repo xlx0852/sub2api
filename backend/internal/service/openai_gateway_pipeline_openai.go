@@ -132,28 +132,22 @@ func (s *OpenAIGatewayService) forwardOpenAIRewrite(ex *pipeline.Exchange) error
 		markOpenAIResponsesLiteDemoted(c)
 		logger.LegacyPrintf("service.openai_gateway", "[OpenAI] Demoted Responses-Lite request for non-lite upstream model=%s (account: %s)", st.upstreamModel, account.Name)
 	}
-	// GLM / DeepSeek V4 上游只接受 low/high/xhigh/max（或 [1,100] 的整数）。
-	// chat-completions 路径已挂同一张归一表，但 /responses 路径此前没挂：
-	// 客户端发 reasoning.effort=medium 会被上游 400
-	// （"reasoning_effort must be low, high, xhigh, max, or an integer..."）。
+	// 客户端显式传了推理强度时校验是否属于模型支持的档位；不支持则本地报错并列出正确档位。
+	// 不再对 GLM/DeepSeek 自动升降档，也不再执行 minimal→none 的静默改写。
 	effortModel := strings.ToLower(strings.TrimSpace(firstNonEmpty(st.upstreamModel, st.billingModel, st.originalModel)))
-	isGLMOrDeepSeekV4 := isGLMOrDeepSeekV4Model(effortModel)
-	if isGLMOrDeepSeekV4 {
-		for _, path := range []string{"reasoning.effort", "reasoning_effort"} {
-			raw := strings.TrimSpace(gjson.GetBytes(st.body, path).String())
-			mapped := GLMDeepSeekV4ReasoningEffort(raw, effortModel)
-			if mapped == "" {
-				continue
+	if s.channelService != nil {
+		if rawEffort := explicitOpenAIResponsesEffort(st.body); rawEffort != "" {
+			if err := s.channelService.validateExplicitReasoningEffort(ctx, effortModel, rawEffort); err != nil {
+				return err
 			}
-			st.markPatchSet(path, mapped)
-			logger.LegacyPrintf("service.openai_gateway", "[OpenAI] Normalized %s: %s -> %s for upstream model=%s (account: %s)", path, raw, mapped, effortModel, account.Name)
 		}
 	}
-	// minimal -> none 只适用于真正认 none 的上游；glm/deepseek-v4 已被上面归到 high，
-	// 这里的 none 会被它们 400，所以必须跳过。
-	if !isGLMOrDeepSeekV4 && strings.TrimSpace(gjson.GetBytes(st.body, "reasoning.effort").String()) == "minimal" {
-		st.markPatchSet("reasoning.effort", "none")
-		logger.LegacyPrintf("service.openai_gateway", "[OpenAI] Normalized reasoning.effort: minimal -> none (account: %s)", account.Name)
+	// 客户端未指定推理强度时，按模型注册表注入默认档（显式传值不动）。
+	if !openAIResponsesBodyHasReasoningControl(st.body) && s.channelService != nil {
+		if effort := s.channelService.defaultReasoningEffortForModel(ctx, effortModel); effort != "" {
+			st.markPatchSet("reasoning.effort", effort)
+			logger.LegacyPrintf("service.openai_gateway", "[OpenAI] Injected default reasoning.effort: %s for upstream model=%s (account: %s)", effort, effortModel, account.Name)
+		}
 	}
 
 	st.imageIntent = st.imageIntent || IsImageGenerationIntent(openAIResponsesEndpoint, st.reqModel, nil) || isOpenAIImageGenerationModel(st.upstreamModel)

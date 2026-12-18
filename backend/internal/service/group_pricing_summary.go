@@ -39,6 +39,8 @@ type GroupSellPriceSource struct {
 	ExampleEffectiveInput *float64 `json:"example_effective_input,omitempty"`
 	ExampleCurrency       string   `json:"example_currency,omitempty"`
 	ExampleFxMode         string   `json:"example_fx_mode,omitempty"`
+	ExamplePriceMode      string   `json:"example_price_mode,omitempty"`
+	ExampleMultiplier     float64  `json:"example_price_multiplier,omitempty"`
 }
 
 // GroupPricingModelPreview is one model row in the group pricing summary.
@@ -60,16 +62,12 @@ type GroupPricingModelPreview struct {
 	// MarkupN is sell/official when both sides have positive input price; nil if unknown.
 	MarkupN *float64 `json:"markup_n,omitempty"`
 
-	// --- 统一定价管线（L1 成本 → L2 售价）---
-	// FxMode 为 manual / cny_native / fx_auto；只有 fx_auto 会填下面的成本与毛利。
+	// --- 统一定价管线（L2 售价）---
+	// FxMode 为 manual / cny_native（历史 fx_auto 归一为 manual）。
+	// 采购成本与毛利由账单价格经济学快照记录（pricing_economics.go）。
 	FxMode    string   `json:"fx_mode"`
 	FxRate    *float64 `json:"fx_rate,omitempty"`
 	MarkupPct float64  `json:"markup_pct,omitempty"`
-	// CostInputUSD/CostOutputUSD 是成本基折算回的美元价（每百万 token）。
-	CostInputUSD  *float64 `json:"cost_input_usd,omitempty"`
-	CostOutputUSD *float64 `json:"cost_output_usd,omitempty"`
-	// GrossMarginPct = (实付 − 成本) / 实付，按成本基口径给出，仅 fx_auto 行有值。
-	GrossMarginPct *float64 `json:"gross_margin_pct,omitempty"`
 }
 
 // GroupPricingSummary is the admin-facing pricing view for one group.
@@ -188,49 +186,42 @@ func (s *ChannelService) removeGroupFromPolicy(ctx context.Context, policyID, gr
 }
 
 // ListGroupSellPriceSources returns sell-source info for many groups (list column).
+//
+// 定价收敛后“分组专属售价”只来自 model_prices（group_id = 分组）：
+// 有专属行 → 显示专属价数量与示例；否则表示跟随平台默认价（默认价即基准售价）。
 func (s *ChannelService) ListGroupSellPriceSources(ctx context.Context, groupIDs []int64) (map[int64]GroupSellPriceSource, error) {
 	out := make(map[int64]GroupSellPriceSource, len(groupIDs))
 	for _, gid := range groupIDs {
 		out[gid] = GroupSellPriceSource{Source: SellPriceSourceOfficial}
 	}
-	if len(groupIDs) == 0 {
+	if len(groupIDs) == 0 || s == nil || s.repo == nil {
 		return out, nil
 	}
-
-	cache, err := s.loadCache(ctx)
+	stats, err := s.repo.ListGroupModelPriceStats(ctx, groupIDs)
 	if err != nil {
 		return nil, err
 	}
-
-	// Also load inactive policies via full list so inactive bound channels still show up.
-	// Cache only keeps active channels in channelByGroupID; inactive need DB lookup.
-	needDB := make([]int64, 0)
-	for _, gid := range groupIDs {
-		if ch, ok := cache.channelByGroupID[gid]; ok && ch != nil {
-			// Cache may still hold inactive policies; hot path ignores them, summary must surface them.
-			out[gid] = buildSellSourceFromChannel(ch, ch.IsActive())
+	for gid, stat := range stats {
+		if stat.Count == 0 {
 			continue
 		}
-		needDB = append(needDB, gid)
+		src := GroupSellPriceSource{
+			Source:            SellPriceSourcePolicy,
+			Effective:         true,
+			ModelCount:        stat.Count,
+			SampleModels:      stat.SampleModels,
+			ExampleModel:      stat.ExampleModel,
+			ExampleCurrency:   stat.ExampleCurrency,
+			ExampleFxMode:     stat.ExampleFxMode,
+			ExamplePriceMode:  stat.ExamplePriceMode,
+			ExampleMultiplier: stat.ExampleMultiplier,
+		}
+		if stat.ExampleInput != nil {
+			price := *stat.ExampleInput * 1_000_000
+			src.ExampleSellInput = &price
+		}
+		out[gid] = src
 	}
-
-	for _, gid := range needDB {
-		chID, err := s.repo.GetChannelIDByGroupID(ctx, gid)
-		if err != nil {
-			return nil, err
-		}
-		if chID == 0 {
-			continue
-		}
-		ch, err := s.repo.GetByID(ctx, chID)
-		if err != nil {
-			// Policy deleted mid-flight — treat as official.
-			continue
-		}
-		// Bound but inactive → not effective
-		out[gid] = buildSellSourceFromChannel(ch, ch.IsActive())
-	}
-
 	return out, nil
 }
 
@@ -510,29 +501,12 @@ func buildModelPreviews(policy *Channel, group *Group, billing *BillingService, 
 				p.MarkupN = &n
 			}
 
-			// 统一管线信息：fx_auto 行给出成本与毛利，便于后台一眼看出是否倒挂。
+			// 统一管线信息：售价行已固化在价格列，这里只展示 fx 标签与历史字段。
 			p.FxMode = NormalizePricingFxModeString(entry.FxMode)
 			p.MarkupPct = entry.MarkupPct
 			if entry.FxRate != nil {
 				rate := *entry.FxRate
 				p.FxRate = &rate
-			}
-			if p.FxMode == domain.PricingFxModeAuto && entry.FxRate != nil && *entry.FxRate > 0 {
-				effectiveRate := *entry.FxRate * (1 + entry.MarkupPct/100)
-				if effectiveRate > 0 {
-					if p.SellInput != nil {
-						p.CostInputUSD = floatPtr(*p.SellInput / effectiveRate)
-					}
-					if p.SellOutput != nil {
-						p.CostOutputUSD = floatPtr(*p.SellOutput / effectiveRate)
-					}
-					if p.SellInput != nil && p.EffectiveInput != nil && *p.EffectiveInput > 0 {
-						costCNY := *p.SellInput / (1 + entry.MarkupPct/100)
-						margin := (*p.EffectiveInput - costCNY) / *p.EffectiveInput * 100
-						margin = math.Round(margin*10) / 10
-						p.GrossMarginPct = &margin
-					}
-				}
 			}
 
 			previews = append(previews, p)

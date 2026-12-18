@@ -58,7 +58,7 @@ func AnthropicToResponses(req *AnthropicRequest) (*ResponsesRequest, error) {
 	// Determine reasoning effort: only output_config.effort controls the
 	// level; thinking.type is ignored. Default follows Codex CLI / airgate's
 	// Anthropic bridge shape, which uses medium when unset.
-	// Anthropic levels map 1:1 to OpenAI: low→low, medium→medium, high→high, max→xhigh.
+	// 档位保持原值（仅大小写/拼写归一），不再把 Anthropic 的 max 硬编码成 xhigh。
 	effort := "medium"
 	if req.OutputConfig != nil && req.OutputConfig.Effort != "" {
 		effort = req.OutputConfig.Effort
@@ -409,21 +409,18 @@ func extractAnthropicTextFromBlocks(blocks []AnthropicContentBlock) string {
 }
 
 // mapAnthropicEffortToResponses converts Anthropic reasoning effort levels to
-// OpenAI Responses API effort levels.
-//
-// Both APIs default to "high". The mapping is 1:1 for shared levels;
-// only Anthropic's "max" (Opus 4.6 exclusive) maps to OpenAI's "xhigh"
-// (GPT-5.2+ exclusive) as both represent the highest reasoning tier.
-//
-//	low    → low
-//	medium → medium
-//	high   → high
-//	max    → xhigh
+// OpenAI Responses API effort levels. 只做大小写与拼写归一，不再把
+// Anthropic 的 max 硬编码成 xhigh：模型支持列表由网关模型注册表校验决定。
 func mapAnthropicEffortToResponses(effort string) string {
-	if effort == "max" {
+	v := strings.ToLower(strings.TrimSpace(effort))
+	if v == "" {
+		return v
+	}
+	compact := strings.NewReplacer("-", "", "_", "", " ", "").Replace(v)
+	if compact == "extrahigh" {
 		return "xhigh"
 	}
-	return effort // low→low, medium→medium, high→high, unknown→passthrough
+	return compact
 }
 
 // convertAnthropicToolsToResponses maps Anthropic tool definitions to

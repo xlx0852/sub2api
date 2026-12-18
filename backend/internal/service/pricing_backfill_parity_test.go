@@ -46,7 +46,7 @@ func TestBackfilledDefaultRowsReproduceLegacyPrices(t *testing.T) {
 	ctx := context.Background()
 	checked := 0
 	for _, entry := range payload.Data.Entries {
-		if entry.Status != CoverageStatusWouldFailClosed || entry.LegacyPrice == nil {
+		if entry.Status != "would_fail_closed" || entry.LegacyPrice == nil {
 			continue
 		}
 		leg := entry.LegacyPrice

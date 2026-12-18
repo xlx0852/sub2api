@@ -12,75 +12,26 @@ import (
 )
 
 func TestNormalizePricingFxMode(t *testing.T) {
-	require.Equal(t, FxModeAuto, NormalizePricingFxMode("fx_auto"))
+	require.Equal(t, FxModeManual, NormalizePricingFxMode("fx_auto"), "已退役的 fx_auto 必须降级为 manual")
 	require.Equal(t, FxModeCnyNative, NormalizePricingFxMode("CNY_NATIVE"))
 	require.Equal(t, FxModeManual, NormalizePricingFxMode(""))
 	require.Equal(t, FxModeManual, NormalizePricingFxMode("whatever"), "未知值必须降级为不换汇")
 }
 
-// hinoki-offensive 的真实数字：$0.80 / $0.08 / $1.20，汇率 7.0。
-func TestDeriveSellPriceHinokiAtRate7(t *testing.T) {
-	cost := PriceCost{
-		Vendor:            "hinoki",
-		ModelPattern:      "hinoki-offensive",
-		Currency:          domain.PricingCurrencyUSD,
-		InputPerMTok:      0.80,
-		CachedPerMTok:     0.08,
-		OutputPerMTok:     1.20,
-		CacheWritePerMTok: 0.80,
+func TestApplyPriceModifiersTierAndGroupOrder(t *testing.T) {
+	base := &ModelPricing{InputPricePerToken: 10e-6, OutputPricePerToken: 30e-6}
+	mods := []PriceModifier{
+		{ID: 10, Scope: ModifierScopeRequestTier, Target: "*", Kind: "tier", TierValue: "flex", Multiplier: 0.5, Enabled: true},
+		{ID: 20, Scope: ModifierScopeGroupTime, Target: "49", Kind: "window", Multiplier: 2, Enabled: true},
 	}
-	derived, err := DeriveSellPrice(cost, 0, 7.0)
-	require.NoError(t, err)
-	require.InDelta(t, 5.6e-6, derived.InputPerToken, 1e-15)
-	require.InDelta(t, 0.56e-6, derived.CachedPerToken, 1e-15)
-	require.InDelta(t, 8.4e-6, derived.OutputPerToken, 1e-15)
-	require.InDelta(t, 7.0, derived.EffectiveRate, 1e-12)
-}
+	ctx := ModifierContext{Model: "hinoki-offensive", GroupID: 49, ServiceTier: "flex"}
 
-func TestDeriveSellPriceAppliesDiscountAndMarkup(t *testing.T) {
-	cost := PriceCost{
-		Vendor:        "refuseless",
-		ModelPattern:  "deepseek-v4.1-flash-abliterated",
-		Currency:      domain.PricingCurrencyUSD,
-		InputPerMTok:  0.14,
-		CachedPerMTok: 0.035,
-		OutputPerMTok: 0.50,
-		DiscountPct:   29,
-	}
-	derived, err := DeriveSellPrice(cost, 10, 7.2)
-	require.NoError(t, err)
-	// 0.14 × 0.71 × 7.2 × 1.1 = 0.787248
-	require.InDelta(t, 0.14*0.71*7.2*1.1, derived.InputPerToken*1e6, 1e-9)
-	require.InDelta(t, 0.50*0.71*7.2*1.1, derived.OutputPerToken*1e6, 1e-9)
-}
-
-func TestDeriveSellPriceRejectsNonUSDAndBadInputs(t *testing.T) {
-	_, err := DeriveSellPrice(PriceCost{Currency: domain.PricingCurrencyCNY, InputPerMTok: 2}, 0, 7)
-	require.Error(t, err, "人民币成本基不能走换汇派生")
-
-	_, err = DeriveSellPrice(PriceCost{Currency: domain.PricingCurrencyUSD, InputPerMTok: 1}, 0, 0)
-	require.Error(t, err, "汇率必须为正")
-
-	_, err = DeriveSellPrice(PriceCost{Currency: domain.PricingCurrencyUSD, InputPerMTok: 1, DiscountPct: 120}, 0, 7)
-	require.Error(t, err, "折扣必须在 0..100")
-}
-
-func TestApplyDerivedSellPriceWritesPriorityAndCacheWrite(t *testing.T) {
-	base := &ModelPricing{Currency: domain.PricingCurrencyCNY, InputPricePerToken: 1e-6}
-	derived := DerivedSellPrice{
-		InputPerToken:      5.6e-6,
-		CachedPerToken:     0.56e-6,
-		OutputPerToken:     8.4e-6,
-		CacheWritePerToken: 5.6e-6,
-	}
-	priced := ApplyDerivedSellPrice(base, derived)
-	require.InDelta(t, 5.6e-6, priced.InputPricePerToken, 1e-15)
-	require.InDelta(t, 5.6e-6, priced.InputPricePerTokenPriority, 1e-15)
-	require.InDelta(t, 8.4e-6, priced.OutputPricePerToken, 1e-15)
-	require.InDelta(t, 0.56e-6, priced.CacheReadPricePerToken, 1e-15)
-	require.InDelta(t, 5.6e-6, priced.CacheCreationPricePerToken, 1e-15)
-	require.True(t, priced.CacheCreationPriceExplicit)
-	require.InDelta(t, 1e-6, base.InputPricePerToken, 1e-15, "原对象不得被修改")
+	out, applied := ApplyPriceModifiers(base, mods, ctx)
+	// 10 × 0.5（flex）× 2（group_time）= 10
+	require.InDelta(t, 10e-6, out.InputPricePerToken, 1e-15)
+	require.Len(t, applied, 2)
+	require.EqualValues(t, 10, applied[0].ID)
+	require.EqualValues(t, 20, applied[1].ID)
 }
 
 // DeepSeek 官方峰谷：工作日 01:00-04:00 / 06:00-10:00 UTC 为峰，其余时间（含周末）半价。
@@ -145,21 +96,12 @@ func TestApplyPriceModifiersDisabledAndNonMatching(t *testing.T) {
 	require.InDelta(t, 2e-6, out.InputPricePerToken, 1e-15)
 }
 
-func TestApplyPriceModifiersTierAndGroupOrder(t *testing.T) {
-	base := &ModelPricing{InputPricePerToken: 10e-6, OutputPricePerToken: 30e-6}
-	mods := []PriceModifier{
-		{ID: 10, Scope: ModifierScopeRequestTier, Target: "*", Kind: "tier", TierValue: "flex", Multiplier: 0.5, Enabled: true},
-		{ID: 20, Scope: ModifierScopeGroupTime, Target: "49", Kind: "window", Multiplier: 2, Enabled: true},
-	}
-	ctx := ModifierContext{Model: "hinoki-offensive", GroupID: 49, ServiceTier: "flex", GroupPeakMultiplier: 1.5}
-
-	out, applied := ApplyPriceModifiers(base, mods, ctx)
-	// 10 × 0.5（flex）× 2（group_time 记录）× 1.5（分组峰时）= 15
-	require.InDelta(t, 15e-6, out.InputPricePerToken, 1e-15)
-	require.Len(t, applied, 3)
-	require.EqualValues(t, 10, applied[0].ID)
-	require.EqualValues(t, 20, applied[1].ID)
-	require.EqualValues(t, 0, applied[2].ID, "分组峰时用 0 号合成记录")
+// 空 modifiers 时价格原样返回，且不报错。
+func TestApplyPriceModifiersNoModifiers(t *testing.T) {
+	base := &ModelPricing{InputPricePerToken: 2e-6, OutputPricePerToken: 8e-6}
+	out, applied := ApplyPriceModifiers(base, nil, ModifierContext{Model: "m", Now: time.Now()})
+	require.Same(t, base, out)
+	require.Empty(t, applied)
 }
 
 func TestApplyPriceModifiersCrossMidnightWindow(t *testing.T) {
@@ -177,14 +119,6 @@ func TestApplyPriceModifiersCrossMidnightWindow(t *testing.T) {
 	require.InDelta(t, 10e-6, out.InputPricePerToken, 1e-15)
 }
 
-func TestPriceTuplesDiffer(t *testing.T) {
-	a := &ModelPricing{InputPricePerToken: 1e-6, OutputPricePerToken: 2e-6}
-	b := &ModelPricing{InputPricePerToken: 1e-6, OutputPricePerToken: 2e-6}
-	require.False(t, priceTuplesDiffer(a, b))
-	b.OutputPricePerToken = 2.001e-6
-	require.True(t, priceTuplesDiffer(a, b))
-	require.True(t, priceTuplesDiffer(a, nil))
-}
 
 // DeepSeek 官方峰谷的正式配置是"两条峰时窗口 + 一条兜底"，必须首个命中生效，
 // 否则 0.5 会被两条窗口各乘一次变成 0.25。
@@ -234,31 +168,20 @@ func newStubChannelService(mods []PriceModifier, costs map[int64]*PriceCost) *Ch
 	}
 }
 
-// fx_auto 行 + 成本基 → 统一管线按汇率派生，并叠加 vendor_time 谷时折扣。
-func TestUnifiedTokenPriceDerivesAndAppliesModifiers(t *testing.T) {
-	rate := 7.0
-	costID := int64(11)
+// 统一管线只应用 L3 修饰因子：基础售价来自价格列，叠加 vendor_time 谷时折扣。
+func TestUnifiedTokenPriceAppliesModifiers(t *testing.T) {
 	svc := newStubChannelService(
 		[]PriceModifier{
 			{ID: 1, Scope: ModifierScopeVendorTime, Target: "hinoki-*", Kind: "window", WhenMode: "inside", Multiplier: 0.5, Enabled: true, Priority: 10},
 		},
-		map[int64]*PriceCost{
-			11: {ID: 11, Vendor: "hinoki", ModelPattern: "hinoki-offensive", Currency: domain.PricingCurrencyUSD,
-				InputPerMTok: 0.80, CachedPerMTok: 0.08, OutputPerMTok: 1.20, CacheWritePerMTok: 0.80},
-		},
+		nil,
 	)
 	resolver := &ModelPricingResolver{channelService: svc}
 
 	resolved := &ResolvedPricing{
 		Mode:     BillingModeToken,
 		Currency: domain.PricingCurrencyCNY,
-		Source:   PricingSourceChannel,
-		channelPricing: &domain.ChannelModelPricing{
-			FxMode:    domain.PricingFxModeAuto,
-			CostID:    &costID,
-			FxRate:    &rate,
-			MarkupPct: 0,
-		},
+		Source:   PricingSourceRegistry,
 	}
 	base := &ModelPricing{Currency: domain.PricingCurrencyCNY, InputPricePerToken: 5.6e-6, OutputPricePerToken: 8.4e-6}
 
@@ -272,77 +195,39 @@ func TestUnifiedTokenPriceDerivesAndAppliesModifiers(t *testing.T) {
 	require.Len(t, applied, 1)
 }
 
-// fx_auto 但缺成本基 / 缺汇率 → 必须放弃统一管线，让调用方保持 legacy 结果。
-func TestUnifiedTokenPriceFailsClosedWhenCostOrRateMissing(t *testing.T) {
-	rate := 7.0
-	costID := int64(99)
-	svc := newStubChannelService(nil, map[int64]*PriceCost{})
-	resolver := &ModelPricingResolver{channelService: svc}
-	base := &ModelPricing{InputPricePerToken: 1e-6}
-
-	missingCost := &ResolvedPricing{Mode: BillingModeToken, channelPricing: &domain.ChannelModelPricing{
-		FxMode: domain.PricingFxModeAuto, CostID: &costID, FxRate: &rate,
-	}}
-	_, _, ok := resolver.UnifiedTokenPrice(context.Background(), missingCost, UnifiedPriceRequest{Model: "m", Base: base})
-	require.False(t, ok, "成本基缺失时必须返回 false")
-
-	missingRate := &ResolvedPricing{Mode: BillingModeToken, channelPricing: &domain.ChannelModelPricing{
-		FxMode: domain.PricingFxModeAuto, CostID: &costID,
-	}}
-	_, _, ok = resolver.UnifiedTokenPrice(context.Background(), missingRate, UnifiedPriceRequest{Model: "m", Base: base})
-	require.False(t, ok, "汇率缺失时必须返回 false")
+// 无 base 单价时放弃统一管线（由调用方按 fail-closed 处理）。
+func TestUnifiedTokenPriceFailsWithoutBase(t *testing.T) {
+	resolver := &ModelPricingResolver{channelService: newStubChannelService(nil, nil)}
+	_, _, ok := resolver.UnifiedTokenPrice(context.Background(), &ResolvedPricing{Mode: BillingModeToken}, UnifiedPriceRequest{Model: "m"})
+	require.False(t, ok)
 }
 
-// 线上 8 行的真实值（migration 213 回填后的 CNY 售价，单位 元/百万 token）。
-// 该用例锁住"SQL 迁移里的 ROUND 计算"与"Go 派生"结果一致，防止两边算法漂移。
-func TestDeriveSellPriceMatchesLivePriceRows(t *testing.T) {
+// 线上 8 行迁移后固化的 CNY 售价（单位 元/百万 token）经 registrySellPrice 读出后
+// 原样生效：售价列即最终价，不再按成本基重新派生。
+func TestRegistrySellPriceKeepsFrozenLivePriceRows(t *testing.T) {
 	cases := []struct {
 		model     string
-		cost      PriceCost
 		in, out   float64
 		cacheRead float64
 	}{
-		{
-			model: "deepseek-v4-1-flash-1017-uncensored",
-			cost:  PriceCost{Currency: domain.PricingCurrencyUSD, InputPerMTok: 0.33, CachedPerMTok: 0.00825, OutputPerMTok: 1.32, CacheWritePerMTok: 0.33},
-			in:    2.31, out: 9.24, cacheRead: 0.05775,
-		},
-		{
-			model: "deepseek-v4.1-flash-abliterated",
-			cost:  PriceCost{Currency: domain.PricingCurrencyUSD, InputPerMTok: 0.14, CachedPerMTok: 0.035, OutputPerMTok: 0.50, CacheWritePerMTok: 0.14},
-			in:    0.98, out: 3.50, cacheRead: 0.245,
-		},
-		{
-			model: "deepseek-v4.1-flash-fast",
-			cost:  PriceCost{Currency: domain.PricingCurrencyUSD, InputPerMTok: 0.01, CachedPerMTok: 0.002, OutputPerMTok: 0.08, CacheWritePerMTok: 0.01},
-			in:    0.07, out: 0.56, cacheRead: 0.014,
-		},
-		{
-			model: "glm-5.3-abliterated",
-			cost:  PriceCost{Currency: domain.PricingCurrencyUSD, InputPerMTok: 1.00, CachedPerMTok: 0.15, OutputPerMTok: 2.00, CacheWritePerMTok: 1.00},
-			in:    7.00, out: 14.00, cacheRead: 1.05,
-		},
-		{
-			model: "glm-5.3-flash-abliterated",
-			cost:  PriceCost{Currency: domain.PricingCurrencyUSD, InputPerMTok: 0.12, CachedPerMTok: 0.04, OutputPerMTok: 0.50, CacheWritePerMTok: 0.12},
-			in:    0.84, out: 3.50, cacheRead: 0.28,
-		},
-		{
-			model: "minimax-m3.1-flash",
-			cost:  PriceCost{Currency: domain.PricingCurrencyUSD, InputPerMTok: 0.02, CachedPerMTok: 0.002, OutputPerMTok: 0.08, CacheWritePerMTok: 0.02},
-			in:    0.14, out: 0.56, cacheRead: 0.014,
-		},
-		{
-			model: "hinoki-offensive",
-			cost:  PriceCost{Currency: domain.PricingCurrencyUSD, InputPerMTok: 0.80, CachedPerMTok: 0.08, OutputPerMTok: 1.20, CacheWritePerMTok: 0.80},
-			in:    5.60, out: 8.40, cacheRead: 0.56,
-		},
+		{model: "deepseek-v4-1-flash-1017-uncensored", in: 2.31, out: 9.24, cacheRead: 0.05775},
+		{model: "deepseek-v4.1-flash-abliterated", in: 0.98, out: 3.50, cacheRead: 0.245},
+		{model: "deepseek-v4.1-flash-fast", in: 0.07, out: 0.56, cacheRead: 0.014},
+		{model: "glm-5.3-abliterated", in: 7.00, out: 14.00, cacheRead: 1.05},
+		{model: "glm-5.3-flash-abliterated", in: 0.84, out: 3.50, cacheRead: 0.28},
+		{model: "minimax-m3.1-flash", in: 0.14, out: 0.56, cacheRead: 0.014},
+		{model: "hinoki-offensive", in: 5.60, out: 8.40, cacheRead: 0.56},
 	}
 	for _, tc := range cases {
-		derived, err := DeriveSellPrice(tc.cost, 0, 7.0)
+		in, out, cr := tc.in/1e6, tc.out/1e6, tc.cacheRead/1e6
+		row := &domain.ModelPriceRow{
+			ModelID: tc.model, Currency: "CNY", FxMode: domain.PricingFxModeManual,
+			InputPrice: &in, OutputPrice: &out, CacheReadPrice: &cr,
+		}
+		pricing, err := registrySellPrice(row)
 		require.NoError(t, err, tc.model)
-		require.InDelta(t, tc.in, derived.InputPerToken*1e6, 1e-9, "%s 输入价", tc.model)
-		require.InDelta(t, tc.out, derived.OutputPerToken*1e6, 1e-9, "%s 输出价", tc.model)
-		require.InDelta(t, tc.cacheRead, derived.CachedPerToken*1e6, 1e-9, "%s 缓存价", tc.model)
+		require.InDelta(t, tc.in, pricing.InputPricePerToken*1e6, 1e-9, "%s 输入价", tc.model)
+		require.InDelta(t, tc.out, pricing.OutputPricePerToken*1e6, 1e-9, "%s 输出价", tc.model)
+		require.InDelta(t, tc.cacheRead, pricing.CacheReadPricePerToken*1e6, 1e-9, "%s 缓存价", tc.model)
 	}
 }

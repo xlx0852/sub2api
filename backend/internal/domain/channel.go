@@ -43,13 +43,13 @@ type ChannelModelPricing struct {
 	PerRequestPrice  *float64          // 默认按次计费价格——币种由 Currency 定义
 	Intervals        []PricingInterval // 区间定价列表（逐步由 ContextTiers 取代）
 
-	// --- 统一管线（L2 售价派生 / L3 分层）---
-	// FxMode 决定这一行的售价怎么来：manual（人工填写，永不换汇）、cny_native（人民币原生，
-	// 永不换汇）、fx_auto（由 cost_id 指向的成本基按 fx_rate × (1+markup) 派生）。
+	// --- 统一管线（L3 分层 / 采购快照）---
+	// FxMode 是历史币种标签：manual（人工填写，永不换汇）或 cny_native（人民币原生，
+	// 永不换汇）；fx_auto 派生已退役，读取时归一为 manual。售价只读上面的价格列。
 	FxMode    string
-	CostID    *int64   // fx_auto 行引用的 price_costs.id
-	MarkupPct float64  // 派生时叠加的加价百分比
-	FxRate    *float64 // 派生时冻结的汇率（USD→CNY）
+	CostID    *int64   // 采购成本基引用（只用于采购/毛利快照，不参与售价派生）
+	MarkupPct float64  // 历史加价字段（售价已固化在价格列，不再参与计算）
+	FxRate    *float64 // 采购折算汇率（USD→CNY，采购/毛利快照用）
 	// ContextTiers / ImageTiers 是逐行的分层价：JSON 原样保留，由服务层解析。
 	ContextTiers []byte
 	ImageTiers   []byte
@@ -122,14 +122,12 @@ var ErrChannelNotFound = infraerrors.NotFound("CHANNEL_NOT_FOUND", "channel not 
 
 var ErrChannelExists = infraerrors.Conflict("CHANNEL_EXISTS", "channel name already exists")
 
-// 统一管线：L2 价格行的售价派生方式。
+// 统一管线：L2 价格行的币种标签。
 //
-// 定义放在 domain 层，仓储按字符串读写，服务层做语义处理。
+// 定义放在 domain 层，仓储按字符串读写，服务层做语义处理；fx_auto 派生已退役。
 const (
 	// PricingFxModeManual 人工填写的售价，永不换汇。
 	PricingFxModeManual = "manual"
 	// PricingFxModeCnyNative 以人民币报价的售价，永不换汇。
 	PricingFxModeCnyNative = "cny_native"
-	// PricingFxModeAuto 由 L1 成本基派生售价。
-	PricingFxModeAuto = "fx_auto"
 )

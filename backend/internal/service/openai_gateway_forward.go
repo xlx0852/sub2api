@@ -118,6 +118,21 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 		}
 		// 透传分支只需要轻量提取字段，避免热路径全量 Unmarshal。
 		mappedModel := account.GetMappedModel(reqModel)
+		// 客户端显式传了推理强度时校验是否属于模型支持的档位；不支持则本地报错并列出正确档位。
+		if s.channelService != nil {
+			if rawEffort := explicitOpenAIResponsesEffort(body); rawEffort != "" {
+				if err := s.channelService.validateExplicitReasoningEffort(ctx, mappedModel, rawEffort); err != nil {
+					return nil, err
+				}
+			}
+		}
+		// 客户端未指定推理强度时，按模型注册表注入默认档（显式传值不动）。
+		if s.channelService != nil {
+			if injected := s.channelService.applyDefaultReasoningEffortToOpenAIResponsesBody(ctx, body, mappedModel); len(injected) > 0 {
+				body = injected
+				originalBody = injected
+			}
+		}
 		reasoningEffort := extractOpenAIReasoningEffortFromBody(body, mappedModel)
 		// 国产模型默认 effort 补充：也要用 mappedModel 判定是否是 passback-required 上游。
 		reasoningEffort = ApplyThinkingEnabledFallback(reasoningEffort, body, mappedModel)

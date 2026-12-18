@@ -273,6 +273,11 @@ func (h *OpenAIGatewayHandler) ChatCompletions(c *gin.Context) {
 			service.SetOpsLatencyMs(c, service.OpsTimeToFirstTokenMsKey, int64(*result.FirstTokenMs))
 		}
 		if err != nil {
+			var reasoningErr *service.ReasoningEffortValidationError
+			if errors.As(err, &reasoningErr) {
+				h.handleStreamingAwareError(c, http.StatusBadRequest, "invalid_request_error", reasoningErr.Error(), streamStarted)
+				return
+			}
 			if result != nil && result.ImageCount > 0 {
 				reqLog.Warn("openai_chat_completions.forward_partial_error_with_image_result",
 					zap.Int64("account_id", account.ID),

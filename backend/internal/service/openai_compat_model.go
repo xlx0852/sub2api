@@ -79,11 +79,12 @@ func splitOpenAICompatReasoningModel(model string) (normalizedModel string, reas
 
 	last := strings.NewReplacer("-", "", "_", "", " ", "").Replace(parts[len(parts)-1])
 	switch last {
-	case "none", "minimal":
-	case "low", "medium", "high":
+	case "none", "minimal", "low", "medium", "high":
 		reasoningEffort = last
 	case "xhigh", "extrahigh":
 		reasoningEffort = "xhigh"
+	case "ultra":
+		reasoningEffort = "ultra"
 	default:
 		return trimmed, "", false
 	}
@@ -92,12 +93,6 @@ func splitOpenAICompatReasoningModel(model string) (normalizedModel string, reas
 }
 
 func openAIReasoningEffortToClaudeOutputEffort(effort string) string {
-	switch strings.TrimSpace(effort) {
-	case "low", "medium", "high":
-		return effort
-	case "xhigh":
-		return "max"
-	default:
-		return ""
-	}
+	// 保留模型后缀推导出的真实档位，不再把 xhigh 硬编码成 max。
+	return normalizeReasoningEffortValue(effort)
 }

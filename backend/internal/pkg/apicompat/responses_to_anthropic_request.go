@@ -84,17 +84,18 @@ func defaultThinkingBudget(effort string) int {
 }
 
 // mapResponsesEffortToAnthropic converts OpenAI Responses reasoning effort to
-// Anthropic effort levels. Reverse of mapAnthropicEffortToResponses.
-//
-//	low    → low
-//	medium → medium
-//	high   → high
-//	xhigh  → max
+// Anthropic effort levels. 只做大小写与拼写归一，不再把 xhigh 硬编码成 max；
+// 实际支持档位由网关模型注册表校验决定。
 func mapResponsesEffortToAnthropic(effort string) string {
-	if effort == "xhigh" {
-		return "max"
+	v := strings.ToLower(strings.TrimSpace(effort))
+	if v == "" {
+		return v
 	}
-	return effort // low→low, medium→medium, high→high, unknown→passthrough
+	compact := strings.NewReplacer("-", "", "_", "", " ", "").Replace(v)
+	if compact == "extrahigh" {
+		return "xhigh"
+	}
+	return compact
 }
 
 // convertResponsesInputToAnthropic extracts system prompt and messages from

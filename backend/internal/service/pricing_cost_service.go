@@ -9,7 +9,7 @@ import (
 )
 
 // 成本基（L1）的后台管理：列表 / 幂等写入 / 删除。
-// 成本基不直接参与扣费，只用于 fx_auto 派生与毛利显示，删错也不会影响账单。
+// 成本基用于采购快照与毛利口径，不参与售价计算。
 
 // ListPriceCosts 返回全部成本基（管理后台用，不走热路径缓存）。
 func (s *ChannelService) ListPriceCosts(ctx context.Context) ([]domain.PriceCost, error) {
@@ -60,4 +60,5 @@ func (s *ChannelService) invalidatePriceCostCache(id int64) {
 	s.costsMu.Lock()
 	delete(s.costs, id)
 	s.costsMu.Unlock()
+	s.purchaseCosts.invalidate()
 }

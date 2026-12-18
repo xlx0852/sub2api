@@ -106,7 +106,7 @@ func TestReasoningEffortPredicatesStaySeparate(t *testing.T) {
 		require.Equal(t, "max", normalizeOpenAIReasoningEffortForModel("max", model))
 	}
 
-	// 不支持 max 的模型仍然归一为 xhigh。
-	require.Equal(t, "xhigh", normalizeOpenAIReasoningEffortForModel("max", "gpt-5.4"))
-	require.Equal(t, "xhigh", normalizeOpenAIReasoningEffortForModel("max", "deepseek-v4-pro"))
+	// 不在白名单的模型也不再把 max 静默改成 xhigh；是否支持由模型注册表校验决定。
+	require.Equal(t, "max", normalizeOpenAIReasoningEffortForModel("max", "gpt-5.4"))
+	require.Equal(t, "max", normalizeOpenAIReasoningEffortForModel("max", "deepseek-v4-pro"))
 }

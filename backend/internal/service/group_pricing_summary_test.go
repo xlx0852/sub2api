@@ -141,8 +141,8 @@ func TestPopulateChannelCachePrefersGroupToPolicyMap(t *testing.T) {
 	require.Equal(t, int64(9), cache2.channelByGroupID[99].ID)
 }
 
-// fx_auto 行必须在后台显示成本与毛利：这里用 hinoki 的真实数字（$0.80 → ¥5.60 @7.0）。
-func TestBuildModelPreviews_FxAutoShowsCostAndMargin(t *testing.T) {
+// 历史 fx_auto 行归一为 manual：售价列即最终价，后台不再按成本基展示派生成本/毛利。
+func TestBuildModelPreviews_LegacyFxAutoNormalizesToManual(t *testing.T) {
 	rate := 7.0
 	sellIn := 5.6e-6
 	sellOut := 8.4e-6
@@ -156,7 +156,7 @@ func TestBuildModelPreviews_FxAutoShowsCostAndMargin(t *testing.T) {
 				Currency:    domain.PricingCurrencyCNY,
 				InputPrice:  &sellIn,
 				OutputPrice: &sellOut,
-				FxMode:      domain.PricingFxModeAuto,
+				FxMode:      "fx_auto",
 				FxRate:      &rate,
 				MarkupPct:   0,
 			},
@@ -166,14 +166,9 @@ func TestBuildModelPreviews_FxAutoShowsCostAndMargin(t *testing.T) {
 	previews := buildModelPreviews(policy, group, nil, true)
 	require.Len(t, previews, 1)
 	p := previews[0]
-	require.Equal(t, domain.PricingFxModeAuto, p.FxMode)
-	require.NotNil(t, p.CostInputUSD)
-	require.InDelta(t, 0.80, *p.CostInputUSD, 1e-9)
-	require.NotNil(t, p.CostOutputUSD)
-	require.InDelta(t, 1.20, *p.CostOutputUSD, 1e-9)
-	require.NotNil(t, p.GrossMarginPct)
-	// 售价 5.6、实付 8.4、成本 5.6 → 毛利 33.3%
-	require.InDelta(t, 33.3, *p.GrossMarginPct, 0.1)
+	require.Equal(t, domain.PricingFxModeManual, p.FxMode)
+	require.NotNil(t, p.SellInput)
+	require.InDelta(t, 5.6, *p.SellInput, 1e-9)
 }
 
 // 售价表总览：模型清单容器（无价行）要能区分出来，示例价要乘上绑定分组的折扣。
@@ -181,7 +176,7 @@ func TestBuildPricingOverview(t *testing.T) {
 	sellIn := 5.6e-6
 	nullRow := ChannelModelPricing{Platform: "openai", Models: []string{"a", "b"}, BillingMode: BillingModeToken, Currency: domain.PricingCurrencyUSD}
 	pricedRow := ChannelModelPricing{Platform: "openai", Models: []string{"hinoki-offensive"}, BillingMode: BillingModeToken,
-		Currency: domain.PricingCurrencyCNY, InputPrice: &sellIn, FxMode: domain.PricingFxModeAuto}
+		Currency: domain.PricingCurrencyCNY, InputPrice: &sellIn, FxMode: "fx_auto"}
 
 	repo := &mockChannelRepository{
 		listAllFn: func(ctx context.Context) ([]Channel, error) {

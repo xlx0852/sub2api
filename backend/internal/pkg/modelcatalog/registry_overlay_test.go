@@ -17,7 +17,8 @@ func TestApplyRegistryOverlaysModelsAliasesAndPrices(t *testing.T) {
 
 	snap := &RegistrySnapshot{
 		Models: []RegistryModel{
-			{ID: "custom-model-a", Platform: "openai", DisplayName: "Custom A", ContextWindow: 4096, Enabled: true, IsDefaultChat: true, IsDefaultTest: true},
+			{ID: "custom-model-a", Platform: "openai", DisplayName: "Custom A", ContextWindow: 4096, Enabled: true, IsDefaultChat: true, IsDefaultTest: true,
+				SupportedReasoningLevels: []string{"low", "medium", "high"}, DefaultReasoningLevel: "medium"},
 			{ID: "custom-model-b", Platform: "openai", DisplayName: "Custom B", Enabled: true, UpstreamID: "custom-model-b-upstream"},
 			{ID: "custom-retired", Platform: "openai", Retired: true},
 			{ID: "price-only-id", Platform: "", Enabled: true},
@@ -41,6 +42,8 @@ func TestApplyRegistryOverlaysModelsAliasesAndPrices(t *testing.T) {
 	require.Equal(t, "custom-model-a", openai.Models[0].ID)
 	require.Equal(t, "Custom A", openai.Models[0].DisplayName)
 	require.Equal(t, 4096, openai.Models[0].ContextWindow)
+	require.Equal(t, []string{"low", "medium", "high"}, openai.Models[0].SupportedReasoningLevels)
+	require.Equal(t, "medium", openai.Models[0].DefaultReasoningLevel)
 	require.Equal(t, "custom-model-b-upstream", openai.DefaultMapping["custom-model-b"])
 	require.Equal(t, "custom-model-a", openai.DefaultChatModel)
 	require.Equal(t, "custom-model-a", openai.DefaultTestModel)

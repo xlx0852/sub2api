@@ -1,15 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Chart as ChartJS, ArcElement, Legend, Tooltip } from 'chart.js'
-import { Doughnut } from 'vue-chartjs'
 import type { OpsErrorDistributionResponse } from '@/api/admin/ops'
 import type { ChartState } from '../types'
 import HelpTooltip from '@/components/common/HelpTooltip.vue'
 import EmptyState from '@/ui/EmptyState.vue'
 import Icon from '@/components/icons/Icon.vue'
-
-ChartJS.register(ArcElement, Tooltip, Legend)
 
 interface Props {
   data: OpsErrorDistributionResponse | null
@@ -22,14 +18,12 @@ const emit = defineEmits<{
 }>()
 const { t } = useI18n()
 
-const isDarkMode = computed(() => document.documentElement.classList.contains('dark'))
-const colors = computed(() => ({
+const colors = {
   blue: '#3b82f6',
   red: '#ef4444',
   orange: '#f59e0b',
-  gray: '#9ca3af',
-  text: isDarkMode.value ? '#9ca3af' : '#6b7280'
-}))
+  gray: '#9ca3af'
+}
 
 const totalSlaErrors = computed(() =>
   (props.data?.items ?? []).reduce((total, item) => total + Number(item.sla || 0), 0)
@@ -69,10 +63,10 @@ const categories = computed<ErrorCategory[]>(() => {
   }
 
   const out: ErrorCategory[] = []
-  if (upstream > 0) out.push({ label: t('admin.ops.upstream'), count: upstream, color: colors.value.orange })
-  if (client > 0) out.push({ label: t('admin.ops.client'), count: client, color: colors.value.blue })
-  if (system > 0) out.push({ label: t('admin.ops.system'), count: system, color: colors.value.red })
-  if (other > 0) out.push({ label: t('admin.ops.other'), count: other, color: colors.value.gray })
+  if (upstream > 0) out.push({ label: t('admin.ops.upstream'), count: upstream, color: colors.orange })
+  if (client > 0) out.push({ label: t('admin.ops.client'), count: client, color: colors.blue })
+  if (system > 0) out.push({ label: t('admin.ops.system'), count: system, color: colors.red })
+  if (other > 0) out.push({ label: t('admin.ops.other'), count: other, color: colors.gray })
   return out
 })
 
@@ -81,32 +75,16 @@ const topReason = computed(() => {
   return categories.value.reduce((prev, cur) => (cur.count > prev.count ? cur : prev))
 })
 
-const chartData = computed(() => {
-  if (!hasData.value || categories.value.length === 0) return null
-  return {
-    labels: categories.value.map((c) => c.label),
-    datasets: [
-      {
-        data: categories.value.map((c) => c.count),
-        backgroundColor: categories.value.map((c) => c.color),
-        borderWidth: 0
-      }
-    ]
-  }
-})
+const categoryTotal = computed(() =>
+  categories.value.reduce((total, item) => total + item.count, 0)
+)
 
-const options = computed(() => ({
-  responsive: true,
-  maintainAspectRatio: false,
-  plugins: {
-    legend: { display: false },
-    tooltip: {
-      backgroundColor: isDarkMode.value ? '#1f2937' : '#ffffff',
-      titleColor: isDarkMode.value ? '#f3f4f6' : '#111827',
-      bodyColor: isDarkMode.value ? '#d1d5db' : '#4b5563'
-    }
-  }
-}))
+const categoryRows = computed(() =>
+  categories.value.map((item) => ({
+    ...item,
+    percent: categoryTotal.value > 0 ? (item.count / categoryTotal.value) * 100 : 0
+  }))
+)
 </script>
 
 <template>
@@ -129,19 +107,19 @@ const options = computed(() => ({
     </div>
 
     <div class="relative min-h-0 flex-1">
-      <div v-if="state === 'ready' && chartData" class="flex h-full flex-col">
-        <div class="flex-1">
-          <Doughnut :data="chartData" :options="{ ...options, cutout: '65%' }" />
+      <div v-if="state === 'ready' && categoryRows.length > 0" class="flex h-full flex-col justify-center gap-3">
+        <div v-if="topReason" class="text-xs font-bold text-gray-900 dark:text-white">
+          {{ t('admin.ops.top') }}: <span :style="{ color: topReason.color }">{{ topReason.label }}</span>
         </div>
-        <div class="mt-4 flex flex-col items-center gap-2">
-          <div v-if="topReason" class="text-xs font-bold text-gray-900 dark:text-white">
-            {{ t('admin.ops.top') }}: <span :style="{ color: topReason.color }">{{ topReason.label }}</span>
-          </div>
-          <div class="flex flex-wrap justify-center gap-3">
-            <div v-for="item in categories" :key="item.label" class="flex items-center gap-1.5 text-xs">
-              <span class="h-2 w-2 rounded-full" :style="{ backgroundColor: item.color }"></span>
-              <span class="text-gray-500 dark:text-gray-400">{{ item.count }}</span>
+        <div class="flex flex-col gap-2.5">
+          <div v-for="item in categoryRows" :key="item.label" class="flex items-center gap-2 text-xs">
+            <span class="h-2 w-2 shrink-0 rounded-full" :style="{ backgroundColor: item.color }"></span>
+            <span class="w-14 shrink-0 truncate text-gray-600 dark:text-gray-300">{{ item.label }}</span>
+            <div class="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-gray-100 dark:bg-dark-700">
+              <div class="h-full rounded-full" :style="{ width: `${item.percent}%`, backgroundColor: item.color }" />
             </div>
+            <span class="w-8 shrink-0 text-right font-medium text-gray-700 dark:text-gray-300">{{ item.count }}</span>
+            <span class="w-10 shrink-0 text-right text-gray-400 dark:text-gray-500">{{ item.percent.toFixed(1) }}%</span>
           </div>
         </div>
       </div>

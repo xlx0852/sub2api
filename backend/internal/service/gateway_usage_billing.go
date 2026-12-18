@@ -293,6 +293,13 @@ func applyCanonicalUsageBillingAmounts(usageLog *UsageLog, p *postUsageBillingPa
 		} else {
 			usageLog.TotalCost = QuantizeUsageBillingAmount(usageLog.TotalCost)
 		}
+		if usageLog.SalesCost != nil {
+			sales := usageLog.TotalCost
+			usageLog.SalesCost = &sales
+			if usageLog.GrossProfit != nil && usageLog.PurchaseCost != nil && usageLog.PurchaseCurrency != nil && usageLog.PricingCurrency != nil {
+				usageLog.GrossProfit = purchaseProfit(canonicalActualCost, *usageLog.PricingCurrency, *usageLog.PurchaseCost, *usageLog.PurchaseCurrency, usageLog.PurchaseFxRate)
+			}
+		}
 	}
 }
 
@@ -623,7 +630,13 @@ func (s *GatewayService) recordUsageCore(ctx context.Context, input *recordUsage
 
 	// 强制缓存计费：将 input_tokens 转为 cache_read_input_tokens
 	// 用于粘性会话切换时的特殊计费处理
+	var purchaseUsage *appbilling.Usage
 	if input.ForceCacheBilling && result.Usage.InputTokens > 0 {
+		purchaseUsage = &appbilling.Usage{
+			InputTokens: result.Usage.InputTokens, OutputTokens: result.Usage.OutputTokens,
+			CacheReadTokens: result.Usage.CacheReadInputTokens, CacheCreationTokens: result.Usage.CacheCreationInputTokens,
+			ImageOutputTokens: result.Usage.ImageOutputTokens,
+		}
 		logger.LegacyPrintf("service.gateway", "force_cache_billing: %d input_tokens → cache_read_input_tokens (account=%d)",
 			result.Usage.InputTokens, account.ID)
 		result.Usage.CacheReadInputTokens += result.Usage.InputTokens
@@ -689,6 +702,7 @@ func (s *GatewayService) recordUsageCore(ctx context.Context, input *recordUsage
 			CacheCreation1hTokens: result.Usage.CacheCreation1hTokens,
 			ImageOutputTokens:     result.Usage.ImageOutputTokens,
 		},
+		PurchaseUsage:         purchaseUsage,
 		ForceCacheBilling:     input.ForceCacheBilling,
 		InboundEndpoint:       input.InboundEndpoint,
 		UpstreamEndpoint:      input.UpstreamEndpoint,

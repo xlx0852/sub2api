@@ -392,3 +392,47 @@ func TestUsageLogFromService_OmitsMissingFirstOutputStages(t *testing.T) {
 func f64Ptr(value float64) *float64 {
 	return &value
 }
+
+func TestUsageLogFromServiceAdmin_IncludesPricingEconomicsOnlyForAdmin(t *testing.T) {
+	t.Parallel()
+
+	purchaseCurrency := "USD"
+	sales := 0.12
+	purchase := 0.03
+	fxRate := 7.0
+	profit := 0.09
+	log := &service.UsageLog{
+		RequestID:        "req_p0_economics",
+		Model:            "gpt-5.4",
+		TotalCost:        0.10,
+		ActualCost:       0.08,
+		SalesCost:        &sales,
+		PurchaseCost:     &purchase,
+		PurchaseCurrency: &purchaseCurrency,
+		PurchaseFxRate:   &fxRate,
+		GrossProfit:      &profit,
+	}
+
+	userJSON, err := json.Marshal(UsageLogFromService(log))
+	require.NoError(t, err)
+	require.NotContains(t, string(userJSON), "purchase_cost")
+	require.NotContains(t, string(userJSON), "gross_profit")
+	require.NotContains(t, string(userJSON), "sales_cost")
+
+	admin := UsageLogFromServiceAdmin(log)
+	require.NotNil(t, admin.SalesCost)
+	require.Equal(t, sales, *admin.SalesCost)
+	require.NotNil(t, admin.PurchaseCost)
+	require.Equal(t, purchase, *admin.PurchaseCost)
+	require.NotNil(t, admin.PurchaseCurrency)
+	require.Equal(t, purchaseCurrency, *admin.PurchaseCurrency)
+	require.NotNil(t, admin.PurchaseFxRate)
+	require.Equal(t, fxRate, *admin.PurchaseFxRate)
+	require.NotNil(t, admin.GrossProfit)
+	require.Equal(t, profit, *admin.GrossProfit)
+
+	adminJSON, err := json.Marshal(admin)
+	require.NoError(t, err)
+	require.Contains(t, string(adminJSON), `"purchase_cost":0.03`)
+	require.Contains(t, string(adminJSON), `"gross_profit":0.09`)
+}

@@ -1,6 +1,6 @@
 {
-  "version": 22,
-  "updated_at": "2026-12-04T00:00:00Z",
+  "version": 23,
+  "updated_at": "2026-12-18T15:00:00Z",
   "platforms": {
     "openai": {
       "default_test_model": "gpt-5.5",
@@ -49,7 +49,9 @@
           "owned_by": "openai",
           "type": "model",
           "created": 1788379200,
-          "use_responses_lite": true
+          "use_responses_lite": true,
+          "context_window": 1050000,
+          "max_context_window": 1050000
         },
         {
           "id": "gpt-6.1-sol",
@@ -58,7 +60,9 @@
           "owned_by": "openai",
           "type": "model",
           "created": 1788379200,
-          "use_responses_lite": true
+          "use_responses_lite": true,
+          "context_window": 1050000,
+          "max_context_window": 1050000
         },
         {
           "id": "gpt-6-luna",
@@ -67,7 +71,9 @@
           "owned_by": "openai",
           "type": "model",
           "created": 1788379200,
-          "use_responses_lite": true
+          "use_responses_lite": true,
+          "context_window": 1050000,
+          "max_context_window": 1050000
         },
         {
           "id": "gpt-6.2-astra",
@@ -79,7 +85,9 @@
           "use_responses_lite": true,
           "media": {
             "image_input": true
-          }
+          },
+          "context_window": 1050000,
+          "max_context_window": 1050000
         },
         {
           "id": "gpt-6.2-sol",
@@ -91,7 +99,9 @@
           "use_responses_lite": true,
           "media": {
             "image_input": true
-          }
+          },
+          "context_window": 1050000,
+          "max_context_window": 1050000
         },
         {
           "id": "gpt-6.1-terra",
@@ -103,7 +113,9 @@
           "use_responses_lite": true,
           "media": {
             "image_input": true
-          }
+          },
+          "context_window": 1050000,
+          "max_context_window": 1050000
         },
         {
           "id": "gpt-5.6-sol",
@@ -112,7 +124,9 @@
           "owned_by": "openai",
           "type": "model",
           "created": 1780876800,
-          "use_responses_lite": true
+          "use_responses_lite": true,
+          "context_window": 1050000,
+          "max_context_window": 1050000
         },
         {
           "id": "gpt-5.6-terra",
@@ -121,7 +135,9 @@
           "owned_by": "openai",
           "type": "model",
           "created": 1780876800,
-          "use_responses_lite": true
+          "use_responses_lite": true,
+          "context_window": 1050000,
+          "max_context_window": 1050000
         },
         {
           "id": "gpt-5.6-luna",
@@ -130,7 +146,9 @@
           "owned_by": "openai",
           "type": "model",
           "created": 1780876800,
-          "use_responses_lite": true
+          "use_responses_lite": true,
+          "context_window": 1050000,
+          "max_context_window": 1050000
         },
         {
           "id": "gpt-5.5",
@@ -138,28 +156,36 @@
           "object": "model",
           "owned_by": "openai",
           "type": "model",
-          "created": 1776873600
+          "created": 1776873600,
+          "context_window": 1050000,
+          "max_context_window": 1050000
         },
         {
           "id": "swe-2-high",
           "display_name": "SWE-2 High",
           "object": "model",
           "owned_by": "cognition",
-          "type": "model"
+          "type": "model",
+          "context_window": 272000,
+          "max_context_window": 272000
         },
         {
           "id": "swe-2-medium",
           "display_name": "SWE-2 Medium",
           "object": "model",
           "owned_by": "cognition",
-          "type": "model"
+          "type": "model",
+          "context_window": 272000,
+          "max_context_window": 272000
         },
         {
           "id": "swe-2-max",
           "display_name": "SWE-2 Max",
           "object": "model",
           "owned_by": "cognition",
-          "type": "model"
+          "type": "model",
+          "context_window": 272000,
+          "max_context_window": 272000
         },
         {
           "id": "codex-auto-review",
@@ -167,7 +193,9 @@
           "object": "model",
           "owned_by": "openai",
           "type": "model",
-          "created": 1776902400
+          "created": 1776902400,
+          "context_window": 1050000,
+          "max_context_window": 1050000
         },
         {
           "id": "gpt-image-2",
@@ -178,7 +206,9 @@
           "created": 1738368000,
           "media": {
             "image_generation": true
-          }
+          },
+          "context_window": 272000,
+          "max_context_window": 272000
         }
       ],
       "retired_ids": [
@@ -200,61 +230,81 @@
           "id": "claude-fable-5",
           "display_name": "Claude Fable 5",
           "type": "model",
-          "created_at": "2026-06-09T00:00:00Z"
+          "created_at": "2026-06-09T00:00:00Z",
+          "context_window": 1000000,
+          "max_context_window": 1000000
         },
         {
           "id": "claude-opus-4-5-20251101",
           "display_name": "Claude Opus 4.5",
           "type": "model",
-          "created_at": "2025-11-01T00:00:00Z"
+          "created_at": "2025-11-01T00:00:00Z",
+          "context_window": 200000,
+          "max_context_window": 200000
         },
         {
           "id": "claude-opus-4-6",
           "display_name": "Claude Opus 4.6",
           "type": "model",
-          "created_at": "2026-02-06T00:00:00Z"
+          "created_at": "2026-02-06T00:00:00Z",
+          "context_window": 1000000,
+          "max_context_window": 1000000
         },
         {
           "id": "claude-opus-4-7",
           "display_name": "Claude Opus 4.7",
           "type": "model",
-          "created_at": "2026-04-17T00:00:00Z"
+          "created_at": "2026-04-17T00:00:00Z",
+          "context_window": 1000000,
+          "max_context_window": 1000000
         },
         {
           "id": "claude-opus-4-8",
           "display_name": "Claude Opus 4.8",
           "type": "model",
-          "created_at": "2026-05-29T00:00:00Z"
+          "created_at": "2026-05-29T00:00:00Z",
+          "context_window": 1000000,
+          "max_context_window": 1000000
         },
         {
           "id": "claude-opus-5",
           "display_name": "Claude Opus 5",
           "type": "model",
-          "created_at": "2026-07-25T00:00:00Z"
+          "created_at": "2026-07-25T00:00:00Z",
+          "context_window": 1000000,
+          "max_context_window": 1000000
         },
         {
           "id": "claude-sonnet-5",
           "display_name": "Claude Sonnet 5",
           "type": "model",
-          "created_at": "2026-07-01T00:00:00Z"
+          "created_at": "2026-07-01T00:00:00Z",
+          "context_window": 1000000,
+          "max_context_window": 1000000
         },
         {
           "id": "claude-sonnet-4-6",
           "display_name": "Claude Sonnet 4.6",
           "type": "model",
-          "created_at": "2026-02-18T00:00:00Z"
+          "created_at": "2026-02-18T00:00:00Z",
+          "context_window": 1000000,
+          "max_context_window": 1000000
         },
         {
           "id": "claude-sonnet-4-5-20250929",
           "display_name": "Claude Sonnet 4.5",
           "type": "model",
-          "created_at": "2025-09-29T00:00:00Z"
+          "created_at": "2025-09-29T00:00:00Z",
+          "context_window": 200000,
+          "max_context_window": 200000
         },
         {
           "id": "claude-haiku-4-5-20251001",
           "display_name": "Claude Haiku 4.5",
           "type": "model",
-          "created_at": "2025-10-01T00:00:00Z"
+          "created_at": "2025-10-01T00:00:00Z",
+          "context_window": 200000,
+          "max_context_window": 200000
         }
       ],
       "id_overrides": {
@@ -278,7 +328,9 @@
           "supported_generation_methods": [
             "generateContent",
             "streamGenerateContent"
-          ]
+          ],
+          "context_window": 1048576,
+          "max_context_window": 1048576
         },
         {
           "id": "gemini-4-carbon-low",
@@ -287,7 +339,9 @@
           "supported_generation_methods": [
             "generateContent",
             "streamGenerateContent"
-          ]
+          ],
+          "context_window": 1048576,
+          "max_context_window": 1048576
         },
         {
           "id": "gemini-4-carbon-medium",
@@ -296,7 +350,9 @@
           "supported_generation_methods": [
             "generateContent",
             "streamGenerateContent"
-          ]
+          ],
+          "context_window": 1048576,
+          "max_context_window": 1048576
         },
         {
           "id": "gemini-4-carbon-high",
@@ -305,7 +361,9 @@
           "supported_generation_methods": [
             "generateContent",
             "streamGenerateContent"
-          ]
+          ],
+          "context_window": 1048576,
+          "max_context_window": 1048576
         },
         {
           "id": "gemini-4-hydrogen",
@@ -314,7 +372,9 @@
           "supported_generation_methods": [
             "generateContent",
             "streamGenerateContent"
-          ]
+          ],
+          "context_window": 1048576,
+          "max_context_window": 1048576
         },
         {
           "id": "gemini-4-hydrogen-low",
@@ -323,7 +383,9 @@
           "supported_generation_methods": [
             "generateContent",
             "streamGenerateContent"
-          ]
+          ],
+          "context_window": 1048576,
+          "max_context_window": 1048576
         },
         {
           "id": "gemini-4-hydrogen-medium",
@@ -332,7 +394,9 @@
           "supported_generation_methods": [
             "generateContent",
             "streamGenerateContent"
-          ]
+          ],
+          "context_window": 1048576,
+          "max_context_window": 1048576
         },
         {
           "id": "gemini-4-hydrogen-high",
@@ -341,7 +405,9 @@
           "supported_generation_methods": [
             "generateContent",
             "streamGenerateContent"
-          ]
+          ],
+          "context_window": 1048576,
+          "max_context_window": 1048576
         },
         {
           "id": "gemini-4-hydrogen-xhigh",
@@ -350,7 +416,9 @@
           "supported_generation_methods": [
             "generateContent",
             "streamGenerateContent"
-          ]
+          ],
+          "context_window": 1048576,
+          "max_context_window": 1048576
         },
         {
           "id": "gemini-4-hydrogen-sonar",
@@ -359,7 +427,9 @@
           "supported_generation_methods": [
             "generateContent",
             "streamGenerateContent"
-          ]
+          ],
+          "context_window": 1048576,
+          "max_context_window": 1048576
         },
         {
           "id": "gemini-4-hydrogen-tiered-high",
@@ -368,7 +438,9 @@
           "supported_generation_methods": [
             "generateContent",
             "streamGenerateContent"
-          ]
+          ],
+          "context_window": 1048576,
+          "max_context_window": 1048576
         },
         {
           "id": "gemini-4-hydrogen-tiered-xhigh",
@@ -377,7 +449,9 @@
           "supported_generation_methods": [
             "generateContent",
             "streamGenerateContent"
-          ]
+          ],
+          "context_window": 1048576,
+          "max_context_window": 1048576
         },
         {
           "id": "gemini-4-neon",
@@ -386,7 +460,9 @@
           "supported_generation_methods": [
             "generateContent",
             "streamGenerateContent"
-          ]
+          ],
+          "context_window": 1048576,
+          "max_context_window": 1048576
         },
         {
           "id": "gemini-4-neon-low",
@@ -395,7 +471,9 @@
           "supported_generation_methods": [
             "generateContent",
             "streamGenerateContent"
-          ]
+          ],
+          "context_window": 1048576,
+          "max_context_window": 1048576
         },
         {
           "id": "gemini-4-neon-medium",
@@ -404,7 +482,9 @@
           "supported_generation_methods": [
             "generateContent",
             "streamGenerateContent"
-          ]
+          ],
+          "context_window": 1048576,
+          "max_context_window": 1048576
         },
         {
           "id": "gemini-4-neon-high",
@@ -413,7 +493,9 @@
           "supported_generation_methods": [
             "generateContent",
             "streamGenerateContent"
-          ]
+          ],
+          "context_window": 1048576,
+          "max_context_window": 1048576
         },
         {
           "id": "gemini-4-neon-xhigh",
@@ -422,7 +504,9 @@
           "supported_generation_methods": [
             "generateContent",
             "streamGenerateContent"
-          ]
+          ],
+          "context_window": 1048576,
+          "max_context_window": 1048576
         }
       ]
     },
@@ -432,60 +516,78 @@
           "id": "gemini-3.8-flash",
           "display_name": "Gemini 3.8 Flash",
           "created_at": "2026-03-01T00:00:00Z",
-          "family": "gemini"
+          "family": "gemini",
+          "context_window": 1048576,
+          "max_context_window": 1048576
         },
         {
           "id": "gemini-3.8-flash-high",
           "display_name": "Gemini 3.8 Flash (High)",
           "created_at": "2026-03-01T00:00:00Z",
           "family": "gemini",
-          "is_reasoning": true
+          "is_reasoning": true,
+          "context_window": 1048576,
+          "max_context_window": 1048576
         },
         {
           "id": "gemini-3.7-flash",
           "display_name": "Gemini 3.7 Flash",
           "created_at": "2026-02-20T00:00:00Z",
-          "family": "gemini"
+          "family": "gemini",
+          "context_window": 1048576,
+          "max_context_window": 1048576
         },
         {
           "id": "gemini-3.7-flash-high",
           "display_name": "Gemini 3.7 Flash (High)",
           "created_at": "2026-02-20T00:00:00Z",
           "family": "gemini",
-          "is_reasoning": true
+          "is_reasoning": true,
+          "context_window": 1048576,
+          "max_context_window": 1048576
         },
         {
           "id": "gemini-3.6-flash",
           "display_name": "Gemini 3.6 Flash",
           "created_at": "2026-01-15T00:00:00Z",
-          "family": "gemini"
+          "family": "gemini",
+          "context_window": 1048576,
+          "max_context_window": 1048576
         },
         {
           "id": "gemini-3.6-flash-high",
           "display_name": "Gemini 3.6 Flash (High)",
           "created_at": "2026-01-15T00:00:00Z",
           "family": "gemini",
-          "is_reasoning": true
+          "is_reasoning": true,
+          "context_window": 1048576,
+          "max_context_window": 1048576
         },
         {
           "id": "gemini-3.1-pro",
           "display_name": "Gemini 3.1 Pro",
           "created_at": "2026-02-19T00:00:00Z",
           "family": "gemini",
-          "is_reasoning": true
+          "is_reasoning": true,
+          "context_window": 1048576,
+          "max_context_window": 1048576
         },
         {
           "id": "gemini-3.1-pro-low",
           "display_name": "Gemini 3.1 Pro Low",
           "created_at": "2026-02-19T00:00:00Z",
-          "family": "gemini"
+          "family": "gemini",
+          "context_window": 1048576,
+          "max_context_window": 1048576
         },
         {
           "id": "gemini-3.1-pro-high",
           "display_name": "Gemini 3.1 Pro High",
           "created_at": "2026-02-19T00:00:00Z",
           "family": "gemini",
-          "is_reasoning": true
+          "is_reasoning": true,
+          "context_window": 1048576,
+          "max_context_window": 1048576
         }
       ],
       "default_mapping": {
@@ -515,7 +617,9 @@
           "is_reasoning": true,
           "media": {
             "image_input": true
-          }
+          },
+          "context_window": 1048576,
+          "max_context_window": 1048576
         },
         {
           "id": "deepseek-v4.1-flash",
@@ -526,7 +630,9 @@
           "is_reasoning": true,
           "media": {
             "image_input": true
-          }
+          },
+          "context_window": 1000000,
+          "max_context_window": 1000000
         },
         {
           "id": "deepseek-v4-pro",
@@ -534,7 +640,9 @@
           "object": "model",
           "owned_by": "deepseek",
           "family": "deepseek-v4",
-          "is_reasoning": true
+          "is_reasoning": true,
+          "context_window": 1000000,
+          "max_context_window": 1000000
         },
         {
           "id": "deepseek-v4-flash",
@@ -542,7 +650,9 @@
           "object": "model",
           "owned_by": "deepseek",
           "family": "deepseek-v4",
-          "is_reasoning": true
+          "is_reasoning": true,
+          "context_window": 1000000,
+          "max_context_window": 1000000
         },
         {
           "id": "deepseek-v4-flash-vision-exp",
@@ -553,7 +663,9 @@
           "is_reasoning": true,
           "media": {
             "image_input": true
-          }
+          },
+          "context_window": 1048576,
+          "max_context_window": 1048576
         }
       ],
       "retired_ids": [
@@ -576,55 +688,73 @@
           "id": "grok-4.7",
           "display_name": "Grok 4.7",
           "object": "model",
-          "owned_by": "xai"
+          "owned_by": "xai",
+          "context_window": 500000,
+          "max_context_window": 500000
         },
         {
           "id": "grok-4.6",
           "display_name": "Grok 4.6",
           "object": "model",
-          "owned_by": "xai"
+          "owned_by": "xai",
+          "context_window": 500000,
+          "max_context_window": 500000
         },
         {
           "id": "grok-4.5",
           "display_name": "Grok 4.5",
           "object": "model",
-          "owned_by": "xai"
+          "owned_by": "xai",
+          "context_window": 500000,
+          "max_context_window": 500000
         },
         {
           "id": "grok-4.3",
           "display_name": "Grok 4.3",
           "object": "model",
-          "owned_by": "xai"
+          "owned_by": "xai",
+          "context_window": 1000000,
+          "max_context_window": 1000000
         },
         {
           "id": "grok-build-0.1",
           "display_name": "Grok Build 0.1",
           "object": "model",
-          "owned_by": "xai"
+          "owned_by": "xai",
+          "context_window": 256000,
+          "max_context_window": 256000
         },
         {
           "id": "grok-composer-2.5-fast",
           "display_name": "Grok Composer 2.5 Fast",
           "object": "model",
-          "owned_by": "xai"
+          "owned_by": "xai",
+          "context_window": 500000,
+          "max_context_window": 500000
         },
         {
           "id": "grok-4.20-0309-reasoning",
           "display_name": "Grok 4.20 Reasoning",
           "object": "model",
-          "owned_by": "xai"
+          "owned_by": "xai",
+          "context_window": 1000000,
+          "max_context_window": 1000000
         },
         {
           "id": "grok-4.20-0309-non-reasoning",
           "display_name": "Grok 4.20 Non Reasoning",
           "object": "model",
-          "owned_by": "xai"
+          "owned_by": "xai",
+          "context_window": 1000000,
+          "max_context_window": 1000000
         },
         {
           "id": "grok-4.20-multi-agent-0309",
           "display_name": "Grok 4.20 Multi Agent",
           "object": "model",
-          "owned_by": "xai"
+          "owned_by": "xai",
+          "context_window": 1000000,
+          "max_context_window": 1000000
         },
         {
           "id": "grok-imagine",
@@ -633,7 +763,9 @@
           "owned_by": "xai",
           "media": {
             "image_generation": true
-          }
+          },
+          "context_window": 64000,
+          "max_context_window": 64000
         },
         {
           "id": "grok-imagine-image",
@@ -642,7 +774,9 @@
           "owned_by": "xai",
           "media": {
             "image_generation": true
-          }
+          },
+          "context_window": 16000,
+          "max_context_window": 16000
         },
         {
           "id": "grok-imagine-image-quality",
@@ -651,7 +785,9 @@
           "owned_by": "xai",
           "media": {
             "image_generation": true
-          }
+          },
+          "context_window": 16000,
+          "max_context_window": 16000
         },
         {
           "id": "grok-imagine-image-2.0",
@@ -661,7 +797,9 @@
           "type": "model",
           "media": {
             "image_generation": true
-          }
+          },
+          "context_window": 64000,
+          "max_context_window": 64000
         },
         {
           "id": "grok-imagine-edit",
@@ -670,7 +808,9 @@
           "owned_by": "xai",
           "media": {
             "image_edit": true
-          }
+          },
+          "context_window": 16000,
+          "max_context_window": 16000
         },
         {
           "id": "grok-imagine-video",
@@ -679,7 +819,9 @@
           "owned_by": "xai",
           "media": {
             "video": true
-          }
+          },
+          "context_window": 1024,
+          "max_context_window": 1024
         },
         {
           "id": "grok-imagine-video-1.5",
@@ -688,7 +830,9 @@
           "owned_by": "xai",
           "media": {
             "video": true
-          }
+          },
+          "context_window": 1024,
+          "max_context_window": 1024
         }
       ],
       "default_mapping": {
@@ -751,7 +895,9 @@
           "media": {
             "image": true,
             "video": true
-          }
+          },
+          "context_window": 1048576,
+          "max_context_window": 1048576
         },
         {
           "id": "k3-256k",
@@ -763,7 +909,9 @@
           "media": {
             "image": true,
             "video": false
-          }
+          },
+          "context_window": 262144,
+          "max_context_window": 262144
         },
         {
           "id": "kimi-for-coding",
@@ -775,7 +923,9 @@
           "media": {
             "image": true,
             "video": true
-          }
+          },
+          "context_window": 1048576,
+          "max_context_window": 1048576
         },
         {
           "id": "kimi-for-coding-highspeed",
@@ -787,7 +937,9 @@
           "media": {
             "image": true,
             "video": true
-          }
+          },
+          "context_window": 262144,
+          "max_context_window": 262144
         }
       ],
       "aliases": {

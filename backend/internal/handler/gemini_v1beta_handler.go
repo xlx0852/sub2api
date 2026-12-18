@@ -447,6 +447,16 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 				},
 			)
 			if gemErr != nil {
+				var reasoningErr *service.ReasoningEffortValidationError
+				if errors.As(gemErr, &reasoningErr) {
+					if accountReleaseFunc != nil {
+						accountReleaseFunc()
+					}
+					if !c.Writer.Written() {
+						googleError(c, http.StatusBadRequest, reasoningErr.Error())
+					}
+					return
+				}
 				reqLog.Error("gemini.forward_failed", zap.Int64("account_id", account.ID), zap.Error(gemErr))
 				if accountReleaseFunc != nil {
 					accountReleaseFunc()
@@ -458,8 +468,9 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 			}
 			// 组装 ForwardResult 供后续计费路径复用。
 			result = &service.ForwardResult{
-				Model:    gemResult.Model,
-				Duration: gemResult.Duration,
+				Model:           gemResult.Model,
+				ReasoningEffort: gemResult.ReasoningEffort,
+				Duration:        gemResult.Duration,
 				Usage: service.ClaudeUsage{
 					InputTokens:          gemResult.InputTokens,
 					OutputTokens:         gemResult.OutputTokens,
@@ -473,6 +484,8 @@ func (h *GatewayHandler) GeminiV1BetaModels(c *gin.Context) {
 			}
 			return
 		}
+		// 原生请求已经由 GeminiGatewayService 把默认注入后的实际档位带回；
+		// 这里仅在服务未提供时从原始 body 兜底（thinkingBudget/includeThoughts 等旧语义）。
 		if result != nil && result.ReasoningEffort == nil {
 			if effort := geminiReasoningEffortFromBody(body); effort != "" {
 				result.ReasoningEffort = &effort

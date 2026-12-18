@@ -23,6 +23,9 @@ func TestUsageLogInsertModesExpandOneAuthoritativeColumnList(t *testing.T) {
 	for name, query := range map[string]string{"batch": batchQuery, "best_effort": bestEffortQuery} {
 		t.Run(name, func(t *testing.T) {
 			require.NotContains(t, query, usageLogInsertColumnsMarker)
+			// CTE 输入、INSERT 目标列和 SELECT 投影必须同序且完整。
+			columns := strings.Join(strings.Fields(usageLogInsertColumns), " ")
+			require.Equal(t, 3, strings.Count(strings.Join(strings.Fields(query), " "), columns))
 			require.Contains(t, query, "first_output_stages")
 			require.GreaterOrEqual(t, strings.Count(query, "created_at"), 2)
 		})

@@ -25,7 +25,10 @@ func TestNormalizeOpenAIReasoningEffortForGPT56(t *testing.T) {
 		{name: "Terra 保留 max", raw: "max", model: "openai/gpt-5.6-terra", want: "max"},
 		{name: "Luna 后缀保留 max", raw: "max", model: "gpt-5.6-luna-2026-07-09", want: "max"},
 		{name: "Astra 保留 max", raw: "max", model: "gpt-6-astra", want: "max"},
-		{name: "其他模型沿用 xhigh", raw: "max", model: "deepseek-v4-pro", want: "xhigh"},
+		{name: "其他模型也保留 max", raw: "max", model: "deepseek-v4-pro", want: "max"},
+		{name: "none 保留", raw: "none", model: "gpt-5.4", want: "none"},
+		{name: "minimal 保留", raw: "minimal", model: "gpt-5.4", want: "minimal"},
+		{name: "xhigh 保留", raw: "xhigh", model: "gpt-5.4", want: "xhigh"},
 	}
 
 	for _, tt := range tests {

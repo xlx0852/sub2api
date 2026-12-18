@@ -43,6 +43,20 @@ func (s *OpenAIGatewayService) forwardGrokRewrite(ex *pipeline.Exchange) error {
 	if strings.TrimSpace(st.upstreamModel) == "" {
 		st.upstreamModel = xai.CurrentDefaultChatModel()
 	}
+	// 客户端显式传了推理强度时校验是否属于模型支持的档位；不支持则本地报错并列出正确档位。
+	if s.channelService != nil {
+		if rawEffort := explicitOpenAIResponsesEffort(st.body); rawEffort != "" {
+			if err := s.channelService.validateExplicitReasoningEffort(ex.Ctx, st.upstreamModel, rawEffort); err != nil {
+				return err
+			}
+		}
+	}
+	// 客户端未指定推理强度时按模型注册表注入默认档（显式传值不动）。
+	if s.channelService != nil {
+		if injected := s.channelService.applyDefaultReasoningEffortToOpenAIResponsesBody(ex.Ctx, st.body, st.upstreamModel); len(injected) != len(st.body) {
+			st.body = injected
+		}
+	}
 	st.cacheIdentity = resolveGrokCacheIdentity(st.c, st.body, "", st.upstreamModel)
 	patchedBody, translation, err := patchGrokResponsesBodyWithTranslation(st.body, st.upstreamModel)
 	if err != nil {

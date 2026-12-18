@@ -132,15 +132,10 @@ describe('buildAccountUsagePresentation', () => {
     expect(presentation.windows[2].detail).toBe('admin.accounts.usageWindow.mirasimUnlimited · admin.accounts.usageWindow.mirasimModelScoped')
     // 唯一 key，避免上游同名 model_scoped 窗口互相覆盖
     expect(new Set(presentation.windows.map(window => window.key)).size).toBe(3)
-    expect(presentation.statusTone).toBe('warning')
-    expect(presentation.diagnostics).toContainEqual({
-      label: 'admin.accounts.usageDetails.mirasimPlan',
-      value: 'admin.accounts.usageWindow.mirasimPaid'
-    })
-    expect(presentation.diagnostics.some(item => item.label === 'admin.accounts.usageDetails.mirasimDegraded')).toBe(false)
+    expect(presentation.error).toBeNull()
   })
 
-  it('Mirasim 免费且上游降级时诊断里透出 free 与降级告警', () => {
+  it('Mirasim 免费且上游降级时保留真实错误，不伪造窗口', () => {
     const presentation = buildAccountUsagePresentation({
       account: makeAccount({ platform: 'anthropic', type: 'apikey', extra: { mirasim_relay_enabled: true } }),
       usageInfo: baseUsage({
@@ -154,17 +149,8 @@ describe('buildAccountUsagePresentation', () => {
       t
     })
 
-    expect(presentation.diagnostics).toContainEqual({
-      label: 'admin.accounts.usageDetails.mirasimPlan',
-      value: 'admin.accounts.usageWindow.mirasimFree'
-    })
-    expect(presentation.diagnostics).toContainEqual({
-      label: 'admin.accounts.usageDetails.mirasimDegraded',
-      value: 'admin.accounts.usageWindow.mirasimDegradedHint',
-      tone: 'warning'
-    })
-    // 降级不得影响窗口渲染路径（空窗口时回落到 0 个窗口，而不是报错）
     expect(presentation.windows).toEqual([])
+    expect(presentation.error).toBe('upstream')
   })
 
 
@@ -178,6 +164,6 @@ describe('buildAccountUsagePresentation', () => {
 
     expect(presentation.windows).toEqual([])
     expect(presentation.today).toEqual(today)
-    expect(presentation.statusTone).toBe('success')
+    expect(presentation.error).toBeNull()
   })
 })

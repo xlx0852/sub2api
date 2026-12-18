@@ -3,13 +3,11 @@
     <div v-if="loading" class="absolute inset-0 z-10 flex items-center justify-center bg-white/50 backdrop-blur-sm dark:bg-dark-800/50">
       <LoadingSpinner size="md" />
     </div>
-    <h3 class="mb-4 text-sm font-semibold text-gray-900 dark:text-white">{{ t('dashboard.modelDistribution') }}</h3>
-    <div class="flex min-h-0 flex-1 items-center gap-5">
-      <div class="h-44 w-[44%] shrink-0">
-        <Doughnut v-if="modelData" :data="modelData" :options="doughnutOptions" />
-        <div v-else class="flex h-full items-center justify-center text-sm text-gray-500 dark:text-gray-400">{{ t('dashboard.noDataAvailable') }}</div>
-      </div>
-      <div class="max-h-48 min-w-0 flex-1 self-stretch overflow-y-auto">
+    <h3 class="mb-3 text-sm font-semibold text-gray-900 dark:text-white">{{ t('dashboard.modelDistribution') }}</h3>
+    <div v-if="!models.length" class="flex min-h-24 flex-1 items-center justify-center text-sm text-gray-500 dark:text-gray-400">
+      {{ t('dashboard.noDataAvailable') }}
+    </div>
+    <div v-else class="min-h-0 flex-1 overflow-y-auto">
         <table class="w-full text-xs">
           <thead>
             <tr class="text-gray-500 dark:text-gray-400">
@@ -30,42 +28,16 @@
             </tr>
           </tbody>
         </table>
-      </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import LoadingSpinner from '@/ui/LoadingSpinner.vue'
-import { Doughnut } from 'vue-chartjs'
 import type { ModelStat } from '@/types'
 import { formatCostFixed as formatCost, formatNumberLocaleString as formatNumber, formatTokensK as formatTokens } from '@/utils/format'
-import { Chart as ChartJS, CategoryScale, LinearScale, PointElement, LineElement, ArcElement, Title, Tooltip, Legend, Filler } from 'chart.js'
-ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, ArcElement, Title, Tooltip, Legend, Filler)
-
-const props = defineProps<{ loading: boolean, models: ModelStat[] }>()
+defineProps<{ loading: boolean, models: ModelStat[] }>()
 const { t } = useI18n()
 
-const modelData = computed(() => !props.models?.length ? null : {
-  labels: props.models.map((m: ModelStat) => m.model),
-  datasets: [{
-    data: props.models.map((m: ModelStat) => m.total_tokens),
-    backgroundColor: ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#06b6d4', '#84cc16']
-  }]
-})
-
-const doughnutOptions = {
-  responsive: true,
-  maintainAspectRatio: false,
-  plugins: {
-    legend: { display: false },
-    tooltip: {
-      callbacks: {
-        label: (context: any) => `${context.label}: ${formatTokens(context.parsed)} tokens`
-      }
-    }
-  }
-}
 </script>

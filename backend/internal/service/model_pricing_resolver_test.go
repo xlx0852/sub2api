@@ -143,40 +143,38 @@ func TestGetIntervalPricing_NoMatch_FallsBackToBase(t *testing.T) {
 
 func TestGPT56ExplicitZeroCacheWritePriceIsPreserved(t *testing.T) {
 	bs := &BillingService{}
-	resolver := NewModelPricingResolver(nil, bs)
 	zero := 0.0
 
-	t.Run("flat channel price", func(t *testing.T) {
-		resolved := &ResolvedPricing{
-			Mode: BillingModeToken,
-			BasePricing: &ModelPricing{
-				InputPricePerToken:  5e-6,
-				OutputPricePerToken: 30e-6,
-			},
+	t.Run("flat price", func(t *testing.T) {
+		pricing := &ModelPricing{
+			InputPricePerToken:         5e-6,
+			OutputPricePerToken:        30e-6,
+			CacheCreationPricePerToken: 0,
+			CacheCreationPriceExplicit: true,
 		}
-		resolver.applyTokenOverrides(&ChannelModelPricing{CacheWritePrice: &zero}, resolved)
-
-		require.True(t, resolved.BasePricing.CacheCreationPriceExplicit)
 		cost, err := bs.CalculateCostUnified(CostInput{
 			Model:          "gpt-5.6-sol",
 			Tokens:         UsageTokens{CacheCreationTokens: 100},
 			RateMultiplier: 1,
-			Resolver:       resolver,
-			Resolved:       resolved,
+			Resolver:       &ModelPricingResolver{},
+			Resolved: &ResolvedPricing{
+				Mode:        BillingModeToken,
+				BasePricing: pricing,
+			},
 		})
 		require.NoError(t, err)
 		require.Zero(t, cost.CacheCreationCost)
 	})
 
 	t.Run("interval price", func(t *testing.T) {
-		pricing := intervalToModelPricing(&PricingInterval{CacheWritePrice: &zero}, nil, false, nil)
+		pricing := intervalToModelPricing(&PricingInterval{CacheWritePrice: &zero}, nil, false)
 		require.True(t, pricing.CacheCreationPriceExplicit)
 
 		cost, err := bs.CalculateCostUnified(CostInput{
 			Model:          "gpt-5.6-sol",
 			Tokens:         UsageTokens{CacheCreationTokens: 100},
 			RateMultiplier: 1,
-			Resolver:       resolver,
+			Resolver:       &ModelPricingResolver{},
 			Resolved: &ResolvedPricing{
 				Mode:        BillingModeToken,
 				BasePricing: pricing,
@@ -399,36 +397,6 @@ func TestResolve_WithChannelOverride_ImageTierLabels(t *testing.T) {
 // 4. Source tracking & default mode
 // ---------------------------------------------------------------------------
 
-func TestGetIntervalPricing_WithChannelIntervals(t *testing.T) {
-	// Channel provides intervals that override the base pricing path.
-	r := newResolverWithChannel(t, []ChannelModelPricing{{
-		Platform:    "anthropic",
-		Models:      []string{"claude-sonnet-4"},
-		BillingMode: BillingModeToken,
-		Intervals: []PricingInterval{
-			{MinTokens: 0, MaxTokens: testPtrInt(100000), InputPrice: testPtrFloat64(1e-6), OutputPrice: testPtrFloat64(5e-6)},
-			{MinTokens: 100000, MaxTokens: nil, InputPrice: testPtrFloat64(2e-6), OutputPrice: testPtrFloat64(10e-6)},
-		},
-	}})
-
-	resolved := r.Resolve(context.Background(), PricingInput{
-		Model:   "claude-sonnet-4",
-		GroupID: groupIDPtr(),
-	})
-
-	// Token count 50000 matches first interval
-	pricing := r.GetIntervalPricing(resolved, 50000)
-	require.NotNil(t, pricing)
-	require.InDelta(t, 1e-6, pricing.InputPricePerToken, 1e-12)
-	require.InDelta(t, 5e-6, pricing.OutputPricePerToken, 1e-12)
-
-	// Token count 150000 matches second interval
-	pricing2 := r.GetIntervalPricing(resolved, 150000)
-	require.NotNil(t, pricing2)
-	require.InDelta(t, 2e-6, pricing2.InputPricePerToken, 1e-12)
-	require.InDelta(t, 10e-6, pricing2.OutputPricePerToken, 1e-12)
-}
-
 // channel 的 token 区间价不再参与定价（开关退役后注册表是唯一 token 价来源）。
 func TestGetIntervalPricing_ChannelIntervalsIgnored(t *testing.T) {
 	const groupID = 100
@@ -595,69 +563,59 @@ func TestFilterValidIntervals(t *testing.T) {
 }
 
 // ===========================================================================
-// 9. ImageOutputPriceExplicit tests
+// 9. ImageOutputPriceExplicit tests（注册表图片输出价）
 // ===========================================================================
 
-func TestApplyTokenOverrides_FlatSetsImageOutputPriceExplicit(t *testing.T) {
-	r := newResolverWithChannel(t, []ChannelModelPricing{{
-		Platform:    "anthropic",
-		Models:      []string{"claude-sonnet-4"},
-		BillingMode: BillingModeToken,
-		InputPrice:  testPtrFloat64(3e-6),
-		OutputPrice: testPtrFloat64(15e-6),
-		// ImageOutputPrice intentionally nil
-	}})
-	resolved := r.Resolve(context.Background(), PricingInput{
-		Model:   "claude-sonnet-4",
-		GroupID: groupIDPtr(),
-	})
-
-	require.Equal(t, PricingSourceChannel, resolved.Source)
-	require.True(t, resolved.BasePricing.ImageOutputPriceExplicit)
-	require.Equal(t, 0.0, resolved.BasePricing.ImageOutputPricePerToken)
+func TestResolveRegistry_ImageOutputPriceExplicit(t *testing.T) {
+	cases := []struct {
+		name         string
+		image        *float64
+		wantExplicit bool
+		wantPrice    float64
+	}{
+		{"unset is not explicit", nil, false, 0},
+		{"explicit zero", testPtrFloat64(0), true, 0},
+		{"explicit price", testPtrFloat64(50e-6), true, 50e-6},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := &mockChannelRepository{
+				getModelPriceFn: func(_ context.Context, modelID string, _ *int64) (*domain.ModelPriceRow, error) {
+					return &domain.ModelPriceRow{
+						ModelID: "claude-sonnet-4", Currency: "USD", FxMode: domain.PricingFxModeManual,
+						InputPrice: testPtrFloat64(3e-6), OutputPrice: testPtrFloat64(15e-6),
+						ImageOutputPrice: tc.image,
+					}, nil
+				},
+			}
+			cs := NewChannelService(repo, nil, nil)
+			r := NewModelPricingResolver(cs, newTestBillingServiceForResolver())
+			resolved := r.Resolve(context.Background(), PricingInput{
+				Model: "claude-sonnet-4", GroupID: groupIDPtr(),
+			})
+			require.NotNil(t, resolved.BasePricing)
+			require.Equal(t, tc.wantExplicit, resolved.BasePricing.ImageOutputPriceExplicit)
+			require.InDelta(t, tc.wantPrice, resolved.BasePricing.ImageOutputPricePerToken, 1e-12)
+		})
+	}
 }
 
-func TestApplyTokenOverrides_FlatWithImageOutputPriceSetsExplicit(t *testing.T) {
-	r := newResolverWithChannel(t, []ChannelModelPricing{{
-		Platform:         "anthropic",
-		Models:           []string{"claude-sonnet-4"},
-		BillingMode:      BillingModeToken,
-		InputPrice:       testPtrFloat64(3e-6),
-		OutputPrice:      testPtrFloat64(15e-6),
-		ImageOutputPrice: testPtrFloat64(50e-6),
-	}})
-	resolved := r.Resolve(context.Background(), PricingInput{
-		Model:   "claude-sonnet-4",
-		GroupID: groupIDPtr(),
-	})
-
-	require.True(t, resolved.BasePricing.ImageOutputPriceExplicit)
-	require.InDelta(t, 50e-6, resolved.BasePricing.ImageOutputPricePerToken, 1e-12)
-}
-
-func TestApplyTokenOverrides_IntervalSetsImageOutputPriceExplicit(t *testing.T) {
-	r := newResolverWithChannel(t, []ChannelModelPricing{{
-		Platform:    "anthropic",
-		Models:      []string{"claude-sonnet-4"},
-		BillingMode: BillingModeToken,
-		// No ImageOutputPrice
-		Intervals: []PricingInterval{
-			{MinTokens: 0, MaxTokens: testPtrInt(100000), InputPrice: testPtrFloat64(3e-6), OutputPrice: testPtrFloat64(15e-6)},
-		},
-	}})
-	resolved := r.Resolve(context.Background(), PricingInput{
-		Model:   "claude-sonnet-4",
-		GroupID: groupIDPtr(),
-	})
-
-	// BasePricing should have explicit mark (for interval fallback)
-	require.True(t, resolved.BasePricing.ImageOutputPriceExplicit)
-	require.Equal(t, 0.0, resolved.BasePricing.ImageOutputPricePerToken)
-
-	// intervalToModelPricing should also have explicit mark
-	pricing := r.GetIntervalPricing(resolved, 50000)
-	require.True(t, pricing.ImageOutputPriceExplicit)
-	require.Equal(t, 0.0, pricing.ImageOutputPricePerToken)
+func TestIntervalToModelPricingPreservesImageOutputExplicit(t *testing.T) {
+	base := &ModelPricing{
+		InputPricePerToken:       3e-6,
+		OutputPricePerToken:      15e-6,
+		ImageOutputPricePerToken: 50e-6,
+		ImageOutputPriceExplicit: true,
+	}
+	iv := &PricingInterval{
+		MinTokens: 0, MaxTokens: testPtrInt(100000),
+		InputPrice: testPtrFloat64(4e-6), OutputPrice: testPtrFloat64(20e-6),
+	}
+	got := intervalToModelPricing(iv, base, false)
+	require.True(t, got.ImageOutputPriceExplicit)
+	require.InDelta(t, 50e-6, got.ImageOutputPricePerToken, 1e-12)
+	require.InDelta(t, 4e-6, got.InputPricePerToken, 1e-12)
+	require.InDelta(t, 20e-6, got.OutputPricePerToken, 1e-12)
 }
 
 // P1：Token 售价只信 model_prices；旧 channel_model_pricing 的 Token 价不能覆盖注册表。

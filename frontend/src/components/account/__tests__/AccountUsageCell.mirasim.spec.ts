@@ -66,7 +66,7 @@ describe('Mirasim usage component wiring', () => {
     await flushPromises()
     expect(getUsage).toHaveBeenCalledWith(a.id)
     expect(wrapper.find('.summary').exists()).toBe(true)
-    expect(wrapper.find('.summary').text()).toContain('statusNormal')
+    expect(wrapper.find('.summary').text()).not.toContain('statusNormal')
   })
 
   it.each([

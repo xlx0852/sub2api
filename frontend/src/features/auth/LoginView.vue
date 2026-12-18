@@ -163,6 +163,7 @@ import { useAuthStore, useAppStore } from '@/stores'
 import { getPublicSettings } from '@/api/auth'
 import type { LoginAgreementDocument } from '@/types'
 import { extractI18nErrorMessage } from '@/utils/apiError'
+import { isChunkLoadError, recoverFromChunkLoadError, resolveChunkReloadTarget } from '@/utils/chunkLoadError'
 import { clearAllAffiliateReferralCodes } from '@/utils/oauthAffiliate'
 
 const { t } = useI18n()
@@ -388,6 +389,7 @@ async function handleLogin(): Promise<void> {
   }
 
   isLoading.value = true
+  let loginSucceeded = false
 
   try {
     // Call auth store login
@@ -396,6 +398,7 @@ async function handleLogin(): Promise<void> {
       password: formData.password,
       turnstile_token: turnstileEnabled.value ? turnstileToken.value : undefined
     })
+    loginSucceeded = true
 
     // Show success toast
     clearAllAffiliateReferralCodes()
@@ -405,6 +408,15 @@ async function handleLogin(): Promise<void> {
     const redirectTo = (router.currentRoute.value.query.redirect as string) || '/dashboard'
     await router.push(redirectTo)
   } catch (error: unknown) {
+    // A frontend release switch can retire the route chunk after login succeeded.
+    // Keep the authenticated session and reload directly into the intended page.
+    if (loginSucceeded && isChunkLoadError(error)) {
+      appStore.showInfo(t('auth.pageUpdated'))
+      recoverFromChunkLoadError(
+        resolveChunkReloadTarget((router.currentRoute.value.query.redirect as string) || '/dashboard'),
+      )
+      return
+    }
     // Reset Turnstile on error
     if (turnstileRef.value) {
       turnstileRef.value.reset()

@@ -69,7 +69,36 @@ func (s *OpenAIGatewayService) forwardResponsesChatFallbackRewrite(ex *pipeline.
 
 	st.billingModel = resolveOpenAIForwardModel(account, st.originalModel, "")
 	st.upstreamModel = normalizeOpenAIModelForUpstream(account, st.billingModel)
-	st.reasoningEffort = extractOpenAIReasoningEffortFromBody(st.body, firstNonEmpty(st.upstreamModel, st.billingModel, st.originalModel))
+	// 客户端显式传了推理强度时校验是否属于模型支持的档位；不支持则本地报错并列出正确档位。
+	if s.channelService != nil {
+		if rawEffort := explicitOpenAIResponsesEffort(st.body); rawEffort != "" {
+			if err := s.channelService.validateExplicitReasoningEffort(ex.Ctx, st.upstreamModel, rawEffort); err != nil {
+				return err
+			}
+		}
+	}
+	// 客户端未指定推理强度时按模型注册表注入默认档（Responses 形态写 reasoning.effort）。
+	if s.channelService != nil {
+		if injected := s.channelService.applyDefaultReasoningEffortToOpenAIResponsesBody(ex.Ctx, st.body, st.upstreamModel); len(injected) != len(st.body) {
+			st.body = injected
+			if chatReq.ReasoningEffort == "" {
+				chatReq.ReasoningEffort = normalizeReasoningEffortValue(s.channelService.defaultReasoningEffortForModel(ex.Ctx, st.upstreamModel))
+			}
+			if st.responsesReq.Reasoning == nil {
+				if effort := normalizeReasoningEffortValue(s.channelService.defaultReasoningEffortForModel(ex.Ctx, st.upstreamModel)); effort != "" {
+					st.responsesReq.Reasoning = &apicompat.ResponsesReasoning{Effort: effort}
+				}
+			}
+		}
+	}
+	// 记录实际出站档位：协议转换后的 Chat 请求体 / Responses 请求体优先。
+	if chatReq.ReasoningEffort != "" {
+		st.reasoningEffort = stringPtrForReasoning(chatReq.ReasoningEffort)
+	} else if st.responsesReq.Reasoning != nil && st.responsesReq.Reasoning.Effort != "" {
+		st.reasoningEffort = stringPtrForReasoning(st.responsesReq.Reasoning.Effort)
+	} else {
+		st.reasoningEffort = extractOpenAIReasoningEffortFromBody(st.body, firstNonEmpty(st.upstreamModel, st.billingModel, st.originalModel))
+	}
 	st.reasoningEffort = ApplyThinkingEnabledFallback(st.reasoningEffort, st.body, st.billingModel)
 	chatReq.Model = st.upstreamModel
 	if st.clientStream {

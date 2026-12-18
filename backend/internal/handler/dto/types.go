@@ -161,6 +161,8 @@ type GroupSellPriceSource struct {
 	ExampleEffectiveInput *float64 `json:"example_effective_input,omitempty"`
 	ExampleCurrency       string   `json:"example_currency,omitempty"`
 	ExampleFxMode         string   `json:"example_fx_mode,omitempty"`
+	ExamplePriceMode      string   `json:"example_price_mode,omitempty"`
+	ExampleMultiplier     float64  `json:"example_price_multiplier,omitempty"`
 }
 
 type Account struct {
@@ -517,6 +519,12 @@ type AdminUsageLog struct {
 	AccountRateMultiplier *float64 `json:"account_rate_multiplier"`
 	// AccountStatsCost legacy field (nil for new writes; historical rows may still have values)
 	AccountStatsCost *float64 `json:"account_stats_cost,omitempty"`
+	// P0 销售/采购/毛利快照（仅管理员可见；缺失为 nil，不得当作 0）
+	SalesCost        *float64 `json:"sales_cost,omitempty"`
+	PurchaseCost     *float64 `json:"purchase_cost,omitempty"`
+	PurchaseCurrency *string  `json:"purchase_currency,omitempty"`
+	PurchaseFxRate   *float64 `json:"purchase_fx_rate,omitempty"`
+	GrossProfit      *float64 `json:"gross_profit,omitempty"`
 
 	// IPAddress 用户请求 IP
 	IPAddress *string `json:"ip_address,omitempty"`

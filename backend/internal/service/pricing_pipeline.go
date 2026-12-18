@@ -2,19 +2,17 @@ package service
 
 import (
 	"fmt"
-	"math"
 	"strings"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/domain"
 )
 
-// 统一定价管线（L1 成本 → L2 售价 → L3 修饰因子）。
+// 统一定价管线（L3 修饰因子）。
 //
 // 设计约束：
-//   - 扣费只认 L2 的售价；L1 只提供成本与毛利口径；
-//   - L2 每行声明一种派生方式：cny_native（人民币原生，永不换汇）、fx_auto（由成本派生）、
-//     manual（人工填写，永不换汇）；
+//   - 扣费只认 model_prices 的价格列；fx_auto 由成本派生售价已退役，
+//     采购成本基只用于采购/毛利快照（pricing_economics.go），不参与售价计算；
 //   - Currency 仅是标签，永远不参与扣费计算；
 //   - 修饰因子按 vendor_time → request_tier → group_time 的固定顺序连乘，并记录生效的
 //     modifier id，便于账单事后复盘。
@@ -31,7 +29,7 @@ func groupIDValue(id *int64) int64 {
 	return *id
 }
 
-// PricingFxMode 是 L2 价格行的派生方式。
+// PricingFxMode 是 L2 价格行的币种标签（fx_auto 派生模式已退役）。
 type PricingFxMode string
 
 const (
@@ -39,90 +37,14 @@ const (
 	FxModeManual PricingFxMode = domain.PricingFxModeManual
 	// FxModeCnyNative 以人民币报价的售价，永不换汇。
 	FxModeCnyNative PricingFxMode = domain.PricingFxModeCnyNative
-	// FxModeAuto 由 L1 成本按 汇率 × (1+markup) 派生售价。
-	FxModeAuto PricingFxMode = domain.PricingFxModeAuto
 )
 
-// NormalizePricingFxMode 收敛派生方式，未知值降级为 manual（不换汇，最保守）。
+// NormalizePricingFxMode 收敛 fx_mode，未知值与已退役的 fx_auto 一律降级为 manual。
 func NormalizePricingFxMode(value string) PricingFxMode {
-	switch strings.ToLower(strings.TrimSpace(value)) {
-	case string(FxModeAuto):
-		return FxModeAuto
-	case string(FxModeCnyNative):
+	if strings.EqualFold(strings.TrimSpace(value), string(FxModeCnyNative)) {
 		return FxModeCnyNative
-	default:
-		return FxModeManual
 	}
-}
-
-// DerivedSellPrice 是 L2 派生结果，单位：每个 token。
-type DerivedSellPrice struct {
-	InputPerToken      float64
-	CachedPerToken     float64
-	OutputPerToken     float64
-	CacheWritePerToken float64
-	EffectiveRate      float64 // 折算成一个 USD→CNY 的实际乘数，便于审计
-}
-
-// ErrPriceCostMissing 表示 fx_auto 行缺少成本基，属于配置错误，必须 fail-closed。
-var ErrPriceCostMissing = fmt.Errorf("fx_auto price row has no cost basis")
-
-// DeriveSellPrice 由成本基派生售价：cost × (1 − discount) × fxRate × (1 + markup)。
-//
-// 仅接受 USD 成本基换汇；CNY 成本基无需换汇，调用方应把行标为 cny_native，这里返回错误
-// 以避免"人民币价被再乘一次汇率"这类事故。
-func DeriveSellPrice(cost PriceCost, markupPct, fxRate float64) (DerivedSellPrice, error) {
-	if cost.Currency != domain.PricingCurrencyUSD {
-		return DerivedSellPrice{}, fmt.Errorf("fx_auto requires a USD cost basis, got %q", cost.Currency)
-	}
-	if fxRate <= 0 || math.IsNaN(fxRate) || math.IsInf(fxRate, 0) {
-		return DerivedSellPrice{}, fmt.Errorf("invalid fx rate %v", fxRate)
-	}
-	if cost.InputPerMTok < 0 || cost.OutputPerMTok < 0 || cost.CachedPerMTok < 0 || cost.CacheWritePerMTok < 0 {
-		return DerivedSellPrice{}, fmt.Errorf("negative cost basis for %s/%s", cost.Vendor, cost.ModelPattern)
-	}
-	if markupPct < -100 || math.IsNaN(markupPct) {
-		return DerivedSellPrice{}, fmt.Errorf("invalid markup %v", markupPct)
-	}
-	if cost.DiscountPct < 0 || cost.DiscountPct > 100 {
-		return DerivedSellPrice{}, fmt.Errorf("invalid discount %v", cost.DiscountPct)
-	}
-
-	// 每百万 token 的美元成本 → 折后 → 汇率 → 加价 → 人民币每百万 token → 每个 token。
-	factor := (1 - cost.DiscountPct/100) * fxRate * (1 + markupPct/100)
-	perToken := func(usdPerMTok float64) float64 {
-		return usdPerMTok * factor / 1_000_000
-	}
-
-	return DerivedSellPrice{
-		InputPerToken:      perToken(cost.InputPerMTok),
-		CachedPerToken:     perToken(cost.CachedPerMTok),
-		OutputPerToken:     perToken(cost.OutputPerMTok),
-		CacheWritePerToken: perToken(cost.CacheWritePerMTok),
-		EffectiveRate:      factor,
-	}, nil
-}
-
-// ApplyDerivedSellPrice 把派生结果写入价格表（保留未提供的缓存价）。
-func ApplyDerivedSellPrice(pricing *ModelPricing, derived DerivedSellPrice) *ModelPricing {
-	if pricing == nil {
-		return nil
-	}
-	cloned := *pricing
-	cloned.InputPricePerToken = derived.InputPerToken
-	cloned.InputPricePerTokenPriority = derived.InputPerToken
-	cloned.OutputPricePerToken = derived.OutputPerToken
-	cloned.OutputPricePerTokenPriority = derived.OutputPerToken
-	if derived.CachedPerToken > 0 {
-		cloned.CacheReadPricePerToken = derived.CachedPerToken
-		cloned.CacheReadPricePerTokenPriority = derived.CachedPerToken
-	}
-	if derived.CacheWritePerToken > 0 {
-		cloned.CacheCreationPricePerToken = derived.CacheWritePerToken
-		cloned.CacheCreationPricePerTokenPriority = derived.CacheWritePerToken
-		cloned.CacheCreationPriceExplicit = true
-	}
-	return &cloned
+	return FxModeManual
 }
 
 // 修饰因子与成本基的实体定义在 domain 层（仓储要直接读写），这里保留别名。
@@ -144,9 +66,6 @@ type ModifierContext struct {
 	GroupID     int64
 	ServiceTier string
 	Now         time.Time
-	// GroupPeakMultiplier 由分组配置（groups.peak_*）提供。保留在分组表里，
-	// 但通过同一引擎应用，保证扣费路径只有一处。
-	GroupPeakMultiplier float64
 }
 
 // AppliedModifier 记录实际生效的因子。
@@ -158,12 +77,12 @@ type AppliedModifier struct {
 
 // ApplyPriceModifiers 按固定顺序（vendor_time → request_tier → group_time）连乘修饰因子。
 //
-// 返回的价格是副本；未命中的因子不参与计算。空 modifiers 且无分组峰时因子时，价格原样返回。
+// 返回的价格是副本；未命中的因子不参与计算。空 modifiers 时，价格原样返回。
 func ApplyPriceModifiers(pricing *ModelPricing, modifiers []PriceModifier, ctx ModifierContext) (*ModelPricing, []AppliedModifier) {
 	if pricing == nil {
 		return nil, nil
 	}
-	applied := make([]AppliedModifier, 0, len(modifiers)+1)
+	applied := make([]AppliedModifier, 0, len(modifiers))
 	result := pricing
 
 	multiply := func(factor float64) {
@@ -199,12 +118,6 @@ func ApplyPriceModifiers(pricing *ModelPricing, modifiers []PriceModifier, ctx M
 			multiply(m.Multiplier)
 			applied = append(applied, AppliedModifier{ID: m.ID, Scope: m.Scope, Value: m.Multiplier})
 		}
-	}
-
-	// 分组峰时因子最后应用：它来自分组配置而不是 price_modifiers 表。
-	if ctx.GroupPeakMultiplier > 0 && ctx.GroupPeakMultiplier != 1 {
-		multiply(ctx.GroupPeakMultiplier)
-		applied = append(applied, AppliedModifier{ID: 0, Scope: ModifierScopeGroupTime, Value: ctx.GroupPeakMultiplier})
 	}
 
 	return result, applied
@@ -294,16 +207,4 @@ func modifierWindowMatches(m PriceModifier, now time.Time) bool {
 		return !inside
 	}
 	return inside
-}
-
-// priceTuplesDiffer 判断两条管线结果是否超出四舍五入容差。
-func priceTuplesDiffer(legacy, unified *ModelPricing) bool {
-	if legacy == nil || unified == nil {
-		return legacy != unified
-	}
-	const epsilon = 1e-12
-	return math.Abs(legacy.InputPricePerToken-unified.InputPricePerToken) > epsilon ||
-		math.Abs(legacy.OutputPricePerToken-unified.OutputPricePerToken) > epsilon ||
-		math.Abs(legacy.CacheReadPricePerToken-unified.CacheReadPricePerToken) > epsilon ||
-		math.Abs(legacy.CacheCreationPricePerToken-unified.CacheCreationPricePerToken) > epsilon
 }

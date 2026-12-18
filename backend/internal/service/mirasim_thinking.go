@@ -9,8 +9,8 @@ package service
 //     默认的自适应型——relay 上所有 Claude 模型都是这一形态；
 //   - effort 阶梯按模型族校验：Claude/GPT `low/medium/high/xhigh/max`；DeepSeek 额外接受
 //     `off`，实际允许 `low/high/max`；GLM/Kimi 只允许 `low/high/max`；
-//   - 官方客户端的 `ultra` = `max` + 它自己在多轮里编排的工作流。本仓只发单次请求，
-//     因此把 `ultra` 折成 `max` 后照发（与官方单请求字节一致），不是拒绝它；
+//   - 不自动把 `ultra` 折成 `max`：不支持的档位由本地校验返回 400，记录与请求
+//     保持客户端真实值；
 //   - 请求体里**没有** thinking/effort 控制时原样放行（不得凭空造金额或形态）；
 //   - 不支持的 effort 返回 400（MirasimThinkingConfigError），而不是转给上游再被拒。
 
@@ -39,7 +39,7 @@ const (
 func (s mirasimThinkingShape) adaptive() bool { return s != mirasimShapeBudget }
 
 // mirasimEffortLadder 是 Claude/Responses 两端口共用的 effort 阶梯说明（错误信息可操作）。
-const mirasimEffortLadder = "Mirasim accepts low, medium, high, xhigh, max and ultra"
+const mirasimEffortLadder = "Mirasim accepts low, medium, high, xhigh and max"
 
 // MirasimThinkingConfigError 表示「请求里的 thinking/effort 控制无法映射到该模型的形态」。
 //
@@ -73,36 +73,24 @@ func normalizeMirasimRelayThinkingBody(body []byte, model string, shape mirasimT
 	if len(body) == 0 || !gjson.ValidBytes(body) {
 		return body, nil
 	}
-	// 1) ultra 只是官方客户端的编排标记：单请求形态与 max 一致。
-	out := mirasimFoldWorkflowEffort(body)
-	// 2) 取请求体里已有的控制；没有任何控制就不动。
-	cfg, ok := mirasimBodyThinkingConfig(out)
+	// 1) 取请求体里已有的控制；没有任何控制就不动。ultra 不再静默折成 max。
+	cfg, ok := mirasimBodyThinkingConfig(body)
 	if !ok {
-		return out, nil
+		return body, nil
 	}
-	// 3) 自适应型收到固定预算时，把预算折成最接近的档位而不是拒绝。
+	// 2) 自适应型收到固定预算时，把预算折成最接近的档位而不是拒绝。
 	if cfg.Mode == "budget" && shape.adaptive() {
 		level := mirasimRelayEffortForBudget(cfg.Budget)
 		if !mirasimIsRelayEffort(level) {
-			return out, nil
+			return body, nil
 		}
 		cfg = mirasimThinkingConfig{Mode: "level", Level: level}
 	}
-	normalized, err := mirasimApplyThinkingConfig(out, model, cfg, shape)
+	normalized, err := mirasimApplyThinkingConfig(body, model, cfg, shape)
 	if err != nil {
 		return nil, err
 	}
 	return normalized, nil
-}
-
-// mirasimFoldWorkflowEffort 把 ultra 折成 max（三个可能携带 effort 的路径）。
-func mirasimFoldWorkflowEffort(body []byte) []byte {
-	for _, path := range []string{"reasoning.effort", "reasoning_effort", "output_config.effort"} {
-		if strings.EqualFold(strings.TrimSpace(gjson.GetBytes(body, path).String()), "ultra") {
-			body = mirasimSetString(body, path, "max")
-		}
-	}
-	return body
 }
 
 // mirasimBodyThinkingConfig 读取请求体里的 thinking/effort 控制。
@@ -205,7 +193,7 @@ func mirasimModelAcceptsEffort(model, level string) bool {
 	}
 }
 
-// mirasimIsRelayEffort 判定是否属于 relay 的 effort 阶梯（ultra 已折成 max）。
+// mirasimIsRelayEffort 判定是否属于 relay 的 effort 阶梯。
 func mirasimIsRelayEffort(level string) bool {
 	switch level {
 	case "low", "medium", "high", "xhigh", "max":

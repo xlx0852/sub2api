@@ -40,6 +40,15 @@
               </button>
             </template>
             <template #after>
+              <button
+                type="button"
+                class="btn btn-secondary px-2 md:px-3"
+                :title="t('admin.pricing.costBasisTitle')"
+                @click="showCostBasis = true"
+              >
+                <span class="hidden md:inline">{{ t('admin.pricing.costBasisTitle') }}</span>
+                <span class="md:hidden">{{ t('admin.pricing.costBasisShort') }}</span>
+              </button>
               <!-- Auto Refresh Dropdown -->
               <div class="relative" ref="autoRefreshDropdownRef">
                 <button
@@ -301,8 +310,8 @@
                   </div>
                 </div>
 
-                <section v-if="isColumnVisible('usage')" class="rounded-md bg-black/[0.025] p-3 dark:bg-white/[0.04]">
-                  <div class="mb-2 flex items-center gap-2">
+                <section v-if="isColumnVisible('usage')" class="rounded-md bg-black/[0.025] p-2.5 dark:bg-white/[0.04]">
+                  <div class="mb-1.5 flex items-center gap-2">
                     <span class="text-[11px] font-medium text-gray-400 dark:text-dark-500">
                       {{ t('admin.accounts.columns.usageWindows') }}
                     </span>
@@ -314,7 +323,6 @@
                     :manual-refresh-token="usageManualRefreshToken"
                     variant="summary"
                     full-width
-                    :show-status="false"
                     @open-details="openUsageDetails(row)"
                   />
                 </section>
@@ -500,15 +508,17 @@
             </div>
           </template>
           <template #cell-usage="{ row }">
-            <AccountUsageCell
-              :account="row"
-              :today-stats="todayStatsByAccountId[String(row.id)] ?? null"
-              :today-stats-loading="todayStatsLoading"
-              :manual-refresh-token="usageManualRefreshToken"
-              variant="summary"
-              :show-status="false"
-              @open-details="openUsageDetails(row)"
-            />
+            <div class="w-[240px] max-w-full">
+              <AccountUsageCell
+                :account="row"
+                :today-stats="todayStatsByAccountId[String(row.id)] ?? null"
+                :today-stats-loading="todayStatsLoading"
+                :manual-refresh-token="usageManualRefreshToken"
+                variant="summary"
+                full-width
+                @open-details="openUsageDetails(row)"
+              />
+            </div>
           </template>
           <template #cell-proxy="{ row }">
             <div class="flex flex-col gap-1">
@@ -592,6 +602,7 @@
       <template #pagination><Pagination v-if="pagination.total > 0" :page="pagination.page" :total="pagination.total" :page-size="pagination.page_size" @update:page="handlePageChange" @update:pageSize="handlePageSizeChange" /></template>
     </TablePageLayout>
     <CreateAccountModal :show="showCreate" :proxies="proxies" :groups="groups" @close="showCreate = false" @created="handleAccountCreated" />
+    <AccountCostBasisModal :show="showCostBasis" @close="showCostBasis = false" />
     <EditAccountModal :show="showEdit" :account="edAcc" :proxies="proxies" :groups="groups" @close="showEdit = false" @updated="handleAccountUpdated" />
     <AccountTestModal :show="showTest" :account="testingAcc" @close="closeTestModal" />
     <AccountUsageDrawer
@@ -638,6 +649,7 @@ import AccountTableActions from '@/components/admin/account/AccountTableActions.
 import AccountTableFilters from '@/components/admin/account/AccountTableFilters.vue'
 import AccountActionMenu from '@/components/admin/account/AccountActionMenu.vue'
 import ImportDataModal from '@/components/admin/account/ImportDataModal.vue'
+import AccountCostBasisModal from '@/components/admin/account/AccountCostBasisModal.vue'
 import AccountTestModal from '@/components/admin/account/AccountTestModal.vue'
 import AccountStatusIndicator from '@/components/account/AccountStatusIndicator.vue'
 import AccountUsageCell from '@/components/account/AccountUsageCell.vue'
@@ -661,6 +673,7 @@ const accountTableRef = ref<HTMLElement | null>(null)
 const dataTableRef = ref<InstanceType<typeof DataTable> | null>(null)
 const showCreate = ref(false)
 const showEdit = ref(false)
+const showCostBasis = ref(false)
 const showImportData = ref(false)
 const showExportDataDialog = ref(false)
 const includeProxyOnExport = ref(true)

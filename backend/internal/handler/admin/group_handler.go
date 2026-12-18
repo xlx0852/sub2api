@@ -614,9 +614,11 @@ func sellPriceSourceToDTO(src service.GroupSellPriceSource) *dto.GroupSellPriceS
 		ModelCount:     src.ModelCount,
 		SampleModels:   src.SampleModels,
 
-		ExampleModel:     src.ExampleModel,
-		ExampleSellInput: src.ExampleSellInput,
-		ExampleCurrency:  src.ExampleCurrency,
-		ExampleFxMode:    src.ExampleFxMode,
+		ExampleModel:      src.ExampleModel,
+		ExampleSellInput:  src.ExampleSellInput,
+		ExampleCurrency:   src.ExampleCurrency,
+		ExampleFxMode:     src.ExampleFxMode,
+		ExamplePriceMode:  src.ExamplePriceMode,
+		ExampleMultiplier: src.ExampleMultiplier,
 	}
 }

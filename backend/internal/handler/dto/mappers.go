@@ -632,6 +632,11 @@ func UsageLogFromServiceAdmin(l *service.UsageLog) *AdminUsageLog {
 		BillingTier:           l.BillingTier,
 		AccountRateMultiplier: l.AccountRateMultiplier,
 		AccountStatsCost:      l.AccountStatsCost,
+		SalesCost:             l.SalesCost,
+		PurchaseCost:          l.PurchaseCost,
+		PurchaseCurrency:      l.PurchaseCurrency,
+		PurchaseFxRate:        l.PurchaseFxRate,
+		GrossProfit:           l.GrossProfit,
 		IPAddress:             l.IPAddress,
 		Account:               AccountSummaryFromService(l.Account),
 	}

@@ -285,7 +285,9 @@ export interface GroupSellPriceSource {
   example_sell_input?: number | null
   example_effective_input?: number | null
   example_currency?: string
-  example_fx_mode?: 'manual' | 'cny_native' | 'fx_auto' | string
+  example_fx_mode?: 'manual' | 'cny_native' | string
+  example_price_mode?: 'official' | 'manual' | string
+  example_price_multiplier?: number
 }
 
 export interface AdminGroup extends Group {
@@ -1143,6 +1145,12 @@ export interface AdminUsageLog extends UsageLog {
   account_rate_multiplier?: number | null
   // 自定义定价规则计算的账号统计费用（nil 时使用 total_cost * multiplier）
   account_stats_cost?: number | null
+  // P0 销售/采购/毛利快照（仅管理员可见；缺失为 null，不得当作 0）
+  sales_cost?: number | null
+  purchase_cost?: number | null
+  purchase_currency?: 'USD' | 'CNY' | null
+  purchase_fx_rate?: number | null
+  gross_profit?: number | null
 
   // 渠道 ID 和计费等级（仅管理员可见）
   channel_id?: number | null

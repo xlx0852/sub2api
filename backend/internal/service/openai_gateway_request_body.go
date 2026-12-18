@@ -339,7 +339,18 @@ func deriveOpenAIReasoningEffortFromModel(model string) string {
 		return ""
 	}
 
-	return normalizeOpenAIReasoningEffortForModel(parts[len(parts)-1], modelID)
+	last := strings.TrimSpace(parts[len(parts)-1])
+	if last == "" {
+		return ""
+	}
+	normalized := normalizeReasoningEffortValue(last)
+	// 模型后缀推导只识别已知档位；未知后缀（如 gpt-5-unknown）不产生记录值。
+	switch normalized {
+	case "none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra":
+		return normalized
+	default:
+		return ""
+	}
 }
 
 type openAIRequestView struct {
@@ -1104,34 +1115,14 @@ func extractOpenAIReasoningEffort(reqBody map[string]any, requestedModel string)
 }
 
 func normalizeOpenAIReasoningEffort(raw string) string {
-	value := strings.ToLower(strings.TrimSpace(raw))
-	if value == "" {
-		return ""
-	}
-
-	// Normalize separators for "x-high"/"x_high" variants.
-	value = strings.NewReplacer("-", "", "_", "", " ", "").Replace(value)
-
-	switch value {
-	case "none", "minimal":
-		return ""
-	case "low", "medium", "high":
-		return value
-	case "xhigh", "extrahigh", "max":
-		return "xhigh"
-	default:
-		// Only store known effort levels for now to keep UI consistent.
-		return ""
-	}
+	// 记录与上游字段都保留真实档位，不再把 max 折叠成 xhigh、也不丢弃
+	// minimal/none/ultra。是否支持由模型注册表校验决定。
+	return normalizeReasoningEffortValue(raw)
 }
 
 func normalizeOpenAIReasoningEffortForModel(raw, model string) string {
-	if strings.EqualFold(strings.TrimSpace(raw), "max") && openAIModelSupportsMaxReasoningEffort(model) {
-		return "max"
-	}
-	if strings.EqualFold(strings.TrimSpace(raw), "ultra") && strings.HasPrefix(canonicalizeOpenAIModelAliasSpelling(model), "gpt-6-astra") {
-		return "ultra"
-	}
+	// model 参数保留用于签名兼容；不再按模型白名单改写档位。
+	_ = model
 	return normalizeOpenAIReasoningEffort(raw)
 }
 

@@ -50,6 +50,34 @@ func (s *GatewayService) forwardClaudeAsChatRewrite(ex *pipeline.Exchange) error
 	}
 	account := ex.Account
 	st.mappedModel = mapClaudeCompatUpstreamModel(account, st.originalModel)
+	// 客户端显式传了推理强度时校验是否属于模型支持的档位；不支持则本地报错并列出正确档位。
+	if s.channelService != nil {
+		if rawEffort := explicitOpenAIChatEffort(st.body); rawEffort != "" {
+			if err := s.channelService.validateExplicitReasoningEffort(ex.Ctx, st.mappedModel, rawEffort); err != nil {
+				return err
+			}
+		}
+	}
+	// 客户端未指定推理强度时按模型注册表注入默认档（Chat 输入映射到 Anthropic output_config.effort）。
+	if s.channelService != nil && (st.anthropicReq.OutputConfig == nil || strings.TrimSpace(st.anthropicReq.OutputConfig.Effort) == "") {
+		if !openAIResponsesBodyHasReasoningControl(st.body) {
+			if effort := s.channelService.defaultReasoningEffortForModel(ex.Ctx, st.mappedModel); effort != "" {
+				if st.anthropicReq.OutputConfig == nil {
+					st.anthropicReq.OutputConfig = &apicompat.AnthropicOutputConfig{}
+				}
+				st.anthropicReq.OutputConfig.Effort = mapResponsesEffortToAnthropicValue(effort)
+			}
+		}
+	}
+	// 记录实际出站档位：优先使用写入 anthropic 请求的 output_config.effort（可能来自
+	// 协议转换或默认注入），其次才是客户端原始字段。
+	if st.reasoningEffort == nil {
+		if st.anthropicReq.OutputConfig != nil && strings.TrimSpace(st.anthropicReq.OutputConfig.Effort) != "" {
+			st.reasoningEffort = stringPtrForReasoning(st.anthropicReq.OutputConfig.Effort)
+		} else if raw := explicitOpenAIChatEffort(st.body); raw != "" {
+			st.reasoningEffort = stringPtrForReasoning(raw)
+		}
+	}
 	st.anthropicReq.Model = st.mappedModel
 	ex.UpstreamModel = st.mappedModel
 
@@ -155,6 +183,9 @@ func (s *GatewayService) forwardClaudeAsChatRelay(ex *pipeline.Exchange) error {
 		return fmt.Errorf("relay chat completions request: empty response")
 	}
 	st.reasoningEffort = extractCCReasoningEffortFromBody(st.body)
+	if st.reasoningEffort == nil && st.anthropicReq.OutputConfig != nil {
+		st.reasoningEffort = stringPtrForReasoning(st.anthropicReq.OutputConfig.Effort)
+	}
 	st.reasoningEffort = ApplyThinkingEnabledFallback(st.reasoningEffort, st.body, st.mappedModel)
 
 	var result *ForwardResult

@@ -930,11 +930,12 @@ export async function updateBetaPolicySettings(
 export const settingsAPI = {
   getSettings,
   updateSettings,
-  getPricingPipeline,
-  updatePricingPipeline,
   listPriceCosts,
   upsertPriceCost,
   deletePriceCost,
+  listPriceModifiers,
+  upsertPriceModifier,
+  deletePriceModifier,
   testSmtpConnection,
   sendTestEmail,
   getEmailTemplates,
@@ -958,37 +959,6 @@ export const settingsAPI = {
 };
 
 export default settingsAPI;
-
-// ==================== 定价管线（统一 5 层） ====================
-
-export interface PricingPipelineSettings {
-  /** 双跑（shadow）已收口，后端只返回 unified。 */
-  mode: 'unified'
-  configured: string
-  modes: string[]
-  /** 双算（dual）已收口，后端只返回 model_prices。 */
-  pricing_source: 'model_prices'
-  pricing_sources: string[]
-  registry_source: 'file' | 'db'
-  registry_sources: string[]
-}
-
-export async function getPricingPipeline(): Promise<PricingPipelineSettings> {
-  const { data } = await apiClient.get<PricingPipelineSettings>(
-    "/admin/settings/pricing-pipeline",
-  )
-  return data
-}
-
-export async function updatePricingPipeline(
-  payload: Partial<Pick<PricingPipelineSettings, 'mode' | 'pricing_source' | 'registry_source'>>,
-): Promise<PricingPipelineSettings> {
-  const { data } = await apiClient.put<PricingPipelineSettings>(
-    "/admin/settings/pricing-pipeline",
-    payload,
-  )
-  return data
-}
 
 /** L1 成本基（供应商美元/人民币报价，按每百万 token） */
 export interface PriceCost {
@@ -1023,4 +993,41 @@ export async function upsertPriceCost(
 
 export async function deletePriceCost(id: number): Promise<void> {
   await apiClient.delete(`/admin/settings/price-costs/${id}`)
+}
+
+/** L3 修饰因子（price_modifiers）：峰谷/档位/分组时间窗 */
+export interface PriceModifier {
+  id: number
+  scope: "vendor_time" | "request_tier" | "group_time"
+  target: string
+  kind: "window" | "tier"
+  when_mode: "inside" | "outside"
+  window_start: string
+  window_end: string
+  tz: string
+  weekdays: number[]
+  tier_value: string
+  multiplier: number
+  enabled: boolean
+  priority: number
+  notes: string
+}
+
+export async function listPriceModifiers(): Promise<PriceModifier[]> {
+  const { data } = await apiClient.get<{ items: PriceModifier[] }>("/admin/settings/price-modifiers")
+  return data.items || []
+}
+
+export async function upsertPriceModifier(
+  modifier: Partial<PriceModifier> & {
+    scope: PriceModifier["scope"]
+    multiplier: number
+  },
+): Promise<PriceModifier> {
+  const { data } = await apiClient.post<PriceModifier>("/admin/settings/price-modifiers", modifier)
+  return data
+}
+
+export async function deletePriceModifier(id: number): Promise<void> {
+  await apiClient.delete(`/admin/settings/price-modifiers/${id}`)
 }

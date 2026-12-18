@@ -19,20 +19,22 @@ type RegistrySnapshot struct {
 
 // RegistryModel 对应 models 表的一行。
 type RegistryModel struct {
-	ID               string
-	Platform         string
-	DisplayName      string
-	Family           string
-	OwnedBy          string
-	ContextWindow    int
-	MaxContextWindow int
-	Media            map[string]bool
-	IsReasoning      bool
-	Enabled          bool
-	Retired          bool
-	IsDefaultChat    bool
-	IsDefaultTest    bool
-	UpstreamID       string
+	ID                       string
+	Platform                 string
+	DisplayName              string
+	Family                   string
+	OwnedBy                  string
+	ContextWindow            int
+	MaxContextWindow         int
+	Media                    map[string]bool
+	IsReasoning              bool
+	SupportedReasoningLevels []string
+	DefaultReasoningLevel    string
+	Enabled                  bool
+	Retired                  bool
+	IsDefaultChat            bool
+	IsDefaultTest            bool
+	UpstreamID               string
 }
 
 // RegistryAlias 对应 model_aliases 表的一行；Kind 决定它落到 catalog 的哪个映射里。
@@ -119,15 +121,17 @@ func buildOverlay(current *Catalog, snap *RegistrySnapshot) (*Catalog, error) {
 		entries := make([]ModelEntry, 0, len(models))
 		for _, m := range models {
 			entries = append(entries, ModelEntry{
-				ID:               m.ID,
-				DisplayName:      m.DisplayName,
-				Object:           "model",
-				OwnedBy:          m.OwnedBy,
-				Family:           m.Family,
-				IsReasoning:      m.IsReasoning,
-				Media:            m.Media,
-				ContextWindow:    m.ContextWindow,
-				MaxContextWindow: m.MaxContextWindow,
+				ID:                       m.ID,
+				DisplayName:              m.DisplayName,
+				Object:                   "model",
+				OwnedBy:                  m.OwnedBy,
+				Family:                   m.Family,
+				IsReasoning:              m.IsReasoning,
+				SupportedReasoningLevels: append([]string(nil), m.SupportedReasoningLevels...),
+				DefaultReasoningLevel:    m.DefaultReasoningLevel,
+				Media:                    m.Media,
+				ContextWindow:            m.ContextWindow,
+				MaxContextWindow:         m.MaxContextWindow,
 			})
 		}
 		cfg.Models = entries
@@ -304,4 +308,17 @@ func DecodeMediaFlags(raw []byte) map[string]bool {
 		return map[string]bool{}
 	}
 	return out
+}
+
+// DecodeReasoningLevels 解析 models.supported_reasoning_levels 的 JSON 数组。
+// 解析失败返回空切片 —— 档位缺失不应影响启动。
+func DecodeReasoningLevels(raw []byte) []string {
+	if len(raw) == 0 {
+		return []string{}
+	}
+	var levels []string
+	if err := json.Unmarshal(raw, &levels); err != nil {
+		return []string{}
+	}
+	return levels
 }

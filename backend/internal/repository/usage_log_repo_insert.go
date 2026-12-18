@@ -865,6 +865,12 @@ func buildUsageLogBatchInsertQuery(keys []string, preparedByKey map[string]usage
 				billing_mode,
 				account_stats_cost,
 				pricing_currency,
+				sales_cost,
+				purchase_cost,
+				purchase_currency,
+				purchase_fx_rate,
+				gross_profit,
+				pricing_snapshot,
 				first_output_stages,
 				created_at
 			FROM input

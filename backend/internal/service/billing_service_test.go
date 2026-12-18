@@ -194,9 +194,10 @@ func TestGetModelPricing_KimiK31ProUsesExactEntry(t *testing.T) {
 	for _, legacyModel := range []string{"k3", "kimi-k3"} {
 		pricing := resolveFixturePricing(svc, legacyModel)
 		require.NotNil(t, pricing, "模型 %s", legacyModel)
-		require.InDelta(t, 3e-6, pricing.InputPricePerToken, 1e-12, "模型 %s", legacyModel)
-		require.InDelta(t, 15e-6, pricing.OutputPricePerToken, 1e-12, "模型 %s", legacyModel)
-		require.InDelta(t, 0.3e-6, pricing.CacheReadPricePerToken, 1e-12, "模型 %s", legacyModel)
+		require.Equal(t, domain.PricingCurrencyCNY, pricing.Currency, "模型 %s", legacyModel)
+		require.InDelta(t, 20e-6, pricing.InputPricePerToken, 1e-12, "模型 %s", legacyModel)
+		require.InDelta(t, 100e-6, pricing.OutputPricePerToken, 1e-12, "模型 %s", legacyModel)
+		require.InDelta(t, 2e-6, pricing.CacheReadPricePerToken, 1e-12, "模型 %s", legacyModel)
 	}
 }
 
@@ -262,9 +263,9 @@ func TestGetModelPricing_GLM52FallsBackToGLM5Price(t *testing.T) {
 	got := testGetFallbackPricing("glm-5.2")
 	require.NotNil(t, got)
 
-	// glm-5 base：Input 1e-6 / Output 3.2e-6(见 TestGetFallbackPricing_FamilyMatching)。
-	require.InDelta(t, 1e-6, got.InputPricePerToken, 1e-12)
-	require.InDelta(t, 3.2e-6, got.OutputPricePerToken, 1e-12)
+	// glm-5 base：CNY 4 / 18 per MTok（国内官网价）。
+	require.InDelta(t, 4e-6, got.InputPricePerToken, 1e-12)
+	require.InDelta(t, 18e-6, got.OutputPricePerToken, 1e-12)
 
 	_, err := svc.GetModelPricing("glm-5.2")
 	require.Error(t, err, "GetModelPricing 对未知型号必须 fail-closed")
@@ -605,69 +606,69 @@ func TestGetFallbackPricing_FamilyMatching(t *testing.T) {
 			expectedCacheRead: floatPtr(0.04e-6),
 		},
 
-		// ---- 智谱 GLM（z.ai USD 口径）----
+		// ---- 智谱 GLM（国内官网 CNY 口径）----
 		{
 			name:              "glm 5.1 flagship",
 			model:             "glm-5.1",
-			expectedInput:     1.4e-6,
-			expectedOutput:    floatPtr(4.4e-6),
-			expectedCacheRead: floatPtr(0.26e-6),
+			expectedInput:     6e-6,
+			expectedOutput:    floatPtr(24e-6),
+			expectedCacheRead: floatPtr(1.3e-6),
 		},
 		{
 			name:              "glm 5 base",
 			model:             "glm-5",
-			expectedInput:     1e-6,
-			expectedOutput:    floatPtr(3.2e-6),
-			expectedCacheRead: floatPtr(0.2e-6),
+			expectedInput:     4e-6,
+			expectedOutput:    floatPtr(18e-6),
+			expectedCacheRead: floatPtr(1e-6),
 		},
 		{
 			name:              "glm 5 turbo",
 			model:             "glm-5-turbo",
-			expectedInput:     1.2e-6,
-			expectedOutput:    floatPtr(4e-6),
-			expectedCacheRead: floatPtr(0.24e-6),
+			expectedInput:     5e-6,
+			expectedOutput:    floatPtr(22e-6),
+			expectedCacheRead: floatPtr(1.2e-6),
 		},
 		{
 			name:              "glm 4.7",
 			model:             "glm-4.7",
-			expectedInput:     0.6e-6,
-			expectedOutput:    floatPtr(2.2e-6),
-			expectedCacheRead: floatPtr(0.11e-6),
+			expectedInput:     2e-6,
+			expectedOutput:    floatPtr(8e-6),
+			expectedCacheRead: floatPtr(0.4e-6),
 		},
 		{
 			name:              "glm 4.6",
 			model:             "glm-4.6",
-			expectedInput:     0.6e-6,
-			expectedOutput:    floatPtr(2.2e-6),
-			expectedCacheRead: floatPtr(0.11e-6),
+			expectedInput:     2e-6,
+			expectedOutput:    floatPtr(8e-6),
+			expectedCacheRead: floatPtr(0.4e-6),
 		},
 		{
 			name:              "glm 4.5",
 			model:             "glm-4.5",
-			expectedInput:     0.6e-6,
-			expectedOutput:    floatPtr(2.2e-6),
-			expectedCacheRead: floatPtr(0.11e-6),
+			expectedInput:     2e-6,
+			expectedOutput:    floatPtr(8e-6),
+			expectedCacheRead: floatPtr(0.4e-6),
 		},
 		{
 			name:              "glm 4.5-x premium",
 			model:             "glm-4.5-x",
-			expectedInput:     2.2e-6,
-			expectedOutput:    floatPtr(8.9e-6),
-			expectedCacheRead: floatPtr(0.45e-6),
+			expectedInput:     4e-6,
+			expectedOutput:    floatPtr(16e-6),
+			expectedCacheRead: floatPtr(0.8e-6),
 		},
 		{
 			name:              "glm 4.5-air lightweight",
 			model:             "glm-4.5-air",
-			expectedInput:     0.2e-6,
-			expectedOutput:    floatPtr(1.1e-6),
-			expectedCacheRead: floatPtr(0.03e-6),
+			expectedInput:     0.8e-6,
+			expectedOutput:    floatPtr(2e-6),
+			expectedCacheRead: floatPtr(0.16e-6),
 		},
 		{
 			name:              "glm 4.7-flashx",
 			model:             "glm-4.7-flashx",
-			expectedInput:     0.07e-6,
-			expectedOutput:    floatPtr(0.4e-6),
-			expectedCacheRead: floatPtr(0.01e-6),
+			expectedInput:     0.5e-6,
+			expectedOutput:    floatPtr(3e-6),
+			expectedCacheRead: floatPtr(0.1e-6),
 		},
 		{
 			name:              "glm 4.5-flash free tier",
@@ -693,83 +694,83 @@ func TestGetFallbackPricing_FamilyMatching(t *testing.T) {
 		{
 			name:              "glm 5.1 vs glm 5 ordering (verbatim 5.1)",
 			model:             "glm-5.1",
-			expectedInput:     1.4e-6, // = glm-5.1 价格
-			expectedOutput:    floatPtr(4.4e-6),
-			expectedCacheRead: floatPtr(0.26e-6),
+			expectedInput:     6e-6, // = glm-5.1 价格
+			expectedOutput:    floatPtr(24e-6),
+			expectedCacheRead: floatPtr(1.3e-6),
 		},
 		{
 			name:              "glm 4.5-air vs glm 4.5 ordering",
 			model:             "glm-4.5-air",
-			expectedInput:     0.2e-6, // = glm-4.5-air 价格（不是 glm-4.5 的 0.6e-6）
-			expectedOutput:    floatPtr(1.1e-6),
-			expectedCacheRead: floatPtr(0.03e-6),
+			expectedInput:     0.8e-6, // = glm-4.5-air 价格（不是 glm-4.5 的 2e-6）
+			expectedOutput:    floatPtr(2e-6),
+			expectedCacheRead: floatPtr(0.16e-6),
 		},
 
 		// ---- 月之暗面 Kimi ----
-		// Official K3 (platform.kimi.ai): cache miss $3 / cache hit $0.30 / output $15 per 1M tokens
+		// Official K3 (platform.kimi.com): CNY 20 / 2 / 100 per 1M tokens.
 		{
 			name:              "kimi coding short name k3",
 			model:             "k3",
-			expectedInput:     3e-6,
-			expectedOutput:    floatPtr(15e-6),
-			expectedCacheRead: floatPtr(0.3e-6),
+			expectedInput:     20e-6,
+			expectedOutput:    floatPtr(100e-6),
+			expectedCacheRead: floatPtr(2e-6),
 		},
 		{
 			name:              "kimi k3 full name",
 			model:             "kimi-k3",
-			expectedInput:     3e-6,
-			expectedOutput:    floatPtr(15e-6),
-			expectedCacheRead: floatPtr(0.3e-6),
+			expectedInput:     20e-6,
+			expectedOutput:    floatPtr(100e-6),
+			expectedCacheRead: floatPtr(2e-6),
 		},
 		{
 			name:              "kimi k2.6 flagship",
 			model:             "kimi-k2.6",
-			expectedInput:     0.95e-6,
-			expectedOutput:    floatPtr(4e-6),
-			expectedCacheRead: floatPtr(0.15e-6),
+			expectedInput:     6.5e-6,
+			expectedOutput:    floatPtr(27e-6),
+			expectedCacheRead: floatPtr(1.1e-6),
 		},
 		{
 			name:              "kimi for coding explicit alias",
 			model:             "kimi-for-coding",
-			expectedInput:     0.95e-6,
-			expectedOutput:    floatPtr(4e-6),
-			expectedCacheRead: floatPtr(0.15e-6),
+			expectedInput:     6.5e-6,
+			expectedOutput:    floatPtr(27e-6),
+			expectedCacheRead: floatPtr(1.3e-6),
 		},
 		{
 			name:              "kimi k2.5",
 			model:             "kimi-k2.5",
-			expectedInput:     0.60e-6,
-			expectedOutput:    floatPtr(3e-6),
-			expectedCacheRead: floatPtr(0.098e-6),
+			expectedInput:     4e-6,
+			expectedOutput:    floatPtr(21e-6),
+			expectedCacheRead: floatPtr(0.7e-6),
 		},
 		{
 			name:              "kimi k2-thinking",
 			model:             "kimi-k2-thinking",
-			expectedInput:     0.56e-6,
-			expectedOutput:    floatPtr(2.24e-6),
-			expectedCacheRead: floatPtr(0.14e-6),
+			expectedInput:     4e-6,
+			expectedOutput:    floatPtr(16e-6),
+			expectedCacheRead: floatPtr(1e-6),
 		},
 		{
 			name:              "kimi k2 base",
 			model:             "kimi-k2",
-			expectedInput:     0.56e-6,
-			expectedOutput:    floatPtr(2.24e-6),
-			expectedCacheRead: floatPtr(0.14e-6),
+			expectedInput:     4e-6,
+			expectedOutput:    floatPtr(16e-6),
+			expectedCacheRead: floatPtr(1e-6),
 		},
 		// 关键：k2.6 / k2.5 / k2-thinking 必须先于 k2 匹配
 		{
 			name:              "kimi k2.6 vs k2 ordering",
 			model:             "kimi-k2.6",
-			expectedInput:     0.95e-6, // = k2.6 不是 k2 的 0.56e-6
-			expectedOutput:    floatPtr(4e-6),
-			expectedCacheRead: floatPtr(0.15e-6),
+			expectedInput:     6.5e-6, // = k2.6 不是 k2 的 4e-6
+			expectedOutput:    floatPtr(27e-6),
+			expectedCacheRead: floatPtr(1.1e-6),
 		},
 		{
 			name:              "kimi k2 thinking hyphenated variant",
 			model:             "kimi-k2-thinking-preview",
-			expectedInput:     0.56e-6,
-			expectedOutput:    floatPtr(2.24e-6),
-			expectedCacheRead: floatPtr(0.14e-6),
+			expectedInput:     4e-6,
+			expectedOutput:    floatPtr(16e-6),
+			expectedCacheRead: floatPtr(1e-6),
 		},
 
 		// ---- MiniMax M 系列 ----
@@ -881,9 +882,9 @@ func TestGetFallbackPricing_FamilyMatching(t *testing.T) {
 		{
 			name:              "kimi k2-0905-preview implicit fallback to k2",
 			model:             "kimi-k2-0905-preview",
-			expectedInput:     0.56e-6,
-			expectedOutput:    floatPtr(2.24e-6),
-			expectedCacheRead: floatPtr(0.14e-6),
+			expectedInput:     4e-6,
+			expectedOutput:    floatPtr(16e-6),
+			expectedCacheRead: floatPtr(1e-6),
 		},
 	}
 
@@ -990,29 +991,32 @@ func TestPriceEntryCurrencyDefaultsToUSDAndSalesMultiplierRemainsNumeric(t *test
 	require.Equal(t, domain.PricingCurrencyUSD, pricing.Currency)
 
 	svc := newTestBillingService()
-	inputPrice, outputPrice := 5e-6, 30e-6
-	// 用无长上下文阈值的模型，隔离「渠道覆盖 + 倍率」这两个被测语义。
-	cost, err := svc.calculateCostInternal("claude-sonnet-4", UsageTokens{InputTokens: 1_000_000, OutputTokens: 1_000_000}, 0.12, "", &ChannelModelPricing{
-		Currency: domain.PricingCurrencyUSD, InputPrice: &inputPrice, OutputPrice: &outputPrice,
-	})
+	// 用无长上下文阈值的模型，隔离「币种 + 倍率」这两个被测语义。
+	cost, err := svc.calculateCostInternal("claude-sonnet-4", UsageTokens{InputTokens: 1_000_000, OutputTokens: 1_000_000}, 0.12, "", true)
 	require.NoError(t, err)
 	require.Equal(t, domain.PricingCurrencyUSD, cost.PricingCurrency)
-	require.InDelta(t, 35.0, cost.TotalCost, 1e-12)
-	require.InDelta(t, 4.2, cost.ActualCost, 1e-12)
+	require.InDelta(t, 18.0, cost.TotalCost, 1e-12)
+	require.InDelta(t, 2.16, cost.ActualCost, 1e-12)
 }
 
-// 渠道价直接生效，不被官方价 pin / 谷时折扣改写（官方 pin 已删除，谷时在 L3 modifiers）。
-func TestCalculateCost_DeepSeekChannelPriceOverridesOfficialRate(t *testing.T) {
-	svc := newTestBillingService()
-	inputPrice := 2e-6
-	outputPrice := 4e-6
-	cost, err := svc.calculateCostInternal(
-		"deepseek-v4-pro",
-		UsageTokens{InputTokens: 1_000_000, OutputTokens: 1_000_000},
-		1,
-		"",
-		&ChannelModelPricing{InputPrice: &inputPrice, OutputPrice: &outputPrice},
-	)
+// 注册表售价列直接生效，不被官方价 pin / 谷时折扣改写（官方 pin 已删除，谷时在 L3 modifiers）。
+func TestCalculateCost_DeepSeekRegistryPriceAppliesDirectly(t *testing.T) {
+	row := &domain.ModelPriceRow{
+		ModelID: "deepseek-v4-pro", Currency: "CNY", FxMode: domain.PricingFxModeManual,
+		InputPrice: testPtrFloat64(2e-6), OutputPrice: testPtrFloat64(4e-6),
+	}
+	bs := &BillingService{}
+	resolved := &ResolvedPricing{
+		Mode:          BillingModeToken,
+		Currency:      domain.PricingCurrencyCNY,
+		Source:        PricingSourceRegistry,
+		BasePricing:   &ModelPricing{Currency: domain.PricingCurrencyCNY, InputPricePerToken: 2e-6, OutputPricePerToken: 4e-6},
+		registryPrice: row,
+	}
+	cost, err := bs.CalculateCostUnified(CostInput{
+		Model: "deepseek-v4-pro", Tokens: UsageTokens{InputTokens: 1_000_000, OutputTokens: 1_000_000},
+		RateMultiplier: 1, Resolver: &ModelPricingResolver{}, Resolved: resolved,
+	})
 	require.NoError(t, err)
 	require.InDelta(t, 2.0, cost.InputCost, 1e-12)
 	require.InDelta(t, 4.0, cost.OutputCost, 1e-12)
@@ -1704,148 +1708,6 @@ func TestGetModelPricing_MapsDynamicPriorityFieldsIntoBillingPricing(t *testing.
 	require.Equal(t, 999, pricing.LongContextInputThreshold)
 	require.InDelta(t, 1.5, pricing.LongContextInputMultiplier, 1e-12)
 	require.InDelta(t, 1.25, pricing.LongContextOutputMultiplier, 1e-12)
-}
-
-// ---------------------------------------------------------------------------
-// GetModelPricingWithChannel
-// ---------------------------------------------------------------------------
-
-func TestGetModelPricingWithChannel_NilChannelPricing_ReturnsOriginal(t *testing.T) {
-	svc := newTestBillingService()
-
-	pricing, err := svc.GetModelPricingWithChannel("claude-sonnet-4", nil)
-	require.NoError(t, err)
-	require.NotNil(t, pricing)
-
-	// Should be identical to GetModelPricing
-	original, err := svc.GetModelPricing("claude-sonnet-4")
-	require.NoError(t, err)
-	require.InDelta(t, original.InputPricePerToken, pricing.InputPricePerToken, 1e-12)
-	require.InDelta(t, original.OutputPricePerToken, pricing.OutputPricePerToken, 1e-12)
-	require.InDelta(t, original.CacheCreationPricePerToken, pricing.CacheCreationPricePerToken, 1e-12)
-	require.InDelta(t, original.CacheReadPricePerToken, pricing.CacheReadPricePerToken, 1e-12)
-}
-
-func TestGetModelPricingWithChannel_OverrideInputPriceOnly(t *testing.T) {
-	svc := newTestBillingService()
-
-	chPricing := &ChannelModelPricing{
-		InputPrice: testPtrFloat64(99e-6),
-	}
-	pricing, err := svc.GetModelPricingWithChannel("claude-sonnet-4", chPricing)
-	require.NoError(t, err)
-
-	// InputPrice overridden (both normal and priority)
-	require.InDelta(t, 99e-6, pricing.InputPricePerToken, 1e-12)
-	require.InDelta(t, 99e-6, pricing.InputPricePerTokenPriority, 1e-12)
-
-	// OutputPrice unchanged (claude-sonnet-4 fallback = 15e-6)
-	require.InDelta(t, 15e-6, pricing.OutputPricePerToken, 1e-12)
-}
-
-func TestGetModelPricingWithChannel_OverrideOutputPriceOnly(t *testing.T) {
-	svc := newTestBillingService()
-
-	chPricing := &ChannelModelPricing{
-		OutputPrice: testPtrFloat64(88e-6),
-	}
-	pricing, err := svc.GetModelPricingWithChannel("claude-sonnet-4", chPricing)
-	require.NoError(t, err)
-
-	// OutputPrice overridden
-	require.InDelta(t, 88e-6, pricing.OutputPricePerToken, 1e-12)
-	require.InDelta(t, 88e-6, pricing.OutputPricePerTokenPriority, 1e-12)
-
-	// InputPrice unchanged (claude-sonnet-4 fallback = 3e-6)
-	require.InDelta(t, 3e-6, pricing.InputPricePerToken, 1e-12)
-}
-
-func TestGetModelPricingWithChannel_OverrideAllFields(t *testing.T) {
-	svc := newTestBillingService()
-
-	chPricing := &ChannelModelPricing{
-		InputPrice:       testPtrFloat64(10e-6),
-		OutputPrice:      testPtrFloat64(20e-6),
-		CacheWritePrice:  testPtrFloat64(5e-6),
-		CacheReadPrice:   testPtrFloat64(1e-6),
-		ImageOutputPrice: testPtrFloat64(50e-6),
-	}
-	pricing, err := svc.GetModelPricingWithChannel("claude-sonnet-4", chPricing)
-	require.NoError(t, err)
-
-	require.InDelta(t, 10e-6, pricing.InputPricePerToken, 1e-12)
-	require.InDelta(t, 10e-6, pricing.InputPricePerTokenPriority, 1e-12)
-	require.InDelta(t, 20e-6, pricing.OutputPricePerToken, 1e-12)
-	require.InDelta(t, 20e-6, pricing.OutputPricePerTokenPriority, 1e-12)
-	require.InDelta(t, 5e-6, pricing.CacheCreationPricePerToken, 1e-12)
-	require.InDelta(t, 5e-6, pricing.CacheCreation5mPrice, 1e-12)
-	require.InDelta(t, 5e-6, pricing.CacheCreation1hPrice, 1e-12)
-	require.InDelta(t, 1e-6, pricing.CacheReadPricePerToken, 1e-12)
-	require.InDelta(t, 1e-6, pricing.CacheReadPricePerTokenPriority, 1e-12)
-	require.InDelta(t, 50e-6, pricing.ImageOutputPricePerToken, 1e-12)
-}
-
-func TestGetModelPricingWithChannel_CacheWritePriceAffects5mAnd1h(t *testing.T) {
-	svc := newTestBillingService()
-
-	chPricing := &ChannelModelPricing{
-		CacheWritePrice: testPtrFloat64(7e-6),
-	}
-	pricing, err := svc.GetModelPricingWithChannel("claude-sonnet-4", chPricing)
-	require.NoError(t, err)
-
-	// CacheWritePrice should set all three: CacheCreationPricePerToken, 5m, and 1h
-	require.InDelta(t, 7e-6, pricing.CacheCreationPricePerToken, 1e-12)
-	require.InDelta(t, 7e-6, pricing.CacheCreation5mPrice, 1e-12)
-	require.InDelta(t, 7e-6, pricing.CacheCreation1hPrice, 1e-12)
-}
-
-func TestGetModelPricingWithChannel_CacheReadPriceAffectsPriority(t *testing.T) {
-	svc := newTestBillingService()
-
-	chPricing := &ChannelModelPricing{
-		CacheReadPrice: testPtrFloat64(2e-6),
-	}
-	pricing, err := svc.GetModelPricingWithChannel("claude-sonnet-4", chPricing)
-	require.NoError(t, err)
-
-	// CacheReadPrice should set both normal and priority
-	require.InDelta(t, 2e-6, pricing.CacheReadPricePerToken, 1e-12)
-	require.InDelta(t, 2e-6, pricing.CacheReadPricePerTokenPriority, 1e-12)
-}
-
-func TestGetModelPricingWithChannel_UnknownModelReturnsError(t *testing.T) {
-	svc := newTestBillingService()
-
-	chPricing := &ChannelModelPricing{
-		InputPrice: testPtrFloat64(1e-6),
-	}
-	pricing, err := svc.GetModelPricingWithChannel("totally-unknown-model", chPricing)
-	require.Error(t, err)
-	require.Nil(t, pricing)
-	require.Contains(t, err.Error(), "pricing not found")
-}
-
-func TestGetModelPricingWithChannel_NilImageOutputPricePreservesDefault(t *testing.T) {
-	svc := newTestBillingServiceWithPricing(map[string]*LiteLLMModelPricing{
-		"vision-model": {
-			Currency:                "USD",
-			InputCostPerToken:       3e-6,
-			OutputCostPerToken:      15e-6,
-			OutputCostPerImageToken: 4e-5,
-		},
-	})
-
-	chPricing := &ChannelModelPricing{
-		InputPrice:  testPtrFloat64(10e-6),
-		OutputPrice: testPtrFloat64(20e-6),
-		// ImageOutputPrice intentionally nil → 保留模型默认图片价
-	}
-	pricing, err := svc.GetModelPricingWithChannel("vision-model", chPricing)
-	require.NoError(t, err)
-
-	require.InDelta(t, 4e-5, pricing.ImageOutputPricePerToken, 1e-12)
-	require.False(t, pricing.ImageOutputPriceExplicit)
 }
 
 func TestComputeTokenBreakdown_ExplicitZeroImagePrice_NoFallback(t *testing.T) {

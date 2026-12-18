@@ -5,69 +5,32 @@ import (
 	"database/sql"
 	"fmt"
 	"log/slog"
-	"strings"
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/modelcatalog"
 )
 
-// 模型注册表来源开关：
+// ApplyModelRegistry 在迁移完成后、路由注册前执行一次：
+// 始终用数据库注册表（models / model_aliases / 默认价）覆盖内存中的 catalog。
 //
-//	file —— 只用编译进二进制的 catalog 文件（灾难回退）
-//	db   —— 用注册表重建 catalog 的 models / aliases / 默认价（ui_presets 仍来自文件）
-//
-// dual（读注册表只比对打点）已随双跑收口退役：存量 "dual" 视为 db，否则会静默退回
-// 编译进二进制的旧数据。
-const (
-	modelRegistrySourceFile = "file"
-	modelRegistrySourceDB   = "db"
-
-	settingKeyModelRegistrySource = "model_registry_source"
-)
-
-func normalizeModelRegistrySource(v string) string {
-	switch strings.ToLower(strings.TrimSpace(v)) {
-	case modelRegistrySourceDB, "database", "dual":
-		return modelRegistrySourceDB
-	default:
-		return modelRegistrySourceFile
-	}
-}
-
-// ApplyModelRegistrySource 在迁移完成后、路由注册前执行一次：
-// 读取运维开关，按需用数据库注册表覆盖内存中的 catalog。
-//
-// 注册表自带"文件兜底"语义：读表失败或开关为 file 时什么都不做，
+// 注册表自带"文件兜底"语义：读表或应用失败时什么都不做，
 // 服务继续用编译进来的 catalog，绝不会因为注册表问题启动失败。
-func ApplyModelRegistrySource(ctx context.Context, db *sql.DB) {
+func ApplyModelRegistry(ctx context.Context, db *sql.DB) {
 	if db == nil {
 		return
 	}
-	source := modelRegistrySourceFile
-	var raw sql.NullString
-	if err := db.QueryRowContext(ctx,
-		`SELECT value FROM settings WHERE key = $1`, settingKeyModelRegistrySource).Scan(&raw); err == nil && raw.Valid {
-		source = normalizeModelRegistrySource(raw.String)
-	}
-
-	switch source {
-	case modelRegistrySourceFile:
-		slog.Info("model_registry.source", "source", source, "action", "file catalog in use")
+	snap, err := loadRegistrySnapshot(ctx, db)
+	if err != nil {
+		slog.Warn("model_registry.db_load_failed_falling_back_to_file", "error", err)
 		return
-	case modelRegistrySourceDB:
-		snap, err := loadRegistrySnapshot(ctx, db)
-		if err != nil {
-			slog.Warn("model_registry.db_load_failed_falling_back_to_file", "error", err)
-			return
-		}
-		diffs, err := modelcatalog.ApplyRegistry(snap)
-		if err != nil {
-			slog.Warn("model_registry.apply_failed_falling_back_to_file", "error", err)
-			return
-		}
-		slog.Info("model_registry.source", "source", source,
-			"models", len(snap.Models), "aliases", len(snap.Aliases),
-			"default_prices", len(snap.DefaultPrices), "diffs_from_file", len(diffs))
 	}
+	diffs, err := modelcatalog.ApplyRegistry(snap)
+	if err != nil {
+		slog.Warn("model_registry.apply_failed_falling_back_to_file", "error", err)
+		return
+	}
+	slog.Info("model_registry.source", "source", "db",
+		"models", len(snap.Models), "aliases", len(snap.Aliases),
+		"default_prices", len(snap.DefaultPrices), "diffs_from_file", len(diffs))
 }
 
 func loadRegistrySnapshot(ctx context.Context, db *sql.DB) (*modelcatalog.RegistrySnapshot, error) {
@@ -75,17 +38,20 @@ func loadRegistrySnapshot(ctx context.Context, db *sql.DB) (*modelcatalog.Regist
 
 	rows, err := db.QueryContext(ctx, `
 		SELECT id, platform, display_name, family, owned_by, context_window, max_context_window,
-		       media, is_reasoning, enabled, retired, is_default_chat, is_default_test, upstream_id
+		       media, is_reasoning, supported_reasoning_levels, default_reasoning_level,
+		       enabled, retired, is_default_chat, is_default_test, upstream_id
 		FROM models ORDER BY platform, id`)
 	if err != nil {
 		return nil, fmt.Errorf("list models: %w", err)
 	}
 	for rows.Next() {
 		var m modelcatalog.RegistryModel
-		var media []byte
+		var media, supportedLevels []byte
 		var ctxWindow, maxCtx sql.NullInt64
 		if err := rows.Scan(&m.ID, &m.Platform, &m.DisplayName, &m.Family, &m.OwnedBy,
-			&ctxWindow, &maxCtx, &media, &m.IsReasoning, &m.Enabled, &m.Retired,
+			&ctxWindow, &maxCtx, &media, &m.IsReasoning,
+			&supportedLevels, &m.DefaultReasoningLevel,
+			&m.Enabled, &m.Retired,
 			&m.IsDefaultChat, &m.IsDefaultTest, &m.UpstreamID); err != nil {
 			_ = rows.Close()
 			return nil, fmt.Errorf("scan model: %w", err)
@@ -99,6 +65,7 @@ func loadRegistrySnapshot(ctx context.Context, db *sql.DB) (*modelcatalog.Regist
 		if len(media) > 0 {
 			m.Media = modelcatalog.DecodeMediaFlags(media)
 		}
+		m.SupportedReasoningLevels = modelcatalog.DecodeReasoningLevels(supportedLevels)
 		snap.Models = append(snap.Models, m)
 	}
 	if err := rows.Err(); err != nil {

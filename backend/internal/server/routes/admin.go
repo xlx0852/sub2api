@@ -352,13 +352,14 @@ func registerSettingsRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 		// Beta 策略配置
 		adminSettings.GET("/beta-policy", h.Admin.Setting.GetBetaPolicySettings)
 		adminSettings.PUT("/beta-policy", h.Admin.Setting.UpdateBetaPolicySettings)
-		// 定价管线开关（legacy / shadow / unified）
-		adminSettings.GET("/pricing-pipeline", h.Admin.Setting.GetPricingPipelineSettings)
-		adminSettings.PUT("/pricing-pipeline", h.Admin.Setting.UpdatePricingPipelineSettings)
-		// L1 成本基管理（fx_auto 派生与毛利口径，不直接扣费）
+		// L1 成本基管理（采购/毛利口径，不直接扣费）
 		adminSettings.GET("/price-costs", h.Admin.Channel.ListPriceCosts)
 		adminSettings.POST("/price-costs", h.Admin.Channel.UpsertPriceCost)
 		adminSettings.DELETE("/price-costs/:id", h.Admin.Channel.DeletePriceCost)
+		// L3 修饰因子管理（峰谷/档位/分组时间窗）
+		adminSettings.GET("/price-modifiers", h.Admin.Channel.ListPriceModifiers)
+		adminSettings.POST("/price-modifiers", h.Admin.Channel.UpsertPriceModifier)
+		adminSettings.DELETE("/price-modifiers/:id", h.Admin.Channel.DeletePriceModifier)
 	}
 }
 
@@ -406,19 +407,16 @@ func registerChannelRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 		models.GET("", h.Admin.Channel.ListModels)
 		models.GET("/supply-gaps", h.Admin.Channel.DescribeSupplyGaps)
 		models.PUT("", h.Admin.Channel.UpsertModel)
+		models.DELETE("/:id", h.Admin.Channel.DeleteModel)
 		models.GET("/:id/aliases", h.Admin.Channel.ListModelAliases)
 		models.PUT("/:id/aliases", h.Admin.Channel.ReplaceModelAliases)
 		models.GET("/:id/prices", h.Admin.Channel.ListModelPrices)
 		models.PUT("/:id/price", h.Admin.Channel.UpsertModelPrice)
 		models.DELETE("/:id/price", h.Admin.Channel.DeleteModelPrice)
 	}
+	// 全量价目（后台价目总览/搜索）
+	admin.GET("/model-prices", h.Admin.Channel.ListAllModelPrices)
 
-	// 定价解析诊断（只读）
-	pricingDiagnostics := admin.Group("/pricing")
-	{
-		pricingDiagnostics.GET("/resolution", h.Admin.Channel.DescribePricingResolution)
-		pricingDiagnostics.GET("/coverage-audit", h.Admin.Channel.DescribePricingCoverageAudit)
-	}
 }
 
 func registerSellPricePolicyRoutes(g *gin.RouterGroup, h *handler.Handlers) {

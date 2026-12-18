@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"encoding/json"
 	"strconv"
 	"strings"
 
@@ -15,23 +16,26 @@ import (
 // 价格写入的三条护栏在 service 层：未登记模型禁止配价、空价行拒绝、别名冲突拒绝。
 
 type modelRegistryResponse struct {
-	ID               string          `json:"id"`
-	Platform         string          `json:"platform"`
-	DisplayName      string          `json:"display_name"`
-	Family           string          `json:"family"`
-	OwnedBy          string          `json:"owned_by"`
-	ContextWindow    *int            `json:"context_window"`
-	MaxContextWindow *int            `json:"max_context_window"`
-	Media            map[string]bool `json:"media"`
-	IsReasoning      bool            `json:"is_reasoning"`
-	Enabled          bool            `json:"enabled"`
-	Retired          bool            `json:"retired"`
-	IsDefaultChat    bool            `json:"is_default_chat"`
-	IsDefaultTest    bool            `json:"is_default_test"`
-	UpstreamID       string          `json:"upstream_id"`
-	Version          int64           `json:"version"`
-	Notes            string          `json:"notes"`
-	PriceRowCount    int             `json:"price_row_count"`
+	ID                       string                     `json:"id"`
+	Platform                 string                     `json:"platform"`
+	DisplayName              string                     `json:"display_name"`
+	Family                   string                     `json:"family"`
+	OwnedBy                  string                     `json:"owned_by"`
+	ContextWindow            *int                       `json:"context_window"`
+	MaxContextWindow         *int                       `json:"max_context_window"`
+	Media                    map[string]bool            `json:"media"`
+	IsReasoning              bool                       `json:"is_reasoning"`
+	SupportedReasoningLevels []string                   `json:"supported_reasoning_levels"`
+	DefaultReasoningLevel    string                     `json:"default_reasoning_level"`
+	Enabled                  bool                       `json:"enabled"`
+	Retired                  bool                       `json:"retired"`
+	IsDefaultChat            bool                       `json:"is_default_chat"`
+	IsDefaultTest            bool                       `json:"is_default_test"`
+	UpstreamID               string                     `json:"upstream_id"`
+	Version                  int64                      `json:"version"`
+	Notes                    string                     `json:"notes"`
+	OfficialPrice            *domain.ModelOfficialPrice `json:"official_price"`
+	PriceRowCount            int                        `json:"price_row_count"`
 }
 
 // ListModels 返回模型清单。
@@ -48,9 +52,13 @@ func (h *ChannelHandler) ListModels(c *gin.Context) {
 		out = append(out, modelRegistryResponse{
 			ID: m.ID, Platform: m.Platform, DisplayName: m.DisplayName, Family: m.Family,
 			OwnedBy: m.OwnedBy, ContextWindow: m.ContextWindow, MaxContextWindow: m.MaxContextWindow,
-			Media: m.Media, IsReasoning: m.IsReasoning, Enabled: m.Enabled, Retired: m.Retired,
+			Media: m.Media, IsReasoning: m.IsReasoning,
+			SupportedReasoningLevels: m.SupportedReasoningLevels,
+			DefaultReasoningLevel:    m.DefaultReasoningLevel,
+			Enabled:                  m.Enabled, Retired: m.Retired,
 			IsDefaultChat: m.IsDefaultChat, IsDefaultTest: m.IsDefaultTest,
 			UpstreamID: m.UpstreamID, Version: m.Version, Notes: m.Notes,
+			OfficialPrice: m.OfficialPrice,
 			PriceRowCount: m.PriceRowCount,
 		})
 	}
@@ -58,22 +66,25 @@ func (h *ChannelHandler) ListModels(c *gin.Context) {
 }
 
 type upsertModelRequest struct {
-	ID               string          `json:"id" binding:"required,max=200"`
-	Platform         string          `json:"platform" binding:"required,max=32"`
-	DisplayName      string          `json:"display_name"`
-	Family           string          `json:"family"`
-	OwnedBy          string          `json:"owned_by"`
-	ContextWindow    *int            `json:"context_window"`
-	MaxContextWindow *int            `json:"max_context_window"`
-	Media            map[string]bool `json:"media"`
-	IsReasoning      bool            `json:"is_reasoning"`
-	Enabled          *bool           `json:"enabled"`
-	Retired          bool            `json:"retired"`
-	IsDefaultChat    bool            `json:"is_default_chat"`
-	IsDefaultTest    bool            `json:"is_default_test"`
-	UpstreamID       string          `json:"upstream_id"`
-	Notes            string          `json:"notes"`
-	Version          int64           `json:"version"`
+	ID                       string                     `json:"id" binding:"required,max=200"`
+	Platform                 string                     `json:"platform" binding:"required,max=32"`
+	DisplayName              string                     `json:"display_name"`
+	Family                   string                     `json:"family"`
+	OwnedBy                  string                     `json:"owned_by"`
+	ContextWindow            *int                       `json:"context_window"`
+	MaxContextWindow         *int                       `json:"max_context_window"`
+	Media                    map[string]bool            `json:"media"`
+	IsReasoning              bool                       `json:"is_reasoning"`
+	SupportedReasoningLevels []string                   `json:"supported_reasoning_levels"`
+	DefaultReasoningLevel    string                     `json:"default_reasoning_level"`
+	Enabled                  *bool                      `json:"enabled"`
+	Retired                  bool                       `json:"retired"`
+	IsDefaultChat            bool                       `json:"is_default_chat"`
+	IsDefaultTest            bool                       `json:"is_default_test"`
+	UpstreamID               string                     `json:"upstream_id"`
+	Notes                    string                     `json:"notes"`
+	Version                  int64                      `json:"version"`
+	OfficialPrice            *domain.ModelOfficialPrice `json:"official_price"`
 }
 
 // UpsertModel 新增/更新模型。
@@ -91,9 +102,13 @@ func (h *ChannelHandler) UpsertModel(c *gin.Context) {
 	entry := &domain.ModelRegistryEntry{
 		ID: req.ID, Platform: req.Platform, DisplayName: req.DisplayName, Family: req.Family,
 		OwnedBy: req.OwnedBy, ContextWindow: req.ContextWindow, MaxContextWindow: req.MaxContextWindow,
-		Media: req.Media, IsReasoning: req.IsReasoning, Enabled: enabled, Retired: req.Retired,
+		Media: req.Media, IsReasoning: req.IsReasoning,
+		SupportedReasoningLevels: req.SupportedReasoningLevels,
+		DefaultReasoningLevel:    req.DefaultReasoningLevel,
+		Enabled:                  enabled, Retired: req.Retired,
 		IsDefaultChat: req.IsDefaultChat, IsDefaultTest: req.IsDefaultTest,
 		UpstreamID: req.UpstreamID, Notes: req.Notes,
+		OfficialPrice: req.OfficialPrice,
 	}
 	if err := h.channelService.UpsertModelRegistry(c.Request.Context(), entry, req.Version); err != nil {
 		response.ErrorFrom(c, err)
@@ -148,7 +163,7 @@ type upsertModelPriceRequest struct {
 	GroupID     *int64   `json:"group_id"`
 	BillingMode string   `json:"billing_mode" binding:"omitempty,oneof=token per_request image"`
 	Currency    string   `json:"currency" binding:"omitempty,oneof=USD CNY"`
-	FxMode      string   `json:"fx_mode" binding:"omitempty,oneof=manual cny_native fx_auto"`
+	FxMode      string   `json:"fx_mode" binding:"omitempty,oneof=manual cny_native"`
 	CostID      *int64   `json:"cost_id"`
 	FxRate      *float64 `json:"fx_rate"`
 	MarkupPct   float64  `json:"markup_pct"`
@@ -161,6 +176,13 @@ type upsertModelPriceRequest struct {
 	OutputPricePriority *float64 `json:"output_price_priority"`
 	ImageOutputPrice    *float64 `json:"image_output_price"`
 	PerRequestPrice     *float64 `json:"per_request_price"`
+	// ContextTiers 显式长上下文分档；省略=保留已有分档，[]=清空分档。
+	ContextTiers *json.RawMessage `json:"context_tiers"`
+	// ImageTiers 图片/按次标签分层价；省略=保留已有分档，[]=清空分档。
+	ImageTiers *json.RawMessage `json:"image_tiers"`
+	// PriceMode 卖价来源：official（官方价 × 倍率）或 manual（手动固定价）。
+	PriceMode       string  `json:"price_mode" binding:"omitempty,oneof=official manual"`
+	PriceMultiplier float64 `json:"price_multiplier"`
 }
 
 // UpsertModelPrice 写入某模型的一条价格行。
@@ -189,6 +211,14 @@ func (h *ChannelHandler) UpsertModelPrice(c *gin.Context) {
 		ImageOutputPrice:    req.ImageOutputPrice,
 		PerRequestPrice:     req.PerRequestPrice,
 		Enabled:             true,
+		PriceMode:           req.PriceMode,
+		PriceMultiplier:     req.PriceMultiplier,
+	}
+	if req.ContextTiers != nil {
+		row.ContextTiers = []byte(*req.ContextTiers)
+	}
+	if req.ImageTiers != nil {
+		row.ImageTiers = []byte(*req.ImageTiers)
 	}
 	if err := h.channelService.UpsertModelPrice(c.Request.Context(), row); err != nil {
 		response.ErrorFrom(c, err)
@@ -216,6 +246,21 @@ func (h *ChannelHandler) DeleteModelPrice(c *gin.Context) {
 	response.Success(c, gin.H{"model_id": c.Param("id")})
 }
 
+// DeleteModel 删除模型条目（存在引用时返回 409 并列出引用）。
+// DELETE /api/v1/admin/models/:id
+func (h *ChannelHandler) DeleteModel(c *gin.Context) {
+	modelID := strings.TrimSpace(c.Param("id"))
+	if modelID == "" {
+		response.ErrorFrom(c, infraerrors.BadRequest("MODEL_REQUIRED", "model id is required"))
+		return
+	}
+	if err := h.channelService.DeleteModelRegistry(c.Request.Context(), modelID); err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	response.Success(c, gin.H{"model_id": modelID})
+}
+
 // modelPriceRowResponse 是价格行的后台视图（价格单位：每 token，前端乘 1e6 显示）。
 type modelPriceRowResponse struct {
 	ID                  int64    `json:"id"`
@@ -235,8 +280,14 @@ type modelPriceRowResponse struct {
 	OutputPricePriority *float64 `json:"output_price_priority"`
 	ImageOutputPrice    *float64 `json:"image_output_price"`
 	PerRequestPrice     *float64 `json:"per_request_price"`
-	Enabled             bool     `json:"enabled"`
-	Version             int64    `json:"version"`
+	// ContextTiers 是 model_prices.context_tiers 显式长上下文分档配置（原样 JSON）。
+	ContextTiers json.RawMessage `json:"context_tiers,omitempty"`
+	// ImageTiers 是 model_prices.image_tiers 图片/按次分层价（原样 JSON）。
+	ImageTiers      json.RawMessage `json:"image_tiers,omitempty"`
+	PriceMode       string          `json:"price_mode"`
+	PriceMultiplier float64         `json:"price_multiplier"`
+	Enabled         bool            `json:"enabled"`
+	Version         int64           `json:"version"`
 }
 
 // ListModelPrices 返回某模型的全部价格行。
@@ -249,17 +300,81 @@ func (h *ChannelHandler) ListModelPrices(c *gin.Context) {
 	}
 	out := make([]modelPriceRowResponse, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, modelPriceRowResponse{
-			ID: r.ID, ModelID: r.ModelID, GroupID: r.GroupID, BillingMode: r.BillingMode,
-			Currency: r.Currency, FxMode: r.FxMode, CostID: r.CostID, FxRate: r.FxRate,
-			MarkupPct: r.MarkupPct, InputPrice: r.InputPrice, OutputPrice: r.OutputPrice,
-			CacheWritePrice: r.CacheWritePrice, CacheReadPrice: r.CacheReadPrice,
-			InputPricePriority: r.InputPricePriority, OutputPricePriority: r.OutputPricePriority,
-			ImageOutputPrice: r.ImageOutputPrice, PerRequestPrice: r.PerRequestPrice,
-			Enabled: r.Enabled, Version: r.Version,
+		out = append(out, modelPriceRowToResponse(&r))
+	}
+	response.Success(c, gin.H{"items": out})
+}
+
+func modelPriceRowToResponse(r *domain.ModelPriceRow) modelPriceRowResponse {
+	return modelPriceRowResponse{
+		ID: r.ID, ModelID: r.ModelID, GroupID: r.GroupID, BillingMode: r.BillingMode,
+		Currency: r.Currency, FxMode: r.FxMode, CostID: r.CostID, FxRate: r.FxRate,
+		MarkupPct: r.MarkupPct, InputPrice: r.InputPrice, OutputPrice: r.OutputPrice,
+		CacheWritePrice: r.CacheWritePrice, CacheReadPrice: r.CacheReadPrice,
+		InputPricePriority: r.InputPricePriority, OutputPricePriority: r.OutputPricePriority,
+		ImageOutputPrice: r.ImageOutputPrice, PerRequestPrice: r.PerRequestPrice,
+		ContextTiers: nonEmptyContextTiers(r.ContextTiers),
+		ImageTiers:   nonEmptyContextTiers(r.ImageTiers),
+		PriceMode:    r.PriceMode, PriceMultiplier: r.PriceMultiplier,
+		Enabled: r.Enabled, Version: r.Version,
+	}
+}
+
+// modelPriceListRowResponse 是全量价目列表的一行（带模型/分组元信息）。
+type modelPriceListRowResponse struct {
+	modelPriceRowResponse
+	GroupName          string                     `json:"group_name"`
+	ModelPlatform      string                     `json:"model_platform"`
+	ModelDisplay       string                     `json:"model_display"`
+	ModelFamily        string                     `json:"model_family"`
+	ModelEnabled       bool                       `json:"model_enabled"`
+	ModelRetired       bool                       `json:"model_retired"`
+	ModelContextWin    *int                       `json:"model_context_window"`
+	ModelOfficialPrice *domain.ModelOfficialPrice `json:"model_official_price"`
+}
+
+// ListAllModelPrices 返回全量价格行（后台价目总览/搜索）。
+// GET /api/v1/admin/model-prices?search=
+func (h *ChannelHandler) ListAllModelPrices(c *gin.Context) {
+	var groupID *int64
+	if raw := strings.TrimSpace(c.Query("group_id")); raw != "" {
+		v, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || v <= 0 {
+			response.ErrorFrom(c, infraerrors.BadRequest("INVALID_GROUP_ID", "invalid group_id"))
+			return
+		}
+		groupID = &v
+	}
+	items, err := h.channelService.ListAllModelPrices(c.Request.Context(), c.Query("search"), groupID)
+	if err != nil {
+		response.ErrorFrom(c, err)
+		return
+	}
+	out := make([]modelPriceListRowResponse, 0, len(items))
+	for i := range items {
+		it := &items[i]
+		out = append(out, modelPriceListRowResponse{
+			modelPriceRowResponse: modelPriceRowToResponse(&it.ModelPriceRow),
+			GroupName:             it.GroupName,
+			ModelPlatform:         it.ModelPlatform,
+			ModelDisplay:          it.ModelDisplay,
+			ModelFamily:           it.ModelFamily,
+			ModelEnabled:          it.ModelEnabled,
+			ModelRetired:          it.ModelRetired,
+			ModelContextWin:       it.ModelContextWin,
+			ModelOfficialPrice:    it.ModelOfficialPrice,
 		})
 	}
 	response.Success(c, gin.H{"items": out})
+}
+
+// nonEmptyContextTiers 仅在非空数组时返回分档配置，空数组按未配置省略。
+func nonEmptyContextTiers(raw []byte) json.RawMessage {
+	trimmed := strings.TrimSpace(string(raw))
+	if trimmed == "" || trimmed == "[]" {
+		return nil
+	}
+	return json.RawMessage(raw)
 }
 
 // DescribeSupplyGaps 列出「有价无供给」的模型（只读诊断）。

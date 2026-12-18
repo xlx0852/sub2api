@@ -35,6 +35,24 @@ const usageLogSuccessFilterUL = "ul.actual_cost > 0"
 // 配套要求查询里 LEFT JOIN groups g ON g.id = ul.group_id 与 LEFT JOIN accounts a ON a.id = ul.account_id。
 const usageLogEffectivePlatformExpr = "COALESCE(NULLIF(g.platform,''), a.platform)"
 
+// usageLogAccountCostExpr 是账号口径成本（上游成本统计）的统一 SQL 表达式。
+// P0 起每次结算都会独立记录采购成本快照 purchase_cost；有快照时换算到售价币种后使用采购成本层结果，
+// 历史行/缺少报价或缺少汇率无法换算的行回退旧公式，保证口径切换不影响存量统计。
+const usageLogAccountCostExpr = `CASE
+	WHEN purchase_cost IS NOT NULL AND (purchase_currency IS NULL OR pricing_currency IS NULL OR UPPER(purchase_currency) = UPPER(pricing_currency)) THEN purchase_cost
+	WHEN purchase_cost IS NOT NULL AND UPPER(pricing_currency) = 'CNY' AND UPPER(purchase_currency) = 'USD' AND purchase_fx_rate > 0 THEN purchase_cost * purchase_fx_rate
+	WHEN purchase_cost IS NOT NULL AND UPPER(pricing_currency) = 'USD' AND UPPER(purchase_currency) = 'CNY' AND purchase_fx_rate > 0 THEN purchase_cost / purchase_fx_rate
+	ELSE COALESCE(account_stats_cost, total_cost) * COALESCE(account_rate_multiplier, 1)
+END`
+
+// usageLogAccountCostExprUL 是 usage_logs ul 别名场景下的账号成本表达式。
+const usageLogAccountCostExprUL = `CASE
+	WHEN ul.purchase_cost IS NOT NULL AND (ul.purchase_currency IS NULL OR ul.pricing_currency IS NULL OR UPPER(ul.purchase_currency) = UPPER(ul.pricing_currency)) THEN ul.purchase_cost
+	WHEN ul.purchase_cost IS NOT NULL AND UPPER(ul.pricing_currency) = 'CNY' AND UPPER(ul.purchase_currency) = 'USD' AND ul.purchase_fx_rate > 0 THEN ul.purchase_cost * ul.purchase_fx_rate
+	WHEN ul.purchase_cost IS NOT NULL AND UPPER(ul.pricing_currency) = 'USD' AND UPPER(ul.purchase_currency) = 'CNY' AND ul.purchase_fx_rate > 0 THEN ul.purchase_cost / ul.purchase_fx_rate
+	ELSE COALESCE(ul.account_stats_cost, ul.total_cost) * COALESCE(ul.account_rate_multiplier, 1)
+END`
+
 // dateFormatWhitelist 将 granularity 参数映射为 PostgreSQL TO_CHAR 格式字符串，防止外部输入直接拼入 SQL
 var dateFormatWhitelist = map[string]string{
 	"hour":  "YYYY-MM-DD HH24:00",

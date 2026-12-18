@@ -84,6 +84,30 @@ func (s *GatewayService) forwardAnthropicAPIKeyPassthroughWithInput(
 	// passback-required third-party upstreams such as GLM/Kimi/DeepSeek,
 	// which reject server_tool_use with 400). input.RequestModel 已是映射后的模型 ID。
 	input.Body = FilterWebSearchHistoryBlocks(input.Body, input.RequestModel)
+	// 客户端显式传了推理强度时校验是否属于模型支持的档位；不支持则本地报错并列出正确档位。
+	if s.channelService != nil {
+		if rawEffort := explicitAnthropicEffort(input.Body); rawEffort != "" {
+			if err := s.channelService.validateExplicitReasoningEffort(ctx, input.RequestModel, rawEffort); err != nil {
+				return nil, err
+			}
+		}
+	}
+	// 客户端未指定推理强度时按模型注册表注入默认档（output_config.effort）。
+	if s.channelService != nil {
+		if injected := s.channelService.applyDefaultReasoningEffortToAnthropicBody(ctx, input.Body, input.RequestModel); !bytes.Equal(injected, input.Body) {
+			input.Body = injected
+		}
+	}
+	// Mirasim relay：与主 Claude pipeline 相同，走 thinking 形态与 effort 阶梯处理。
+	if isMirasimRelayAccount(account) {
+		shape := s.mirasimRelayModelThinkingShape(account, input.RequestModel)
+		rewritten, errThinking := normalizeMirasimRelayThinkingBody(input.Body, input.RequestModel, shape)
+		if errThinking != nil {
+			return nil, errThinking
+		}
+		input.Body = rewritten
+	}
+	reasoningEffort := NormalizeClaudeOutputEffort(strings.TrimSpace(gjson.GetBytes(input.Body, "output_config.effort").String()))
 	if input.Parsed != nil {
 		// 透传分支也会改写实际 wire body，成功 usage hash 依赖这里同步当前 body。
 		if err := input.Parsed.ReplaceBody(input.Body); err != nil {
@@ -289,6 +313,7 @@ func (s *GatewayService) forwardAnthropicAPIKeyPassthroughWithInput(
 		Usage:            *usage,
 		Model:            input.OriginalModel,
 		UpstreamModel:    input.RequestModel,
+		ReasoningEffort:  reasoningEffort,
 		Stream:           input.RequestStream,
 		Duration:         time.Since(input.StartTime),
 		FirstTokenMs:     firstTokenMs,

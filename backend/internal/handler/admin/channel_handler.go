@@ -19,45 +19,13 @@ type ChannelHandler struct {
 	channelService  *service.ChannelService
 	billingService  *service.BillingService
 	pricingService  *service.PricingService
-	pricingResolver *service.ModelPricingResolver
 }
 
 // NewChannelHandler creates a new admin channel handler
-func NewChannelHandler(channelService *service.ChannelService, billingService *service.BillingService, pricingService *service.PricingService, pricingResolver *service.ModelPricingResolver) *ChannelHandler {
-	return &ChannelHandler{channelService: channelService, billingService: billingService, pricingService: pricingService, pricingResolver: pricingResolver}
+func NewChannelHandler(channelService *service.ChannelService, billingService *service.BillingService, pricingService *service.PricingService) *ChannelHandler {
+	return &ChannelHandler{channelService: channelService, billingService: billingService, pricingService: pricingService}
 }
 
-// DescribePricingResolution 报告某 (model, group) 各定价层的数据与生效层（只读诊断）。
-// GET /api/v1/admin/pricing/resolution?model=xxx&group_id=1
-// group_id 省略时注册表/售价策略两层标记 skipped（与计费路径一致）。
-func (h *ChannelHandler) DescribePricingResolution(c *gin.Context) {
-	model := strings.TrimSpace(c.Query("model"))
-	if model == "" {
-		response.ErrorFrom(c, infraerrors.BadRequest("MODEL_REQUIRED", "model query parameter is required"))
-		return
-	}
-	var groupID *int64
-	if raw := strings.TrimSpace(c.Query("group_id")); raw != "" {
-		id, err := strconv.ParseInt(raw, 10, 64)
-		if err != nil || id <= 0 {
-			response.ErrorFrom(c, infraerrors.BadRequest("INVALID_GROUP_ID", "group_id must be a positive integer"))
-			return
-		}
-		groupID = &id
-	}
-	response.Success(c, h.pricingResolver.DescribeResolution(c.Request.Context(), model, groupID))
-}
-
-// DescribePricingCoverageAudit 全量 dry-run：若删除 legacy 定价层会受影响的在售模型清单。
-// GET /api/v1/admin/pricing/coverage-audit
-func (h *ChannelHandler) DescribePricingCoverageAudit(c *gin.Context) {
-	audit, err := h.pricingResolver.DescribeCoverageAudit(c.Request.Context())
-	if err != nil {
-		response.ErrorFrom(c, err)
-		return
-	}
-	response.Success(c, audit)
-}
 
 // --- Request / Response types ---
 
@@ -99,10 +67,10 @@ type channelModelPricingRequest struct {
 	PerRequestPrice  *float64                 `json:"per_request_price" binding:"omitempty,min=0"`
 	Intervals        []pricingIntervalRequest `json:"intervals"`
 
-	// 统一定价管线：售价派生方式与成本引用。
-	// fx_mode=cny_native/manual 时直接使用上面的 CNY 售价；fx_auto 时按
-	// cost_id 的成本基 × fx_rate × (1+markup_pct) 派生。
-	FxMode    string   `json:"fx_mode" binding:"omitempty,oneof=cny_native fx_auto manual"`
+	// 定价管线：售价币种与成本引用（采购/毛利快照）。
+	// fx_mode=manual/cny_native 时直接使用上面的价格列；cost_id/fx_rate/markup_pct
+	// 仅保留给采购/毛利快照（fx_auto 成本派生已退役）。
+	FxMode    string   `json:"fx_mode" binding:"omitempty,oneof=cny_native manual"`
 	CostID    *int64   `json:"cost_id"`
 	MarkupPct *float64 `json:"markup_pct"`
 	FxRate    *float64 `json:"fx_rate"`

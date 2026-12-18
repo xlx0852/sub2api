@@ -21,7 +21,12 @@ type mockChannelRepository struct {
 	listAllFn                         func(ctx context.Context) ([]Channel, error)
 	listGroupRefsFn                   func(ctx context.Context) (map[int64][]domain.GroupPolicyBinding, error)
 	getModelPriceFn                   func(ctx context.Context, modelID string, groupID *int64) (*domain.ModelPriceRow, error)
+	getModelReasoningConfigFn         func(ctx context.Context, modelID string) (*domain.ModelReasoningConfig, error)
+	lookupModelAliasTargetFn          func(ctx context.Context, alias string) (string, error)
 	listModelRegistryFn               func(ctx context.Context, platform, search string) ([]domain.ModelRegistryEntry, error)
+	upsertModelPriceFn                func(ctx context.Context, row *domain.ModelPriceRow) error
+	deleteModelRegistryFn             func(ctx context.Context, modelID string) error
+	modelRegistryReferencesFn         func(ctx context.Context, modelID string) ([]domain.ModelReference, error)
 	aliasConflictFn                   func(ctx context.Context, alias, platform, modelID string) (string, error)
 	getGroupPlatformsFn               func(ctx context.Context, groupIDs []int64) (map[int64]string, error)
 	createFn                          func(ctx context.Context, channel *Channel) error
@@ -199,6 +204,18 @@ func (m *mockChannelRepository) ListPriceModifiers(ctx context.Context) ([]domai
 	return nil, nil
 }
 
+func (m *mockChannelRepository) ListAllPriceModifiers(ctx context.Context) ([]domain.PriceModifier, error) {
+	return nil, nil
+}
+
+func (m *mockChannelRepository) UpsertPriceModifier(ctx context.Context, modifier *domain.PriceModifier) (*domain.PriceModifier, error) {
+	return modifier, nil
+}
+
+func (m *mockChannelRepository) DeletePriceModifier(ctx context.Context, id int64) error {
+	return nil
+}
+
 func (m *mockChannelRepository) GetPriceCost(ctx context.Context, id int64) (*domain.PriceCost, error) {
 	return nil, nil
 }
@@ -213,6 +230,20 @@ func (m *mockChannelRepository) UpsertPriceCost(ctx context.Context, cost *domai
 
 func (m *mockChannelRepository) DeletePriceCost(ctx context.Context, id int64) error {
 	return nil
+}
+
+func (m *mockChannelRepository) GetModelReasoningConfig(ctx context.Context, modelID string) (*domain.ModelReasoningConfig, error) {
+	if m.getModelReasoningConfigFn != nil {
+		return m.getModelReasoningConfigFn(ctx, modelID)
+	}
+	return nil, nil
+}
+
+func (m *mockChannelRepository) LookupModelAliasTarget(ctx context.Context, alias string) (string, error) {
+	if m.lookupModelAliasTargetFn != nil {
+		return m.lookupModelAliasTargetFn(ctx, alias)
+	}
+	return "", nil
 }
 
 func (m *mockChannelRepository) GetModelPrice(ctx context.Context, modelID string, groupID *int64) (*domain.ModelPriceRow, error) {
@@ -233,6 +264,20 @@ func (m *mockChannelRepository) UpsertModelRegistry(ctx context.Context, e *doma
 	return 1, nil
 }
 
+func (m *mockChannelRepository) DeleteModelRegistry(ctx context.Context, modelID string) error {
+	if m.deleteModelRegistryFn != nil {
+		return m.deleteModelRegistryFn(ctx, modelID)
+	}
+	return nil
+}
+
+func (m *mockChannelRepository) ModelRegistryReferences(ctx context.Context, modelID string) ([]domain.ModelReference, error) {
+	if m.modelRegistryReferencesFn != nil {
+		return m.modelRegistryReferencesFn(ctx, modelID)
+	}
+	return nil, nil
+}
+
 func (m *mockChannelRepository) ListModelAliases(ctx context.Context, modelID string) ([]domain.ModelAliasEntry, error) {
 	return nil, nil
 }
@@ -249,6 +294,9 @@ func (m *mockChannelRepository) ReplaceModelAliases(ctx context.Context, modelID
 }
 
 func (m *mockChannelRepository) UpsertModelPrice(ctx context.Context, row *domain.ModelPriceRow) error {
+	if m.upsertModelPriceFn != nil {
+		return m.upsertModelPriceFn(ctx, row)
+	}
 	return nil
 }
 
@@ -258,6 +306,14 @@ func (m *mockChannelRepository) DeleteModelPrice(ctx context.Context, modelID st
 
 func (m *mockChannelRepository) ListModelPrices(ctx context.Context, modelID string) ([]domain.ModelPriceRow, error) {
 	return nil, nil
+}
+
+func (m *mockChannelRepository) ListAllModelPrices(ctx context.Context, search string, groupID *int64) ([]domain.ModelPriceListItem, error) {
+	return nil, nil
+}
+
+func (m *mockChannelRepository) ListGroupModelPriceStats(ctx context.Context, groupIDs []int64) (map[int64]domain.GroupModelPriceStat, error) {
+	return map[int64]domain.GroupModelPriceStat{}, nil
 }
 
 func (m *mockChannelRepository) ListPricedModelsWithoutSupply(ctx context.Context) ([]domain.SupplyGapRow, error) {

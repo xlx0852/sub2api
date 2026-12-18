@@ -77,6 +77,20 @@ func (s *OpenAIGatewayService) forwardAsRawChatCompletions(
 		// anchored to the client's stable conversation prefix.
 		grokCacheIdentity = resolveGrokCacheIdentity(c, body, "", upstreamModel)
 	}
+	// 客户端显式传了推理强度时校验是否属于模型支持的档位；不支持则本地报错并列出正确档位。
+	if s.channelService != nil {
+		if rawEffort := explicitOpenAIChatEffort(body); rawEffort != "" {
+			if err := s.channelService.validateExplicitReasoningEffort(ctx, upstreamModel, rawEffort); err != nil {
+				return nil, err
+			}
+		}
+	}
+	// 客户端未指定推理强度时，按模型注册表注入默认档（显式传值不动）。
+	if s.channelService != nil {
+		if injected := s.channelService.applyDefaultReasoningEffortToOpenAIChatBody(ctx, body, upstreamModel); len(injected) > 0 {
+			body = injected
+		}
+	}
 	reasoningEffort := extractOpenAIReasoningEffortFromBody(body, firstNonEmpty(upstreamModel, billingModel, originalModel))
 	// 国产模型默认 effort 补充：需要 mappedModel 判定，推迟到 billingModel 算出之后。
 	reasoningEffort = ApplyThinkingEnabledFallback(reasoningEffort, body, billingModel)
@@ -86,9 +100,7 @@ func (s *OpenAIGatewayService) forwardAsRawChatCompletions(
 	if upstreamModel != originalModel {
 		upstreamBody = ReplaceModelInBody(body, upstreamModel)
 	}
-	if normalizedBody, normalized := NormalizeGLMOpenAIReasoningEffort(upstreamBody, upstreamModel); normalized {
-		upstreamBody = normalizedBody
-	}
+	// 不再自动改写 GLM/DeepSeek 的推理档位；由模型注册表校验或上游决定。
 	// 严格 schema 上游（智谱 GLM）会 422 拒绝 thinking / enable_thinking 等非标准顶层字段。
 	if strippedBody, stripped := StripUnsupportedChatCompletionsFields(upstreamBody, upstreamModel); stripped {
 		upstreamBody = strippedBody

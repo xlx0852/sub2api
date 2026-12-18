@@ -5,10 +5,30 @@ package repository
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/DATA-DOG/go-sqlmock"
 	"github.com/stretchr/testify/require"
 )
+
+func TestPurchaseCostNullQuotes(t *testing.T) {
+	db, mock := newSQLMock(t)
+	repo := &channelRepository{db: db}
+	columns := []string{"id", "vendor", "model_pattern", "currency", "input_per_mtok", "cached_per_mtok", "output_per_mtok", "cache_write_per_mtok", "discount_pct", "observed_at"}
+	now := time.Now()
+	mock.ExpectQuery("FROM price_costs WHERE id").WithArgs(int64(1)).WillReturnRows(sqlmock.NewRows(columns).AddRow(1, "v", "m", "USD", 1, nil, 0, nil, 0, now))
+	mock.ExpectQuery("FROM price_costs ORDER BY").WillReturnRows(sqlmock.NewRows(append(columns, "source_url", "notes")).AddRow(1, "v", "m", "USD", 1, nil, 0, nil, 0, now, "", ""))
+	cost, err := repo.GetPriceCost(context.Background(), 1)
+	require.NoError(t, err)
+	rows, err := repo.ListPriceCosts(context.Background())
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	require.Equal(t, *cost, rows[0])
+	require.True(t, cost.MissingCachedPrice)
+	require.True(t, cost.MissingWritePrice)
+	require.False(t, cost.MissingOutputPrice)
+	require.NoError(t, mock.ExpectationsWereMet())
+}
 
 func TestChannelRepositoryListPriceModifiersDecodesWeekdays(t *testing.T) {
 	ctx := context.Background()

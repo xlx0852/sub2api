@@ -252,6 +252,11 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 		}
 
 		if err != nil {
+			var reasoningErr *service.ReasoningEffortValidationError
+			if errors.As(err, &reasoningErr) {
+				h.responsesErrorResponse(c, http.StatusBadRequest, "invalid_request_error", reasoningErr.Error())
+				return
+			}
 			h.gatewayService.ReportGatewayAccountScheduleResult(account.ID, false, nil)
 			var failoverErr *service.UpstreamFailoverError
 			if errors.As(err, &failoverErr) {

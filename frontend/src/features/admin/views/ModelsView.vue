@@ -10,8 +10,8 @@
           <button type="button" class="btn btn-secondary" :disabled="loading" @click="load">
             {{ loading ? t('common.loading') : t('common.refresh') }}
           </button>
-          <button type="button" class="btn btn-secondary" @click="openDiagnostics()">
-            {{ t('admin.models.diagnostics') }}
+          <button type="button" class="btn btn-secondary" @click="modifiersOpen = true">
+            {{ t('admin.models.globalModifiers') }}
           </button>
         </div>
         <div class="flex flex-shrink-0 flex-wrap items-center gap-2 lg:justify-end">
@@ -32,6 +32,8 @@
               <th class="px-3 py-3">{{ t('admin.models.colPlatform') }}</th>
               <th class="px-3 py-3">{{ t('admin.models.colDisplay') }}</th>
               <th class="px-3 py-2 text-right">{{ t('admin.models.colContext') }}</th>
+              <th class="px-3 py-2">{{ t('admin.models.colReasoning') }}</th>
+              <th class="px-3 py-2 text-right">{{ t('admin.models.colOfficial') }}</th>
               <th class="px-3 py-2 text-right">{{ t('admin.models.colPrices') }}</th>
               <th class="px-3 py-3">{{ t('admin.models.colStatus') }}</th>
               <th class="px-3 py-2" />
@@ -46,6 +48,33 @@
               </td>
               <td class="px-3 py-2.5">{{ m.display_name || '-' }}</td>
               <td class="px-3 py-2.5 text-right">{{ m.context_window ?? '-' }}</td>
+              <td class="px-3 py-2.5">
+                <div v-if="reasoningDisplay(m).kind === 'levels'" class="flex flex-wrap items-center gap-1">
+                  <span
+                    class="rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 ring-1 ring-inset ring-amber-200 dark:bg-amber-900/20 dark:text-amber-300 dark:ring-amber-800"
+                    :title="t('admin.models.defaultReasoningTitle')"
+                  >{{ m.default_reasoning_level }}</span>
+                  <span
+                    v-for="lv in reasoningDisplay(m).levels"
+                    :key="lv"
+                    class="rounded bg-gray-100 px-1.5 py-0.5 text-[11px] text-gray-600 dark:bg-dark-700 dark:text-gray-300"
+                  >{{ lv }}</span>
+                </div>
+                <div v-else-if="reasoningDisplay(m).kind === 'fixed'" class="text-xs text-gray-500 dark:text-gray-400">
+                  {{ t('admin.models.fixedReasoning', { level: m.default_reasoning_level }) }}
+                </div>
+                <div v-else class="text-xs text-gray-400">{{ t('admin.models.noReasoning') }}</div>
+              </td>
+              <td class="px-3 py-2.5 text-right text-xs">
+                <template v-if="m.official_price">
+                  <span v-if="(m.official_price.billing_mode || 'token') === 'token'">
+                    {{ perMillion(m.official_price.input_price) }} / {{ perMillion(m.official_price.output_price) }}
+                    <span class="text-gray-400">{{ m.official_price.currency || 'USD' }}</span>
+                  </span>
+                  <span v-else>{{ m.official_price.per_request_price ?? '-' }} <span class="text-gray-400">{{ m.official_price.currency || 'USD' }}</span></span>
+                </template>
+                <span v-else class="text-gray-400">-</span>
+              </td>
               <td class="px-3 py-2.5 text-right">
                 <span v-if="m.price_row_count" class="text-gray-700 dark:text-gray-200">{{ m.price_row_count }}</span>
                 <span v-else-if="!m.platform" class="text-gray-400" :title="t('admin.models.priceViaAliasHint')">{{ t('admin.models.priceViaAlias') }}</span>
@@ -57,16 +86,16 @@
                 <span v-else class="rounded bg-emerald-100 px-1.5 py-0.5 text-[11px] text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300">{{ t('admin.models.enabled') }}</span>
               </td>
               <td class="px-3 py-2.5 text-right">
-                <button type="button" class="mr-3 text-primary-600 hover:text-primary-700" @click="openDiagnostics(m.id)">
-                  {{ t('admin.models.diagnostics') }}
-                </button>
                 <button type="button" class="text-primary-600 hover:text-primary-700" @click="openEdit(m)">
                   {{ t('admin.models.edit') }}
+                </button>
+                <button type="button" class="ml-3 text-red-500 hover:text-red-600" @click="askDelete(m)">
+                  {{ t('common.delete') }}
                 </button>
               </td>
             </tr>
             <tr v-if="!visibleModels.length">
-              <td colspan="7" class="px-3 py-6 text-center text-gray-400">{{ t('admin.models.empty') }}</td>
+              <td colspan="9" class="px-3 py-6 text-center text-gray-400">{{ t('admin.models.empty') }}</td>
             </tr>
           </tbody>
         </table>
@@ -100,17 +129,26 @@
             <span v-else class="rounded bg-gray-100 px-1.5 py-0.5 text-[11px] dark:bg-dark-700" :title="t('admin.models.legacyTagHint')">{{ t('admin.models.legacyTag') }}</span>
             <span v-if="m.display_name" class="min-w-0 break-words">{{ m.display_name }}</span>
             <span v-if="m.context_window">{{ m.context_window }}</span>
+            <span v-if="reasoningDisplay(m).kind === 'levels'">
+              <span class="text-gray-700 dark:text-gray-200">{{ m.default_reasoning_level }}</span>
+              <span v-for="lv in reasoningDisplay(m).levels" :key="lv" class="ml-1 rounded bg-gray-100 px-1 text-[11px] dark:bg-dark-700">{{ lv }}</span>
+            </span>
+            <span v-else-if="reasoningDisplay(m).kind === 'fixed'">{{ t('admin.models.fixedReasoning', { level: m.default_reasoning_level }) }}</span>
+            <span v-else class="text-gray-400">{{ t('admin.models.noReasoning') }}</span>
+            <span v-if="m.official_price" class="font-mono">
+              {{ t('admin.models.colOfficial') }} {{ perMillion(m.official_price.input_price) }} / {{ perMillion(m.official_price.output_price) }}
+            </span>
             <span v-if="m.price_row_count">{{ t('admin.models.colPrices') }} {{ m.price_row_count }}</span>
             <span v-else-if="!m.platform" class="text-gray-400">{{ t('admin.models.priceViaAlias') }}</span>
             <span v-else class="text-amber-600 dark:text-amber-400">0</span>
           </div>
 
           <div class="mt-3 flex items-center justify-end gap-4 border-t border-gray-100 pt-2 text-sm dark:border-dark-700">
-            <button type="button" class="text-primary-600 hover:text-primary-700" @click="openDiagnostics(m.id)">
-              {{ t('admin.models.diagnostics') }}
-            </button>
             <button type="button" class="text-primary-600 hover:text-primary-700" @click="openEdit(m)">
               {{ t('admin.models.edit') }}
+            </button>
+            <button type="button" class="text-red-500 hover:text-red-600" @click="askDelete(m)">
+              {{ t('common.delete') }}
             </button>
           </div>
         </div>
@@ -119,142 +157,318 @@
       </template>
     </TablePageLayout>
 
-    <BaseDialog :show="editorOpen" :title="editing?.id || t('admin.models.create')" width="extra-wide" @close="editorOpen = false">
-      <div v-if="editing" class="space-y-4">
+    <BaseDialog :show="editorOpen" :title="editing?.id || t('admin.models.create')" variant="drawer" width="full" :close-on-click-outside="true" @close="editorOpen = false">
+      <div v-if="editing" class="space-y-5">
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-gray-200 bg-gray-50/70 px-3 py-2 text-xs text-gray-500 dark:border-dark-600 dark:bg-dark-900/30 dark:text-gray-400">
+          <span class="inline-flex items-center gap-1.5">
+            <Icon name="cube" size="xs" />
+            <span class="font-mono text-gray-700 dark:text-gray-200">{{ editing.id || t('admin.models.create') }}</span>
+          </span>
+          <span v-if="editing.platform" class="badge badge-gray">{{ editing.platform }}</span>
+          <span v-if="editing.context_window" class="badge badge-gray">{{ t('admin.models.colContext') }} {{ formatContext(editing.context_window) }}</span>
+          <span v-if="editing.max_context_window" class="badge badge-gray">{{ t('admin.models.maxContext') }} {{ formatContext(editing.max_context_window) }}</span>
+        </div>
+
         <!-- 身份与能力 -->
-        <section class="rounded-lg border border-gray-200 p-3 dark:border-dark-600">
-          <h3 class="text-sm font-medium">{{ t('admin.models.identity') }}</h3>
-          <div class="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <label class="text-xs">
-              <span class="text-gray-500">{{ t('admin.models.colId') }}</span>
-              <input v-model="editing.id" :disabled="isExisting" class="input mt-1 text-sm font-mono disabled:opacity-60" />
+        <section class="rounded-lg border border-gray-200 bg-white p-4 dark:border-dark-600 dark:bg-dark-800">
+          <div class="flex items-center justify-between gap-3">
+            <div class="flex items-center gap-2">
+              <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-gray-100 text-gray-500 dark:bg-dark-700 dark:text-gray-300">
+                <Icon name="cube" size="sm" />
+              </span>
+              <h3 class="text-sm font-semibold text-gray-900 dark:text-white">{{ t('admin.models.identity') }}</h3>
+            </div>
+            <span v-if="!isExisting" class="badge badge-primary">{{ t('admin.models.create') }}</span>
+          </div>
+
+          <div class="mt-4 grid grid-cols-1 gap-4 md:grid-cols-12">
+            <label class="text-xs md:col-span-4">
+              <span class="mb-1.5 block font-medium text-gray-600 dark:text-gray-300">{{ t('admin.models.colId') }}</span>
+              <input v-model="editing.id" :disabled="isExisting" class="input text-sm font-mono disabled:opacity-60" />
             </label>
-            <label class="text-xs">
-              <span class="text-gray-500">{{ t('admin.models.colPlatform') }}</span>
-              <input v-model="editing.platform" class="input mt-1 text-sm" :placeholder="t('admin.models.platformPlaceholder')" />
+            <label class="text-xs md:col-span-3">
+              <span class="mb-1.5 block font-medium text-gray-600 dark:text-gray-300">{{ t('admin.models.colPlatform') }}</span>
+              <input v-model="editing.platform" class="input text-sm" placeholder="openai" />
             </label>
-            <label class="text-xs">
-              <span class="text-gray-500">{{ t('admin.models.colDisplay') }}</span>
-              <input v-model="editing.display_name" class="input mt-1 text-sm" />
+            <label class="text-xs md:col-span-5">
+              <span class="mb-1.5 block font-medium text-gray-600 dark:text-gray-300">{{ t('admin.models.colDisplay') }}</span>
+              <input v-model="editing.display_name" class="input text-sm" />
             </label>
-            <label class="text-xs">
-              <span class="text-gray-500">{{ t('admin.models.colContext') }}</span>
-              <input v-model.number="editing.context_window" type="number" class="input mt-1 text-sm" />
+            <label class="text-xs md:col-span-3">
+              <span class="mb-1.5 block font-medium text-gray-600 dark:text-gray-300">{{ t('admin.models.colContext') }}</span>
+              <input v-model.number="editing.context_window" type="number" class="input text-sm" />
             </label>
-            <label class="text-xs sm:col-span-2">
-              <span class="text-gray-500">{{ t('admin.models.upstreamId') }}</span>
-              <input v-model="editing.upstream_id" class="input mt-1 text-sm font-mono" :placeholder="t('admin.models.upstreamHint')" />
+            <label class="text-xs md:col-span-3">
+              <span class="mb-1.5 block font-medium text-gray-600 dark:text-gray-300">{{ t('admin.models.maxContext') }}</span>
+              <input v-model.number="editing.max_context_window" type="number" class="input text-sm" />
             </label>
-            <div class="flex items-end pb-1 sm:col-span-2">
-              <div class="flex flex-wrap items-center gap-4 text-xs">
-                <label class="inline-flex items-center gap-1.5">
-                  <input v-model="editing.enabled" type="checkbox" />
-                  <span>{{ t('admin.models.enabled') }}</span>
-                </label>
-                <label class="inline-flex items-center gap-1.5">
-                  <input v-model="editing.retired" type="checkbox" />
-                  <span>{{ t('admin.models.retired') }}</span>
-                </label>
-                <label class="inline-flex items-center gap-1.5">
-                  <input v-model="editing.is_reasoning" type="checkbox" />
-                  <span>{{ t('admin.models.reasoning') }}</span>
-                </label>
+            <label class="text-xs md:col-span-6">
+              <span class="mb-1.5 block font-medium text-gray-600 dark:text-gray-300">{{ t('admin.models.upstreamId') }}</span>
+              <input v-model="editing.upstream_id" class="input text-sm font-mono" :placeholder="t('admin.models.upstreamHint')" />
+            </label>
+          </div>
+
+          <div class="mt-4 grid grid-cols-1 gap-4 border-t border-gray-100 pt-4 dark:border-dark-700 md:grid-cols-12">
+            <div class="text-xs md:col-span-4">
+              <span class="mb-1.5 block font-medium text-gray-600 dark:text-gray-300">{{ t('admin.models.defaultReasoning') }}</span>
+              <Select
+                v-model="editing.default_reasoning_level"
+                :options="reasoningLevelOptions"
+                clearable
+                :placeholder="t('admin.models.defaultReasoningPlaceholder')"
+              />
+            </div>
+            <div class="text-xs md:col-span-8">
+              <span class="mb-1.5 block font-medium text-gray-600 dark:text-gray-300">{{ t('admin.models.supportedReasoning') }}</span>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <button
+                  v-for="lv in reasoningLevelOptions"
+                  :key="lv.value"
+                  type="button"
+                  class="rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors"
+                  :class="isReasoningLevelSelected(lv.value)
+                    ? 'border-primary-500 bg-primary-600 text-white shadow-sm'
+                    : 'border-gray-200 bg-gray-50 text-gray-600 hover:border-gray-300 hover:bg-white dark:border-dark-600 dark:bg-dark-700 dark:text-gray-300 dark:hover:border-dark-500'"
+                  @click="toggleReasoningLevel(lv.value)"
+                >{{ lv.label }}</button>
               </div>
+              <p class="mt-2 text-[11px] text-gray-400">{{ reasoningConfigHint(editing) }}</p>
+            </div>
+          </div>
+
+          <div class="mt-4 grid grid-cols-1 gap-2.5 border-t border-gray-100 pt-4 dark:border-dark-700 sm:grid-cols-3">
+            <div class="flex items-center justify-between gap-3 rounded-lg border border-gray-200/80 bg-gray-50/60 px-3 py-2.5 dark:border-dark-600 dark:bg-dark-900/30">
+              <span class="text-xs font-medium text-gray-700 dark:text-gray-200">{{ t('admin.models.enabled') }}</span>
+              <Toggle v-model="editing.enabled" />
+            </div>
+            <div class="flex items-center justify-between gap-3 rounded-lg border border-gray-200/80 bg-gray-50/60 px-3 py-2.5 dark:border-dark-600 dark:bg-dark-900/30">
+              <span class="text-xs font-medium text-gray-700 dark:text-gray-200">{{ t('admin.models.retired') }}</span>
+              <Toggle v-model="editing.retired" />
+            </div>
+            <div class="flex items-center justify-between gap-3 rounded-lg border border-gray-200/80 bg-gray-50/60 px-3 py-2.5 dark:border-dark-600 dark:bg-dark-900/30">
+              <span class="text-xs font-medium text-gray-700 dark:text-gray-200">{{ t('admin.models.reasoning') }}</span>
+              <Toggle v-model="editing.is_reasoning" />
             </div>
           </div>
         </section>
 
         <!-- 别名 -->
-        <section class="rounded-lg border border-gray-200 p-3 dark:border-dark-600">
-          <div class="flex items-center justify-between">
-            <h3 class="text-sm font-medium">{{ t('admin.models.aliases') }}</h3>
-            <button type="button" class="text-xs text-primary-600" @click="addAlias">+ {{ t('admin.models.addAlias') }}</button>
-          </div>
-          <div class="mt-2 space-y-2">
-            <div v-for="(a, i) in aliases" :key="i" class="flex gap-2">
-              <input v-model="a.alias" class="input flex-1 text-xs font-mono" :placeholder="t('admin.models.aliasPlaceholder')" />
-              <input v-model="a.platform" class="input w-32 text-xs" :placeholder="t('admin.models.platformPlaceholder')" />
-              <Select v-model="a.kind" :options="aliasKindOptions" class="w-40" />
-              <button type="button" class="text-xs text-red-500" @click="aliases.splice(i, 1)">{{ t('common.delete') }}</button>
+        <section class="rounded-lg border border-gray-200 bg-white p-4 dark:border-dark-600 dark:bg-dark-800">
+          <div class="flex items-center justify-between gap-3">
+            <div class="flex items-center gap-2">
+              <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-gray-100 text-gray-500 dark:bg-dark-700 dark:text-gray-300">
+                <Icon name="link" size="sm" />
+              </span>
+              <h3 class="text-sm font-semibold text-gray-900 dark:text-white">{{ t('admin.models.aliases') }}</h3>
+              <span v-if="aliases.length" class="badge badge-gray">{{ aliases.length }}</span>
             </div>
-            <p v-if="!aliases.length" class="text-xs text-gray-400">{{ t('admin.models.noAliases') }}</p>
+            <button type="button" class="btn btn-secondary btn-sm" @click="addAlias">
+              + {{ t('admin.models.addAlias') }}
+            </button>
+          </div>
+          <div v-if="aliases.length" class="mt-3 space-y-2">
+            <div
+              v-for="(a, i) in aliases"
+              :key="i"
+              class="flex flex-col gap-2 rounded-lg border border-gray-100 bg-gray-50/60 p-2 dark:border-dark-700 dark:bg-dark-900/30 sm:flex-row sm:items-center"
+            >
+              <input v-model="a.alias" class="input min-w-0 flex-1 text-xs font-mono" :placeholder="t('admin.models.aliasPlaceholder')" />
+              <input v-model="a.platform" class="input text-xs sm:w-36" :placeholder="t('admin.models.platformPlaceholder')" />
+              <Select v-model="a.kind" :options="aliasKindOptions" class="sm:w-44" />
+              <button
+                type="button"
+                class="shrink-0 rounded-md px-2 py-1 text-xs text-red-500 hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/30"
+                @click="aliases.splice(i, 1)"
+              >{{ t('common.delete') }}</button>
+            </div>
+          </div>
+          <div v-else class="mt-3 rounded-lg border border-dashed border-gray-200 px-3 py-4 text-center text-xs text-gray-400 dark:border-dark-600">
+            {{ t('admin.models.noAliases') }}
           </div>
         </section>
 
+        <!-- 厂商官方价 -->
+        <section class="rounded-lg border border-gray-200 bg-white p-4 dark:border-dark-600 dark:bg-dark-800">
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div class="flex items-start gap-2">
+              <span class="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-gray-100 text-gray-500 dark:bg-dark-700 dark:text-gray-300">
+                <Icon name="dollar" size="sm" />
+              </span>
+              <div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <h3 class="text-sm font-semibold text-gray-900 dark:text-white">{{ t('admin.models.officialPriceTitle') }}</h3>
+                  <span :class="hasOfficialDraft ? 'badge badge-success' : 'badge badge-gray'">
+                    {{ hasOfficialDraft ? t('admin.models.officialConfigured') : t('admin.models.officialUnconfigured') }}
+                  </span>
+                </div>
+                <p class="mt-1 max-w-2xl text-[11px] leading-4 text-gray-400">{{ t('admin.models.officialPriceHint') }}</p>
+              </div>
+            </div>
+            <button
+              v-if="hasOfficialDraft"
+              type="button"
+              class="text-xs text-gray-500 hover:text-red-600 dark:text-gray-400"
+              @click="clearOfficialDraft"
+            >
+              {{ t('admin.models.clearOfficialPrice') }}
+            </button>
+          </div>
+          <div class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <label class="text-xs">
+              <span class="mb-1.5 block font-medium text-gray-600 dark:text-gray-300">{{ t('admin.models.officialBillingMode') }}</span>
+              <Select v-model="officialDraft.billing_mode" :options="billingModeOptions" />
+            </label>
+            <label class="text-xs">
+              <span class="mb-1.5 block font-medium text-gray-600 dark:text-gray-300">{{ t('admin.models.officialCurrency') }}</span>
+              <Select v-model="officialDraft.currency" :options="officialCurrencyOptions" />
+            </label>
+            <template v-if="officialDraft.billing_mode === 'token'">
+              <label class="text-xs">
+                <span class="mb-1.5 block font-medium text-gray-600 dark:text-gray-300">{{ t('admin.models.officialInput') }} <span class="font-normal text-gray-400">({{ officialUnit }})</span></span>
+                <input v-model.number="officialDraft.input" type="number" step="any" min="0" class="input text-sm" />
+              </label>
+              <label class="text-xs">
+                <span class="mb-1.5 block font-medium text-gray-600 dark:text-gray-300">{{ t('admin.models.officialOutput') }} <span class="font-normal text-gray-400">({{ officialUnit }})</span></span>
+                <input v-model.number="officialDraft.output" type="number" step="any" min="0" class="input text-sm" />
+              </label>
+              <label class="text-xs">
+                <span class="mb-1.5 block font-medium text-gray-600 dark:text-gray-300">{{ t('admin.models.officialCacheRead') }} <span class="font-normal text-gray-400">({{ officialUnit }})</span></span>
+                <input v-model.number="officialDraft.cache_read" type="number" step="any" min="0" class="input text-sm" />
+              </label>
+              <label class="text-xs">
+                <span class="mb-1.5 block font-medium text-gray-600 dark:text-gray-300">{{ t('admin.models.officialCacheWrite') }} <span class="font-normal text-gray-400">({{ officialUnit }})</span></span>
+                <input v-model.number="officialDraft.cache_write" type="number" step="any" min="0" class="input text-sm" />
+              </label>
+            </template>
+            <template v-else>
+              <label class="text-xs">
+                <span class="mb-1.5 block font-medium text-gray-600 dark:text-gray-300">{{ t('admin.models.officialPerRequest') }} <span class="font-normal text-gray-400">({{ officialDraft.currency }})</span></span>
+                <input v-model.number="officialDraft.per_request" type="number" step="any" min="0" class="input text-sm" />
+              </label>
+              <template v-if="officialDraft.billing_mode === 'image'">
+                <label class="text-xs">
+                  <span class="mb-1.5 block font-medium text-gray-600 dark:text-gray-300">{{ t('admin.models.officialInput') }} <span class="font-normal text-gray-400">({{ officialUnit }})</span></span>
+                  <input v-model.number="officialDraft.input" type="number" step="any" min="0" class="input text-sm" />
+                </label>
+                <label class="text-xs">
+                  <span class="mb-1.5 block font-medium text-gray-600 dark:text-gray-300">{{ t('admin.models.officialImageOutput') }} <span class="font-normal text-gray-400">({{ officialUnit }})</span></span>
+                  <input v-model.number="officialDraft.image_output" type="number" step="any" min="0" class="input text-sm" />
+                </label>
+              </template>
+            </template>
+          </div>
+          <div v-if="officialDraft.billing_mode === 'token'" class="mt-3 border-t border-gray-100 pt-3 dark:border-dark-700">
+            <button type="button" class="text-xs font-medium text-primary-600 hover:text-primary-700" @click="officialDraft.showAdvanced = !officialDraft.showAdvanced">
+              {{ officialDraft.showAdvanced ? t('admin.pricing.form.hidePriority') : t('admin.pricing.form.showPriority') }}
+            </button>
+            <div v-if="officialDraft.showAdvanced" class="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <label class="text-xs">
+                <span class="mb-1.5 block font-medium text-gray-600 dark:text-gray-300">{{ t('admin.models.officialPriorityInput') }} <span class="font-normal text-gray-400">({{ officialUnit }})</span></span>
+                <input v-model.number="officialDraft.input_priority" type="number" step="any" min="0" class="input text-sm" />
+              </label>
+              <label class="text-xs">
+                <span class="mb-1.5 block font-medium text-gray-600 dark:text-gray-300">{{ t('admin.models.officialPriorityOutput') }} <span class="font-normal text-gray-400">({{ officialUnit }})</span></span>
+                <input v-model.number="officialDraft.output_priority" type="number" step="any" min="0" class="input text-sm" />
+              </label>
+              <label class="text-xs">
+                <span class="mb-1.5 block font-medium text-gray-600 dark:text-gray-300">{{ t('admin.models.officialImageOutput') }} <span class="font-normal text-gray-400">({{ officialUnit }})</span></span>
+                <input v-model.number="officialDraft.image_output" type="number" step="any" min="0" class="input text-sm" />
+              </label>
+            </div>
+          </div>
+          <p class="mt-3 text-[11px] text-gray-400">{{ t('admin.models.officialPriceRecomputeHint') }}</p>
+        </section>
+
         <!-- 各组价格 -->
-        <section class="rounded-lg border border-gray-200 p-3 dark:border-dark-600">
-          <h3 class="text-sm font-medium">{{ t('admin.models.prices') }}</h3>
-          <p class="mt-1 text-[11px] text-gray-400">{{ t('admin.models.pricesHint') }}</p>
-          <div class="mt-2 overflow-x-auto">
-            <table class="min-w-[34rem] text-xs sm:min-w-full">
-              <thead class="text-left text-gray-500">
-                <tr class="border-b border-gray-100 dark:border-dark-700">
-                  <th class="w-[22%] py-1.5 pr-2 text-left font-medium">{{ t('admin.models.colGroup') }}</th>
-                  <th class="w-[14%] py-1.5 pr-2 text-right font-medium">{{ t('admin.models.priceInput') }}</th>
-                  <th class="w-[14%] py-1.5 pr-2 text-right font-medium">{{ t('admin.models.priceOutput') }}</th>
-                  <th class="w-[16%] py-1.5 pr-2 text-right font-medium">{{ t('admin.models.priceCacheRead') }}</th>
-                  <th class="w-[14%] py-1.5 pr-2 text-left font-medium">{{ t('admin.models.fxMode') }}</th>
-                  <th class="w-[10%] py-1.5 pr-2 text-right font-medium">{{ t('admin.models.fxRate') }}</th>
-                  <th class="w-[10%] py-1.5 pr-2 text-right font-medium" />
+        <section class="rounded-lg border border-gray-200 bg-white p-4 dark:border-dark-600 dark:bg-dark-800">
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div class="flex items-start gap-2">
+              <span class="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-gray-100 text-gray-500 dark:bg-dark-700 dark:text-gray-300">
+                <Icon name="creditCard" size="sm" />
+              </span>
+              <div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <h3 class="text-sm font-semibold text-gray-900 dark:text-white">{{ t('admin.models.prices') }}</h3>
+                  <span class="badge badge-gray">{{ prices.length }}</span>
+                </div>
+                <p class="mt-1 max-w-2xl text-[11px] leading-4 text-gray-400">{{ t('admin.models.pricesHint') }}</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm"
+              :disabled="!isExisting"
+              :title="!isExisting ? t('admin.models.saveModelFirst') : ''"
+              @click="openPriceForm()"
+            >
+              + {{ t('admin.pricing.addPrice') }}
+            </button>
+          </div>
+
+          <div v-if="prices.length" class="mt-3 overflow-x-auto rounded-lg border border-gray-200 dark:border-dark-600">
+            <table class="min-w-[42rem] text-xs sm:min-w-full">
+              <thead class="bg-gray-50 text-left text-gray-500 dark:bg-dark-900/40 dark:text-gray-400">
+                <tr>
+                  <th class="w-[20%] px-3 py-2 text-left font-medium">{{ t('admin.models.colGroup') }}</th>
+                  <th class="w-[16%] px-3 py-2 text-left font-medium">{{ t('admin.models.colSource') }}</th>
+                  <th class="w-[26%] px-3 py-2 text-right font-medium">{{ t('admin.pricing.colPrice') }}</th>
+                  <th class="w-[10%] px-3 py-2 text-right font-medium">{{ t('admin.pricing.colCurrency') }}</th>
+                  <th class="w-[20%] px-3 py-2 text-right font-medium" />
                 </tr>
               </thead>
-              <tbody>
-                <tr v-for="row in prices" :key="row.id" class="border-t border-gray-100 dark:border-dark-700">
-                  <td class="py-1 pr-2">{{ row.group_id == null ? t('admin.models.defaultPrice') : groupLabel(row.group_id) }}</td>
-                  <td class="py-1 pr-2 text-right">{{ perMillion(row.input_price) }}</td>
-                  <td class="py-1 pr-2 text-right">{{ perMillion(row.output_price) }}</td>
-                  <td class="py-1 pr-2 text-right">{{ perMillion(row.cache_read_price) }}</td>
-                  <td class="py-1 pr-2">{{ fxModeLabel(row.fx_mode) }}</td>
-                  <td class="py-1 pr-2 text-right">{{ row.fx_rate ?? '-' }}</td>
-                  <td class="py-1 pr-2 text-right">
+              <tbody class="divide-y divide-gray-100 dark:divide-dark-700">
+                <tr v-for="row in prices" :key="row.id" class="transition-colors hover:bg-gray-50/60 dark:hover:bg-dark-900/20">
+                  <td class="px-3 py-2">{{ row.group_id == null ? t('admin.models.defaultPrice') : groupLabel(row.group_id) }}</td>
+                  <td class="px-3 py-2">
+                    <span v-if="row.price_mode === 'official'" class="text-sky-700 dark:text-sky-300">
+                      {{ t('admin.models.sourceOfficial', { m: row.price_multiplier || 1 }) }}
+                    </span>
+                    <span v-else class="text-gray-600 dark:text-gray-300">{{ t('admin.models.sourceManual') }}</span>
+                  </td>
+                  <td class="px-3 py-2 text-right font-mono">
+                    <template v-if="row.billing_mode === 'token'">
+                      {{ perMillion(row.input_price) }} / {{ perMillion(row.output_price) }}
+                    </template>
+                    <template v-else>
+                      {{ row.per_request_price ?? '-' }}
+                    </template>
+                  </td>
+                  <td class="px-3 py-2 text-right">{{ row.currency }}</td>
+                  <td class="px-3 py-2 text-right whitespace-nowrap">
+                    <button type="button" class="mr-3 text-primary-600 hover:text-primary-700" @click="editPrice(row)">
+                      {{ t('common.edit') }}
+                    </button>
                     <button type="button" class="text-red-500 hover:text-red-600" @click="removePrice(row)">{{ t('common.delete') }}</button>
                   </td>
-                </tr>
-                <tr v-if="!prices.length">
-                  <td colspan="7" class="py-2 text-center text-amber-600 dark:text-amber-400">{{ t('admin.models.noPrices') }}</td>
                 </tr>
               </tbody>
             </table>
           </div>
+          <div v-else class="mt-3 rounded-lg border border-dashed border-amber-300/70 px-3 py-4 text-center text-xs text-amber-600 dark:border-amber-800/60 dark:text-amber-400">
+            {{ t('admin.models.noPrices') }}
+          </div>
 
-          <!-- 新增/更新一行价格 -->
-          <div class="mt-3 rounded-lg border border-dashed border-gray-300 p-3 dark:border-dark-500">
-            <p class="text-xs font-medium text-gray-700 dark:text-gray-200">{{ t('admin.models.newPriceRow') }}</p>
-            <div class="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-              <label class="text-xs">
-                <span class="text-gray-500">{{ t('admin.models.colGroup') }}</span>
-                <Select v-model="draft.group_id" :options="groupOptions" class="mt-1 text-xs" />
-              </label>
-              <label class="text-xs">
-                <span class="text-gray-500">{{ t('admin.models.priceInput') }}</span>
-                <input v-model.number="draft.input" type="number" step="any" class="input mt-1 text-xs" :placeholder="t('admin.models.pricePlaceholder')" />
-              </label>
-              <label class="text-xs">
-                <span class="text-gray-500">{{ t('admin.models.priceOutput') }}</span>
-                <input v-model.number="draft.output" type="number" step="any" class="input mt-1 text-xs" :placeholder="t('admin.models.pricePlaceholder')" />
-              </label>
-              <label class="text-xs">
-                <span class="text-gray-500">{{ t('admin.models.priceCacheRead') }}</span>
-                <input v-model.number="draft.cache_read" type="number" step="any" class="input mt-1 text-xs" :placeholder="t('admin.models.pricePlaceholder')" />
-              </label>
-              <label class="text-xs">
-                <span class="text-gray-500">{{ t('admin.models.fxMode') }}</span>
-                <Select v-model="draft.fx_mode" :options="fxModeOptions" class="mt-1 text-xs" />
-              </label>
-              <label v-if="draft.fx_mode === 'fx_auto'" class="text-xs">
-                <span class="text-gray-500">{{ t('admin.models.fxRate') }}</span>
-                <input v-model.number="draft.fx_rate" type="number" step="any" class="input mt-1 text-xs" placeholder="7" />
-              </label>
-              <label v-if="draft.fx_mode === 'fx_auto'" class="text-xs">
-                <span class="text-gray-500">{{ t('admin.models.costId') }}</span>
-                <input v-model.number="draft.cost_id" type="number" step="1" class="input mt-1 text-xs" :placeholder="t('admin.models.costIdPlaceholder')" />
-              </label>
+          <div
+            v-if="priceFormOpen"
+            class="mt-4 border-t border-gray-200 pt-4 dark:border-dark-700"
+          >
+            <div class="mb-3">
+              <p class="text-sm font-semibold text-gray-900 dark:text-white">
+                {{ priceEditingRow ? t('admin.pricing.editPrice') : t('admin.pricing.addPrice') }}
+              </p>
+              <p class="mt-0.5 text-[11px] text-gray-400">{{ t('admin.models.priceFormHint') }}</p>
             </div>
-            <div class="mt-3 flex justify-end">
-              <button type="button" class="btn btn-primary btn-sm" :disabled="saving" @click="savePrice">
-                {{ t('admin.models.savePrice') }}
-              </button>
-            </div>
+            <ModelPriceForm
+              :model-id="editing?.id || null"
+              :initial="priceEditingRow"
+              :groups="groups"
+              :models="models"
+              :official-price="editing?.official_price || null"
+              :saving="saving"
+              compact
+              @submit="savePrice"
+              @cancel="closePriceForm"
+            />
           </div>
         </section>
       </div>
@@ -262,152 +476,24 @@
       <template #footer>
         <div class="flex justify-end gap-2">
           <button type="button" class="btn btn-secondary" @click="editorOpen = false">{{ t('common.cancel') }}</button>
-          <button type="button" class="btn btn-primary" :disabled="saving" @click="saveModel">{{ t('common.save') }}</button>
+          <button type="button" class="btn btn-primary" :disabled="saving" @click="saveModel">{{ t('admin.models.saveModel') }}</button>
         </div>
       </template>
     </BaseDialog>
 
-    <BaseDialog :show="diagOpen" :title="t('admin.models.diagTitle')" width="extra-wide" @close="diagOpen = false">
-      <div class="space-y-4">
-        <!-- 解析查询：逐层生效诊断 -->
-        <section class="rounded-lg border border-gray-200 p-3 dark:border-dark-600">
-          <h3 class="text-sm font-medium">{{ t('admin.models.diagResolveTitle') }}</h3>
-          <div class="mt-2 flex flex-wrap items-end gap-2">
-            <label class="text-xs">
-              <span class="text-gray-500">{{ t('admin.models.colId') }}</span>
-              <input v-model="diagModel" class="input mt-1 w-56 text-sm font-mono" @keyup.enter="runResolution" />
-            </label>
-            <label class="text-xs">
-              <span class="text-gray-500">{{ t('admin.models.colGroup') }}</span>
-              <input v-model.number="diagGroup" type="number" class="input mt-1 w-28 text-sm" :placeholder="t('admin.models.diagGroupPlaceholder')" />
-            </label>
-            <button type="button" class="btn btn-primary btn-sm" :disabled="diagLoading || !diagModel.trim()" @click="runResolution">
-              {{ diagLoading ? t('common.loading') : t('admin.models.diagRun') }}
-            </button>
-          </div>
+    <ConfirmDialog
+      :show="deleteDialogOpen"
+      :title="t('admin.models.deleteModel')"
+      :message="deleteDialogMessage"
+      :confirm-text="t('common.delete')"
+      :cancel-text="t('common.cancel')"
+      :danger="true"
+      @confirm="confirmDeleteModel"
+      @cancel="cancelDeleteModel"
+    />
 
-          <div v-if="diagReport" class="mt-3">
-            <p class="flex flex-wrap items-center gap-2 text-xs text-gray-500">
-              <span>{{ t('admin.models.diagWinner') }}: <span class="font-mono text-gray-700 dark:text-gray-200">{{ diagReport.winning_source || '-' }}</span></span>
-              <span v-if="diagReport.fail_closed" class="rounded bg-red-100 px-1.5 py-0.5 text-[11px] text-red-700 dark:bg-red-900/30 dark:text-red-300">{{ t('admin.models.diagFailClosed') }}</span>
-              <span class="font-mono text-[11px] text-gray-400">source={{ diagReport.model_pricing_source_setting }} / pipeline={{ diagReport.pipeline_mode }}</span>
-            </p>
-            <table class="mt-2 hidden min-w-full text-xs sm:table">
-              <thead class="text-left text-gray-500">
-                <tr class="border-b border-gray-100 dark:border-dark-700">
-                  <th class="w-[16%] py-1.5 pr-2 font-medium">{{ t('admin.models.diagLayer') }}</th>
-                  <th class="w-[14%] py-1.5 pr-2 font-medium">{{ t('admin.models.diagPresent') }}</th>
-                  <th class="py-1.5 font-medium">{{ t('admin.models.diagDetail') }}</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="layer in diagReport.layers" :key="layer.layer" class="border-t border-gray-100 dark:border-dark-700">
-                  <td class="py-1 pr-2 font-mono">{{ layer.layer }}</td>
-                  <td class="py-1 pr-2">
-                    <span v-if="layer.skipped" class="text-gray-400">{{ t('admin.models.diagSkipped') }}</span>
-                    <span v-else-if="layer.present" class="text-emerald-600 dark:text-emerald-400">{{ t('admin.models.diagPresentYes') }}</span>
-                    <span v-else class="text-gray-400">{{ t('admin.models.diagPresentNo') }}</span>
-                  </td>
-                  <td class="py-1 font-mono text-[11px] text-gray-500">{{ layer.detail || '-' }}</td>
-                </tr>
-              </tbody>
-            </table>
+    <GlobalModifiersDialog :show="modifiersOpen" @close="modifiersOpen = false" />
 
-            <!-- 窄屏：逐层一行，detail 换行显示，避免横向滚动 -->
-            <ul class="mt-2 space-y-1.5 sm:hidden">
-              <li
-                v-for="layer in diagReport.layers"
-                :key="`m-${layer.layer}`"
-                class="rounded border border-gray-100 px-2 py-1.5 text-xs dark:border-dark-700"
-              >
-                <div class="flex items-center justify-between gap-2">
-                  <span class="font-mono">{{ layer.layer }}</span>
-                  <span v-if="layer.skipped" class="text-gray-400">{{ t('admin.models.diagSkipped') }}</span>
-                  <span v-else-if="layer.present" class="text-emerald-600 dark:text-emerald-400">{{ t('admin.models.diagPresentYes') }}</span>
-                  <span v-else class="text-gray-400">{{ t('admin.models.diagPresentNo') }}</span>
-                </div>
-                <p v-if="layer.detail" class="mt-0.5 break-words font-mono text-[11px] text-gray-500">{{ layer.detail }}</p>
-              </li>
-            </ul>
-          </div>
-        </section>
-
-        <!-- coverage 审计：删除 legacy 层 dry-run -->
-        <section class="rounded-lg border border-gray-200 p-3 dark:border-dark-600">
-          <div class="flex items-center justify-between">
-            <h3 class="text-sm font-medium">{{ t('admin.models.diagAuditTitle') }}</h3>
-            <button type="button" class="btn btn-secondary btn-sm" :disabled="auditLoading" @click="runAudit">
-              {{ auditLoading ? t('common.loading') : t('admin.models.diagRun') }}
-            </button>
-          </div>
-          <p class="mt-1 text-[11px] text-gray-400">{{ t('admin.models.diagAuditHint') }}</p>
-
-          <div v-if="audit" class="mt-3">
-            <p class="text-xs text-gray-500">
-              {{ t('admin.models.diagAuditTotal', { total: audit.total_models }) }}
-              · ok {{ audit.summary.ok || 0 }}
-              · registry_only {{ audit.summary.registry_only || 0 }}
-            </p>
-            <div class="mt-2 hidden overflow-x-auto sm:block">
-              <table class="min-w-full text-xs">
-                <thead class="text-left text-gray-500">
-                  <tr class="border-b border-gray-100 dark:border-dark-700">
-                    <th class="py-1.5 pr-2 font-medium">{{ t('admin.models.colId') }}</th>
-                    <th class="py-1.5 pr-2 font-medium">{{ t('admin.models.diagStatus') }}</th>
-                    <th class="py-1.5 pr-2 font-medium">legacy</th>
-                    <th class="py-1.5 pr-2 text-right font-medium">{{ t('admin.models.diagRegistryPrice') }}</th>
-                    <th class="py-1.5 pr-2 text-right font-medium">{{ t('admin.models.diagLegacyPrice') }}</th>
-                    <th class="py-1.5 font-medium">{{ t('admin.models.diagDetail') }}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="entry in audit.entries" :key="entry.model" class="border-t border-gray-100 dark:border-dark-700">
-                    <td class="py-1 pr-2 font-mono">{{ entry.model }}</td>
-                    <td class="py-1 pr-2" :class="statusClass(entry.status)">{{ t('admin.models.diagStatuses.' + entry.status) }}</td>
-                    <td class="py-1 pr-2 font-mono text-[11px]">{{ entry.legacy_source }}</td>
-                    <td class="py-1 pr-2 text-right font-mono text-[11px]">{{ priceSummaryLabel(entry.registry_price) }}</td>
-                    <td class="py-1 pr-2 text-right font-mono text-[11px]">{{ priceSummaryLabel(entry.legacy_price) }}</td>
-                    <td class="py-1 text-[11px] text-gray-500">{{ entry.note || '-' }}</td>
-                  </tr>
-                  <tr v-if="!audit.entries.length">
-                    <td colspan="6" class="py-2 text-center text-emerald-600 dark:text-emerald-400">{{ t('admin.models.diagAuditClean') }}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-
-            <!-- 窄屏：每条审计一行卡片 -->
-            <ul class="mt-2 space-y-1.5 sm:hidden">
-              <li
-                v-for="entry in audit.entries"
-                :key="`m-${entry.model}`"
-                class="rounded border border-gray-100 px-2 py-1.5 text-xs dark:border-dark-700"
-              >
-                <div class="flex items-start justify-between gap-2">
-                  <span class="min-w-0 break-all font-mono">{{ entry.model }}</span>
-                  <span class="shrink-0" :class="statusClass(entry.status)">{{ t('admin.models.diagStatuses.' + entry.status) }}</span>
-                </div>
-                <div class="mt-1 space-y-0.5 font-mono text-[11px] text-gray-500">
-                  <p>legacy: {{ entry.legacy_source }}</p>
-                  <p class="break-all">registry: {{ priceSummaryLabel(entry.registry_price) }}</p>
-                  <p class="break-all">legacy: {{ priceSummaryLabel(entry.legacy_price) }}</p>
-                  <p v-if="entry.note" class="break-words">{{ entry.note }}</p>
-                </div>
-              </li>
-              <li v-if="!audit.entries.length" class="py-2 text-center text-emerald-600 dark:text-emerald-400">
-                {{ t('admin.models.diagAuditClean') }}
-              </li>
-            </ul>
-          </div>
-        </section>
-      </div>
-
-      <template #footer>
-        <div class="flex justify-end">
-          <button type="button" class="btn btn-secondary" @click="diagOpen = false">{{ t('common.cancel') }}</button>
-        </div>
-      </template>
-    </BaseDialog>
   </AppLayout>
 </template>
 
@@ -417,18 +503,23 @@ import { useI18n } from 'vue-i18n'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import TablePageLayout from '@/components/layout/TablePageLayout.vue'
 import BaseDialog from '@/ui/BaseDialog.vue'
+import ConfirmDialog from '@/ui/ConfirmDialog.vue'
 import Select from '@/ui/Select.vue'
+import Toggle from '@/ui/Toggle.vue'
+import Icon from '@/components/icons/Icon.vue'
+import ModelPriceForm from '@/components/admin/pricing/ModelPriceForm.vue'
+import GlobalModifiersDialog from '@/components/admin/pricing/GlobalModifiersDialog.vue'
 import adminAPI from '@/api/admin'
 import { useAppStore } from '@/stores/app'
 import { apiErrorMessage } from '@/api/client'
-import type { ModelPriceRow, ModelRegistryEntry } from '@/api/admin/modelRegistry'
-import type { PricingCoverageAudit, PricingPriceSummary, PricingResolutionReport } from '@/api/admin/pricingDiagnostics'
+import type { ModelPriceRow, ModelRegistryEntry, ModelPriceUpsertPayload, ModelOfficialPrice } from '@/api/admin/modelRegistry'
 import type { AdminGroup } from '@/types'
 
 const { t } = useI18n()
 const appStore = useAppStore()
 
 const models = ref<ModelRegistryEntry[]>([])
+const modifiersOpen = ref(false)
 const loading = ref(false)
 const search = ref('')
 const platform = ref('')
@@ -463,46 +554,183 @@ const aliases = ref<{ alias: string; platform: string; kind: string }[]>([])
 const prices = ref<ModelPriceRow[]>([])
 const groups = ref<AdminGroup[]>([])
 const saving = ref(false)
+const priceEditingRow = ref<ModelPriceRow | null>(null)
+const priceFormOpen = ref(false)
+const deleteDialogOpen = ref(false)
+const deletingModel = ref<ModelRegistryEntry | null>(null)
+const deletingModelBusy = ref(false)
+const deleteDialogMessage = computed(() =>
+  t('admin.models.deleteConfirm', { model: deletingModel.value?.id || '' })
+)
 
 type MutableModel = Omit<ModelRegistryEntry, 'media' | 'price_row_count'> & { media?: Record<string, boolean> }
 
-const groupOptions = computed(() => [
-  { value: null as number | null, label: t('admin.models.defaultPrice') },
-  ...groups.value.map((g) => ({ value: g.id as number | null, label: g.name }))
-])
 const aliasKindOptions = computed(() =>
   ['alias', 'id_override', 'id_reverse', 'retired'].map((kind) => ({
     value: kind,
     label: t('admin.models.aliasKinds.' + kind)
   }))
 )
-const fxModeOptions = computed(() =>
-  ['manual', 'cny_native', 'fx_auto'].map((mode) => ({
-    value: mode,
-    label: t('admin.models.fxModes.' + mode)
-  }))
-)
-const fxModeLabel = (mode: string) =>
-  ['manual', 'cny_native', 'fx_auto'].includes(mode)
-    ? t('admin.models.fxModes.' + mode)
-    : mode
+const billingModeOptions = computed(() => [
+  { value: 'token', label: t('admin.pricing.form.modeToken') },
+  { value: 'per_request', label: t('admin.pricing.form.modePerRequest') },
+  { value: 'image', label: t('admin.pricing.form.modeImage') },
+])
+const officialCurrencyOptions = [
+  { value: 'USD', label: 'USD ($)' },
+  { value: 'CNY', label: 'CNY (¥)' },
+]
+const reasoningLevelOptions = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra'].map((lv) => ({ value: lv, label: lv }))
 
-const draft = reactive<{
-  group_id: number | null
+function reasoningDisplay(m: ModelRegistryEntry): { kind: 'levels' | 'fixed' | 'none'; levels: string[] } {
+  const levels = m.supported_reasoning_levels || []
+  if (levels.length > 0) return { kind: 'levels', levels }
+  if ((m.default_reasoning_level || '').trim()) return { kind: 'fixed', levels: [] }
+  return { kind: 'none', levels: [] }
+}
+
+function isReasoningLevelSelected(level: string): boolean {
+  return (editing.value?.supported_reasoning_levels || []).includes(level)
+}
+
+function toggleReasoningLevel(level: string) {
+  if (!editing.value) return
+  const current = editing.value.supported_reasoning_levels || []
+  if (current.includes(level)) {
+    editing.value.supported_reasoning_levels = current.filter((v) => v !== level)
+    if (editing.value.default_reasoning_level === level) {
+      editing.value.default_reasoning_level = editing.value.supported_reasoning_levels[0] || ''
+    }
+  } else {
+    editing.value.supported_reasoning_levels = [...current, level]
+  }
+}
+
+function reasoningConfigHint(m: Pick<ModelRegistryEntry, 'supported_reasoning_levels' | 'default_reasoning_level'>): string {
+  const levels = m.supported_reasoning_levels || []
+  const def = (m.default_reasoning_level || '').trim()
+  if (levels.length > 0) {
+    return def ? t('admin.models.reasoningHintSelectable', { level: def }) : t('admin.models.reasoningHintSelectableNoDefault')
+  }
+  if (def) return t('admin.models.reasoningHintFixed', { level: def })
+  return t('admin.models.noReasoning')
+}
+
+interface OfficialDraft {
+  billing_mode: 'token' | 'per_request' | 'image'
+  currency: 'USD' | 'CNY'
   input: number | null
   output: number | null
   cache_read: number | null
-  fx_mode: string
-  fx_rate: number | null
-  cost_id: number | null
-}>({ group_id: null, input: null, output: null, cache_read: null, fx_mode: 'manual', fx_rate: 7, cost_id: null })
+  cache_write: number | null
+  input_priority: number | null
+  output_priority: number | null
+  image_output: number | null
+  per_request: number | null
+  showAdvanced: boolean
+}
+
+function emptyOfficialDraft(): OfficialDraft {
+  return {
+    billing_mode: 'token', currency: 'USD',
+    input: null, output: null, cache_read: null, cache_write: null,
+    input_priority: null, output_priority: null, image_output: null, per_request: null,
+    showAdvanced: false,
+  }
+}
+
+const officialDraft = reactive<OfficialDraft>(emptyOfficialDraft())
+
+const officialUnit = computed(() => (officialDraft.currency === 'CNY' ? '¥ / 1M' : '$ / 1M'))
+
+function officialDraftFrom(p: ModelOfficialPrice | null | undefined) {
+  Object.assign(officialDraft, emptyOfficialDraft())
+  if (!p) return
+  officialDraft.billing_mode = (p.billing_mode as OfficialDraft['billing_mode']) || 'token'
+  officialDraft.currency = p.currency === 'CNY' ? 'CNY' : 'USD'
+  officialDraft.input = perMil(p.input_price)
+  officialDraft.output = perMil(p.output_price)
+  officialDraft.cache_read = perMil(p.cache_read_price)
+  officialDraft.cache_write = perMil(p.cache_write_price)
+  officialDraft.input_priority = perMil(p.input_price_priority)
+  officialDraft.output_priority = perMil(p.output_price_priority)
+  officialDraft.image_output = perMil(p.image_output_price)
+  officialDraft.per_request = p.per_request_price ?? null
+  officialDraft.showAdvanced = !!(p.input_price_priority != null || p.output_price_priority != null || p.image_output_price != null)
+}
+
+function perMil(v: number | null | undefined): number | null {
+  if (v == null) return null
+  return parseFloat((v * 1_000_000).toPrecision(10))
+}
+
+function toToken(v: number | null | undefined): number | null {
+  if (v == null || v === ('' as unknown as number)) return null
+  const n = Number(v)
+  return Number.isFinite(n) ? n / 1_000_000 : null
+}
+
+const hasOfficialDraft = computed(() =>
+  [officialDraft.input, officialDraft.output, officialDraft.cache_read, officialDraft.cache_write,
+    officialDraft.input_priority, officialDraft.output_priority, officialDraft.image_output, officialDraft.per_request]
+    .some((v) => v != null)
+)
+
+function clearOfficialDraft() {
+  officialDraftFrom(null)
+}
+
+function buildOfficialPrice(): ModelOfficialPrice {
+  // 空对象 {} 表示明确清空官方价（后端会把该模型 official 卖价行降级为 manual）；
+  // 传 null/缺省会被后端视为“未携带”，保留原官方价。
+  if (!hasOfficialDraft.value) return {}
+  const p: ModelOfficialPrice = {
+    billing_mode: officialDraft.billing_mode,
+    currency: officialDraft.currency,
+  }
+  if (officialDraft.billing_mode === 'token') {
+    p.input_price = toToken(officialDraft.input)
+    p.output_price = toToken(officialDraft.output)
+    p.cache_read_price = toToken(officialDraft.cache_read)
+    p.cache_write_price = toToken(officialDraft.cache_write)
+    p.input_price_priority = officialDraft.showAdvanced ? toToken(officialDraft.input_priority) : null
+    p.output_price_priority = officialDraft.showAdvanced ? toToken(officialDraft.output_priority) : null
+    p.image_output_price = toToken(officialDraft.image_output)
+  } else {
+    p.per_request_price = officialDraft.per_request
+    p.input_price = officialDraft.billing_mode === 'image' ? toToken(officialDraft.input) : null
+    p.image_output_price = officialDraft.billing_mode === 'image' ? toToken(officialDraft.image_output) : null
+  }
+  return p
+}
 
 function perMillion(v: number | null | undefined) {
   return v == null ? '-' : (v * 1_000_000).toFixed(4).replace(/\.?0+$/, '')
 }
 
+function formatContext(v: number | null | undefined) {
+  if (v == null) return '-'
+  if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(2).replace(/\.?0+$/, '')}M`
+  if (v >= 1_000) return `${(v / 1_000).toFixed(0)}K`
+  return String(v)
+}
+
 function groupLabel(id: number) {
   return groups.value.find((g) => g.id === id)?.name || `#${id}`
+}
+
+function openPriceForm(row: ModelPriceRow | null = null) {
+  priceEditingRow.value = row
+  priceFormOpen.value = true
+}
+
+function editPrice(row: ModelPriceRow) {
+  openPriceForm(row)
+}
+
+function closePriceForm() {
+  priceFormOpen.value = false
+  priceEditingRow.value = null
 }
 
 async function load() {
@@ -530,17 +758,31 @@ function openCreate() {
   editing.value = {
     id: '', platform: 'openai', display_name: '', family: '', owned_by: '',
     context_window: null, max_context_window: null, media: {},
-    is_reasoning: false, enabled: true, retired: false,
-    is_default_chat: false, is_default_test: false, upstream_id: '', version: 0, notes: ''
+    is_reasoning: false,
+    supported_reasoning_levels: [],
+    default_reasoning_level: '',
+    enabled: true, retired: false,
+    is_default_chat: false, is_default_test: false, upstream_id: '', version: 0, notes: '',
+    official_price: null
   } as MutableModel
+  officialDraftFrom(null)
   aliases.value = []
   prices.value = []
+  priceFormOpen.value = false
   editorOpen.value = true
 }
 
 async function openEdit(m: ModelRegistryEntry) {
   isExisting.value = true
-  editing.value = { ...m }
+  editing.value = {
+    ...m,
+    supported_reasoning_levels: [...(m.supported_reasoning_levels || [])],
+    default_reasoning_level: m.default_reasoning_level || '',
+    official_price: m.official_price ? { ...m.official_price } : null
+  }
+  officialDraftFrom(m.official_price)
+  priceFormOpen.value = false
+  priceEditingRow.value = null
   editorOpen.value = true
   try {
     aliases.value = (await adminAPI.models.listModelAliases(m.id)).map((a) => ({
@@ -560,6 +802,7 @@ async function saveModel() {
   if (!editing.value) return
   saving.value = true
   try {
+    editing.value.official_price = buildOfficialPrice()
     await adminAPI.models.upsertModel(editing.value)
     if (isExisting.value) {
       await adminAPI.models.replaceModelAliases(editing.value.id, aliases.value.filter((a) => a.alias.trim()))
@@ -576,24 +819,17 @@ async function saveModel() {
   }
 }
 
-async function savePrice() {
-  if (!editing.value?.id || !isExisting.value) {
+async function savePrice(payload: { modelId: string; row: ModelPriceUpsertPayload }) {
+  if (!payload.modelId || !isExisting.value) {
     appStore.showError(t('admin.models.saveModelFirst'))
     return
   }
   saving.value = true
   try {
-    await adminAPI.models.upsertModelPrice(editing.value.id, {
-      group_id: draft.group_id,
-      currency: 'CNY',
-      fx_mode: draft.fx_mode,
-      fx_rate: draft.fx_mode === 'fx_auto' ? draft.fx_rate : null,
-      cost_id: draft.fx_mode === 'fx_auto' ? draft.cost_id : null,
-      input_price: draft.input == null ? null : draft.input / 1_000_000,
-      output_price: draft.output == null ? null : draft.output / 1_000_000,
-      cache_read_price: draft.cache_read == null ? null : draft.cache_read / 1_000_000
-    })
-    prices.value = await adminAPI.models.listModelPrices(editing.value.id)
+    await adminAPI.models.upsertModelPrice(payload.modelId, payload.row)
+    prices.value = await adminAPI.models.listModelPrices(payload.modelId)
+    priceFormOpen.value = false
+    priceEditingRow.value = null
     await load()
   } catch (error) {
     appStore.showError(apiErrorMessage(error))
@@ -607,9 +843,38 @@ async function removePrice(row: ModelPriceRow) {
   try {
     await adminAPI.models.deleteModelPrice(editing.value.id, row.group_id)
     prices.value = await adminAPI.models.listModelPrices(editing.value.id)
+    if (priceEditingRow.value?.id === row.id) closePriceForm()
     await load()
   } catch (error) {
     appStore.showError(apiErrorMessage(error))
+  }
+}
+
+function askDelete(m: ModelRegistryEntry) {
+  deletingModel.value = m
+  deleteDialogOpen.value = true
+}
+
+function cancelDeleteModel() {
+  deleteDialogOpen.value = false
+  deletingModel.value = null
+}
+
+async function confirmDeleteModel() {
+  const target = deletingModel.value
+  if (!target || deletingModelBusy.value) return
+  deletingModelBusy.value = true
+  try {
+    await adminAPI.models.deleteModel(target.id)
+    deleteDialogOpen.value = false
+    deletingModel.value = null
+    if (editing.value?.id === target.id) editorOpen.value = false
+    appStore.showSuccess(t('admin.models.deleted'))
+    await load()
+  } catch (error) {
+    appStore.showError(apiErrorMessage(error))
+  } finally {
+    deletingModelBusy.value = false
   }
 }
 
@@ -618,62 +883,4 @@ onMounted(() => {
   void loadGroups()
 })
 
-// --- 定价解析诊断（只读） ---
-
-const diagOpen = ref(false)
-const diagModel = ref('')
-const diagGroup = ref<number | null>(null)
-const diagLoading = ref(false)
-const diagReport = ref<PricingResolutionReport | null>(null)
-const audit = ref<PricingCoverageAudit | null>(null)
-const auditLoading = ref(false)
-
-function openDiagnostics(modelID?: string) {
-  diagModel.value = modelID || ''
-  diagReport.value = null
-  diagOpen.value = true
-  if (modelID) void runResolution()
-}
-
-async function runResolution() {
-  if (!diagModel.value.trim()) return
-  diagLoading.value = true
-  try {
-    diagReport.value = await adminAPI.pricingDiagnostics.describePricingResolution(
-      diagModel.value.trim(),
-      diagGroup.value || null
-    )
-  } catch (error) {
-    appStore.showError(apiErrorMessage(error))
-  } finally {
-    diagLoading.value = false
-  }
-}
-
-async function runAudit() {
-  auditLoading.value = true
-  try {
-    audit.value = await adminAPI.pricingDiagnostics.describePricingCoverageAudit()
-  } catch (error) {
-    appStore.showError(apiErrorMessage(error))
-  } finally {
-    auditLoading.value = false
-  }
-}
-
-const diagStatusClass: Record<string, string> = {
-  price_differs: 'text-red-600 dark:text-red-400',
-  would_fail_closed: 'text-red-600 dark:text-red-400',
-  unpriced: 'text-red-600 dark:text-red-400'
-}
-
-function statusClass(status: string) {
-  return diagStatusClass[status] || 'text-amber-600 dark:text-amber-400'
-}
-
-function priceSummaryLabel(summary: PricingPriceSummary | null | undefined) {
-  if (!summary) return '-'
-  const parts = [summary.input_per_mtok, summary.output_per_mtok]
-  return parts.map((v) => (v == null ? '-' : String(v))).join(' / ') + (summary.currency ? ` ${summary.currency}` : '')
-}
 </script>

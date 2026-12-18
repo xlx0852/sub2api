@@ -108,6 +108,15 @@ func TestMigrationsRunner_IsIdempotent_AndSchemaIsUpToDate(t *testing.T) {
 	requireIndex(t, tx, "usage_settlement_attempts", "idx_usage_settlement_attempts_authoritative_claim")
 	requireIndex(t, tx, "usage_settlement_attempts", "idx_usage_settlement_attempts_reconciliation")
 
+	// model registry official price and sell price mode (migration 238)
+	requireColumn(t, tx, "models", "official_price", "jsonb", 0, false)
+	requireColumn(t, tx, "model_prices", "price_mode", "character varying", 16, false)
+	requireColumn(t, tx, "model_prices", "price_multiplier", "numeric", 0, false)
+
+	// model registry reasoning levels (migration 239)
+	requireColumn(t, tx, "models", "supported_reasoning_levels", "jsonb", 0, false)
+	requireColumn(t, tx, "models", "default_reasoning_level", "text", 0, false)
+
 	// settings table should exist
 	var settingsRegclass sql.NullString
 	require.NoError(t, tx.QueryRowContext(context.Background(), "SELECT to_regclass('public.settings')").Scan(&settingsRegclass))

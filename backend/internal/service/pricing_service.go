@@ -388,18 +388,6 @@ func (s *PricingService) runtimeDataLookup(lookupCandidates []string) (string, *
 	return "", nil
 }
 
-// RuntimeDataMatch 诊断用：仅报告运行期数据层（启动期从内嵌目录装载）是否命中。
-// 不做家族/前缀兜底，用于区分「目录里有这条价」与「注册表兜上来的」。
-func (s *PricingService) RuntimeDataMatch(modelName string) (string, bool) {
-	if s == nil || modelName == "" {
-		return "", false
-	}
-	modelLower := strings.ToLower(strings.TrimSpace(modelName))
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	key, _ := s.runtimeDataLookup(s.buildModelLookupCandidates(modelLower))
-	return key, key != ""
-}
 
 // extractBaseName 提取基础模型名称（去掉日期版本号与 v1:0 之类的版本标记）。
 // runtimeDataLookup 第 3 步（去版本号模糊匹配）使用。

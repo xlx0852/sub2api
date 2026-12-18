@@ -412,8 +412,6 @@ func setDefaults() {
 	viper.SetDefault("pricing.fallback_file", "./resources/model-pricing/model_prices_and_context_window.json")
 	viper.SetDefault("pricing.update_interval_hours", 24)
 	viper.SetDefault("pricing.hash_check_interval_minutes", 10)
-	// 定价管线开关：legacy=现有行为（默认），shadow=双算打点，unified=统一管线。
-	viper.SetDefault("pricing.pipeline", "legacy")
 
 	// Diagnostics reasoning probe: the answer key lives here (env: DIAGNOSTICS_REASONING_PROBE_EXPECTED_ANSWER).
 	// Leave it at 0 so the probe's built-in key for the current prompt applies; a stale value here

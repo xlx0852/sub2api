@@ -1206,18 +1206,14 @@ func filterThinkingBlocksInternal(body []byte, _ bool) []byte {
 }
 
 // NormalizeClaudeOutputEffort normalizes Claude's output_config.effort value.
-// Returns nil for empty or unrecognized values.
+// Returns nil for empty values. 保留真实档位（包括 none/minimal/ultra），只做
+// 大小写与常见拼写归一；是否合法由模型注册表校验决定。
 func NormalizeClaudeOutputEffort(raw string) *string {
-	value := strings.ToLower(strings.TrimSpace(raw))
+	value := normalizeReasoningEffortValue(raw)
 	if value == "" {
 		return nil
 	}
-	switch value {
-	case "low", "medium", "high", "xhigh", "max":
-		return &value
-	default:
-		return nil
-	}
+	return &value
 }
 
 // DefaultEffortForThinkingEnabled 给"开启了 thinking 但协议层没有 effort 档位概念"
@@ -1285,86 +1281,16 @@ func ApplyThinkingEnabledFallback(effort *string, body []byte, mappedModel strin
 	return DefaultEffortForThinkingEnabled(mappedModel)
 }
 
-// NormalizeGLMOpenAIReasoningEffort rewrites OpenAI Chat Completions
-// reasoning_effort values to the native high/max scale shared by GLM and
-// DeepSeek V4. DeepSeek officially maps low/medium to high and xhigh to max.
-// Other providers remain untouched.
-func NormalizeGLMOpenAIReasoningEffort(body []byte, mappedModel string) ([]byte, bool) {
-	if !isGLMOrDeepSeekV4Model(mappedModel) {
-		return body, false
-	}
-
-	path := "reasoning.effort"
-	raw := strings.TrimSpace(gjson.GetBytes(body, path).String())
-	if raw == "" {
-		path = "reasoning_effort"
-		raw = strings.TrimSpace(gjson.GetBytes(body, path).String())
-	}
-	mapped := GLMDeepSeekV4ReasoningEffort(raw, mappedModel)
-	if mapped == "" {
-		return body, false
-	}
-
-	modified, err := sjson.SetBytes(body, path, mapped)
-	if err != nil {
-		return body, false
-	}
-	return modified, true
-}
-
-// isGLMOrDeepSeekV4Model reports whether the mapped upstream model is one that
-// only accepts the collapsed reasoning-effort ladder (low/high/xhigh/max or an
-// integer).
+// isGLMOrDeepSeekV4Model reports whether the mapped upstream model belongs to
+// the GLM / DeepSeek V4 family. 保留该谓词仅用于能力判断（如严格 schema
+// 字段清理），不再用于自动改写客户端传入的推理档位。
 //
 // The prefix must be "deepseek-v4" without a trailing separator: real model ids
 // come in both shapes — deepseek-v4-pro / deepseek-v4-flash (dash) and
-// deepseek-v4.1-flash (dot). Matching only "deepseek-v4-" silently skipped
-// deepseek-v4.1-flash, the highest-volume model on these upstreams.
+// deepseek-v4.1-flash (dot).
 func isGLMOrDeepSeekV4Model(mappedModel string) bool {
 	m := strings.ToLower(strings.TrimSpace(mappedModel))
 	return strings.HasPrefix(m, "glm-") || strings.HasPrefix(m, "deepseek-v4")
-}
-
-// GLMDeepSeekV4ReasoningEffort returns the normalized upstream effort value for
-// glm-*/deepseek-v4* models, or "" when no rewrite is needed.
-//
-// Those upstreams only accept low/high/xhigh/max (or an integer). Integer values
-// are deliberately left untouched: returning them as a string would change the
-// JSON number into a JSON string. OpenAI-only minimal is folded into high.
-func GLMDeepSeekV4ReasoningEffort(raw, mappedModel string) string {
-	model := strings.ToLower(strings.TrimSpace(mappedModel))
-	if !isGLMOrDeepSeekV4Model(model) {
-		return ""
-	}
-	value := strings.TrimSpace(raw)
-	if value == "" {
-		return ""
-	}
-	mapped := normalizeGLMOpenAIReasoningEffort(value)
-	if mapped == "" && strings.EqualFold(value, "minimal") {
-		mapped = "high"
-	}
-	if mapped == "" || mapped == value {
-		return ""
-	}
-	return mapped
-}
-
-func normalizeGLMOpenAIReasoningEffort(raw string) string {
-	value := strings.ToLower(strings.TrimSpace(raw))
-	if value == "" {
-		return ""
-	}
-	value = strings.NewReplacer("-", "", "_", "", " ", "").Replace(value)
-
-	switch value {
-	case "low", "medium", "high":
-		return "high"
-	case "xhigh", "extrahigh", "max", "ultracode":
-		return "max"
-	default:
-		return ""
-	}
 }
 
 // =========================
@@ -1504,7 +1430,7 @@ func StripUnsupportedChatCompletionsFields(body []byte, mappedModel string) ([]b
 		reasoningKey      = "reasoning"
 	)
 	// reasoning 只在它是「非对象」时才删：OpenAI 的 reasoning 可能是 {effort:...}，
-	// 那种形态由 NormalizeGLMOpenAIReasoningEffort 处理，不能整块删掉。
+	// 对象形态保留并由模型注册表校验决定是否接受，不能整块删掉。
 	dropReasoning := false
 	if raw := gjson.GetBytes(body, reasoningKey); raw.Exists() && !raw.IsObject() {
 		dropReasoning = true

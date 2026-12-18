@@ -15,6 +15,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/pkg/claude"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 	"github.com/gin-gonic/gin"
+	"github.com/tidwall/gjson"
 )
 
 func (s *GatewayService) forwardClaudeParse(ex *pipeline.Exchange) error {
@@ -130,6 +131,28 @@ func (s *GatewayService) forwardClaudeRewrite(ex *pipeline.Exchange) error {
 		}
 	}
 
+	// 客户端显式传了推理强度时校验是否属于模型支持的档位；不支持则本地报错并列出正确档位。
+	if s.channelService != nil {
+		if rawEffort := explicitAnthropicEffort(st.body); rawEffort != "" {
+			if err := s.channelService.validateExplicitReasoningEffort(ex.Ctx, st.reqModel, rawEffort); err != nil {
+				return err
+			}
+		}
+	}
+
+	// 客户端未指定推理强度时按模型注册表注入默认档（output_config.effort）。
+	if s.channelService != nil {
+		if rewritten := s.channelService.applyDefaultReasoningEffortToAnthropicBody(ex.Ctx, st.body, st.reqModel); !bytes.Equal(rewritten, st.body) {
+			if err := st.replaceBody(rewritten); err != nil {
+				return err
+			}
+			// ParsedRequest 的派生状态（OutputEffort）需要随新 body 刷新。
+			if st.parsed != nil {
+				st.parsed.OutputEffort = strings.TrimSpace(gjson.GetBytes(st.body, "output_config.effort").String())
+			}
+		}
+	}
+
 	// Mirasim relay：thinking 形态（自适应型 / 预算型）与 effort 阶梯归一。
 	//
 	// 关键约束（改动前请先读）：这里必须用**映射之后**的模型名（st.reqModel）——
@@ -146,6 +169,11 @@ func (s *GatewayService) forwardClaudeRewrite(ex *pipeline.Exchange) error {
 				return err
 			}
 		}
+	}
+
+	// 记录实际生效档位（含默认注入与 Mirasim 等后续改写后的结果）。
+	if st.parsed != nil {
+		st.parsed.OutputEffort = strings.TrimSpace(gjson.GetBytes(st.body, "output_config.effort").String())
 	}
 
 	ex.UpstreamModel = st.mappedModel
@@ -665,6 +693,7 @@ func (s *GatewayService) forwardClaudeSettle(ex *pipeline.Exchange) error {
 		Usage:            *st.usage,
 		Model:            st.originalModel,
 		UpstreamModel:    st.mappedModel,
+		ReasoningEffort:  NormalizeClaudeOutputEffort(st.parsed.OutputEffort),
 		Stream:           st.reqStream,
 		Duration:         time.Since(st.startTime),
 		FirstTokenMs:     st.firstTokenMs,

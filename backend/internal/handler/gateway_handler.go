@@ -501,6 +501,12 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 				h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", betaBlockedErr.Message)
 				return
 			}
+			// 客户端推理档位不在模型支持列表：本地 400 并给出正确档位。
+			var reasoningErr *service.ReasoningEffortValidationError
+			if errors.As(err, &reasoningErr) {
+				h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", reasoningErr.Error())
+				return
+			}
 			// Mirasim relay：thinking 形态/effort 无法映射到该模型时必须本地 400，
 			// 不得转给上游再被拒（与官方客户端一致）。
 			var mirasimThinkingErr *service.MirasimThinkingConfigError

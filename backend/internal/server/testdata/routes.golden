@@ -2,6 +2,7 @@ DELETE /api/v1/admin/accounts/:id
 DELETE /api/v1/admin/accounts/:id/temp-unschedulable
 DELETE /api/v1/admin/affiliates/users/:user_id
 DELETE /api/v1/admin/groups/:id
+DELETE /api/v1/admin/models/:id
 DELETE /api/v1/admin/models/:id/price
 DELETE /api/v1/admin/ops/alert-rules/:id
 DELETE /api/v1/admin/payment/providers/:id
@@ -11,6 +12,7 @@ DELETE /api/v1/admin/scheduled-test-plans/:id
 DELETE /api/v1/admin/sell-price-policies/:id
 DELETE /api/v1/admin/settings/admin-api-key
 DELETE /api/v1/admin/settings/price-costs/:id
+DELETE /api/v1/admin/settings/price-modifiers/:id
 DELETE /api/v1/admin/users/:id
 DELETE /api/v1/keys/:id
 DELETE /api/v1/user/notify-email
@@ -53,6 +55,7 @@ GET /api/v1/admin/groups/:id/stats
 GET /api/v1/admin/groups/all
 GET /api/v1/admin/groups/capacity-summary
 GET /api/v1/admin/groups/usage-summary
+GET /api/v1/admin/model-prices
 GET /api/v1/admin/models
 GET /api/v1/admin/models/:id/aliases
 GET /api/v1/admin/models/:id/prices
@@ -93,8 +96,6 @@ GET /api/v1/admin/payment/dashboard
 GET /api/v1/admin/payment/orders
 GET /api/v1/admin/payment/orders/:id
 GET /api/v1/admin/payment/providers
-GET /api/v1/admin/pricing/coverage-audit
-GET /api/v1/admin/pricing/resolution
 GET /api/v1/admin/proxies
 GET /api/v1/admin/proxies/:id
 GET /api/v1/admin/proxies/:id/accounts
@@ -118,7 +119,7 @@ GET /api/v1/admin/settings/email-templates
 GET /api/v1/admin/settings/email-templates/:event/:locale
 GET /api/v1/admin/settings/overload-cooldown
 GET /api/v1/admin/settings/price-costs
-GET /api/v1/admin/settings/pricing-pipeline
+GET /api/v1/admin/settings/price-modifiers
 GET /api/v1/admin/settings/rate-limit-429-cooldown
 GET /api/v1/admin/settings/rectifier
 GET /api/v1/admin/settings/stream-timeout
@@ -236,6 +237,7 @@ POST /api/v1/admin/settings/admin-api-key/regenerate
 POST /api/v1/admin/settings/email-template-preview
 POST /api/v1/admin/settings/email-templates/:event/:locale/restore-official
 POST /api/v1/admin/settings/price-costs
+POST /api/v1/admin/settings/price-modifiers
 POST /api/v1/admin/settings/send-test-email
 POST /api/v1/admin/settings/test-smtp
 POST /api/v1/admin/system/restart
@@ -328,7 +330,6 @@ PUT /api/v1/admin/settings
 PUT /api/v1/admin/settings/beta-policy
 PUT /api/v1/admin/settings/email-templates/:event/:locale
 PUT /api/v1/admin/settings/overload-cooldown
-PUT /api/v1/admin/settings/pricing-pipeline
 PUT /api/v1/admin/settings/rate-limit-429-cooldown
 PUT /api/v1/admin/settings/rectifier
 PUT /api/v1/admin/settings/stream-timeout

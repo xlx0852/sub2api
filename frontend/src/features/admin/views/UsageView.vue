@@ -166,6 +166,7 @@ import { useRoute } from 'vue-router'
 import { useAppStore } from '@/stores/app'; import { adminAPI } from '@/api/admin'; import { adminUsageAPI } from '@/api/admin/usage'
 import { getPersistedPageSize } from '@/composables/usePersistedPageSize'
 import { formatReasoningEffort } from '@/utils/format'
+import { resolveAccountCost } from '@/utils/usagePricing'
 import { isUsageWSHTTPBridgeReplay, preferRequestTypeFilter, resolveUsageRequestType } from '@/utils/usageRequestType'
 import { getUsageServiceTierLabel } from '@/utils/usageServiceTier'
 import AppLayout from '@/components/layout/AppLayout.vue'; import Pagination from '@/ui/Pagination.vue'; import Select from '@/ui/Select.vue'; import DateRangePicker from '@/components/common/DateRangePicker.vue'
@@ -559,7 +560,7 @@ const exportToExcel = async () => {
         log.cache_read_cost?.toFixed(6) || '0.000000', log.cache_creation_cost?.toFixed(6) || '0.000000',
         log.rate_multiplier?.toPrecision(4) || '1.00', (log.account_rate_multiplier ?? 1).toPrecision(4),
         log.total_cost?.toFixed(6) || '0.000000', log.actual_cost?.toFixed(6) || '0.000000',
-        ((log.account_stats_cost ?? log.total_cost) * (log.account_rate_multiplier ?? 1)).toFixed(6), log.first_token_ms ?? '', log.duration_ms,
+        resolveAccountCost(log).toFixed(6), log.first_token_ms ?? '', log.duration_ms,
         formatExportOutputRate(log),
         log.request_id || '', log.user_agent || '', log.ip_address || ''
       ])

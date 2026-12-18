@@ -16,46 +16,7 @@ import (
 	"github.com/tidwall/gjson"
 )
 
-func TestOpenAIGatewayServiceForward_RejectsDisabledImageGenerationIntents(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-
-	tests := []struct {
-		name string
-		body []byte
-	}{
-		{
-			name: "image model",
-			body: []byte(`{"model":"gpt-image-2","input":"draw"}`),
-		},
-		{
-			name: "image tool",
-			body: []byte(`{"model":"gpt-5.4","input":"draw","tools":[{"type":"image_generation"}]}`),
-		},
-		{
-			name: "image tool choice",
-			body: []byte(`{"model":"gpt-5.4","input":"draw","tool_choice":{"type":"image_generation"}}`),
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			upstream := &httpUpstreamRecorder{}
-			svc := newOpenAIImageGenerationControlTestService(upstream)
-			c, recorder := newOpenAIImageGenerationControlTestContext(false, "unit-test-agent/1.0")
-			account := newOpenAIImageGenerationControlTestAccount()
-
-			result, err := svc.Forward(context.Background(), c, account, tt.body)
-
-			require.Error(t, err)
-			require.Nil(t, result)
-			require.Equal(t, http.StatusForbidden, recorder.Code)
-			require.Equal(t, "permission_error", gjson.GetBytes(recorder.Body.Bytes(), "error.type").String())
-			require.Nil(t, upstream.lastReq, "disabled image request must not reach upstream")
-		})
-	}
-}
-
-func TestOpenAIGatewayServiceForward_DisabledGroupAllowsTextOnlyResponses(t *testing.T) {
+func TestOpenAIGatewayServiceForward_AllowsTextOnlyResponses(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
 	upstream := &httpUpstreamRecorder{
@@ -85,15 +46,13 @@ func TestOpenAIGatewayServiceForward_CodexImageInjectionRespectsGroupCapability(
 
 	tests := []struct {
 		name          string
-		allowImages   bool
 		bridgeEnabled bool
 		responsesLite bool
 		wantInjected  bool
 	}{
-		{name: "disabled group skips injection", allowImages: false, bridgeEnabled: true, wantInjected: false},
-		{name: "enabled group skips injection by default", allowImages: true, bridgeEnabled: false, wantInjected: false},
-		{name: "enabled group injects image tool when bridge enabled", allowImages: true, bridgeEnabled: true, wantInjected: true},
-		{name: "responses lite skips hosted image bridge", allowImages: true, bridgeEnabled: true, responsesLite: true, wantInjected: false},
+		{name: "enabled group skips injection by default", bridgeEnabled: false, wantInjected: false},
+		{name: "enabled group injects image tool when bridge enabled", bridgeEnabled: true, wantInjected: true},
+		{name: "responses lite skips hosted image bridge", bridgeEnabled: true, responsesLite: true, wantInjected: false},
 	}
 
 	for _, tt := range tests {
@@ -107,7 +66,7 @@ func TestOpenAIGatewayServiceForward_CodexImageInjectionRespectsGroupCapability(
 			}
 			svc := newOpenAIImageGenerationControlTestService(upstream)
 			svc.cfg.Gateway.CodexImageGenerationBridgeEnabled = tt.bridgeEnabled
-			c, _ := newOpenAIImageGenerationControlTestContext(tt.allowImages, "codex_cli_rs/0.98.0")
+			c, _ := newOpenAIImageGenerationControlTestContext(true, "codex_cli_rs/0.98.0")
 			if tt.responsesLite {
 				c.Request.Header.Set(responsesLiteHeader, "true")
 			}
@@ -592,7 +551,7 @@ func newOpenAIImageGenerationControlChannelService(groupID int64, ch *Channel) *
 	return svc
 }
 
-func newOpenAIImageGenerationControlTestContext(allowImages bool, userAgent string) (*gin.Context, *httptest.ResponseRecorder) {
+func newOpenAIImageGenerationControlTestContext(_ bool, userAgent string) (*gin.Context, *httptest.ResponseRecorder) {
 	recorder := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(recorder)
 	c.Request = httptest.NewRequest(http.MethodPost, "/openai/v1/responses", nil)

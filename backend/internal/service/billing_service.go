@@ -31,8 +31,19 @@ type ModelPricing struct {
 	LongContextInputThreshold          int                    // 超过阈值后按整次会话提升输入价格
 	LongContextInputMultiplier         float64                // 长上下文整次会话输入倍率
 	LongContextOutputMultiplier        float64                // 长上下文整次会话输出倍率
-	ImageOutputPricePerToken           float64                // 图片输出 token 价格 (USD)
-	ImageOutputPriceExplicit           bool                   // 是否由渠道定价显式设定（为 true 时即使 == 0 也不回退）
+	// ContextTiers 是 model_prices.context_tiers 显式分档：命中档位后整单（所有 token 桶）乘倍率。
+	// 非空时优先于上面的固定家族长上下文策略，避免两套倍率叠加。
+	ContextTiers             []PricingContextTier
+	ImageOutputPricePerToken float64 // 图片输出 token 价格 (USD)
+	ImageOutputPriceExplicit bool    // 是否由渠道定价显式设定（为 true 时即使 == 0 也不回退）
+}
+
+// PricingContextTier 是 model_prices.context_tiers 单个上下文档位。
+// 区间约定与 PricingInterval 一致：(MinTokens, MaxTokens]，MinTokens 不含，MaxTokens 含；MaxTokens=nil 表示无上限。
+type PricingContextTier struct {
+	MinTokens  int
+	MaxTokens  *int
+	Multiplier float64
 }
 
 const (
@@ -143,46 +154,6 @@ func (s *BillingService) GetModelPricing(model string) (*ModelPricing, error) {
 	return nil, fmt.Errorf("%w for model: %s", ErrModelPricingUnavailable, model)
 }
 
-// GetModelPricingWithChannel 获取模型定价，渠道配置的价格覆盖默认值
-// 渠道存在时，仅覆盖渠道明确配置的图片输出价格；未配置时沿用模型默认价格。
-func (s *BillingService) GetModelPricingWithChannel(model string, channelPricing *ChannelModelPricing) (*ModelPricing, error) {
-	pricing, err := s.GetModelPricing(model)
-	if err != nil {
-		return nil, err
-	}
-	if channelPricing == nil {
-		return pricing, nil
-	}
-	// 防止修改运行期数据层里的共享指针
-	cloned := *pricing
-	pricing = &cloned
-	pricing.Currency = domain.NormalizePricingCurrency(string(channelPricing.Currency))
-	if channelPricing.InputPrice != nil {
-		pricing.InputPricePerToken = *channelPricing.InputPrice
-		pricing.InputPricePerTokenPriority = *channelPricing.InputPrice
-	}
-	if channelPricing.OutputPrice != nil {
-		pricing.OutputPricePerToken = *channelPricing.OutputPrice
-		pricing.OutputPricePerTokenPriority = *channelPricing.OutputPrice
-	}
-	if channelPricing.CacheWritePrice != nil {
-		pricing.CacheCreationPricePerToken = *channelPricing.CacheWritePrice
-		pricing.CacheCreationPricePerTokenPriority = *channelPricing.CacheWritePrice
-		pricing.CacheCreationPriceExplicit = true
-		pricing.CacheCreation5mPrice = *channelPricing.CacheWritePrice
-		pricing.CacheCreation1hPrice = *channelPricing.CacheWritePrice
-	}
-	if channelPricing.CacheReadPrice != nil {
-		pricing.CacheReadPricePerToken = *channelPricing.CacheReadPrice
-		pricing.CacheReadPricePerTokenPriority = *channelPricing.CacheReadPrice
-	}
-	if channelPricing.ImageOutputPrice != nil {
-		pricing.ImageOutputPricePerToken = *channelPricing.ImageOutputPrice
-		pricing.ImageOutputPriceExplicit = true
-	}
-	return pricing, nil
-}
-
 // --- 统一计费入口 ---
 
 // CostInput 统一计费输入
@@ -191,8 +162,9 @@ type CostInput struct {
 	Model          string
 	GroupID        *int64 // 用于渠道定价查找
 	Tokens         UsageTokens
-	RequestCount   int    // 按次计费时使用
-	SizeTier       string // 按次/图片模式的层级标签（"1K","2K","4K","HD" 等）
+	PurchaseUsage  *UsageTokens // 强制缓存计费前的原始用量
+	RequestCount   int          // 按次计费时使用
+	SizeTier       string       // 按次/图片模式的层级标签（"1K","2K","4K","HD" 等）
 	RateMultiplier float64
 	ServiceTier    string                // "priority","flex","" 等
 	Resolver       *ModelPricingResolver // 定价解析器
@@ -200,9 +172,6 @@ type CostInput struct {
 	// LongContextBillingEnabled 为 nil 时保持旧行为（允许整会话长上下文加价）；
 	// 非 nil 时按显式开关控制。OpenAI 网关路径会传入账号级默认关闭开关。
 	LongContextBillingEnabled *bool
-	// GroupPeakMultiplier 是分组峰时加价因子（groups.peak_*）。0 表示未启用。
-	// 统一管线把它当 L3 的 group_time 因子，保证扣费路径只有一处。
-	GroupPeakMultiplier float64
 }
 
 // CalculateCostUnified 统一计费入口，支持三种计费模式。
@@ -214,7 +183,7 @@ func (s *BillingService) CalculateCostUnified(input CostInput) (*CostBreakdown, 
 		if input.LongContextBillingEnabled != nil {
 			applyLongCtx = *input.LongContextBillingEnabled
 		}
-		return s.calculateCostInternal(input.Model, input.Tokens, input.RateMultiplier, input.ServiceTier, nil, applyLongCtx)
+		return s.calculateCostInternal(input.Model, input.Tokens, input.RateMultiplier, input.ServiceTier, applyLongCtx)
 	}
 
 	// 优先使用预解析结果，避免重复 Resolve 调用
@@ -245,10 +214,23 @@ func (s *BillingService) CalculateCostUnified(input CostInput) (*CostBreakdown, 
 		if breakdown.BillingMode == "" {
 			breakdown.BillingMode = string(BillingModeToken)
 		}
-		breakdown.PricingEconomics = BuildPricingEconomics(resolved, input, breakdown, resolved.priceCost)
+		if input.PurchaseUsage != nil {
+			input.Tokens = *input.PurchaseUsage
+		}
+		breakdown.PricingEconomics = BuildPricingEconomics(resolved, input, breakdown, nil)
 	}
 	return breakdown, err
 }
+
+// 仅在注册表有行但无法解析售价时携带本次解析上下文。
+type unavailableSaleError struct {
+	err     error
+	model   string
+	pricing *ResolvedPricing
+}
+
+func (e *unavailableSaleError) Error() string { return e.err.Error() }
+func (e *unavailableSaleError) Unwrap() error { return e.err }
 
 // calculateTokenCost 按 token 区间计费
 func (s *BillingService) calculateTokenCost(resolved *ResolvedPricing, input CostInput) (*CostBreakdown, error) {
@@ -256,23 +238,24 @@ func (s *BillingService) calculateTokenCost(resolved *ResolvedPricing, input Cos
 
 	pricing := input.Resolver.GetIntervalPricing(resolved, totalContext)
 	if pricing == nil {
-		return nil, fmt.Errorf("no pricing available for model: %s: %w", input.Model, ErrModelPricingUnavailable)
+		err := fmt.Errorf("no pricing available for model: %s: %w", input.Model, ErrModelPricingUnavailable)
+		if resolved.registryPrice != nil {
+			return nil, &unavailableSaleError{err: err, model: input.Model, pricing: resolved}
+		}
+		return nil, err
 	}
 
 	pricing = s.applyModelSpecificPricingPolicy(input.Model, pricing)
 
-	// 统一管线是唯一管线：在 base 单价之上做
-	// 派生（fx_auto）与修饰因子（vendor_time → request_tier → group_time）。峰谷唯一来源是
-	// price_modifiers / 分组峰时配置，legacy 谷时折扣链已删除，不存在二次叠加。
+	// 统一管线唯一剩下的步骤是 L3 修饰因子（vendor_time → request_tier → group_time）。
+	// 峰谷唯一来源是 price_modifiers，legacy 谷时折扣链已删除，不存在二次叠加。
 	if unified, _, ok := input.Resolver.UnifiedTokenPrice(input.Ctx, resolved, UnifiedPriceRequest{
-		Model:               input.Model,
-		GroupID:             groupIDValue(input.GroupID),
-		ServiceTier:         input.ServiceTier,
-		Now:                 s.billingNow(),
-		GroupPeakMultiplier: input.GroupPeakMultiplier,
-		Base:                pricing,
+		Model:       input.Model,
+		GroupID:     groupIDValue(input.GroupID),
+		ServiceTier: input.ServiceTier,
+		Now:         s.billingNow(),
+		Base:        pricing,
 	}); ok && unified != nil {
-		// 数据不足（fx_auto 缺成本基等）时保持 base 单价：宁可少算一层，也不静默改价。
 		pricing = unified
 	}
 
@@ -321,16 +304,25 @@ func (s *BillingService) computeTokenBreakdown(
 		tierMultiplier = serviceTierCostMultiplier(serviceTier)
 	}
 
-	if applyLongCtx && s.shouldApplySessionLongContextPricing(tokens, pricing) {
-		inputPrice *= pricing.LongContextInputMultiplier
-		outputPrice *= pricing.LongContextOutputMultiplier
-		// 缓存读取本质上是输入侧的复用，应与 input 一同应用长上下文倍率；
-		// 否则 cache hit 越多，少计的费用越多（见 #2293）。
-		cacheReadPrice *= pricing.LongContextInputMultiplier
-		// 缓存创建（cache_write）也是输入侧操作，三档价格（标准 / 5m / 1h）
-		// 都通过 computeCacheCreationCost 直接读取 pricing.*，不会经过这里
-		// 的倍率修改，因此显式向下传一个倍率，避免长上下文场景下被漏乘。
-		cacheCreationMultiplier = pricing.LongContextInputMultiplier
+	contextTierMultiplier := 1.0
+	if applyLongCtx {
+		if len(pricing.ContextTiers) > 0 {
+			// 显式 context_tiers 整单倍率（来自 model_prices.context_tiers）：命中档位时所有 token 桶统一乘倍率。
+			// 已配置 context_tiers 时由它接管长上下文定价，不再与家族固定倍率叠加（与区间定价同语义：显式数据优先）。
+			if m, ok := matchContextTierMultiplier(pricing.ContextTiers, tokens.InputTokens+tokens.CacheCreationTokens+tokens.CacheReadTokens); ok {
+				contextTierMultiplier = m
+			}
+		} else if s.shouldApplySessionLongContextPricing(tokens, pricing) {
+			inputPrice *= pricing.LongContextInputMultiplier
+			outputPrice *= pricing.LongContextOutputMultiplier
+			// 缓存读取本质上是输入侧的复用，应与 input 一同应用长上下文倍率；
+			// 否则 cache hit 越多，少计的费用越多（见 #2293）。
+			cacheReadPrice *= pricing.LongContextInputMultiplier
+			// 缓存创建（cache_write）也是输入侧操作，三档价格（标准 / 5m / 1h）
+			// 都通过 computeCacheCreationCost 直接读取 pricing.*，不会经过这里
+			// 的倍率修改，因此显式向下传一个倍率，避免长上下文场景下被漏乘。
+			cacheCreationMultiplier = pricing.LongContextInputMultiplier
+		}
 	}
 
 	bd := &CostBreakdown{PricingCurrency: domain.NormalizePricingCurrency(string(pricing.Currency))}
@@ -381,12 +373,29 @@ func (s *BillingService) computeTokenBreakdown(
 		bd.CacheCreationCost *= tierMultiplier
 		bd.CacheReadCost *= tierMultiplier
 	}
+	if contextTierMultiplier != 1.0 {
+		bd.InputCost *= contextTierMultiplier
+		bd.OutputCost *= contextTierMultiplier
+		bd.ImageOutputCost *= contextTierMultiplier
+		bd.CacheCreationCost *= contextTierMultiplier
+		bd.CacheReadCost *= contextTierMultiplier
+	}
 
 	bd.TotalCost = bd.InputCost + bd.OutputCost + bd.ImageOutputCost +
 		bd.CacheCreationCost + bd.CacheReadCost
 	bd.ActualCost = bd.TotalCost * rateMultiplier
 
 	return bd
+}
+
+// matchContextTierMultiplier 在显式 context_tiers 中按 (min, max] 区间匹配整单倍率。
+func matchContextTierMultiplier(tiers []PricingContextTier, totalInputTokens int) (float64, bool) {
+	for _, tier := range tiers {
+		if totalInputTokens > tier.MinTokens && (tier.MaxTokens == nil || totalInputTokens <= *tier.MaxTokens) {
+			return tier.Multiplier, true
+		}
+	}
+	return 0, false
 }
 
 // computeCacheCreationCost 计算缓存创建费用（支持 5m/1h 分类或标准计费）。
@@ -438,7 +447,7 @@ func (s *BillingService) calculatePerRequestCost(resolved *ResolvedPricing, inpu
 
 // CalculateCost 计算使用费用
 func (s *BillingService) CalculateCost(model string, tokens UsageTokens, rateMultiplier float64) (*CostBreakdown, error) {
-	return s.calculateCostInternal(model, tokens, rateMultiplier, "", nil)
+	return s.calculateCostInternal(model, tokens, rateMultiplier, "", true)
 }
 
 func (s *BillingService) CalculateCostWithServiceTier(model string, tokens UsageTokens, rateMultiplier float64, serviceTier string) (*CostBreakdown, error) {
@@ -446,29 +455,18 @@ func (s *BillingService) CalculateCostWithServiceTier(model string, tokens Usage
 }
 
 func (s *BillingService) calculateCostWithServiceTierPolicy(model string, tokens UsageTokens, rateMultiplier float64, serviceTier string, longContextBillingEnabled bool) (*CostBreakdown, error) {
-	return s.calculateCostInternal(model, tokens, rateMultiplier, serviceTier, nil, longContextBillingEnabled)
+	return s.calculateCostInternal(model, tokens, rateMultiplier, serviceTier, longContextBillingEnabled)
 }
 
-func (s *BillingService) calculateCostInternal(model string, tokens UsageTokens, rateMultiplier float64, serviceTier string, channelPricing *ChannelModelPricing, longContextBillingEnabled ...bool) (*CostBreakdown, error) {
-	var pricing *ModelPricing
-	var err error
-	if channelPricing != nil {
-		pricing, err = s.GetModelPricingWithChannel(model, channelPricing)
-	} else {
-		pricing, err = s.GetModelPricing(model)
-	}
+func (s *BillingService) calculateCostInternal(model string, tokens UsageTokens, rateMultiplier float64, serviceTier string, longContextBillingEnabled bool) (*CostBreakdown, error) {
+	pricing, err := s.GetModelPricing(model)
 	if err != nil {
 		return nil, err
 	}
 
 	// 峰谷（DeepSeek 谷时折扣）唯一来源是 price_modifiers（L3）；本 legacy 直连路径
 	// 不再叠加代码内折扣，未分组的直连计费按标准价走（与注册表默认行一致）。
-	applyLongCtx := true
-	if len(longContextBillingEnabled) > 0 {
-		applyLongCtx = longContextBillingEnabled[0]
-	}
-	// 旧路径默认检查长上下文定价（无区间定价概念）；OpenAI 网关可显式关闭。
-	return s.computeTokenBreakdown(pricing, tokens, rateMultiplier, serviceTier, applyLongCtx), nil
+	return s.computeTokenBreakdown(pricing, tokens, rateMultiplier, serviceTier, longContextBillingEnabled), nil
 }
 
 func (s *BillingService) billingNow() time.Time {

@@ -1,18 +1,18 @@
 <template>
-  <div :class="embedded ? 'flex h-full min-h-0 flex-col' : 'card p-4'">
-    <h3 v-if="!embedded" class="mb-4 text-sm font-semibold text-gray-900 dark:text-white">
+  <div :class="embedded ? 'flex h-full min-h-0 flex-col' : (compact ? 'card p-3' : 'card p-4')">
+    <h3 v-if="!embedded" class="text-sm font-semibold text-gray-900 dark:text-white" :class="compact ? 'mb-3' : 'mb-4'">
       {{ t('admin.dashboard.tokenUsageTrend') }}
     </h3>
-    <div v-if="loading" class="flex items-center justify-center" :class="embedded ? 'min-h-0 flex-1' : 'h-48'">
+    <div v-if="loading" class="flex items-center justify-center" :class="embedded ? 'min-h-0 flex-1' : (compact ? 'h-32 sm:h-36' : 'h-48')">
       <LoadingSpinner />
     </div>
-    <div v-else-if="trendData.length > 0 && chartData" :class="embedded ? 'min-h-0 flex-1' : 'h-48'">
+    <div v-else-if="trendData.length > 0 && chartData" :class="embedded ? 'min-h-0 flex-1' : (compact ? 'h-32 sm:h-36' : 'h-48')">
       <Line :data="chartData" :options="lineOptions" />
     </div>
     <div
       v-else
       class="flex items-center justify-center text-sm text-gray-500 dark:text-gray-400"
-      :class="embedded ? 'min-h-0 flex-1' : 'h-48'"
+      :class="embedded ? 'min-h-0 flex-1' : (compact ? 'h-32 sm:h-36' : 'h-48')"
     >
       {{ t('admin.dashboard.noDataAvailable') }}
     </div>
@@ -55,6 +55,8 @@ const props = defineProps<{
   loading?: boolean
   // 嵌入模式：去掉卡片外壳与标题，填满父容器高度
   embedded?: boolean
+  // 紧凑模式：用于 /usage 页面压缩图表区域占用
+  compact?: boolean
 }>()
 
 const isDarkMode = computed(() => {

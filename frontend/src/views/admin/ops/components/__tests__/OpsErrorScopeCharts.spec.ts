@@ -21,14 +21,6 @@ vi.mock('vue-chartjs', async () => {
   const { defineComponent } = await import('vue')
 
   return {
-    Doughnut: defineComponent({
-      name: 'Doughnut',
-      props: {
-        data: { type: Object, required: true },
-        options: { type: Object, default: () => ({}) },
-      },
-      template: '<div class="doughnut-stub" />',
-    }),
     Line: defineComponent({
       name: 'LineChartStub',
       props: {
@@ -97,12 +89,11 @@ describe('Ops SLA-scoped error charts', () => {
       global: globalStubs,
     })
 
-    const doughnut = wrapper.findComponent({ name: 'Doughnut' })
-    expect(doughnut.exists()).toBe(true)
-    expect(doughnut.props('data')).toMatchObject({
-      labels: ['admin.ops.client'],
-      datasets: [{ data: [2] }],
-    })
+    const text = wrapper.text()
+    expect(text).toContain('admin.ops.top')
+    expect(text).toContain('admin.ops.client')
+    expect(text).toContain('2')
+    expect(text).toContain('100.0%')
   })
 
   it('错误分布图在只有业务限制错误时显示为空态', () => {
@@ -117,7 +108,7 @@ describe('Ops SLA-scoped error charts', () => {
       global: globalStubs,
     })
 
-    expect(wrapper.findComponent({ name: 'Doughnut' }).exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('admin.ops.client')
     expect(wrapper.find('.empty-state-stub').exists()).toBe(true)
   })
 

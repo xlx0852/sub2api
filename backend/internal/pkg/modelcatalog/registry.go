@@ -320,6 +320,7 @@ func clonePlatform(in PlatformConfig) PlatformConfig {
 	out.Models = append([]ModelEntry(nil), in.Models...)
 	for i := range out.Models {
 		out.Models[i].SupportedGenerationMethods = append([]string(nil), in.Models[i].SupportedGenerationMethods...)
+		out.Models[i].SupportedReasoningLevels = append([]string(nil), in.Models[i].SupportedReasoningLevels...)
 		out.Models[i].Media = copyBoolMap(in.Models[i].Media)
 		out.Models[i].Flags = copyBoolMap(in.Models[i].Flags)
 	}

@@ -1213,8 +1213,11 @@ func TestNormalizeClaudeOutputEffort(t *testing.T) {
 		{" medium ", strPtr("medium")},
 		{"xhigh", strPtr("xhigh")},
 		{"XHIGH", strPtr("xhigh")},
+		{"none", strPtr("none")},
+		{"minimal", strPtr("minimal")},
+		{"ultra", strPtr("ultra")},
 		{"", nil},
-		{"unknown", nil},
+		{"unknown", strPtr("unknown")},
 	}
 	for _, tt := range tests {
 		t.Run(tt.input, func(t *testing.T) {
@@ -1513,173 +1516,29 @@ func TestApplyThinkingEnabledFallback(t *testing.T) {
 	}
 }
 
-func TestNormalizeGLMOpenAIReasoningEffort(t *testing.T) {
+func TestReasoningEffortDoesNotSilentlyRewriteGLMDeepSeek(t *testing.T) {
+	// 新语义：GLM/DeepSeek 不再自动升降档；模型注册表校验负责拒绝不支持的值。
+	// 这里锁定保留真实档位的纯归一行为，避免重新引入静默改写。
 	tests := []struct {
-		name          string
-		model         string
-		input         string
-		wantApplied   bool
-		wantPath      string
-		wantValue     string
-		wantUnchanged bool
+		name string
+		raw  string
+		want string
 	}{
-		{
-			name:        "flat xhigh maps to max",
-			model:       "glm-5.2",
-			input:       `{"model":"glm-5.2","reasoning_effort":"xhigh","messages":[]}`,
-			wantApplied: true,
-			wantPath:    "reasoning_effort",
-			wantValue:   "max",
-		},
-		{
-			name:        "flat x-high maps to max",
-			model:       "GLM-5.2",
-			input:       `{"model":"glm-5.2","reasoning_effort":"x-high","messages":[]}`,
-			wantApplied: true,
-			wantPath:    "reasoning_effort",
-			wantValue:   "max",
-		},
-		{
-			name:        "flat ultracode maps to max",
-			model:       "glm-5.2",
-			input:       `{"model":"glm-5.2","reasoning_effort":"ultracode","messages":[]}`,
-			wantApplied: true,
-			wantPath:    "reasoning_effort",
-			wantValue:   "max",
-		},
-		{
-			name:        "flat medium maps to high",
-			model:       "glm-5.2",
-			input:       `{"model":"glm-5.2","reasoning_effort":"medium","messages":[]}`,
-			wantApplied: true,
-			wantPath:    "reasoning_effort",
-			wantValue:   "high",
-		},
-		{
-			name:        "nested high case-normalizes",
-			model:       "glm-5.2",
-			input:       `{"model":"glm-5.2","reasoning":{"effort":"HIGH"},"messages":[]}`,
-			wantApplied: true,
-			wantPath:    "reasoning.effort",
-			wantValue:   "high",
-		},
-		{
-			name:          "native max unchanged",
-			model:         "glm-5.2",
-			input:         `{"model":"glm-5.2","reasoning_effort":"max","messages":[]}`,
-			wantApplied:   false,
-			wantUnchanged: true,
-		},
-		{
-			name:        "deepseek xhigh maps to max",
-			model:       "deepseek-v4-pro",
-			input:       `{"model":"deepseek-v4-pro","reasoning_effort":"xhigh","messages":[]}`,
-			wantApplied: true,
-			wantPath:    "reasoning_effort",
-			wantValue:   "max",
-		},
-		{
-			name:        "deepseek medium maps to high",
-			model:       "deepseek-v4-flash",
-			input:       `{"model":"deepseek-v4-flash","reasoning":{"effort":"medium"},"messages":[]}`,
-			wantApplied: true,
-			wantPath:    "reasoning.effort",
-			wantValue:   "high",
-		},
-		{
-			name:        "deepseek minimal maps to high",
-			model:       "deepseek-v4-pro",
-			input:       `{"model":"deepseek-v4-pro","reasoning_effort":"minimal","messages":[]}`,
-			wantApplied: true,
-			wantPath:    "reasoning_effort",
-			wantValue:   "high",
-		},
-		{
-			// 真实 id 是 deepseek-v4.1-flash（点前缀），曾因只匹配 "deepseek-v4-" 被漏掉。
-			name:        "deepseek v4.1 (dot prefix) medium maps to high",
-			model:       "deepseek-v4.1-flash",
-			input:       `{"model":"deepseek-v4.1-flash","reasoning":{"effort":"medium"},"messages":[]}`,
-			wantApplied: true,
-			wantPath:    "reasoning.effort",
-			wantValue:   "high",
-		},
-		{
-			name:          "missing effort unchanged",
-			model:         "glm-5.2",
-			input:         `{"model":"glm-5.2","messages":[]}`,
-			wantApplied:   false,
-			wantUnchanged: true,
-		},
-		{
-			name:          "unknown effort unchanged",
-			model:         "glm-5.2",
-			input:         `{"model":"glm-5.2","reasoning_effort":"banana","messages":[]}`,
-			wantApplied:   false,
-			wantUnchanged: true,
-		},
+		{name: "max preserved", raw: "max", want: "max"},
+		{name: "xhigh preserved", raw: "xhigh", want: "xhigh"},
+		{name: "x-high normalized", raw: "x-high", want: "xhigh"},
+		{name: "extrahigh normalized", raw: "extrahigh", want: "xhigh"},
+		{name: "minimal preserved", raw: "minimal", want: "minimal"},
+		{name: "none preserved", raw: "none", want: "none"},
+		{name: "ultra preserved", raw: "ultra", want: "ultra"},
+		{name: "medium preserved", raw: "MEDIUM", want: "medium"},
+		{name: "unknown preserved", raw: "banana", want: "banana"},
+		{name: "empty", raw: " ", want: ""},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, applied := NormalizeGLMOpenAIReasoningEffort([]byte(tt.input), tt.model)
-			require.Equal(t, tt.wantApplied, applied)
-			if tt.wantUnchanged {
-				require.Equal(t, tt.input, string(got))
-				return
-			}
-			require.Equal(t, tt.wantValue, gjson.GetBytes(got, tt.wantPath).String())
-		})
-	}
-
-	t.Run("nil body is safe", func(t *testing.T) {
-		got, applied := NormalizeGLMOpenAIReasoningEffort(nil, "deepseek-v4-pro")
-		require.False(t, applied)
-		require.Nil(t, got)
-	})
-
-	t.Run("does not mutate reusable input body", func(t *testing.T) {
-		input := []byte(`{"model":"deepseek-v4-pro","reasoning":{"effort":"medium"}}`)
-		original := append([]byte(nil), input...)
-		got, applied := NormalizeGLMOpenAIReasoningEffort(input, "deepseek-v4-pro")
-		require.True(t, applied)
-		require.Equal(t, original, input)
-		require.Equal(t, "high", gjson.GetBytes(got, "reasoning.effort").String())
-	})
-}
-
-func TestGLMDeepSeekV4ReasoningEffort(t *testing.T) {
-	tests := []struct {
-		name    string
-		model   string
-		raw     string
-		want    string
-		wantNil bool
-	}{
-		{name: "glm medium -> high", model: "glm-5.2", raw: "medium", want: "high"},
-		{name: "deepseek nested medium -> high", model: "deepseek-v4.1-flash", raw: "medium", want: "high"},
-		{name: "deepseek low -> high (official mapping)", model: "deepseek-v4-pro", raw: "low", want: "high"},
-		{name: "deepseek xhigh -> max", model: "deepseek-v4-flash", raw: "xhigh", want: "max"},
-		{name: "deepseek minimal -> high", model: "deepseek-v4-pro", raw: "minimal", want: "high"},
-		{name: "case insensitive", model: "deepseek-v4-pro", raw: "MEDIUM", want: "high"},
-		{name: "case-normalizes native value", model: "deepseek-v4-pro", raw: "HIGH", want: "high"},
-		{name: "model id case insensitive", model: "DeepSeek-V4-Pro", raw: "medium", want: "high"},
-		{name: "native high unchanged", model: "deepseek-v4-pro", raw: "high", wantNil: true},
-		{name: "native max unchanged", model: "glm-5.2", raw: "max", wantNil: true},
-		{name: "integer passthrough unchanged", model: "deepseek-v4-pro", raw: "50", wantNil: true},
-		{name: "unknown value unchanged", model: "glm-5.2", raw: "banana", wantNil: true},
-		{name: "empty unchanged", model: "deepseek-v4-pro", raw: "", wantNil: true},
-		{name: "non glm/deepseek model untouched", model: "gpt-5.6-luna", raw: "medium", wantNil: true},
-		{name: "deepseek-v3 not matched", model: "deepseek-v3", raw: "medium", wantNil: true},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := GLMDeepSeekV4ReasoningEffort(tt.raw, tt.model)
-			if tt.wantNil {
-				require.Empty(t, got)
-				return
-			}
-			require.Equal(t, tt.want, got)
+			require.Equal(t, tt.want, normalizeReasoningEffortValue(tt.raw))
 		})
 	}
 }

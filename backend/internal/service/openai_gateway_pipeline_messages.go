@@ -36,6 +36,24 @@ func (s *OpenAIGatewayService) forwardOpenAIMessagesParse(ex *pipeline.Exchange)
 
 	st.billingModel = resolveOpenAIForwardModel(account, st.normalizedModel, st.defaultMappedModel)
 	st.upstreamModel = normalizeOpenAIModelForUpstream(account, st.billingModel)
+	// 客户端显式传了推理强度时校验是否属于模型支持的档位；不支持则本地报错并列出正确档位。
+	if s.channelService != nil {
+		if rawEffort := explicitAnthropicEffort(st.body); rawEffort != "" {
+			if err := s.channelService.validateExplicitReasoningEffort(ex.Ctx, st.upstreamModel, rawEffort); err != nil {
+				return err
+			}
+		}
+	}
+	// 客户端未指定推理强度时按模型注册表注入默认档（Anthropic 输入写 output_config.effort）。
+	if s.channelService != nil {
+		if injected := s.channelService.applyDefaultReasoningEffortToAnthropicBody(ex.Ctx, st.body, st.upstreamModel); len(injected) != len(st.body) {
+			st.body = injected
+			var reparsed apicompat.AnthropicRequest
+			if err := json.Unmarshal(st.body, &reparsed); err == nil {
+				anthropicReq = reparsed
+			}
+		}
+	}
 	st.promptCacheKey = strings.TrimSpace(st.promptCacheKey)
 	st.apiKeyID = getAPIKeyIDFromContext(c)
 	compatPromptCacheInjected := false

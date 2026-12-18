@@ -21,7 +21,6 @@ import adminPaymentAPI from './payment'
 import affiliatesAPI from './affiliates'
 import adminComplianceAPI from './compliance'
 import modelRegistryAPI from './modelRegistry'
-import pricingDiagnosticsAPI from './pricingDiagnostics'
 
 /**
  * Unified admin API object for convenient access
@@ -29,7 +28,6 @@ import pricingDiagnosticsAPI from './pricingDiagnostics'
 export const adminAPI = {
   dashboard: dashboardAPI,
   models: modelRegistryAPI,
-  pricingDiagnostics: pricingDiagnosticsAPI,
   users: usersAPI,
   groups: groupsAPI,
   accounts: accountsAPI,

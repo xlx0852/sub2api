@@ -67,3 +67,33 @@ export function formatTokenPricePerMillion(
     ? formatted
     : `${pricingCurrencySymbol(options.currency)}${formatted}`
 }
+
+/** 账号口径成本（售价币种）：有采购成本快照时使用采购成本层结果，缺失/无法换算时回退旧公式。 */
+export function resolveAccountCost(row: {
+  total_cost?: number | null
+  actual_cost?: number | null
+  account_stats_cost?: number | null
+  account_rate_multiplier?: number | null
+  purchase_cost?: number | null
+  purchase_currency?: string | null
+  pricing_currency?: string | null
+  purchase_fx_rate?: number | null
+}): number {
+  if (row.purchase_cost != null && Number.isFinite(row.purchase_cost)) {
+    const purchaseCurrency = row.purchase_currency ? normalizePricingCurrency(row.purchase_currency) : null
+    const pricingCurrency = normalizePricingCurrency(row.pricing_currency)
+    if (!purchaseCurrency || purchaseCurrency === pricingCurrency) {
+      return row.purchase_cost
+    }
+    const rate = row.purchase_fx_rate
+    if (rate != null && Number.isFinite(rate) && rate > 0) {
+      const converted = pricingCurrency === 'CNY' ? row.purchase_cost * rate : row.purchase_cost / rate
+      if (Number.isFinite(converted)) {
+        return converted
+      }
+    }
+  }
+  const base = row.account_stats_cost != null ? row.account_stats_cost : (row.total_cost ?? 0)
+  const result = base * (row.account_rate_multiplier ?? 1)
+  return Number.isFinite(result) ? result : 0
+}

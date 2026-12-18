@@ -65,6 +65,14 @@ func (r *channelRepository) GetPriceCost(ctx context.Context, id int64) (*domain
 	if err != nil {
 		return nil, fmt.Errorf("get price cost %d: %w", id, err)
 	}
+	setOptionalCostPrices(&cost, cached, output, cacheWrite)
+	return &cost, nil
+}
+
+func setOptionalCostPrices(cost *domain.PriceCost, cached, output, cacheWrite *float64) {
+	cost.MissingCachedPrice = cached == nil
+	cost.MissingOutputPrice = output == nil
+	cost.MissingWritePrice = cacheWrite == nil
 	if cached != nil {
 		cost.CachedPerMTok = *cached
 	}
@@ -74,7 +82,6 @@ func (r *channelRepository) GetPriceCost(ctx context.Context, id int64) (*domain
 	if cacheWrite != nil {
 		cost.CacheWritePerMTok = *cacheWrite
 	}
-	return &cost, nil
 }
 
 // ListPriceCosts 读取全部成本基（后台成本基列表页用）。
@@ -96,15 +103,7 @@ func (r *channelRepository) ListPriceCosts(ctx context.Context) ([]domain.PriceC
 			&cached, &output, &cacheWrite, &cost.DiscountPct, &cost.ObservedAt, &cost.SourceURL, &cost.Notes); err != nil {
 			return nil, fmt.Errorf("scan price cost: %w", err)
 		}
-		if cached != nil {
-			cost.CachedPerMTok = *cached
-		}
-		if output != nil {
-			cost.OutputPerMTok = *output
-		}
-		if cacheWrite != nil {
-			cost.CacheWritePerMTok = *cacheWrite
-		}
+		setOptionalCostPrices(&cost, cached, output, cacheWrite)
 		result = append(result, cost)
 	}
 	if err := rows.Err(); err != nil {
@@ -153,15 +152,7 @@ func (r *channelRepository) UpsertPriceCost(ctx context.Context, cost *domain.Pr
 	if err != nil {
 		return nil, fmt.Errorf("upsert price cost: %w", err)
 	}
-	if cached != nil {
-		out.CachedPerMTok = *cached
-	}
-	if output != nil {
-		out.OutputPerMTok = *output
-	}
-	if cacheWrite != nil {
-		out.CacheWritePerMTok = *cacheWrite
-	}
+	setOptionalCostPrices(&out, cached, output, cacheWrite)
 	return &out, nil
 }
 
@@ -224,7 +215,8 @@ func (r *channelRepository) GetModelPrice(ctx context.Context, modelID string, g
 		SELECT id, model_id, group_id, billing_mode, currency, fx_mode, cost_id, fx_rate, markup_pct,
 		       input_price, output_price, cache_write_price, cache_read_price,
 		       input_price_priority, output_price_priority,
-		       image_output_price, per_request_price, context_tiers, image_tiers, enabled, version
+		       image_output_price, per_request_price, context_tiers, image_tiers, enabled, version,
+		       price_mode, price_multiplier
 		FROM model_prices
 		WHERE model_id = $1 AND enabled
 		  -- 分组行优先，其次平台默认行（group_id IS NULL）；$2 为 NULL 时只匹配默认行
@@ -239,7 +231,7 @@ func (r *channelRepository) GetModelPrice(ctx context.Context, modelID string, g
 		&out.InputPrice, &out.OutputPrice, &out.CacheWritePrice, &out.CacheReadPrice,
 		&out.InputPricePriority, &out.OutputPricePriority,
 		&out.ImageOutputPrice, &out.PerRequestPrice, &out.ContextTiers, &out.ImageTiers,
-		&out.Enabled, &out.Version); err != nil {
+		&out.Enabled, &out.Version, &out.PriceMode, &out.PriceMultiplier); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, nil
 		}
@@ -250,4 +242,106 @@ func (r *channelRepository) GetModelPrice(ctx context.Context, modelID string, g
 		out.GroupID = &id
 	}
 	return &out, nil
+}
+
+// ListAllPriceModifiers 读取全部修饰因子（含禁用行，管理后台列表用）。
+func (r *channelRepository) ListAllPriceModifiers(ctx context.Context) ([]domain.PriceModifier, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT id, scope, target, kind, when_mode, window_start, window_end, tz,
+		       weekdays, tier_value, multiplier, enabled, priority, notes
+		FROM price_modifiers
+		ORDER BY scope, priority, id`)
+	if err != nil {
+		return nil, fmt.Errorf("list all price modifiers: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var result []domain.PriceModifier
+	for rows.Next() {
+		var m domain.PriceModifier
+		var weekdays pq.Int64Array
+		if err := rows.Scan(
+			&m.ID, &m.Scope, &m.Target, &m.Kind, &m.WhenMode, &m.WindowStart, &m.WindowEnd, &m.TZ,
+			&weekdays, &m.TierValue, &m.Multiplier, &m.Enabled, &m.Priority, &m.Notes,
+		); err != nil {
+			return nil, fmt.Errorf("scan price modifier: %w", err)
+		}
+		if len(weekdays) > 0 {
+			m.Weekdays = make([]int, 0, len(weekdays))
+			for _, d := range weekdays {
+				m.Weekdays = append(m.Weekdays, int(d))
+			}
+		}
+		result = append(result, m)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate price modifiers: %w", err)
+	}
+	return result, nil
+}
+
+// UpsertPriceModifier 新增或更新一条修饰因子（id>0 更新）。
+func (r *channelRepository) UpsertPriceModifier(ctx context.Context, m *domain.PriceModifier) (*domain.PriceModifier, error) {
+	if m == nil {
+		return nil, fmt.Errorf("price modifier is nil")
+	}
+	var weekdaysArg any
+	if len(m.Weekdays) > 0 {
+		days := make([]int64, 0, len(m.Weekdays))
+		for _, d := range m.Weekdays {
+			days = append(days, int64(d))
+		}
+		weekdaysArg = pq.Array(days)
+	}
+
+	if m.ID > 0 {
+		_, err := r.db.ExecContext(ctx, `
+			UPDATE price_modifiers SET
+			    scope = $2, target = $3, kind = $4, when_mode = $5,
+			    window_start = $6, window_end = $7, tz = $8, weekdays = $9,
+			    tier_value = $10, multiplier = $11, enabled = $12, priority = $13,
+			    notes = $14, updated_at = NOW()
+			WHERE id = $1`,
+			m.ID, string(m.Scope), m.Target, m.Kind, m.WhenMode,
+			m.WindowStart, m.WindowEnd, m.TZ, weekdaysArg,
+			m.TierValue, m.Multiplier, m.Enabled, m.Priority, m.Notes)
+		if err != nil {
+			return nil, fmt.Errorf("update price modifier %d: %w", m.ID, err)
+		}
+		return m, nil
+	}
+
+	var out domain.PriceModifier
+	var weekdays pq.Int64Array
+	err := r.db.QueryRowContext(ctx, `
+		INSERT INTO price_modifiers (scope, target, kind, when_mode, window_start, window_end,
+		                             tz, weekdays, tier_value, multiplier, enabled, priority, notes)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+		RETURNING id, scope, target, kind, when_mode, window_start, window_end, tz,
+		          weekdays, tier_value, multiplier, enabled, priority, notes`,
+		string(m.Scope), m.Target, m.Kind, m.WhenMode, m.WindowStart, m.WindowEnd,
+		m.TZ, weekdaysArg, m.TierValue, m.Multiplier, m.Enabled, m.Priority, m.Notes).Scan(
+		&out.ID, &out.Scope, &out.Target, &out.Kind, &out.WhenMode, &out.WindowStart, &out.WindowEnd,
+		&out.TZ, &weekdays, &out.TierValue, &out.Multiplier, &out.Enabled, &out.Priority, &out.Notes)
+	if err != nil {
+		return nil, fmt.Errorf("insert price modifier: %w", err)
+	}
+	if len(weekdays) > 0 {
+		out.Weekdays = make([]int, 0, len(weekdays))
+		for _, d := range weekdays {
+			out.Weekdays = append(out.Weekdays, int(d))
+		}
+	}
+	return &out, nil
+}
+
+// DeletePriceModifier 删除一条修饰因子。
+func (r *channelRepository) DeletePriceModifier(ctx context.Context, id int64) error {
+	if id <= 0 {
+		return fmt.Errorf("invalid price modifier id")
+	}
+	if _, err := r.db.ExecContext(ctx, `DELETE FROM price_modifiers WHERE id = $1`, id); err != nil {
+		return fmt.Errorf("delete price modifier %d: %w", id, err)
+	}
+	return nil
 }

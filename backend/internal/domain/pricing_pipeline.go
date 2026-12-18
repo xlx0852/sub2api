@@ -34,6 +34,7 @@ type PriceModifier struct {
 	Multiplier  float64
 	Enabled     bool
 	Priority    int
+	Notes       string
 }
 
 // PriceCost 是 L1 成本基（供应商币种，按每百万 token 记账）。
@@ -46,10 +47,14 @@ type PriceCost struct {
 	CachedPerMTok     float64
 	OutputPerMTok     float64
 	CacheWritePerMTok float64
-	DiscountPct       float64
-	ObservedAt        time.Time
-	SourceURL         string
-	Notes             string
+	// 可选报价的 SQL NULL 与明确的零价不能混为一谈。
+	MissingCachedPrice bool `json:"-"`
+	MissingOutputPrice bool `json:"-"`
+	MissingWritePrice  bool `json:"-"`
+	DiscountPct        float64
+	ObservedAt         time.Time
+	SourceURL          string
+	Notes              string
 }
 
 // GroupPolicyBinding 是"分组绑定售价表"的只读视图（后台售价表总览用）。
