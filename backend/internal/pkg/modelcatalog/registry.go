@@ -104,7 +104,7 @@ func validateOpenAICatalog(platform PlatformConfig) error {
 			continue
 		}
 		if model.ContextWindow != 272000 || model.MaxContextWindow != 872000 || model.MaxOutputTokens != 128000 {
-			return fmt.Errorf("validate gpt-6-astra: expected context 272000/872000 and max output 128000")
+			return fmt.Errorf("validate gpt-6-astra: expected context 272000, max context 872000 and max output 128000")
 		}
 		want := []string{"low", "medium", "high", "xhigh", "max", "ultra"}
 		if len(model.SupportedReasoningLevels) != len(want) {

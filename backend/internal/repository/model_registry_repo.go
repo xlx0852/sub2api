@@ -29,7 +29,7 @@ func (r *channelRepository) ListModelRegistry(ctx context.Context, platform, sea
 
 	query := fmt.Sprintf(`
 		SELECT m.id, m.platform, m.display_name, m.family, m.owned_by,
-		       m.context_window, m.max_context_window, m.max_output_tokens,
+		       m.context_window, m.max_output_tokens,
 		       m.media, m.input_types,
 		       m.supports_structured_outputs, m.supports_web_search, m.supports_system_messages,
 		       m.is_reasoning,
@@ -51,10 +51,10 @@ func (r *channelRepository) ListModelRegistry(ctx context.Context, platform, sea
 	var out []domain.ModelRegistryEntry
 	for rows.Next() {
 		var m domain.ModelRegistryEntry
-		var ctxWin, maxCtx, maxOutput sql.NullInt64
+		var ctxWin, maxOutput sql.NullInt64
 		var media, inputTypes, supportedLevels, officialPrice []byte
 		if err := rows.Scan(&m.ID, &m.Platform, &m.DisplayName, &m.Family, &m.OwnedBy,
-			&ctxWin, &maxCtx, &maxOutput, &media, &inputTypes,
+			&ctxWin, &maxOutput, &media, &inputTypes,
 			&m.SupportsStructured, &m.SupportsWebSearch, &m.SupportsSystemMsg,
 			&m.IsReasoning,
 			&supportedLevels, &m.DefaultReasoningLevel,
@@ -66,10 +66,6 @@ func (r *channelRepository) ListModelRegistry(ctx context.Context, platform, sea
 		if ctxWin.Valid {
 			v := int(ctxWin.Int64)
 			m.ContextWindow = &v
-		}
-		if maxCtx.Valid {
-			v := int(maxCtx.Int64)
-			m.MaxContextWindow = &v
 		}
 		if maxOutput.Valid {
 			v := int(maxOutput.Int64)
@@ -169,12 +165,9 @@ func (r *channelRepository) UpsertModelRegistry(ctx context.Context, m *domain.M
 	}
 	supportedLevels := encodeSupportedReasoningLevels(m.SupportedReasoningLevels)
 	inputTypes := encodeInputTypes(m.InputTypes)
-	var ctxWin, maxCtx, maxOutput any
+	var ctxWin, maxOutput any
 	if m.ContextWindow != nil {
 		ctxWin = *m.ContextWindow
-	}
-	if m.MaxContextWindow != nil {
-		maxCtx = *m.MaxContextWindow
 	}
 	if m.MaxOutputTokens != nil {
 		maxOutput = *m.MaxOutputTokens
@@ -193,19 +186,18 @@ func (r *channelRepository) UpsertModelRegistry(ctx context.Context, m *domain.M
 
 	err = tx.QueryRowContext(ctx, `
 		INSERT INTO models (id, platform, display_name, family, owned_by, context_window,
-		                    max_context_window, max_output_tokens, media, input_types,
+		                    max_output_tokens, media, input_types,
 		                    supports_structured_outputs, supports_web_search, supports_system_messages,
 		                    is_reasoning, supported_reasoning_levels, default_reasoning_level,
 		                    enabled, retired,
 		                    is_default_chat, is_default_test, upstream_id, notes, official_price)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10::jsonb,$11,$12,$13,$14,$15::jsonb,$16,$17,$18,$19,$20,$21,$22,$23::jsonb)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9::jsonb,$10,$11,$12,$13,$14::jsonb,$15,$16,$17,$18,$19,$20,$21,$22::jsonb)
 		ON CONFLICT (id) DO UPDATE SET
 		    platform = EXCLUDED.platform,
 		    display_name = EXCLUDED.display_name,
 		    family = EXCLUDED.family,
 		    owned_by = EXCLUDED.owned_by,
 		    context_window = EXCLUDED.context_window,
-		    max_context_window = EXCLUDED.max_context_window,
 		    max_output_tokens = EXCLUDED.max_output_tokens,
 		    media = EXCLUDED.media,
 		    input_types = EXCLUDED.input_types,
@@ -221,12 +213,12 @@ func (r *channelRepository) UpsertModelRegistry(ctx context.Context, m *domain.M
 		    is_default_test = EXCLUDED.is_default_test,
 		    upstream_id = EXCLUDED.upstream_id,
 		    notes = EXCLUDED.notes,
-		    official_price = CASE WHEN $25 THEN EXCLUDED.official_price ELSE models.official_price END,
+		    official_price = CASE WHEN $24 THEN EXCLUDED.official_price ELSE models.official_price END,
 		    version = models.version + 1,
 		    updated_at = NOW()
-		WHERE $24 = 0 OR models.version = $24
+		WHERE $23 = 0 OR models.version = $23
 		RETURNING version`,
-		m.ID, m.Platform, m.DisplayName, m.Family, m.OwnedBy, ctxWin, maxCtx, maxOutput,
+		m.ID, m.Platform, m.DisplayName, m.Family, m.OwnedBy, ctxWin, maxOutput,
 		media, inputTypes,
 		m.SupportsStructured, m.SupportsWebSearch, m.SupportsSystemMsg,
 		m.IsReasoning, supportedLevels, m.DefaultReasoningLevel,

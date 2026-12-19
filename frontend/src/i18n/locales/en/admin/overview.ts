@@ -501,7 +501,6 @@ export default {
       colContext: 'Context',
       colContextWindow: 'Context / max output',
       colInputsCaps: 'Inputs / capabilities',
-      maxContext: 'Max context',
       colMaxOutput: 'Max output tokens',
       maxOutputPlaceholder: 'e.g. 384000',
       colInputTypes: 'Input types',

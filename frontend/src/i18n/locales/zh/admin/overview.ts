@@ -556,7 +556,6 @@ export default {
       colContext: '上下文',
       colContextWindow: '上下文 / 最大输出',
       colInputsCaps: '输入 / 能力',
-      maxContext: '最大上下文',
       colMaxOutput: '最大输出 Token',
       maxOutputPlaceholder: '如 384000',
       colInputTypes: '输入类型',

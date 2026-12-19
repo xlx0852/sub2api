@@ -4,13 +4,12 @@ import infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 
 // ModelRegistryEntry 是 models 表的一行（后台模型管理页使用）。
 type ModelRegistryEntry struct {
-	ID               string
-	Platform         string
-	DisplayName      string
-	Family           string
-	OwnedBy          string
-	ContextWindow    *int
-	MaxContextWindow *int
+	ID            string
+	Platform      string
+	DisplayName   string
+	Family        string
+	OwnedBy       string
+	ContextWindow *int
 	// MaxOutputTokens 是模型单次响应的最大输出 Token；nil 表示未配置。
 	MaxOutputTokens *int
 	Media           map[string]bool

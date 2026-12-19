@@ -20,7 +20,6 @@ export interface ModelRegistryEntry {
   family: string
   owned_by: string
   context_window: number | null
-  max_context_window: number | null
   max_output_tokens: number | null
   media: Record<string, boolean>
   input_types: string[]

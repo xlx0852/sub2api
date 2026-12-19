@@ -37,7 +37,7 @@ func loadRegistrySnapshot(ctx context.Context, db *sql.DB) (*modelcatalog.Regist
 	snap := &modelcatalog.RegistrySnapshot{DefaultPrices: map[string]modelcatalog.PriceEntry{}}
 
 	rows, err := db.QueryContext(ctx, `
-		SELECT id, platform, display_name, family, owned_by, context_window, max_context_window,
+		SELECT id, platform, display_name, family, owned_by, context_window,
 		       max_output_tokens, media, input_types,
 		       supports_structured_outputs, supports_web_search, supports_system_messages,
 		       is_reasoning, supported_reasoning_levels, default_reasoning_level,
@@ -49,9 +49,9 @@ func loadRegistrySnapshot(ctx context.Context, db *sql.DB) (*modelcatalog.Regist
 	for rows.Next() {
 		var m modelcatalog.RegistryModel
 		var media, inputTypes, supportedLevels []byte
-		var ctxWindow, maxCtx, maxOutput sql.NullInt64
+		var ctxWindow, maxOutput sql.NullInt64
 		if err := rows.Scan(&m.ID, &m.Platform, &m.DisplayName, &m.Family, &m.OwnedBy,
-			&ctxWindow, &maxCtx, &maxOutput, &media, &inputTypes,
+			&ctxWindow, &maxOutput, &media, &inputTypes,
 			&m.SupportsStructured, &m.SupportsWebSearch, &m.SupportsSystemMessages,
 			&m.IsReasoning,
 			&supportedLevels, &m.DefaultReasoningLevel,
@@ -63,9 +63,7 @@ func loadRegistrySnapshot(ctx context.Context, db *sql.DB) (*modelcatalog.Regist
 		if ctxWindow.Valid {
 			m.ContextWindow = int(ctxWindow.Int64)
 		}
-		if maxCtx.Valid {
-			m.MaxContextWindow = int(maxCtx.Int64)
-		}
+		m.MaxContextWindow = m.ContextWindow
 		if maxOutput.Valid {
 			m.MaxOutputTokens = int(maxOutput.Int64)
 		}

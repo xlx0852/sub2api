@@ -56,7 +56,7 @@ func (h *ChannelHandler) ListModels(c *gin.Context) {
 	for _, m := range models {
 		out = append(out, modelRegistryResponse{
 			ID: m.ID, Platform: m.Platform, DisplayName: m.DisplayName, Family: m.Family,
-			OwnedBy: m.OwnedBy, ContextWindow: m.ContextWindow, MaxContextWindow: m.MaxContextWindow,
+			OwnedBy: m.OwnedBy, ContextWindow: m.ContextWindow, MaxContextWindow: m.ContextWindow,
 			MaxOutputTokens: m.MaxOutputTokens, Media: m.Media, InputTypes: m.InputTypes,
 			SupportsStructured: m.SupportsStructured, SupportsWebSearch: m.SupportsWebSearch,
 			SupportsSystemMessages: m.SupportsSystemMsg, IsReasoning: m.IsReasoning,
@@ -99,6 +99,18 @@ type upsertModelRequest struct {
 	OfficialPrice            *domain.ModelOfficialPrice `json:"official_price"`
 }
 
+// effectiveContextWindow 合并旧 max_context_window：数据库只保留 context_window，
+// 旧客户端若传了更大的 max_context_window，则以较大者为准落库。
+func effectiveContextWindow(ctxWin, maxCtx *int) *int {
+	if maxCtx == nil {
+		return ctxWin
+	}
+	if ctxWin == nil || *maxCtx > *ctxWin {
+		return maxCtx
+	}
+	return ctxWin
+}
+
 // UpsertModel 新增/更新模型。
 // PUT /api/v1/admin/models
 func (h *ChannelHandler) UpsertModel(c *gin.Context) {
@@ -117,7 +129,7 @@ func (h *ChannelHandler) UpsertModel(c *gin.Context) {
 	}
 	entry := &domain.ModelRegistryEntry{
 		ID: req.ID, Platform: req.Platform, DisplayName: req.DisplayName, Family: req.Family,
-		OwnedBy: req.OwnedBy, ContextWindow: req.ContextWindow, MaxContextWindow: req.MaxContextWindow,
+		OwnedBy: req.OwnedBy, ContextWindow: effectiveContextWindow(req.ContextWindow, req.MaxContextWindow),
 		MaxOutputTokens: req.MaxOutputTokens, Media: req.Media, InputTypes: req.InputTypes,
 		SupportsStructured: req.SupportsStructured, SupportsWebSearch: req.SupportsWebSearch,
 		SupportsSystemMsg: supportsSystemMessages, IsReasoning: req.IsReasoning,
