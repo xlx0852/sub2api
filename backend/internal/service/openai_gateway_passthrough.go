@@ -120,13 +120,9 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthrough(
 	if policyModel == "" {
 		policyModel = reqModel
 	}
-	updatedBody, policyErr := s.applyOpenAIFastPolicyToBody(ctx, account, policyModel, body, forceOpenAIFastFromContext(c))
-	if policyErr != nil {
-		var blocked *OpenAIFastBlockedError
-		if errors.As(policyErr, &blocked) {
-			writeOpenAIFastPolicyBlockedResponse(c, blocked)
-		}
-		return nil, policyErr
+	updatedBody, err := s.applyOpenAIFastPolicyToBody(ctx, account, policyModel, body, forceOpenAIFastFromContext(c))
+	if err != nil {
+		return nil, err
 	}
 	body = updatedBody
 

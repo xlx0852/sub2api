@@ -106,10 +106,6 @@
             :betaPolicySaving="betaPolicySaving"
             :betaPolicyActionOptions="betaPolicyActionOptions"
             :betaPolicyScopeOptions="betaPolicyScopeOptions"
-            :openaiFastPolicyForm="openaiFastPolicyForm"
-            :openaiFastPolicyActionOptions="openaiFastPolicyActionOptions"
-            :openaiFastPolicyScopeOptions="openaiFastPolicyScopeOptions"
-            :openaiFastPolicyTierOptions="openaiFastPolicyTierOptions"
             :commonModelPatterns="commonModelPatterns"
             :saveOverloadCooldownSettings="saveOverloadCooldownSettings"
             :saveRateLimit429CooldownSettings="saveRateLimit429CooldownSettings"
@@ -118,10 +114,6 @@
             :saveBetaPolicySettings="saveBetaPolicySettings"
             :addQuickPattern="addQuickPattern"
             :getBetaDisplayName="getBetaDisplayName"
-            :addOpenAIFastPolicyRule="addOpenAIFastPolicyRule"
-            :removeOpenAIFastPolicyRule="removeOpenAIFastPolicyRule"
-            :addOpenAIFastPolicyModelPattern="addOpenAIFastPolicyModelPattern"
-            :removeOpenAIFastPolicyModelPattern="removeOpenAIFastPolicyModelPattern"
           />
         </div>
         <!-- /Tab: Gateway (extracted) -->
@@ -316,7 +308,6 @@ import type {
   UpdateSettingsRequest,
   DefaultPlatformQuotasMap,
   BetaPolicyRule,
-  OpenAIFastPolicyRule,
 } from "@/api/admin/settings";
 import type {
   LoginAgreementDocument,
@@ -514,7 +505,7 @@ const rectifierFormModel = computed({
 });
 
 // 不把已下线的规则范围回填到表单或扩大到全部账号。
-function hasSupportedScope(rule: BetaPolicyRule | OpenAIFastPolicyRule) {
+function hasSupportedScope(rule: BetaPolicyRule) {
   return ["all", "apikey", "bedrock"].includes(rule.scope);
 }
 
@@ -524,14 +515,6 @@ const betaPolicySaving = ref(false);
 const betaPolicyForm = reactive({
   rules: [] as BetaPolicyRule[],
 });
-
-// OpenAI Fast/Flex Policy 状态
-const openaiFastPolicyForm = reactive({
-  rules: [] as OpenAIFastPolicyRule[],
-});
-// 标记 openai_fast_policy_settings 是否已成功从后端加载，
-// 避免后端 GET 出错或字段缺失时，保存把默认规则覆盖成空数组。
-const openaiFastPolicyLoaded = ref(false);
 
 const tablePageSizeMin = 5;
 const tablePageSizeMax = 1000;
@@ -931,22 +914,6 @@ async function loadSettings() {
     form.smtp_password = "";
     smtpPasswordManuallyEdited.value = false;
     form.turnstile_secret_key = "";
-    // Load OpenAI fast/flex policy rules from bulk settings.
-    // 仅当 payload 真的包含该字段时填充并标记为已加载；否则保持表单空值，
-    // 让 saveSettings 在未加载时跳过该字段，防止覆盖后端默认规则。
-    if (
-      settings.openai_fast_policy_settings &&
-      Array.isArray(settings.openai_fast_policy_settings.rules)
-    ) {
-      openaiFastPolicyForm.rules =
-        settings.openai_fast_policy_settings.rules.filter(hasSupportedScope).map((rule) => ({
-          ...rule,
-          model_whitelist: rule.model_whitelist
-            ? [...rule.model_whitelist]
-            : [],
-        }));
-      openaiFastPolicyLoaded.value = true;
-    }
 
   } catch (error: unknown) {
     loadFailed.value = true;
@@ -1165,40 +1132,12 @@ async function saveSettings() {
       allow_user_view_error_requests: form.allow_user_view_error_requests,
     };
 
-    // 仅当 openai_fast_policy_settings 已成功从后端加载时才回写，
-    // 否则省略整个字段，让后端保留既有规则（含默认值）。
-    if (openaiFastPolicyLoaded.value) {
-      payload.openai_fast_policy_settings = {
-        rules: openaiFastPolicyForm.rules.map((rule) => {
-          const whitelist = (rule.model_whitelist || [])
-            .map((p) => p.trim())
-            .filter((p) => p !== "");
-          const hasWhitelist = whitelist.length > 0;
-          return {
-            service_tier: rule.service_tier,
-            action: rule.action,
-            scope: rule.scope,
-            error_message:
-              rule.action === "block" ? rule.error_message : undefined,
-            model_whitelist: hasWhitelist ? whitelist : undefined,
-            fallback_action: hasWhitelist
-              ? rule.fallback_action || "pass"
-              : undefined,
-            fallback_error_message:
-              hasWhitelist && rule.fallback_action === "block"
-                ? rule.fallback_error_message
-                : undefined,
-          };
-        }),
-      };
-    }
 
     payload.default_platform_quotas = sanitizePlatformQuotasMap(form.default_platform_quotas);
     appendAuthSourceDefaultsToUpdateRequest(payload, authSourceDefaults);
 
     const updated = await adminAPI.settings.updateSettings(payload);
     for (const [key, value] of Object.entries(updated)) {
-      if (key === "openai_fast_policy_settings") continue;
       if (value !== null && value !== undefined) {
         (form as Record<string, unknown>)[key] = value;
       }
@@ -1218,20 +1157,6 @@ async function saveSettings() {
     form.smtp_password = "";
     smtpPasswordManuallyEdited.value = false;
     form.turnstile_secret_key = "";
-    // Refresh OpenAI fast/flex policy from server response
-    if (
-      updated.openai_fast_policy_settings &&
-      Array.isArray(updated.openai_fast_policy_settings.rules)
-    ) {
-      openaiFastPolicyForm.rules =
-        updated.openai_fast_policy_settings.rules.filter(hasSupportedScope).map((rule) => ({
-          ...rule,
-          model_whitelist: rule.model_whitelist
-            ? [...rule.model_whitelist]
-            : [],
-        }));
-      openaiFastPolicyLoaded.value = true;
-    }
     // Refresh cached settings so sidebar/header update immediately
     await appStore.fetchPublicSettings(true);
     await adminSettingsStore.fetch(true);
@@ -1561,64 +1486,6 @@ async function loadBetaPolicySettings() {
   } finally {
     betaPolicyLoading.value = false;
   }
-}
-
-// ==================== OpenAI Fast/Flex Policy ====================
-
-const openaiFastPolicyTierOptions = computed(() => [
-  { value: "all", label: t("admin.settings.openaiFastPolicy.tierAll") },
-  {
-    value: "priority",
-    label: t("admin.settings.openaiFastPolicy.tierPriority"),
-  },
-  { value: "flex", label: t("admin.settings.openaiFastPolicy.tierFlex") },
-]);
-
-const openaiFastPolicyActionOptions = computed(() => [
-  { value: "pass", label: t("admin.settings.openaiFastPolicy.actionPass") },
-  { value: "filter", label: t("admin.settings.openaiFastPolicy.actionFilter") },
-  {
-    value: "force_priority",
-    label: t("admin.settings.openaiFastPolicy.actionForcePriority"),
-  },
-  { value: "block", label: t("admin.settings.openaiFastPolicy.actionBlock") },
-]);
-
-const openaiFastPolicyScopeOptions = computed(() => [
-  { value: "all", label: t("admin.settings.openaiFastPolicy.scopeAll") },
-  { value: "apikey", label: t("admin.settings.openaiFastPolicy.scopeAPIKey") },
-  {
-    value: "bedrock",
-    label: t("admin.settings.openaiFastPolicy.scopeBedrock"),
-  },
-]);
-
-function addOpenAIFastPolicyRule() {
-  openaiFastPolicyForm.rules.push({
-    service_tier: "priority",
-    action: "filter",
-    scope: "all",
-    error_message: "",
-    model_whitelist: [],
-    fallback_action: "pass",
-    fallback_error_message: "",
-  });
-}
-
-function removeOpenAIFastPolicyRule(index: number) {
-  openaiFastPolicyForm.rules.splice(index, 1);
-}
-
-function addOpenAIFastPolicyModelPattern(rule: OpenAIFastPolicyRule) {
-  if (!rule.model_whitelist) rule.model_whitelist = [];
-  rule.model_whitelist.push("");
-}
-
-function removeOpenAIFastPolicyModelPattern(
-  rule: OpenAIFastPolicyRule,
-  idx: number,
-) {
-  rule.model_whitelist?.splice(idx, 1);
 }
 
 async function saveBetaPolicySettings() {

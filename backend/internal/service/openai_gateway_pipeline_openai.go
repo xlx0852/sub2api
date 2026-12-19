@@ -206,17 +206,10 @@ func (s *OpenAIGatewayService) forwardOpenAIRewrite(ex *pipeline.Exchange) error
 
 	{
 		rawTier := st.requestView.ServiceTier
-		setTier, deleteTier, blockMsg := s.resolveOpenAIFastPolicyMutation(
+		setTier, _, _ := s.resolveOpenAIFastPolicyMutation(
 			ctx, account, st.upstreamModel, rawTier, forceOpenAIFastFromContext(c),
 		)
-		if blockMsg != "" {
-			blocked := &OpenAIFastBlockedError{Message: blockMsg}
-			writeOpenAIFastPolicyBlockedResponse(c, blocked)
-			return blocked
-		}
-		if deleteTier {
-			st.markPatchDelete("service_tier")
-		} else if setTier != "" && setTier != rawTier {
+		if setTier != "" && setTier != rawTier {
 			st.markPatchSet("service_tier", setTier)
 		}
 	}

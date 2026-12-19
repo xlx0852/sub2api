@@ -142,25 +142,6 @@ func TestOpenAICompactKeepaliveWriter_RequestSideWriteSuspendsBeats(t *testing.T
 }
 
 // fast policy block 在心跳提交后必须降级为 response.failed 终止事件。
-func TestWriteOpenAIFastPolicyBlockedResponse_AfterKeepaliveCommit(t *testing.T) {
-	c, rec := newCompactBridgeTestContext(t, true)
-	stop := StartOpenAICompactSSEKeepalive(c, keepaliveTestInterval)
-	defer stop()
-	waitForKeepaliveBeats()
-
-	writeOpenAIFastPolicyBlockedResponse(c, &OpenAIFastBlockedError{Message: "tier blocked"})
-
-	require.Equal(t, http.StatusOK, rec.Code)
-	events := parseCompactBridgeSSE(t, stripKeepaliveComments(rec.Body.String()))
-	require.Len(t, events, 1)
-	require.Equal(t, "response.failed", events[0][0])
-	require.Equal(t, "permission_error", gjson.Get(events[0][1], "response.error.code").String())
-	require.Contains(t, gjson.Get(events[0][1], "response.error.message").String(), "tier blocked")
-}
-
-// failover"是否已写响应"判定的口径：心跳字节必须被排除，否则 compact 在
-// 上游等待期间发过心跳后，可换号的 failover 会被误判放弃；真实响应字节
-// 写出后口径必须变化。
 func TestOpenAICompactKeepaliveAdjustedWrittenSize_ExcludesHeartbeatBytes(t *testing.T) {
 	c, rec := newCompactBridgeTestContext(t, true)
 	// 无心跳的请求：等价于 c.Writer.Size()。
@@ -180,13 +161,3 @@ func TestOpenAICompactKeepaliveAdjustedWrittenSize_ExcludesHeartbeatBytes(t *tes
 }
 
 // fast policy block 在心跳未提交时保持 403 JSON 原语义。
-func TestWriteOpenAIFastPolicyBlockedResponse_BeforeKeepaliveCommit(t *testing.T) {
-	c, rec := newCompactBridgeTestContext(t, true)
-	stop := StartOpenAICompactSSEKeepalive(c, time.Hour)
-	defer stop()
-
-	writeOpenAIFastPolicyBlockedResponse(c, &OpenAIFastBlockedError{Message: "tier blocked"})
-
-	require.Equal(t, http.StatusForbidden, rec.Code)
-	require.Equal(t, "permission_error", gjson.Get(rec.Body.String(), "error.type").String())
-}

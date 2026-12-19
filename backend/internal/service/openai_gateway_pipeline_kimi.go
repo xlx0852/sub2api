@@ -2,7 +2,6 @@ package service
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -110,13 +109,6 @@ func (s *OpenAIGatewayService) forwardResponsesChatFallbackRewrite(ex *pipeline.
 		return fmt.Errorf("marshal chat completions fallback request: %w", err)
 	}
 	chatBody, err = s.applyOpenAIFastPolicyToBody(ex.Ctx, account, st.upstreamModel, chatBody, forceOpenAIFastFromContext(st.c))
-	if err != nil {
-		var blocked *OpenAIFastBlockedError
-		if errors.As(err, &blocked) {
-			writeOpenAIFastPolicyBlockedResponse(st.c, blocked)
-		}
-		return err
-	}
 	if account.Platform == PlatformKimi {
 		chatBody, err = normalizeKimiToolMessageLinks(chatBody)
 		if err != nil {

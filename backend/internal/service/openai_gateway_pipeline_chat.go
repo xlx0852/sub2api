@@ -2,9 +2,7 @@ package service
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
-	"net/http"
 	"strings"
 
 	"github.com/Wei-Shaw/sub2api/internal/app/gateway/pipeline"
@@ -157,14 +155,9 @@ func (s *OpenAIGatewayService) forwardOpenAIChatRewrite(ex *pipeline.Exchange) e
 		}
 	}
 
-	updatedBody, policyErr := s.applyOpenAIFastPolicyToBody(ctx, account, st.upstreamModel, st.responsesBody, forceOpenAIFastFromContext(c))
-	if policyErr != nil {
-		var blocked *OpenAIFastBlockedError
-		if errors.As(policyErr, &blocked) {
-			MarkOpsClientBusinessLimited(c, OpsClientBusinessLimitedReasonLocalPolicyDenied)
-			writeChatCompletionsError(c, http.StatusForbidden, "permission_error", blocked.Message)
-		}
-		return policyErr
+	updatedBody, err := s.applyOpenAIFastPolicyToBody(ctx, account, st.upstreamModel, st.responsesBody, forceOpenAIFastFromContext(c))
+	if err != nil {
+		return err
 	}
 	st.responsesBody = updatedBody
 	ex.UpstreamModel = st.upstreamModel

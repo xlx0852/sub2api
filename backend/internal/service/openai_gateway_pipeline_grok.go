@@ -2,7 +2,6 @@ package service
 
 import (
 	"bytes"
-	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -85,13 +84,6 @@ func (s *OpenAIGatewayService) forwardGrokRewrite(ex *pipeline.Exchange) error {
 		patchedBody,
 		forceOpenAIFastFromContext(st.c),
 	)
-	if err != nil {
-		var blocked *OpenAIFastBlockedError
-		if errors.As(err, &blocked) {
-			writeOpenAIFastPolicyBlockedResponse(st.c, blocked)
-		}
-		return err
-	}
 	st.patchedBody = patchedBody
 	st.serviceTier = extractOpenAIServiceTierFromBody(patchedBody)
 	ex.UpstreamModel = st.upstreamModel

@@ -2,7 +2,6 @@ package service
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -170,14 +169,9 @@ func (s *OpenAIGatewayService) forwardOpenAIMessagesRewrite(ex *pipeline.Exchang
 		}
 	}
 
-	updatedBody, policyErr := s.applyOpenAIFastPolicyToBody(ctx, account, st.upstreamModel, st.responsesBody, forceOpenAIFastFromContext(c))
-	if policyErr != nil {
-		var blocked *OpenAIFastBlockedError
-		if errors.As(policyErr, &blocked) {
-			MarkOpsClientBusinessLimited(c, OpsClientBusinessLimitedReasonLocalPolicyDenied)
-			writeAnthropicError(c, http.StatusForbidden, "forbidden_error", blocked.Message)
-		}
-		return policyErr
+	updatedBody, err := s.applyOpenAIFastPolicyToBody(ctx, account, st.upstreamModel, st.responsesBody, forceOpenAIFastFromContext(c))
+	if err != nil {
+		return err
 	}
 	st.responsesBody = updatedBody
 	if account.Platform == PlatformGrok {

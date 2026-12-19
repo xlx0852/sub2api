@@ -3,8 +3,6 @@ package service
 import (
 	"bytes"
 	"context"
-	"encoding/json"
-	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -21,22 +19,6 @@ import (
 
 type openAIFastPolicyRepoStub struct {
 	values map[string]string
-}
-
-func TestRetiredBedrockFastPolicyScopeRoundTripsButNeverMatches(t *testing.T) {
-	repo := &openAIFastPolicyRepoStub{values: map[string]string{}}
-	svc := NewSettingService(repo, &config.Config{})
-	settings := &OpenAIFastPolicySettings{Rules: []OpenAIFastPolicyRule{{
-		ServiceTier: OpenAIFastTierPriority,
-		Action:      BetaPolicyActionFilter,
-		Scope:       BetaPolicyScopeBedrock,
-	}}}
-	require.NoError(t, svc.SetOpenAIFastPolicySettings(context.Background(), settings))
-	loaded, err := svc.GetOpenAIFastPolicySettings(context.Background())
-	require.NoError(t, err)
-	require.Equal(t, BetaPolicyScopeBedrock, loaded.Rules[0].Scope)
-	action, _ := evaluateOpenAIFastPolicyWithSettings(loaded, &Account{Type: AccountTypeAPIKey}, "gpt-5", OpenAIFastTierPriority)
-	require.Equal(t, BetaPolicyActionPass, action)
 }
 
 func TestForwardGrokResponses_APIKeyForceFastInjectsPriorityAndRecordsTier(t *testing.T) {
@@ -70,32 +52,34 @@ func TestForwardGrokResponses_APIKeyForceFastInjectsPriorityAndRecordsTier(t *te
 	require.Equal(t, "priority", *result.ServiceTier)
 }
 
-func TestForwardGrokResponses_APIKeyForceFastRespectsAdminBlock(t *testing.T) {
+func TestForwardGrokResponses_APIKeyForceFastInjectsPriorityDespiteLegacyPolicySetting(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	settings := &OpenAIFastPolicySettings{Rules: []OpenAIFastPolicyRule{{
-		ServiceTier:  OpenAIFastTierPriority,
-		Action:       BetaPolicyActionBlock,
-		Scope:        BetaPolicyScopeAll,
-		ErrorMessage: "grok priority blocked",
-	}}}
-	svc := newOpenAIGatewayServiceWithSettings(t, settings)
+	// 历史存量 openai_fast_policy_settings 不再被读取，强制 Fast 直接注入 priority。
+	svc := &OpenAIGatewayService{settingService: newOpenAIGatewayServiceWithSettings(t, nil).settingService}
 	body := []byte(`{"model":"grok-4.6","input":"hi","stream":true}`)
 	recorder := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(recorder)
 	c.Request = httptest.NewRequest(http.MethodPost, "/v1/responses", bytes.NewReader(body))
 	c.Set("api_key", &APIKey{ID: 1, ForceOpenAIFast: true})
-	account := &Account{ID: 1, Platform: PlatformGrok, Type: AccountTypeAPIKey}
-
+	account := &Account{ID: 1, Platform: PlatformGrok, Type: AccountTypeAPIKey, Credentials: map[string]any{"api_key": "xai-test", "base_url": xai.DefaultBaseURL, "using_api": true}}
+	upstreamBody := strings.Join([]string{
+		`data: {"type":"response.output_text.delta","sequence_number":0,"delta":"ok"}`,
+		"",
+		`data: {"type":"response.completed","sequence_number":1,"response":{"id":"resp_fast","model":"grok-4.6","service_tier":"priority","usage":{"input_tokens":4,"output_tokens":2}}}`,
+		"",
+	}, "\n")
+	svc.httpUpstream = &httpUpstreamRecorder{resp: &http.Response{
+		StatusCode: http.StatusOK,
+		Header:     http.Header{"Content-Type": []string{"text/event-stream"}},
+		Body:       io.NopCloser(strings.NewReader(upstreamBody)),
+	}}
 	_, err := svc.forwardGrokResponses(context.Background(), c, account, body, "grok-4.6", true, time.Now())
-	require.Error(t, err)
-	var blocked *OpenAIFastBlockedError
-	require.ErrorAs(t, err, &blocked)
-	require.Equal(t, http.StatusForbidden, recorder.Code)
-	require.Contains(t, recorder.Body.String(), "grok priority blocked")
+	require.NoError(t, err)
+	require.Equal(t, "priority", gjson.GetBytes(svc.httpUpstream.(*httpUpstreamRecorder).lastBody, "service_tier").String())
 }
 
 func TestGrokResponsesFastPolicy_NoForceLeavesTierAbsent(t *testing.T) {
-	svc := newOpenAIGatewayServiceWithSettings(t, DefaultOpenAIFastPolicySettings())
+	svc := newOpenAIGatewayServiceWithSettings(t, nil)
 	body := []byte(`{"model":"grok-4.6","input":"hi"}`)
 	updated, err := svc.applyOpenAIFastPolicyToBody(
 		context.Background(),
@@ -144,96 +128,17 @@ func (s *openAIFastPolicyRepoStub) Delete(ctx context.Context, key string) error
 	panic("unexpected Delete call")
 }
 
-func newOpenAIGatewayServiceWithSettings(t *testing.T, settings *OpenAIFastPolicySettings) *OpenAIGatewayService {
+// newOpenAIGatewayServiceWithSettings 保留旧签名兼容调用点；管理员规则已下线，参数不再生效。
+func newOpenAIGatewayServiceWithSettings(t *testing.T, _ any) *OpenAIGatewayService {
 	t.Helper()
 	repo := &openAIFastPolicyRepoStub{values: map[string]string{}}
-	if settings != nil {
-		raw, err := json.Marshal(settings)
-		require.NoError(t, err)
-		repo.values[SettingKeyOpenAIFastPolicySettings] = string(raw)
-	}
 	return &OpenAIGatewayService{
 		settingService: NewSettingService(repo, &config.Config{}),
 	}
 }
 
-func openAIFastFilterPriorityPolicy() *OpenAIFastPolicySettings {
-	return &OpenAIFastPolicySettings{
-		Rules: []OpenAIFastPolicyRule{{
-			ServiceTier:    OpenAIFastTierPriority,
-			Action:         BetaPolicyActionFilter,
-			Scope:          BetaPolicyScopeAll,
-			ModelWhitelist: []string{},
-			FallbackAction: BetaPolicyActionPass,
-		}},
-	}
-}
-
-func TestEvaluateOpenAIFastPolicy_DefaultPassesKnownTiers(t *testing.T) {
-	require.Empty(t, DefaultOpenAIFastPolicySettings().Rules, "default policy must not rewrite service_tier unless admin configured rules")
-
-	svc := newOpenAIGatewayServiceWithSettings(t, DefaultOpenAIFastPolicySettings())
-	account := &Account{Platform: PlatformOpenAI, Type: AccountTypeAPIKey}
-
-	action, _ := svc.evaluateOpenAIFastPolicy(context.Background(), account, "gpt-5.5", OpenAIFastTierPriority)
-	require.Equal(t, BetaPolicyActionPass, action)
-
-	action, _ = svc.evaluateOpenAIFastPolicy(context.Background(), account, "gpt-5.5-turbo", OpenAIFastTierPriority)
-	require.Equal(t, BetaPolicyActionPass, action)
-
-	action, _ = svc.evaluateOpenAIFastPolicy(context.Background(), account, "gpt-4", OpenAIFastTierPriority)
-	require.Equal(t, BetaPolicyActionPass, action)
-
-	action, _ = svc.evaluateOpenAIFastPolicy(context.Background(), account, "gpt-5.5", OpenAIFastTierFlex)
-	require.Equal(t, BetaPolicyActionPass, action)
-
-	// empty tier → pass
-	action, _ = svc.evaluateOpenAIFastPolicy(context.Background(), account, "gpt-5.5", "")
-	require.Equal(t, BetaPolicyActionPass, action)
-}
-
-func TestEvaluateOpenAIFastPolicy_BlockRuleCarriesMessage(t *testing.T) {
-	settings := &OpenAIFastPolicySettings{
-		Rules: []OpenAIFastPolicyRule{{
-			ServiceTier:    OpenAIFastTierPriority,
-			Action:         BetaPolicyActionBlock,
-			Scope:          BetaPolicyScopeAll,
-			ErrorMessage:   "fast mode is not allowed",
-			ModelWhitelist: []string{"gpt-5.5"},
-			FallbackAction: BetaPolicyActionPass,
-		}},
-	}
-	svc := newOpenAIGatewayServiceWithSettings(t, settings)
-	account := &Account{Platform: PlatformOpenAI, Type: AccountTypeAPIKey}
-
-	action, msg := svc.evaluateOpenAIFastPolicy(context.Background(), account, "gpt-5.5", OpenAIFastTierPriority)
-	require.Equal(t, BetaPolicyActionBlock, action)
-	require.Equal(t, "fast mode is not allowed", msg)
-}
-
-func TestEvaluateOpenAIFastPolicy_ScopeFiltersAPIKey(t *testing.T) {
-	settings := &OpenAIFastPolicySettings{
-		Rules: []OpenAIFastPolicyRule{{
-			ServiceTier: OpenAIFastTierAny,
-			Action:      BetaPolicyActionFilter,
-			Scope:       BetaPolicyScopeAPIKey,
-		}},
-	}
-	svc := newOpenAIGatewayServiceWithSettings(t, settings)
-
-	account := &Account{Platform: PlatformOpenAI, Type: AccountTypeAPIKey}
-	action, _ := svc.evaluateOpenAIFastPolicy(context.Background(), account, "gpt-4", OpenAIFastTierPriority)
-	require.Equal(t, BetaPolicyActionFilter, action)
-
-	for _, scope := range []string{"oauth", "unknown"} {
-		settings.Rules[0].Scope = scope
-		action, _ = evaluateOpenAIFastPolicyWithSettings(settings, account, "gpt-4", OpenAIFastTierPriority)
-		require.Equal(t, BetaPolicyActionPass, action, scope)
-	}
-}
-
 func TestApplyOpenAIFastPolicyToBody_DefaultPassesPriorityAndFast(t *testing.T) {
-	svc := newOpenAIGatewayServiceWithSettings(t, DefaultOpenAIFastPolicySettings())
+	svc := newOpenAIGatewayServiceWithSettings(t, nil)
 	account := &Account{Platform: PlatformOpenAI, Type: AccountTypeAPIKey}
 
 	body := []byte(`{"model":"gpt-5.5","service_tier":"priority","messages":[]}`)
@@ -258,45 +163,8 @@ func TestApplyOpenAIFastPolicyToBody_DefaultPassesPriorityAndFast(t *testing.T) 
 	require.Equal(t, string(body), string(updated))
 }
 
-func TestApplyOpenAIFastPolicyToBody_ExplicitFilterRemovesField(t *testing.T) {
-	svc := newOpenAIGatewayServiceWithSettings(t, openAIFastFilterPriorityPolicy())
-	account := &Account{Platform: PlatformOpenAI, Type: AccountTypeAPIKey}
-
-	body := []byte(`{"model":"gpt-5.5","service_tier":"priority","messages":[]}`)
-	updated, err := svc.applyOpenAIFastPolicyToBody(context.Background(), account, "gpt-5.5", body, false)
-	require.NoError(t, err)
-	require.NotContains(t, string(updated), `"service_tier"`)
-
-	body = []byte(`{"model":"gpt-5.5","service_tier":"fast"}`)
-	updated, err = svc.applyOpenAIFastPolicyToBody(context.Background(), account, "gpt-5.5", body, false)
-	require.NoError(t, err)
-	require.NotContains(t, string(updated), `"service_tier"`)
-}
-
-func TestApplyOpenAIFastPolicyToBody_ForcePriorityRewritesKnownTier(t *testing.T) {
-	settings := &OpenAIFastPolicySettings{
-		Rules: []OpenAIFastPolicyRule{{
-			ServiceTier: OpenAIFastTierAny,
-			Action:      OpenAIFastPolicyActionForcePriority,
-			Scope:       BetaPolicyScopeAll,
-		}},
-	}
-	svc := newOpenAIGatewayServiceWithSettings(t, settings)
-	account := &Account{Platform: PlatformOpenAI, Type: AccountTypeAPIKey}
-
-	for _, tier := range []string{"flex", "auto", "default", "scale", "fast", "priority"} {
-		body := []byte(`{"model":"gpt-5.5","service_tier":"` + tier + `"}`)
-		updated, err := svc.applyOpenAIFastPolicyToBody(context.Background(), account, "gpt-5.5", body, false)
-		require.NoError(t, err)
-		require.Equal(t, OpenAIFastTierPriority, gjson.GetBytes(updated, "service_tier").String(),
-			"tier %q should be forced to priority", tier)
-	}
-}
-
-// TestApplyOpenAIFastPolicyToBody_OfficialTiersBypassDefaultRule 验证默认配置
-// 下客户端显式发送的 OpenAI 官方合法 tier 能透传到上游而不被静默剥离。
 func TestApplyOpenAIFastPolicyToBody_OfficialTiersBypassDefaultRule(t *testing.T) {
-	svc := newOpenAIGatewayServiceWithSettings(t, DefaultOpenAIFastPolicySettings())
+	svc := newOpenAIGatewayServiceWithSettings(t, nil)
 	account := &Account{Platform: PlatformOpenAI, Type: AccountTypeAPIKey}
 
 	for _, tier := range []string{"auto", "default", "scale"} {
@@ -307,42 +175,13 @@ func TestApplyOpenAIFastPolicyToBody_OfficialTiersBypassDefaultRule(t *testing.T
 			"tier %q should be preserved in body under default policy", tier)
 	}
 
-	// evaluate 层也应判定为 pass（默认配置没有内置规则）。
-	for _, tier := range []string{"auto", "default", "scale"} {
-		action, _ := svc.evaluateOpenAIFastPolicy(context.Background(), account, "gpt-5.5", tier)
-		require.Equal(t, BetaPolicyActionPass, action, "tier %q should evaluate to pass", tier)
-	}
 }
 
 // TestApplyOpenAIFastPolicyToBody_AllRuleStripsOfficialTiers 验证管理员显式配置
 // ServiceTier=all + Action=filter 规则后，auto/default/scale 等官方 tier 也会
 // 被剥离。这是符合预期的——首条匹配 short-circuit，"all" 覆盖任意已识别 tier。
-func TestApplyOpenAIFastPolicyToBody_AllRuleStripsOfficialTiers(t *testing.T) {
-	settings := &OpenAIFastPolicySettings{
-		Rules: []OpenAIFastPolicyRule{{
-			ServiceTier: OpenAIFastTierAny,
-			Action:      BetaPolicyActionFilter,
-			Scope:       BetaPolicyScopeAll,
-		}},
-	}
-	svc := newOpenAIGatewayServiceWithSettings(t, settings)
-	account := &Account{Platform: PlatformOpenAI, Type: AccountTypeAPIKey}
-
-	for _, tier := range []string{"auto", "default", "scale", "priority", "flex"} {
-		body := []byte(`{"model":"gpt-5.5","service_tier":"` + tier + `"}`)
-		updated, err := svc.applyOpenAIFastPolicyToBody(context.Background(), account, "gpt-5.5", body, false)
-		require.NoError(t, err)
-		require.NotContains(t, string(updated), `"service_tier"`,
-			"tier %q should be stripped under ServiceTier=all + filter rule", tier)
-	}
-}
-
-// TestApplyOpenAIFastPolicyToBody_UnknownTierStripped 验证真未知 tier 仍被剥离
-// （normalize 返回 nil → normalizeResponsesBodyServiceTier 删除字段；
-// applyOpenAIFastPolicyToBody 在 normTier 为空时直接 no-op，因为字段已不可能存在
-// 于经过前置归一化的请求里。这里直接调 apply 验证它对未识别值不会异常）。
 func TestApplyOpenAIFastPolicyToBody_UnknownTierStripped(t *testing.T) {
-	svc := newOpenAIGatewayServiceWithSettings(t, DefaultOpenAIFastPolicySettings())
+	svc := newOpenAIGatewayServiceWithSettings(t, nil)
 	account := &Account{Platform: PlatformOpenAI, Type: AccountTypeAPIKey}
 
 	// normalize 阶段会将未知值剥离
@@ -356,72 +195,8 @@ func TestApplyOpenAIFastPolicyToBody_UnknownTierStripped(t *testing.T) {
 	require.Equal(t, string(body), string(updated))
 }
 
-func TestApplyOpenAIFastPolicyToBody_BlockReturnsTypedError(t *testing.T) {
-	settings := &OpenAIFastPolicySettings{
-		Rules: []OpenAIFastPolicyRule{{
-			ServiceTier:    OpenAIFastTierPriority,
-			Action:         BetaPolicyActionBlock,
-			Scope:          BetaPolicyScopeAll,
-			ErrorMessage:   "fast mode is blocked for gpt-5.5",
-			ModelWhitelist: []string{"gpt-5.5"},
-			FallbackAction: BetaPolicyActionPass,
-		}},
-	}
-	svc := newOpenAIGatewayServiceWithSettings(t, settings)
-	account := &Account{Platform: PlatformOpenAI, Type: AccountTypeAPIKey}
-
-	body := []byte(`{"model":"gpt-5.5","service_tier":"priority"}`)
-	updated, err := svc.applyOpenAIFastPolicyToBody(context.Background(), account, "gpt-5.5", body, false)
-	require.Error(t, err)
-	var blocked *OpenAIFastBlockedError
-	require.True(t, errors.As(err, &blocked))
-	require.Contains(t, blocked.Message, "fast mode is blocked")
-	require.Equal(t, string(body), string(updated)) // body not mutated on block
-}
-
-func TestSetOpenAIFastPolicySettings_Validation(t *testing.T) {
-	repo := &openAIFastPolicyRepoStub{values: map[string]string{}}
-	svc := NewSettingService(repo, &config.Config{})
-
-	// Invalid action rejected
-	err := svc.SetOpenAIFastPolicySettings(context.Background(), &OpenAIFastPolicySettings{
-		Rules: []OpenAIFastPolicyRule{{
-			ServiceTier: OpenAIFastTierPriority,
-			Action:      "bogus",
-			Scope:       BetaPolicyScopeAll,
-		}},
-	})
-	require.Error(t, err)
-
-	// Invalid service_tier rejected
-	err = svc.SetOpenAIFastPolicySettings(context.Background(), &OpenAIFastPolicySettings{
-		Rules: []OpenAIFastPolicyRule{{
-			ServiceTier: "turbo",
-			Action:      BetaPolicyActionPass,
-			Scope:       BetaPolicyScopeAll,
-		}},
-	})
-	require.Error(t, err)
-
-	// Valid settings persisted
-	err = svc.SetOpenAIFastPolicySettings(context.Background(), &OpenAIFastPolicySettings{
-		Rules: []OpenAIFastPolicyRule{{
-			ServiceTier: OpenAIFastTierPriority,
-			Action:      OpenAIFastPolicyActionForcePriority,
-			Scope:       BetaPolicyScopeAll,
-		}},
-	})
-	require.NoError(t, err)
-
-	got, err := svc.GetOpenAIFastPolicySettings(context.Background())
-	require.NoError(t, err)
-	require.Len(t, got.Rules, 1)
-	require.Equal(t, OpenAIFastTierPriority, got.Rules[0].ServiceTier)
-	require.Equal(t, OpenAIFastPolicyActionForcePriority, got.Rules[0].Action)
-}
-
 func TestApplyOpenAIFastPolicyToBody_APIKeyForceFastInjectsPriority(t *testing.T) {
-	svc := newOpenAIGatewayServiceWithSettings(t, DefaultOpenAIFastPolicySettings())
+	svc := newOpenAIGatewayServiceWithSettings(t, nil)
 	account := &Account{ID: 1, Platform: PlatformOpenAI, Type: AccountTypeAPIKey}
 
 	// No service_tier: force injects priority
@@ -435,13 +210,8 @@ func TestApplyOpenAIFastPolicyToBody_APIKeyForceFastInjectsPriority(t *testing.T
 	require.Equal(t, "priority", gjson.GetBytes(updated, "service_tier").String())
 }
 
-func TestApplyOpenAIFastPolicyToBody_APIKeyForceFastWinsOverAdminFilter(t *testing.T) {
-	settings := &OpenAIFastPolicySettings{Rules: []OpenAIFastPolicyRule{{
-		ServiceTier: OpenAIFastTierPriority,
-		Action:      BetaPolicyActionFilter,
-		Scope:       "all",
-	}}}
-	svc := newOpenAIGatewayServiceWithSettings(t, settings)
+func TestApplyOpenAIFastPolicyToBody_APIKeyForceFastInjectsPriorityWithTier(t *testing.T) {
+	svc := newOpenAIGatewayServiceWithSettings(t, nil)
 	account := &Account{ID: 1, Platform: PlatformOpenAI, Type: AccountTypeAPIKey}
 
 	updated, err := svc.applyOpenAIFastPolicyToBody(context.Background(), account, "gpt-5.5", []byte(`{"model":"gpt-5.5","service_tier":"priority"}`), true)
@@ -449,19 +219,3 @@ func TestApplyOpenAIFastPolicyToBody_APIKeyForceFastWinsOverAdminFilter(t *testi
 	require.Equal(t, "priority", gjson.GetBytes(updated, "service_tier").String())
 }
 
-func TestApplyOpenAIFastPolicyToBody_APIKeyForceFastRespectsAdminBlock(t *testing.T) {
-	settings := &OpenAIFastPolicySettings{Rules: []OpenAIFastPolicyRule{{
-		ServiceTier:  OpenAIFastTierPriority,
-		Action:       BetaPolicyActionBlock,
-		Scope:        "all",
-		ErrorMessage: "priority blocked",
-	}}}
-	svc := newOpenAIGatewayServiceWithSettings(t, settings)
-	account := &Account{ID: 1, Platform: PlatformOpenAI, Type: AccountTypeAPIKey}
-
-	_, err := svc.applyOpenAIFastPolicyToBody(context.Background(), account, "gpt-5.5", []byte(`{"model":"gpt-5.5"}`), true)
-	require.Error(t, err)
-	var blocked *OpenAIFastBlockedError
-	require.ErrorAs(t, err, &blocked)
-	require.Contains(t, blocked.Message, "priority blocked")
-}

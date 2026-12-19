@@ -107,14 +107,9 @@ func (s *OpenAIGatewayService) forwardAsRawChatCompletions(
 	}
 
 	// 4. Apply OpenAI fast policy on the CC body
-	updatedBody, policyErr := s.applyOpenAIFastPolicyToBody(ctx, account, upstreamModel, upstreamBody, forceOpenAIFastFromContext(c))
-	if policyErr != nil {
-		var blocked *OpenAIFastBlockedError
-		if errors.As(policyErr, &blocked) {
-			MarkOpsClientBusinessLimited(c, OpsClientBusinessLimitedReasonLocalPolicyDenied)
-			writeChatCompletionsError(c, http.StatusForbidden, "permission_error", blocked.Message)
-		}
-		return nil, policyErr
+	updatedBody, err := s.applyOpenAIFastPolicyToBody(ctx, account, upstreamModel, upstreamBody, forceOpenAIFastFromContext(c))
+	if err != nil {
+		return nil, err
 	}
 	upstreamBody = updatedBody
 	// Extract tier after policy so Key force-fast is billed as priority.
@@ -134,7 +129,6 @@ func (s *OpenAIGatewayService) forwardAsRawChatCompletions(
 	// can describe the images first. Bridge only this exact failure mode.
 	var token string
 	var tokenKind string
-	var err error
 	token, tokenKind, err = s.GetAccessToken(ctx, account)
 	if err != nil {
 		return nil, err

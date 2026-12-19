@@ -253,20 +253,13 @@ func TestRetiredOAuthScopeAndDefaultPassthroughTokensFilteredOnLoad(t *testing.T
 	ctx := context.Background()
 	repo := &betaPolicySettingRepoStub{values: map[string]string{
 		SettingKeyBetaPolicySettings:       `{"rules":[{"scope":"oauth","beta_token":"old","action":"block"},{"scope":"all","beta_token":"context-1m-2025-08-07","action":"filter"},{"scope":"all","beta_token":"fast-mode-2026-02-01","action":"filter"},{"scope":"apikey","beta_token":"new","action":"filter"}]}`,
-		SettingKeyOpenAIFastPolicySettings: `{"rules":[{"scope":"oauth","service_tier":"priority","action":"block"},{"scope":"all","service_tier":"flex","action":"pass"}]}`,
 	}}
 	svc := NewSettingService(repo, &config.Config{})
 	beta, err := svc.GetBetaPolicySettings(ctx)
 	require.NoError(t, err)
 	require.Len(t, beta.Rules, 1)
 	require.Equal(t, BetaPolicyScopeAPIKey, beta.Rules[0].Scope, "存量 context-1m / fast-mode 规则应被剔除")
-	fast, err := svc.GetOpenAIFastPolicySettings(ctx)
-	require.NoError(t, err)
-	require.Len(t, fast.Rules, 1)
-	require.Equal(t, BetaPolicyScopeAll, fast.Rules[0].Scope)
 	require.False(t, betaPolicyScopeMatches("oauth"))
 	beta.Rules[0].Scope = "oauth"
-	fast.Rules[0].Scope = "oauth"
 	require.ErrorContains(t, svc.SetBetaPolicySettings(ctx, beta), "invalid scope")
-	require.ErrorContains(t, svc.SetOpenAIFastPolicySettings(ctx, fast), "invalid scope")
 }

@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -727,86 +726,16 @@ func normalizeOpenAIServiceTier(raw string) *string {
 	}
 }
 
-// OpenAIFastBlockedError indicates a request was rejected by the OpenAI fast
-// policy (action=block). Mirrors BetaBlockedError on the Claude side.
-type OpenAIFastBlockedError struct {
-	Message string
-}
-
-func (e *OpenAIFastBlockedError) Error() string { return e.Message }
-
-// evaluateOpenAIFastPolicy returns the action and error message that should be
-// applied for a request with the given account/model/service_tier. When the
-// policy service is unavailable or no rule matches, it returns
-// (BetaPolicyActionPass, "") so callers can short-circuit safely.
+// applyOpenAIFastPolicyToBody 归一化请求体的 service_tier 后再转发：
+// 客户端别名（如 "fast"）收敛到上游可识别值（"priority"），按 Key 强制 Fast
+// （forceFast，源自 API Key 的 ForceOpenAIFast）时写 priority。
+// OpenAI Fast/Flex 管理员规则拦截已下线，不再有 filter/block/force_priority。
 //
-// Matching rules:
-//   - Only all and apikey scopes match.
-//   - ServiceTier must be empty (= any), "all", or equal the normalized tier
-//   - ModelWhitelist narrows the rule to specific models; FallbackAction
-//     handles the non-matching case (default: pass)
-//
-// 与 Claude BetaPolicy 的差异（保留首条匹配 short-circuit）：
-//   - BetaPolicy 处理的是 anthropic-beta header 中的 token 集合，不同
-//     规则可能针对不同 token，filter 需要累加成 set；block 则 first-match。
-//   - OpenAI fast policy 操作的是单个字段 service_tier：filter 即删字段，
-//     没有可累加的对象。一次请求只携带一个 service_tier，规则的 tier
-//     维度天然互斥；同一 (scope, tier) 下若多条规则的 model whitelist
-//     发生重叠，admin 可通过规则顺序明确意图。因此采用 first-match 而
-//     非 BetaPolicy 那样的"block 覆盖 filter 覆盖 pass"语义。
-func (s *OpenAIGatewayService) evaluateOpenAIFastPolicy(ctx context.Context, account *Account, model, serviceTier string) (action, errMsg string) {
-	if s == nil || s.settingService == nil {
-		return BetaPolicyActionPass, ""
-	}
-	tier := strings.ToLower(strings.TrimSpace(serviceTier))
-	if tier == "" {
-		return BetaPolicyActionPass, ""
-	}
-	settings, err := s.settingService.GetOpenAIFastPolicySettings(ctx)
-	if err != nil {
-		return BetaPolicyActionPass, ""
-	}
-	return evaluateOpenAIFastPolicyWithSettings(settings, account, model, tier)
-}
-
-func evaluateOpenAIFastPolicyWithSettings(settings *OpenAIFastPolicySettings, account *Account, model, tier string) (action, errMsg string) {
-	if settings == nil {
-		return BetaPolicyActionPass, ""
-	}
-	for _, rule := range settings.Rules {
-		if !betaPolicyScopeMatches(rule.Scope) {
-			continue
-		}
-		ruleTier := strings.ToLower(strings.TrimSpace(rule.ServiceTier))
-		if ruleTier != "" && ruleTier != OpenAIFastTierAny && ruleTier != tier {
-			continue
-		}
-		eff := BetaPolicyRule{
-			Action:               rule.Action,
-			ErrorMessage:         rule.ErrorMessage,
-			ModelWhitelist:       rule.ModelWhitelist,
-			FallbackAction:       rule.FallbackAction,
-			FallbackErrorMessage: rule.FallbackErrorMessage,
-		}
-		return resolveRuleAction(eff, model)
-	}
-	return BetaPolicyActionPass, ""
-}
-
-// applyOpenAIFastPolicyToBody applies the OpenAI fast policy to a raw request
-// body. When action=filter it removes the service_tier field; when
-// action=block it returns (body, *OpenAIFastBlockedError). On pass it
-// normalizes the service_tier value (e.g. client alias "fast" → "priority").
-// action=force_priority rewrites any matched known tier to "priority".
-//
-// Rationale for normalize-on-pass: chat-completions / messages 入口在调用本
-// 函数之前已经通过 normalizeResponsesBodyServiceTier 把 service_tier 归一化
-// 到了上游可识别值；passthrough（OpenAI 自动透传） / native /responses 等
-// 入口没有这一前置步骤，pass 路径下若不在此处归一化，"fast" 就会被原样
-// 透传到 OpenAI 上游导致 400/拒绝。把归一化收敛到本函数，所有入口行为一致。
-// resolveOpenAIFastPolicyMutation decides body mutation for service_tier.
-// forceFast (per-API-key) wins over admin pass/filter/force_priority, but admin block still wins.
-// When forceFast is set and body has no tier, evaluate admin rules against priority.
+// Rationale for normalize: chat-completions / messages 入口在调用本函数之前
+// 已经通过 normalizeResponsesBodyServiceTier 把 service_tier 归一化到了上游
+// 可识别值；passthrough / native /responses 等入口没有这一前置步骤，若不在
+// 此处归一化，"fast" 就会被原样透传到 OpenAI 上游导致 400/拒绝。把归一化
+// 收敛到本函数，所有入口行为一致。
 func (s *OpenAIGatewayService) resolveOpenAIFastPolicyMutation(
 	ctx context.Context,
 	account *Account,
@@ -814,37 +743,15 @@ func (s *OpenAIGatewayService) resolveOpenAIFastPolicyMutation(
 	rawTier string,
 	forceFast bool,
 ) (setTier string, deleteTier bool, blockMsg string) {
-	normTier := normalizedOpenAIServiceTierValue(rawTier)
-	evalTier := normTier
-	if evalTier == "" && forceFast {
-		evalTier = OpenAIFastTierPriority
-	}
-	if evalTier == "" {
-		return "", false, ""
-	}
-	action, errMsg := s.evaluateOpenAIFastPolicy(ctx, account, model, evalTier)
-	if action == BetaPolicyActionBlock {
-		msg := errMsg
-		if msg == "" {
-			msg = fmt.Sprintf("openai service_tier=%s is not allowed for model %s", evalTier, model)
-		}
-		return "", false, msg
-	}
 	if forceFast {
 		return OpenAIFastTierPriority, false, ""
 	}
-	switch action {
-	case BetaPolicyActionFilter:
-		return "", true, ""
-	case OpenAIFastPolicyActionForcePriority:
-		return OpenAIFastTierPriority, false, ""
-	default:
-		// pass: normalize aliases (fast → priority)
-		if normTier == "" {
-			return "", false, ""
-		}
-		return normTier, false, ""
+	normTier := normalizedOpenAIServiceTierValue(rawTier)
+	if normTier == "" {
+		return "", false, ""
 	}
+	// pass: normalize aliases (fast → priority)
+	return normTier, false, ""
 }
 
 func (s *OpenAIGatewayService) applyOpenAIFastPolicyToBody(ctx context.Context, account *Account, model string, body []byte, forceFast bool) ([]byte, error) {
@@ -852,17 +759,7 @@ func (s *OpenAIGatewayService) applyOpenAIFastPolicyToBody(ctx context.Context, 
 		return body, nil
 	}
 	rawTier := gjson.GetBytes(body, "service_tier").String()
-	setTier, deleteTier, blockMsg := s.resolveOpenAIFastPolicyMutation(ctx, account, model, rawTier, forceFast)
-	if blockMsg != "" {
-		return body, &OpenAIFastBlockedError{Message: blockMsg}
-	}
-	if deleteTier {
-		trimmed, err := sjson.DeleteBytes(body, "service_tier")
-		if err != nil {
-			return body, fmt.Errorf("strip service_tier from body: %w", err)
-		}
-		return trimmed, nil
-	}
+	setTier, _, _ := s.resolveOpenAIFastPolicyMutation(ctx, account, model, rawTier, forceFast)
 	if setTier == "" {
 		return body, nil
 	}
@@ -874,28 +771,6 @@ func (s *OpenAIGatewayService) applyOpenAIFastPolicyToBody(ctx context.Context, 
 		return body, fmt.Errorf("set service_tier on body: %w", err)
 	}
 	return updated, nil
-}
-
-// writeOpenAIFastPolicyBlockedResponse writes a 403 JSON response for a
-// request blocked by the OpenAI fast policy.
-func writeOpenAIFastPolicyBlockedResponse(c *gin.Context, err *OpenAIFastBlockedError) {
-	if c == nil || err == nil {
-		return
-	}
-	MarkOpsClientBusinessLimited(c, OpsClientBusinessLimitedReasonLocalPolicyDenied)
-	// body-signal compact 心跳可能已把响应头提交为 200（长排队后才进入
-	// Forward），此时以 response.failed 终止事件回传；未提交时先停拍再写
-	// JSON，保持原状态码语义（#3887）。
-	if StopOpenAICompactSSEKeepaliveCommitted(c) {
-		writeOpenAICompactSSEFailureMessage(c, http.StatusForbidden, "permission_error", err.Message)
-		return
-	}
-	c.JSON(http.StatusForbidden, gin.H{
-		"error": gin.H{
-			"type":    "permission_error",
-			"message": err.Message,
-		},
-	})
 }
 
 func openAIRequestBodyMayContainImageInput(body []byte) bool {

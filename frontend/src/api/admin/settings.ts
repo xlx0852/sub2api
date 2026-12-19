@@ -347,9 +347,6 @@ export interface SystemSettings {
   // Affiliate (邀请返利) feature switch
   affiliate_enabled: boolean;
 
-  // OpenAI fast/flex policy
-  openai_fast_policy_settings?: OpenAIFastPolicySettings;
-
   // Allow user view error requests
   allow_user_view_error_requests: boolean;
 }
@@ -462,9 +459,6 @@ export interface UpdateSettingsRequest {
 
   // Affiliate (邀请返利) feature switch
   affiliate_enabled?: boolean;
-
-  // OpenAI fast/flex policy
-  openai_fast_policy_settings?: OpenAIFastPolicySettings;
 
   allow_user_view_error_requests?: boolean;
 }
@@ -817,29 +811,6 @@ export async function updateRectifierSettings(
     settings,
   );
   return data;
-}
-
-// ==================== OpenAI Fast Policy Settings ====================
-
-/**
- * OpenAI fast/flex policy rule interface.
- * Matches backend dto.OpenAIFastPolicyRule.
- */
-export interface OpenAIFastPolicyRule {
-  service_tier: "all" | "priority" | "flex";
-  action: "pass" | "filter" | "block" | "force_priority";
-  scope: "all" | "apikey" | "bedrock";
-  error_message?: string;
-  model_whitelist?: string[];
-  fallback_action?: "pass" | "filter" | "block" | "force_priority";
-  fallback_error_message?: string;
-}
-
-/**
- * OpenAI fast/flex policy settings interface.
- */
-export interface OpenAIFastPolicySettings {
-  rules: OpenAIFastPolicyRule[];
 }
 
 // ==================== Beta Policy Settings ====================
