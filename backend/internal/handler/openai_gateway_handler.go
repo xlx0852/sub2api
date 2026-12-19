@@ -1426,43 +1426,20 @@ func (h *OpenAIGatewayHandler) acquireResponsesAccountSlot(
 	if selection.Acquired {
 		return wrapReleaseOnDone(ctx, selection.Release), true
 	}
-	if selection.ModelLimited {
-		// 模型级并发预算已满：直接 429 让路，不进入账号等待队列。
-		reqLog.Warn("openai.account_slot_model_capacity_limited",
-			zap.Int64("account_id", account.ID),
-			zap.String("model", reqModel),
-		)
-		writeModelCapacityLimitHeader(c)
-		status, errType, msg := modelCapacityLimitResponse(reqModel)
-		h.handleStreamingAwareError(c, status, errType, msg, *streamStarted)
-		return nil, false
-	}
 	if selection.WaitPlan == nil {
 		markOpsRoutingCapacityLimited(c)
 		h.handleStreamingAwareError(c, http.StatusServiceUnavailable, "api_error", "No available accounts", *streamStarted)
 		return nil, false
 	}
 
-	fastReleaseFunc, fastAcquired, fastModelLimited, err := h.concurrencyHelper.TryAcquireModelAwareAccountSlot(
+	fastReleaseFunc, fastAcquired, err := h.concurrencyHelper.TryAcquireAccountSlot(
 		ctx,
-		reqModel,
 		account.ID,
 		selection.WaitPlan.MaxConcurrency,
 	)
 	if err != nil {
 		reqLog.Warn("openai.account_slot_quick_acquire_failed", zap.Int64("account_id", account.ID), zap.Error(err))
 		h.handleConcurrencyError(c, err, "account", *streamStarted)
-		return nil, false
-	}
-	if fastModelLimited {
-		// 模型级并发预算在快速重试窗口内被占满：直接 429 让路。
-		reqLog.Warn("openai.account_slot_quick_acquire_model_capacity_limited",
-			zap.Int64("account_id", account.ID),
-			zap.String("model", reqModel),
-		)
-		writeModelCapacityLimitHeader(c)
-		status, errType, msg := modelCapacityLimitResponse(reqModel)
-		h.handleStreamingAwareError(c, status, errType, msg, *streamStarted)
 		return nil, false
 	}
 	if fastAcquired {

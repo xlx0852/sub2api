@@ -145,14 +145,14 @@ func (s *defaultOpenAIAccountScheduler) selectSimplePreviousResponse(ctx context
 	if err != nil {
 		return nil, err
 	}
-	if result != nil && (result.Acquired || result.ModelLimited) {
+	if result != nil && result.Acquired {
 		if result.Acquired {
 			s.service.bindResponseAccount(ctx, derefGroupID(req.GroupID), responseID, a.ID)
 			if req.SessionHash != "" {
 				_ = s.service.BindStickySession(ctx, req.GroupID, req.SessionHash, a.ID)
 			}
 		}
-		return &AccountSelectionResult{Account: a, Acquired: result.Acquired, ModelLimited: result.ModelLimited, ReleaseFunc: result.ReleaseFunc}, nil
+		return &AccountSelectionResult{Account: a, Acquired: result.Acquired, ReleaseFunc: result.ReleaseFunc}, nil
 	}
 	if s.service.concurrencyService != nil {
 		return &AccountSelectionResult{Account: a, WaitPlan: newStickyWaitPlan(a.ID, a.Concurrency, s.service.schedulingConfig())}, nil

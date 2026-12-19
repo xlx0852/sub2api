@@ -185,41 +185,6 @@ func TestSimpleSelection_LoadUsesCapacityNotHistory(t *testing.T) {
 	sel.ReleaseFunc()
 }
 
-type simpleModelBudgetCache struct {
-	schedulerTestConcurrencyCache
-	modelCalls   int
-	accountCalls int
-}
-
-func (c *simpleModelBudgetCache) AcquireModelSlot(context.Context, string, int, string) (bool, error) {
-	c.modelCalls++
-	return false, nil
-}
-func (c *simpleModelBudgetCache) ReleaseModelSlot(context.Context, string, string) error { return nil }
-func (c *simpleModelBudgetCache) AcquireAccountSlot(context.Context, int64, int, string) (bool, error) {
-	c.accountCalls++
-	return true, nil
-}
-
-func TestSimpleSelection_GlobalModelBudgetDoesNotRetryOtherAccounts(t *testing.T) {
-	accounts := []Account{simpleTestAccount(132, AccountTypeAPIKey), simpleTestAccount(112, AccountTypeAPIKey)}
-	for i := range accounts {
-		accounts[i].Credentials["model_mapping"] = map[string]any{"gpt-5.6-sol": "gpt-5.6-sol"}
-	}
-	svc := simpleTestService(accounts, schedulerTestConcurrencyCache{})
-	cache := &simpleModelBudgetCache{}
-	svc.concurrencyService = NewConcurrencyService(cache)
-	svc.concurrencyService.SetModelConcurrencyLimitProvider(func(context.Context) map[string]int { return map[string]int{"gpt-5.6-sol": 1} })
-	sel, _, err := svc.SelectAccountWithScheduler(context.Background(), int64PtrForTest(4), "", "fresh", "gpt-5.6-sol", nil, false)
-	require.NoError(t, err)
-	require.NotNil(t, sel)
-	require.True(t, sel.ModelLimited)
-	require.False(t, sel.Acquired)
-	require.Nil(t, sel.WaitPlan)
-	require.Equal(t, 1, cache.modelCalls)
-	require.Zero(t, cache.accountCalls)
-}
-
 func TestSimpleSelection_NonAuthFailureDoesNotLockClass(t *testing.T) {
 	ctx := WithOpenAICredentialFailoverState(context.Background())
 	a := simpleTestAccount(132, AccountTypeAPIKey)

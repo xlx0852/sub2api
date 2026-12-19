@@ -64,13 +64,3 @@ func NewResult(account *domain.Account, acquired bool, release func(), waitPlan 
 		WaitPlan: waitPlan,
 	}
 }
-
-// NewModelLimitedResult 构造模型级预算已满的拒绝结果。
-// WaitPlan 恒为 nil，调用方应直接让路，不进入账号等待队列。
-func NewModelLimitedResult(account *domain.Account) *Result {
-	return &Result{
-		Account:      account,
-		Acquired:     false,
-		ModelLimited: true,
-	}
-}

@@ -10,12 +10,12 @@ type concurrencySlotAcquirer struct {
 	svc *ConcurrencyService
 }
 
-func (a concurrencySlotAcquirer) AcquireModelAwareAccountSlot(ctx context.Context, requestedModel string, accountID int64, maxConcurrency int) (*scheduling.SlotResult, error) {
-	res, err := a.svc.AcquireModelAwareAccountSlot(ctx, requestedModel, accountID, maxConcurrency)
+func (a concurrencySlotAcquirer) AcquireAccountSlot(ctx context.Context, requestedModel string, accountID int64, maxConcurrency int) (*scheduling.SlotResult, error) {
+	res, err := a.svc.AcquireAccountSlot(ctx, accountID, maxConcurrency)
 	return slotResultFromAcquire(res), err
 }
 
-func optionalSlotAcquirer(svc *ConcurrencyService) scheduling.ModelAwareSlotAcquirer {
+func optionalSlotAcquirer(svc *ConcurrencyService) scheduling.AccountSlotAcquirer {
 	if svc == nil {
 		return nil
 	}
@@ -29,7 +29,6 @@ func slotResultFromAcquire(res *AcquireResult) *scheduling.SlotResult {
 	return &scheduling.SlotResult{
 		Acquired:     res.Acquired,
 		Release:      res.ReleaseFunc,
-		ModelLimited: res.ModelLimited,
 	}
 }
 
@@ -40,7 +39,6 @@ func acquireResultFromSlot(res *scheduling.SlotResult) *AcquireResult {
 	return &AcquireResult{
 		Acquired:     res.Acquired,
 		ReleaseFunc:  res.Release,
-		ModelLimited: res.ModelLimited,
 	}
 }
 

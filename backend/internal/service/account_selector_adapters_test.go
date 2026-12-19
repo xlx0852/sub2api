@@ -23,14 +23,12 @@ func TestMapAccountSelectionPreservesWaitPlanAndRelease(t *testing.T) {
 			Timeout:        2 * time.Second,
 			MaxWaiting:     8,
 		},
-		ModelLimited: false,
 	}
 
 	out, err := mapAccountSelection(sel, nil)
 	require.NoError(t, err)
 	require.Equal(t, int64(42), out.Account.ID)
 	require.False(t, out.Acquired)
-	require.False(t, out.ModelLimited)
 	require.Equal(t, scheduling.WaitPlan{
 		AccountID:      42,
 		MaxConcurrency: 3,
@@ -52,13 +50,11 @@ func TestAccountSelectionFromSchedulingRoundTrip(t *testing.T) {
 		Account:      &domain.Account{ID: 9},
 		Acquired:     true,
 		Release:      func() {},
-		ModelLimited: true,
 	}
 	out, err := AccountSelectionFromScheduling(in, nil)
 	require.NoError(t, err)
 	require.Equal(t, int64(9), out.Account.ID)
 	require.True(t, out.Acquired)
-	require.True(t, out.ModelLimited)
 	require.NotNil(t, out.ReleaseFunc)
 }
 

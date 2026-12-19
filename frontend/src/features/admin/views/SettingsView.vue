@@ -310,9 +310,6 @@ import {
   buildAuthSourceDefaultsState,
   normalizePlatformQuotasMap,
   sanitizePlatformQuotasMap,
-  normalizeModelConcurrencyLimits,
-  parseModelConcurrencyLimits,
-  serializeModelConcurrencyLimits,
 } from "@/api/admin/settings";
 import type {
   AuthSourceDefaultsState,
@@ -320,7 +317,6 @@ import type {
   SystemSettings,
   UpdateSettingsRequest,
   DefaultPlatformQuotasMap,
-  ModelConcurrencyLimitsMap,
   BetaPolicyRule,
   OpenAIFastPolicyRule,
 } from "@/api/admin/settings";
@@ -607,9 +603,6 @@ type SettingsForm = SystemSettings & {
   scheduler_scoring_rollout: string;
   // 系统全局平台限额 map；form 内始终归一化为全 4 平台对象（模板非空绑定依赖此不变量）
   default_platform_quotas: DefaultPlatformQuotasMap;
-  // 模型级全局并发预算 map（canonical model → 并发上限）；JSON 文本编辑框持有序列化文本
-  model_concurrency_limits: ModelConcurrencyLimitsMap;
-  model_concurrency_limits_text: string;
 };
 
 const form = reactive<SettingsForm>({
@@ -624,8 +617,6 @@ const form = reactive<SettingsForm>({
   login_agreement_documents: defaultLoginAgreementDocuments(),
   default_balance: 0,
   default_platform_quotas: normalizePlatformQuotasMap() as DefaultPlatformQuotasMap,
-  model_concurrency_limits: {},
-  model_concurrency_limits_text: "{}",
   affiliate_rebate_rate: 20,
   affiliate_rebate_freeze_hours: 0,
   affiliate_rebate_duration_days: 0,
@@ -928,8 +919,6 @@ async function loadSettings() {
         : defaultLoginAgreementDocuments();
     Object.assign(authSourceDefaults, buildAuthSourceDefaultsState(settings));
     form.default_platform_quotas = normalizePlatformQuotasMap(settings.default_platform_quotas);
-    form.model_concurrency_limits = normalizeModelConcurrencyLimits(settings.model_concurrency_limits);
-    form.model_concurrency_limits_text = serializeModelConcurrencyLimits(form.model_concurrency_limits);
     form.backend_mode_enabled = settings.backend_mode_enabled;
     registrationEmailSuffixWhitelistTags.value =
       normalizeRegistrationEmailSuffixDomains(
@@ -1207,9 +1196,6 @@ async function saveSettings() {
     }
 
     payload.default_platform_quotas = sanitizePlatformQuotasMap(form.default_platform_quotas);
-    // 模型级全局并发预算：从 JSON 文本编辑框解析（非法 JSON 视为空，不阻塞保存）
-    form.model_concurrency_limits = parseModelConcurrencyLimits(form.model_concurrency_limits_text);
-    payload.model_concurrency_limits = form.model_concurrency_limits;
     appendAuthSourceDefaultsToUpdateRequest(payload, authSourceDefaults);
 
     const updated = await adminAPI.settings.updateSettings(payload);
@@ -1221,8 +1207,6 @@ async function saveSettings() {
     }
     Object.assign(authSourceDefaults, buildAuthSourceDefaultsState(updated));
     form.default_platform_quotas = normalizePlatformQuotasMap(updated.default_platform_quotas);
-    form.model_concurrency_limits = normalizeModelConcurrencyLimits(updated.model_concurrency_limits);
-    form.model_concurrency_limits_text = serializeModelConcurrencyLimits(form.model_concurrency_limits);
     registrationEmailSuffixWhitelistTags.value =
       normalizeRegistrationEmailSuffixDomains(
         updated.registration_email_suffix_whitelist,

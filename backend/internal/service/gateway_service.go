@@ -280,11 +280,6 @@ type AccountSelectionResult struct {
 	ReleaseFunc func()
 	WaitPlan    *AccountWaitPlan // nil means no wait allowed
 
-	// ModelLimited 表示该请求因模型级全局并发预算已满被拒绝。
-	// 此时 Acquired=false 且 WaitPlan=nil；调用方应直接降级让路
-	// （HTTP 429 + Retry-After），不应进入账号等待队列，
-	// 避免低利润模型抢占其它模型的账号并发。
-	ModelLimited bool
 }
 
 // Release closes the acquired lease through the canonical lifecycle object,

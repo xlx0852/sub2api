@@ -66,13 +66,6 @@ func (s *OpenAIGatewayService) selectAccountByPreviousResponseIDForCapability(
 			ReleaseFunc: result.ReleaseFunc,
 		}, nil
 	}
-	if acquireErr == nil && result != nil && result.ModelLimited {
-		// 模型级并发预算已满：立即让路，不进入账号等待队列。
-		return &AccountSelectionResult{
-			Account:      account,
-			ModelLimited: true,
-		}, nil
-	}
 
 	cfg := s.schedulingConfig()
 	if s.concurrencyService != nil {

@@ -50,7 +50,6 @@ type Result struct {
 	Lease        *AccountLease
 	Release      func()
 	WaitPlan     *WaitPlan
-	ModelLimited bool
 }
 
 // AccountLease owns one acquired distributed slot. Release is idempotent so

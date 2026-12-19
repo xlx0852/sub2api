@@ -64,7 +64,6 @@ func TestTryAcquireAccountSlotNilConcurrencyFailOpen(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, got)
 	require.True(t, got.Acquired)
-	require.False(t, got.ModelLimited)
 	require.NotNil(t, got.ReleaseFunc)
 	got.ReleaseFunc()
 }
@@ -88,6 +87,4 @@ func TestGatewayAndOpenAISlotAcquireShareHelper(t *testing.T) {
 	require.NoError(t, oerr)
 	require.True(t, g.Acquired)
 	require.True(t, o.Acquired)
-	require.False(t, g.ModelLimited)
-	require.False(t, o.ModelLimited)
 }

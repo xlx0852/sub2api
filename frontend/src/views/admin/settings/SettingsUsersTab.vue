@@ -151,42 +151,6 @@ const { t } = useI18n()
             </div>
           </div>
 
-          <!-- 模型级全局并发预算 -->
-          <div class="card">
-            <div
-              class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"
-            >
-              <h2 class="text-lg font-semibold text-gray-900 dark:text-white">
-                {{ t("admin.settings.modelConcurrency.title") }}
-              </h2>
-              <p class="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                {{ t("admin.settings.modelConcurrency.description") }}
-              </p>
-            </div>
-            <div class="space-y-4 p-6">
-              <div>
-                <label class="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                  {{ t("admin.settings.modelConcurrency.limitsLabel") }}
-                </label>
-                <textarea
-                  v-model="form.model_concurrency_limits_text"
-                  rows="5"
-                  class="input w-full resize-y font-mono text-xs"
-                  spellcheck="false"
-                  :placeholder="t('admin.settings.modelConcurrency.placeholder')"
-                ></textarea>
-                <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-                  {{ t("admin.settings.modelConcurrency.hint") }}
-                </p>
-              </div>
-              <div class="rounded-lg bg-black/[0.03] px-4 py-3 dark:bg-white/[0.05]">
-                <p class="text-xs text-gray-500 dark:text-gray-400">
-                  {{ t("admin.settings.modelConcurrency.help") }}
-                </p>
-              </div>
-            </div>
-          </div>
-
           <div class="card">
             <div
               class="border-b border-gray-100 px-6 py-4 dark:border-dark-700"

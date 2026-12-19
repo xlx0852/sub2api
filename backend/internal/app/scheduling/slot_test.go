@@ -14,7 +14,7 @@ type stubSlotAcquirer struct {
 	called bool
 }
 
-func (s *stubSlotAcquirer) AcquireModelAwareAccountSlot(context.Context, string, int64, int) (*SlotResult, error) {
+func (s *stubSlotAcquirer) AcquireAccountSlot(context.Context, string, int64, int) (*SlotResult, error) {
 	s.called = true
 	return s.result, s.err
 }
@@ -24,7 +24,6 @@ func TestTryAcquireAccountSlotNilAcquirerFailOpen(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, got)
 	require.True(t, got.Acquired)
-	require.False(t, got.ModelLimited)
 	require.NotNil(t, got.Release)
 	got.Release()
 }
@@ -35,7 +34,6 @@ func TestTryAcquireAccountSlotDelegatesToAcquirer(t *testing.T) {
 		result: &SlotResult{
 			Acquired:     true,
 			Release:      func() { released = true },
-			ModelLimited: false,
 		},
 	}
 	got, err := TryAcquireAccountSlot(context.Background(), stub, "gpt-4", 7, 3)

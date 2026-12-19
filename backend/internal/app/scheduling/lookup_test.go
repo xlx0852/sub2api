@@ -71,18 +71,13 @@ func TestHydrateSelectedPropagatesLookupError(t *testing.T) {
 	require.ErrorIs(t, err, want)
 }
 
-func TestNewResultAndModelLimited(t *testing.T) {
+func TestNewResultSetsWaitPlan(t *testing.T) {
 	account := &domain.Account{ID: 6}
 	plan := WaitPlan{AccountID: 6, Timeout: time.Second}
 	got := NewResult(account, false, nil, &plan)
 	require.Equal(t, account, got.Account)
 	require.False(t, got.Acquired)
 	require.Equal(t, &plan, got.WaitPlan)
-
-	limited := NewModelLimitedResult(account)
-	require.True(t, limited.ModelLimited)
-	require.False(t, limited.Acquired)
-	require.Nil(t, limited.WaitPlan)
 }
 
 func TestNewResultReleaseIsIdempotent(t *testing.T) {

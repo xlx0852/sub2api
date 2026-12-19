@@ -47,8 +47,3 @@ type APIKeyConcurrencyCache interface {
 	ReleaseAPIKeySlot(ctx context.Context, apiKeyID int64, requestID string) error
 	GetAPIKeyConcurrencyBatch(ctx context.Context, apiKeyIDs []int64) (map[int64]int, error)
 }
-
-type ModelConcurrencyCache interface {
-	AcquireModelSlot(ctx context.Context, modelKey string, maxConcurrency int, requestID string) (bool, error)
-	ReleaseModelSlot(ctx context.Context, modelKey string, requestID string) error
-}

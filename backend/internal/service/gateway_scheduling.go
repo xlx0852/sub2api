@@ -191,9 +191,6 @@ func (s *GatewayService) selectGatewayAccountOnce(ctx context.Context, groupID *
 		if acquireErr != nil {
 			return nil, stats, acquireErr
 		}
-		if result != nil && result.ModelLimited {
-			return &AccountSelectionResult{Account: a, ModelLimited: true}, stats, nil
-		}
 		if result == nil || !result.Acquired {
 			continue
 		}

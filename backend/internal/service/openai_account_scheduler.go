@@ -456,13 +456,6 @@ func (s *defaultOpenAIAccountScheduler) tryAcquireOpenAISelectionOrder(
 				ReleaseFunc: result.ReleaseFunc,
 			}, compactBlocked, nil
 		}
-		if result != nil && result.ModelLimited {
-			// 模型级并发预算已满：立即让路，不进入账号等待队列。
-			return &AccountSelectionResult{
-				Account:      fresh,
-				ModelLimited: true,
-			}, compactBlocked, nil
-		}
 	}
 	return nil, compactBlocked, nil
 }
