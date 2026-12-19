@@ -936,6 +936,20 @@
           />
           <p class="input-hint">{{ t("admin.groups.platformNotEditable") }}</p>
         </div>
+        <div>
+          <label class="input-label">{{
+            t("admin.groups.form.rateMultiplier")
+          }}</label>
+          <input
+            v-model.number="editForm.rate_multiplier"
+            type="number"
+            step="0.001"
+            min="0.001"
+            required
+            class="input"
+          />
+          <p class="input-hint">{{ t("admin.groups.rateMultiplierHint") }}</p>
+        </div>
         </div>
 
         <!-- 模型路由配置（仅 anthropic 平台） -->
@@ -2174,6 +2188,14 @@ const handleUpdateGroup = async () => {
     payload.peak_rate_multiplier = normalizeRateMultiplier(
       editForm.peak_rate_multiplier,
     );
+    payload.rate_multiplier = normalizeRateMultiplier(
+      editForm.rate_multiplier,
+    );
+    if (payload.rate_multiplier <= 0) {
+      appStore.showError(t("admin.groups.failedToUpdate"));
+      submitting.value = false;
+      return;
+    }
     await adminAPI.groups.update(editingGroup.value.id, payload);
     appStore.showSuccess(t("admin.groups.groupUpdated"));
     closeEditModal();
