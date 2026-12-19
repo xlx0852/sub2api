@@ -987,8 +987,8 @@ function handleToolbarRefresh() {
           </div>
 
           <div class="pointer-events-none absolute left-0 top-full z-50 mt-2 w-72 opacity-0 transition-opacity duration-200 group-hover:pointer-events-auto group-hover:opacity-100">
-            <div class="rounded-xl bg-white p-4 shadow-lg ring-1 ring-black/5 dark:bg-gray-800 dark:ring-white/10">
-              <h4 class="mb-3 flex items-center gap-2 border-b border-gray-100 pb-2 text-sm font-bold text-gray-900 dark:border-gray-700 dark:text-white">
+            <div class="rounded-xl bg-white p-4 shadow-lg ring-1 ring-black/5 dark:bg-dark-800 dark:ring-white/10">
+              <h4 class="mb-3 flex items-center gap-2 border-b border-gray-100 pb-2 text-sm font-bold text-gray-900 dark:border-dark-700 dark:text-white">
                 <Icon name="brain" size="sm" />
                 {{ t('admin.ops.diagnosis.title') }}
               </h4>

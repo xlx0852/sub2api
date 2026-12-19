@@ -7,9 +7,9 @@
     @click="emit('open')"
   >
     <div v-if="loading" class="flex h-8 min-w-0 flex-1 items-center gap-2" aria-busy="true">
-      <div class="h-5 w-14 animate-pulse rounded bg-gray-200 dark:bg-gray-700" />
-      <div class="h-2 min-w-0 flex-1 animate-pulse rounded bg-gray-200 dark:bg-gray-700" />
-      <div class="h-5 w-12 animate-pulse rounded bg-gray-200 dark:bg-gray-700" />
+      <div class="h-5 w-14 animate-pulse rounded bg-gray-200 dark:bg-dark-700" />
+      <div class="h-2 min-w-0 flex-1 animate-pulse rounded bg-gray-200 dark:bg-dark-700" />
+      <div class="h-5 w-12 animate-pulse rounded bg-gray-200 dark:bg-dark-700" />
     </div>
 
     <div v-else class="min-w-0 flex-1 space-y-1">
@@ -25,7 +25,7 @@
           :title="windowTitle(window)"
         >
           <span class="w-7 shrink-0 truncate font-medium text-gray-600 dark:text-gray-300">{{ window.label }}</span>
-          <span class="h-1.5 min-w-5 flex-1 overflow-hidden rounded-full bg-gray-200 dark:bg-gray-700">
+          <span class="h-1.5 min-w-5 flex-1 overflow-hidden rounded-full bg-gray-200 dark:bg-dark-700">
             <span :class="['block h-full rounded-full', windowBarClass(window.utilization)]" :style="{ width: `${Math.min(window.utilization, 100)}%` }" />
           </span>
           <span :class="['w-[38px] shrink-0 text-right', windowValueClass(window.utilization)]">{{ window.displayPercent || formatUsagePercent(window.utilization) }}</span>

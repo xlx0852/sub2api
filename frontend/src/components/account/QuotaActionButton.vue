@@ -33,6 +33,6 @@ const props = withDefaults(defineProps<{
 const toneClasses = computed(() => (
   props.tone === 'primary'
     ? 'border-primary-200 bg-primary-50 text-primary-700 hover:border-primary-300 hover:bg-primary-100 dark:border-primary-800 dark:bg-primary-950/40 dark:text-primary-300 dark:hover:bg-primary-900/50'
-    : 'border-gray-200 bg-gray-50 text-gray-600 hover:border-gray-300 hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-800/70 dark:text-gray-300 dark:hover:bg-gray-700'
+    : 'border-gray-200 bg-gray-50 text-gray-600 hover:border-gray-300 hover:bg-gray-100 dark:border-dark-700 dark:bg-dark-800/70 dark:text-gray-300 dark:hover:bg-dark-700'
 ))
 </script>

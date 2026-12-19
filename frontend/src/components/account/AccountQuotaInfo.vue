@@ -2,7 +2,7 @@
   <div v-if="shouldShowQuota">
     <!-- First line: Platform + Tier Badge -->
     <div class="mb-1 flex items-center gap-1">
-      <span class="border-l-2 border-gray-300 pl-1 text-[10px] font-semibold text-gray-600 dark:border-gray-600 dark:text-gray-300">
+      <span class="border-l-2 border-gray-300 pl-1 text-[10px] font-semibold text-gray-600 dark:border-dark-600 dark:text-gray-300">
         {{ tierLabel }}
       </span>
     </div>

@@ -20,7 +20,7 @@
           {{ formatResetTime }}
         </span>
       </div>
-      <div class="h-1.5 w-full overflow-hidden rounded-full bg-gray-200 dark:bg-gray-700">
+      <div class="h-1.5 w-full overflow-hidden rounded-full bg-gray-200 dark:bg-dark-700">
         <div
           data-testid="usage-progress-fill"
           :class="['h-full rounded-full transition-all duration-300', progressToneClass]"

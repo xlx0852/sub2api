@@ -17,9 +17,9 @@
     <template v-if="isMirasimRelayAccount">
       <div v-if="loading" class="space-y-1.5">
         <div class="flex items-center gap-1">
-          <div class="h-3 w-[32px] animate-pulse rounded bg-gray-200 dark:bg-gray-700"></div>
-          <div class="h-1.5 w-8 animate-pulse rounded-full bg-gray-200 dark:bg-gray-700"></div>
-          <div class="h-3 w-[32px] animate-pulse rounded bg-gray-200 dark:bg-gray-700"></div>
+          <div class="h-3 w-[32px] animate-pulse rounded bg-gray-200 dark:bg-dark-700"></div>
+          <div class="h-1.5 w-8 animate-pulse rounded-full bg-gray-200 dark:bg-dark-700"></div>
+          <div class="h-3 w-[32px] animate-pulse rounded bg-gray-200 dark:bg-dark-700"></div>
         </div>
       </div>
       <div v-else-if="error || usageInfo?.error" class="space-y-1">
@@ -77,7 +77,7 @@
     <!-- External Cursor/Devin bridge usage -->
     <template v-else-if="isExternalBridgeAccount">
       <div v-if="loading" class="space-y-1.5">
-        <div class="h-3 w-20 animate-pulse rounded bg-gray-200 dark:bg-gray-700"></div>
+        <div class="h-3 w-20 animate-pulse rounded bg-gray-200 dark:bg-dark-700"></div>
       </div>
       <div v-else-if="error || usageInfo?.error" class="text-xs text-red-500">
         {{ error || usageInfo?.error }}
@@ -128,7 +128,7 @@
     <template v-else-if="account.platform === 'gemini'">
       <!-- Auth Type + Tier Badge (first line) -->
       <div v-if="geminiAuthTypeLabel" class="mb-1 flex items-center gap-1">
-        <span class="border-l-2 border-gray-300 pl-1 text-[10px] font-semibold text-gray-600 dark:border-gray-600 dark:text-gray-300">
+        <span class="border-l-2 border-gray-300 pl-1 text-[10px] font-semibold text-gray-600 dark:border-dark-600 dark:text-gray-300">
           {{ geminiAuthTypeLabel }}
         </span>
         <!-- Help icon -->
@@ -147,7 +147,7 @@
             />
           </svg>
           <span
-            class="pointer-events-none absolute left-0 top-full z-50 mt-1 w-80 whitespace-normal break-words rounded bg-gray-900 px-3 py-2 text-xs leading-relaxed text-white opacity-0 shadow-lg transition-opacity group-hover:opacity-100 dark:bg-gray-700"
+            class="pointer-events-none absolute left-0 top-full z-50 mt-1 w-80 whitespace-normal break-words rounded bg-gray-900 px-3 py-2 text-xs leading-relaxed text-white opacity-0 shadow-lg transition-opacity group-hover:opacity-100 dark:bg-dark-700"
           >
             <div class="font-semibold mb-1">{{ t('admin.accounts.gemini.quotaPolicy.title') }}</div>
             <div class="mb-2 text-gray-300">{{ t('admin.accounts.gemini.quotaPolicy.note') }}</div>
@@ -168,9 +168,9 @@
       <div class="space-y-0.5">
         <div v-if="loading" class="space-y-1">
           <div class="flex items-center gap-1">
-            <div class="h-3 w-[32px] animate-pulse rounded bg-gray-200 dark:bg-gray-700"></div>
-            <div class="h-1.5 w-8 animate-pulse rounded-full bg-gray-200 dark:bg-gray-700"></div>
-            <div class="h-3 w-[32px] animate-pulse rounded bg-gray-200 dark:bg-gray-700"></div>
+            <div class="h-3 w-[32px] animate-pulse rounded bg-gray-200 dark:bg-dark-700"></div>
+            <div class="h-1.5 w-8 animate-pulse rounded-full bg-gray-200 dark:bg-dark-700"></div>
+            <div class="h-3 w-[32px] animate-pulse rounded bg-gray-200 dark:bg-dark-700"></div>
           </div>
         </div>
         <div v-else-if="error" class="text-xs text-red-500">
@@ -222,9 +222,9 @@
         v-else-if="todayStatsLoading"
         class="mb-0.5 flex items-center gap-1"
       >
-        <div class="h-3 w-10 animate-pulse rounded bg-gray-200 dark:bg-gray-700"></div>
-        <div class="h-3 w-8 animate-pulse rounded bg-gray-200 dark:bg-gray-700"></div>
-        <div class="h-3 w-12 animate-pulse rounded bg-gray-200 dark:bg-gray-700"></div>
+        <div class="h-3 w-10 animate-pulse rounded bg-gray-200 dark:bg-dark-700"></div>
+        <div class="h-3 w-8 animate-pulse rounded bg-gray-200 dark:bg-dark-700"></div>
+        <div class="h-3 w-12 animate-pulse rounded bg-gray-200 dark:bg-dark-700"></div>
       </div>
 
       <!-- API Key accounts with quota limits: show progress bars -->
