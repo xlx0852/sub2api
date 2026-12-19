@@ -283,20 +283,14 @@ func DefaultRateLimit429CooldownSettings() *RateLimit429CooldownSettings {
 	}
 }
 
-// DefaultBetaPolicySettings 返回默认的 Beta 策略配置
+// DefaultBetaPolicySettings 返回默认的 Beta 策略配置（空规则 = 全部默认透传）。
 //
-// context-1m-2025-08-07 不再设默认规则：Claude 默认支持 1M 上下文，该 token
-// 走系统默认透传（无规则命中即不处理），无需白名单/过滤。
+// context-1m-2025-08-07 与 fast-mode-2026-02-01 均不再设默认规则：
+//   - Claude 默认支持 1M 上下文，context-1m 走系统默认透传；
+//   - fast-mode 在 Anthropic 转发路径上直接透传，不再过滤。
+// 管理员仍可通过 Beta 策略手动新增任意 token 的规则。
 func DefaultBetaPolicySettings() *BetaPolicySettings {
-	return &BetaPolicySettings{
-		Rules: []BetaPolicyRule{
-			{
-				BetaToken: "fast-mode-2026-02-01",
-				Action:    BetaPolicyActionFilter,
-				Scope:     BetaPolicyScopeAll,
-			},
-		},
-	}
+	return &BetaPolicySettings{Rules: []BetaPolicyRule{}}
 }
 
 // OpenAI Fast Policy 策略常量

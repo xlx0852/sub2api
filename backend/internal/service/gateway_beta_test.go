@@ -227,13 +227,11 @@ func TestIsCountTokensUnsupported404(t *testing.T) {
 	}
 }
 
-// TestDefaultBetaPolicy_NoContext1MRule 验证默认策略不再包含 context-1m-2025-08-07：
-// Claude 默认支持 1M 上下文，该 token 走系统默认透传。
-func TestDefaultBetaPolicy_NoContext1MRule(t *testing.T) {
+// TestDefaultBetaPolicy_EmptyRules 验证默认策略为空（全部默认透传）：
+// context-1m（Claude 默认 1M 上下文）与 fast-mode 均不再设默认过滤规则。
+func TestDefaultBetaPolicy_EmptyRules(t *testing.T) {
 	settings := DefaultBetaPolicySettings()
-	for _, rule := range settings.Rules {
-		require.NotEqual(t, "context-1m-2025-08-07", rule.BetaToken, "context-1m must not have a default filtering rule")
-	}
+	require.Empty(t, settings.Rules, "default beta policy must have no rules (pass-through by default)")
 }
 
 func TestRetiredBedrockPolicyScopeRoundTripsButNeverMatches(t *testing.T) {
@@ -251,17 +249,17 @@ func TestRetiredBedrockPolicyScopeRoundTripsButNeverMatches(t *testing.T) {
 	require.False(t, betaPolicyScopeMatches(BetaPolicyScopeBedrock))
 }
 
-func TestRetiredOAuthScopeAndContext1MRuleFilteredOnLoad(t *testing.T) {
+func TestRetiredOAuthScopeAndDefaultPassthroughTokensFilteredOnLoad(t *testing.T) {
 	ctx := context.Background()
 	repo := &betaPolicySettingRepoStub{values: map[string]string{
-		SettingKeyBetaPolicySettings:       `{"rules":[{"scope":"oauth","beta_token":"old","action":"block"},{"scope":"all","beta_token":"context-1m-2025-08-07","action":"filter"},{"scope":"apikey","beta_token":"new","action":"filter"}]}`,
+		SettingKeyBetaPolicySettings:       `{"rules":[{"scope":"oauth","beta_token":"old","action":"block"},{"scope":"all","beta_token":"context-1m-2025-08-07","action":"filter"},{"scope":"all","beta_token":"fast-mode-2026-02-01","action":"filter"},{"scope":"apikey","beta_token":"new","action":"filter"}]}`,
 		SettingKeyOpenAIFastPolicySettings: `{"rules":[{"scope":"oauth","service_tier":"priority","action":"block"},{"scope":"all","service_tier":"flex","action":"pass"}]}`,
 	}}
 	svc := NewSettingService(repo, &config.Config{})
 	beta, err := svc.GetBetaPolicySettings(ctx)
 	require.NoError(t, err)
 	require.Len(t, beta.Rules, 1)
-	require.Equal(t, BetaPolicyScopeAPIKey, beta.Rules[0].Scope, "存量 context-1m 规则应被剔除")
+	require.Equal(t, BetaPolicyScopeAPIKey, beta.Rules[0].Scope, "存量 context-1m / fast-mode 规则应被剔除")
 	fast, err := svc.GetOpenAIFastPolicySettings(ctx)
 	require.NoError(t, err)
 	require.Len(t, fast.Rules, 1)

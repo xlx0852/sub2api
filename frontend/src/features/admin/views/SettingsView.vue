@@ -1527,7 +1527,6 @@ const betaPolicyScopeOptions = computed(() => [
 
 // Beta Policy 方法
 const betaDisplayNames: Record<string, string> = {
-  "fast-mode-2026-02-01": "Fast Mode",
 };
 
 // 常用模型模式（具体 ID + 通配符示例）
