@@ -470,13 +470,6 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 			accountReleaseFunc()
 		}
 		if err != nil {
-			// Beta policy block: return 400 immediately, no failover
-			var betaBlockedErr *service.BetaBlockedError
-			if errors.As(err, &betaBlockedErr) {
-				service.MarkOpsClientBusinessLimited(c, service.OpsClientBusinessLimitedReasonLocalPolicyDenied)
-				h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", betaBlockedErr.Message)
-				return
-			}
 			// 客户端推理档位不在模型支持列表：本地 400 并给出正确档位。
 			var reasoningErr *service.ReasoningEffortValidationError
 			if errors.As(err, &reasoningErr) {

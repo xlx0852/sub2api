@@ -344,9 +344,6 @@ func registerSettingsRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
 		// 请求整流器配置
 		adminSettings.GET("/rectifier", h.Admin.Setting.GetRectifierSettings)
 		adminSettings.PUT("/rectifier", h.Admin.Setting.UpdateRectifierSettings)
-		// Beta 策略配置
-		adminSettings.GET("/beta-policy", h.Admin.Setting.GetBetaPolicySettings)
-		adminSettings.PUT("/beta-policy", h.Admin.Setting.UpdateBetaPolicySettings)
 		// L1 成本基管理（采购/毛利口径，不直接扣费）
 		adminSettings.GET("/price-costs", h.Admin.Channel.ListPriceCosts)
 		adminSettings.POST("/price-costs", h.Admin.Channel.UpsertPriceCost)

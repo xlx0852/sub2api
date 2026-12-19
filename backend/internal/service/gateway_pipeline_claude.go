@@ -41,20 +41,6 @@ func (s *GatewayService) forwardClaudeRewrite(ex *pipeline.Exchange) error {
 	account := ex.Account
 	c := st.c
 
-	// Beta policy: evaluate once; block check + cache filter set for buildUpstreamRequest.
-	// Always overwrite the cache to prevent stale values from a previous retry with a different account.
-	if account.Platform == PlatformAnthropic && c != nil {
-		policy := s.evaluateBetaPolicy(ex.Ctx, c.GetHeader("anthropic-beta"), account, st.parsed.Model)
-		if policy.blockErr != nil {
-			return policy.blockErr
-		}
-		filterSet := policy.filterSet
-		if filterSet == nil {
-			filterSet = map[string]struct{}{}
-		}
-		c.Set(betaPolicyFilterSetKey, filterSet)
-	}
-
 	if c != nil {
 		s.debugLogGatewaySnapshot("CLIENT_ORIGINAL", c.Request.Header, st.body, map[string]string{
 			"account":      fmt.Sprintf("%d(%s)", account.ID, account.Name),

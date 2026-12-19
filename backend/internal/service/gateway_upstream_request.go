@@ -38,15 +38,9 @@ func (s *GatewayService) buildUpstreamRequest(ctx context.Context, c *gin.Contex
 	}
 
 	// === 计算最终 anthropic-beta header（先于 body sanitize）===
-	//
-	// 顺序约束：
-	//   1) 算 finalBeta（纯函数，不依赖 req.Header；仅按策略过滤透传的客户端 beta）
-	//   2) 按 finalBeta 做能力维度 body sanitize（如 context-management beta 缺失 →
-	//      strip body.context_management）
-	//   3) NewRequest（body 至此最终敲定）
-	//   4) 透传白名单 / 写入 finalBeta
-	policyFilterSet := s.getBetaPolicyFilterSet(ctx, c, account, modelID)
-	effectiveDropSet := mergeDropSets(policyFilterSet)
+	// Beta 策略机制已整体下线：客户端 anthropic-beta 原样透传，仅保留
+	// claude.DroppedBetas（当前为空）静态丢弃口径与能力维度 body sanitize。
+	effectiveDropSet := mergeDropSets()
 	finalBetaHeader, finalBetaShouldSet := s.computeFinalAnthropicBeta(
 		tokenType, clientHeaders, effectiveDropSet,
 	)
@@ -174,120 +168,19 @@ func stripBetaTokensWithSet(header string, drop map[string]struct{}) string {
 	return strings.Join(out, ",")
 }
 
-// BetaBlockedError indicates a request was blocked by a beta policy rule.
-type BetaBlockedError struct {
-	Message string
-}
-
-func (e *BetaBlockedError) Error() string { return e.Message }
-
-// betaPolicyResult holds the evaluated result of beta policy rules for a single request.
-type betaPolicyResult struct {
-	blockErr  *BetaBlockedError   // non-nil if a block rule matched
-	filterSet map[string]struct{} // tokens to filter (may be nil)
-}
-
-// evaluateBetaPolicy loads settings once and evaluates all rules against the given request.
-func (s *GatewayService) evaluateBetaPolicy(ctx context.Context, betaHeader string, account *Account, model string) betaPolicyResult {
-	if s.settingService == nil {
-		return betaPolicyResult{}
-	}
-	settings, err := s.settingService.GetBetaPolicySettings(ctx)
-	if err != nil || settings == nil {
-		return betaPolicyResult{}
-	}
-	var result betaPolicyResult
-	for _, rule := range settings.Rules {
-		if !betaPolicyScopeMatches(rule.Scope) {
-			continue
-		}
-		effectiveAction, effectiveErrMsg := resolveRuleAction(rule, model)
-		switch effectiveAction {
-		case BetaPolicyActionBlock:
-			if result.blockErr == nil && betaHeader != "" && containsBetaToken(betaHeader, rule.BetaToken) {
-				msg := effectiveErrMsg
-				if msg == "" {
-					msg = "beta feature " + rule.BetaToken + " is not allowed"
-				}
-				result.blockErr = &BetaBlockedError{Message: msg}
-			}
-		case BetaPolicyActionFilter:
-			if result.filterSet == nil {
-				result.filterSet = make(map[string]struct{})
-			}
-			result.filterSet[rule.BetaToken] = struct{}{}
-		}
-	}
-	return result
-}
-
-// mergeDropSets merges the static defaultDroppedBetasSet with dynamic policy filter tokens.
-// Returns defaultDroppedBetasSet directly when policySet is empty (zero allocation).
-func mergeDropSets(policySet map[string]struct{}, extra ...string) map[string]struct{} {
-	if len(policySet) == 0 && len(extra) == 0 {
+// mergeDropSets 合并静态 DroppedBetas 集合与额外 token（策略过滤下线后仅静态口径；保留签名供 count_tokens 复用）。
+func mergeDropSets(extra ...string) map[string]struct{} {
+	if len(extra) == 0 {
 		return defaultDroppedBetasSet
 	}
-	m := make(map[string]struct{}, len(defaultDroppedBetasSet)+len(policySet)+len(extra))
+	m := make(map[string]struct{}, len(defaultDroppedBetasSet)+len(extra))
 	for t := range defaultDroppedBetasSet {
 		m[t] = struct{}{}
 	}
-	for t := range policySet {
-		m[t] = struct{}{}
-	}
-	for _, t := range extra {
-		m[t] = struct{}{}
+	for _, tok := range extra {
+		m[tok] = struct{}{}
 	}
 	return m
-}
-
-// betaPolicyFilterSetKey is the gin.Context key for caching the policy filter set within a request.
-const betaPolicyFilterSetKey = "betaPolicyFilterSet"
-
-// getBetaPolicyFilterSet returns the beta policy filter set, using the gin context cache if available.
-// In the /v1/messages path, Forward() evaluates the policy first and caches the result;
-// buildUpstreamRequest reuses it (zero extra DB calls). In the count_tokens path, this
-// evaluates on demand (one DB call).
-func (s *GatewayService) getBetaPolicyFilterSet(ctx context.Context, c *gin.Context, account *Account, model string) map[string]struct{} {
-	if c != nil {
-		if v, ok := c.Get(betaPolicyFilterSetKey); ok {
-			if fs, ok := v.(map[string]struct{}); ok {
-				return fs
-			}
-		}
-	}
-	return s.evaluateBetaPolicy(ctx, "", account, model).filterSet
-}
-
-// betaPolicyScopeMatches checks whether a rule's scope matches the current account type.
-func betaPolicyScopeMatches(scope string) bool {
-	return scope == BetaPolicyScopeAll || scope == BetaPolicyScopeAPIKey
-}
-
-// matchModelWhitelist checks if a model matches any pattern in the whitelist.
-// Reuses matchModelPattern from group.go which supports exact and wildcard prefix matching.
-func matchModelWhitelist(model string, whitelist []string) bool {
-	for _, pattern := range whitelist {
-		if matchModelPattern(pattern, model) {
-			return true
-		}
-	}
-	return false
-}
-
-// resolveRuleAction determines the effective action and error message for a rule given the request model.
-// When ModelWhitelist is empty, the rule's primary Action/ErrorMessage applies unconditionally.
-// When non-empty, Action applies to matching models; FallbackAction/FallbackErrorMessage applies to others.
-func resolveRuleAction(rule BetaPolicyRule, model string) (action, errorMessage string) {
-	if len(rule.ModelWhitelist) == 0 {
-		return rule.Action, rule.ErrorMessage
-	}
-	if matchModelWhitelist(model, rule.ModelWhitelist) {
-		return rule.Action, rule.ErrorMessage
-	}
-	if rule.FallbackAction != "" {
-		return rule.FallbackAction, rule.FallbackErrorMessage
-	}
-	return BetaPolicyActionPass, "" // default fallback: pass (fail-open)
 }
 
 // droppedBetaSet returns claude.DroppedBetas as a set, with optional extra tokens.

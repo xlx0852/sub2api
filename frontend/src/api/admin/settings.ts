@@ -813,54 +813,6 @@ export async function updateRectifierSettings(
   return data;
 }
 
-// ==================== Beta Policy Settings ====================
-
-/**
- * Beta policy rule interface
- */
-export interface BetaPolicyRule {
-  beta_token: string;
-  action: "pass" | "filter" | "block";
-  scope: "all" | "apikey" | "bedrock";
-  error_message?: string;
-  model_whitelist?: string[];
-  fallback_action?: "pass" | "filter" | "block";
-  fallback_error_message?: string;
-}
-
-/**
- * Beta policy settings interface
- */
-export interface BetaPolicySettings {
-  rules: BetaPolicyRule[];
-}
-
-/**
- * Get beta policy settings
- * @returns Beta policy settings
- */
-export async function getBetaPolicySettings(): Promise<BetaPolicySettings> {
-  const { data } = await apiClient.get<BetaPolicySettings>(
-    "/admin/settings/beta-policy",
-  );
-  return data;
-}
-
-/**
- * Update beta policy settings
- * @param settings - Beta policy settings to update
- * @returns Updated settings
- */
-export async function updateBetaPolicySettings(
-  settings: BetaPolicySettings,
-): Promise<BetaPolicySettings> {
-  const { data } = await apiClient.put<BetaPolicySettings>(
-    "/admin/settings/beta-policy",
-    settings,
-  );
-  return data;
-}
-
 export const settingsAPI = {
   getSettings,
   updateSettings,
@@ -888,8 +840,6 @@ export const settingsAPI = {
   updateStreamTimeoutSettings,
   getRectifierSettings,
   updateRectifierSettings,
-  getBetaPolicySettings,
-  updateBetaPolicySettings,
 };
 
 export default settingsAPI;

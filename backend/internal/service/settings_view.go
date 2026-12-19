@@ -224,33 +224,6 @@ func DefaultRectifierSettings() *RectifierSettings {
 	}
 }
 
-// Beta Policy 策略常量
-const (
-	BetaPolicyActionPass   = "pass"   // 透传，不做任何处理
-	BetaPolicyActionFilter = "filter" // 过滤，从 beta header 中移除该 token
-	BetaPolicyActionBlock  = "block"  // 拦截，直接返回错误
-
-	BetaPolicyScopeAll     = "all"     // 所有账号类型
-	BetaPolicyScopeAPIKey  = "apikey"  // 仅 API Key 账号
-	BetaPolicyScopeBedrock = "bedrock" // 仅 AWS Bedrock 账号
-)
-
-// BetaPolicyRule 单条 Beta 策略规则
-type BetaPolicyRule struct {
-	BetaToken            string   `json:"beta_token"`                       // beta token 值
-	Action               string   `json:"action"`                           // "pass" | "filter" | "block"
-	Scope                string   `json:"scope"`                            // "all" | "apikey" | "bedrock"
-	ErrorMessage         string   `json:"error_message,omitempty"`          // 自定义错误消息 (action=block 时生效)
-	ModelWhitelist       []string `json:"model_whitelist,omitempty"`        // 模型匹配模式列表（为空=对所有模型生效）
-	FallbackAction       string   `json:"fallback_action,omitempty"`        // 未匹配白名单的模型的处理方式
-	FallbackErrorMessage string   `json:"fallback_error_message,omitempty"` // 未匹配白名单时的自定义错误消息 (fallback_action=block 时生效)
-}
-
-// BetaPolicySettings Beta 策略配置
-type BetaPolicySettings struct {
-	Rules []BetaPolicyRule `json:"rules"`
-}
-
 // OverloadCooldownSettings 529过载冷却配置
 type OverloadCooldownSettings struct {
 	// Enabled 是否在收到529时暂停账号调度
@@ -283,16 +256,5 @@ func DefaultRateLimit429CooldownSettings() *RateLimit429CooldownSettings {
 	}
 }
 
-// DefaultBetaPolicySettings 返回默认的 Beta 策略配置（空规则 = 全部默认透传）。
-//
-// context-1m-2025-08-07 与 fast-mode-2026-02-01 均不再设默认规则：
-//   - Claude 默认支持 1M 上下文，context-1m 走系统默认透传；
-//   - fast-mode 在 Anthropic 转发路径上直接透传，不再过滤。
-// 管理员仍可通过 Beta 策略手动新增任意 token 的规则。
-func DefaultBetaPolicySettings() *BetaPolicySettings {
-	return &BetaPolicySettings{Rules: []BetaPolicyRule{}}
-}
-
 // OpenAIFastTierPriority 是归一化后强制 Fast (forceFast) 时写入的 service_tier 值。
 const OpenAIFastTierPriority = "priority"
-

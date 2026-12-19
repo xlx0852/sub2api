@@ -1,53 +1,12 @@
 package service
 
 import (
-	"context"
 	"testing"
 
-	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/claude"
 
 	"github.com/stretchr/testify/require"
 )
-
-type betaPolicySettingRepoStub struct {
-	values map[string]string
-}
-
-func (s *betaPolicySettingRepoStub) Get(context.Context, string) (*Setting, error) {
-	panic("unexpected Get call")
-}
-
-func (s *betaPolicySettingRepoStub) GetValue(_ context.Context, key string) (string, error) {
-	if value, ok := s.values[key]; ok {
-		return value, nil
-	}
-	return "", ErrSettingNotFound
-}
-
-func (s *betaPolicySettingRepoStub) Set(_ context.Context, key, value string) error {
-	if s.values == nil {
-		s.values = map[string]string{}
-	}
-	s.values[key] = value
-	return nil
-}
-
-func (s *betaPolicySettingRepoStub) GetMultiple(context.Context, []string) (map[string]string, error) {
-	panic("unexpected GetMultiple call")
-}
-
-func (s *betaPolicySettingRepoStub) SetMultiple(context.Context, map[string]string) error {
-	panic("unexpected SetMultiple call")
-}
-
-func (s *betaPolicySettingRepoStub) GetAll(context.Context) (map[string]string, error) {
-	panic("unexpected GetAll call")
-}
-
-func (s *betaPolicySettingRepoStub) Delete(context.Context, string) error {
-	panic("unexpected Delete call")
-}
 
 func TestStripBetaTokens(t *testing.T) {
 	tests := []struct {
@@ -225,41 +184,4 @@ func TestIsCountTokensUnsupported404(t *testing.T) {
 			require.Equal(t, tt.want, got)
 		})
 	}
-}
-
-// TestDefaultBetaPolicy_EmptyRules 验证默认策略为空（全部默认透传）：
-// context-1m（Claude 默认 1M 上下文）与 fast-mode 均不再设默认过滤规则。
-func TestDefaultBetaPolicy_EmptyRules(t *testing.T) {
-	settings := DefaultBetaPolicySettings()
-	require.Empty(t, settings.Rules, "default beta policy must have no rules (pass-through by default)")
-}
-
-func TestRetiredBedrockPolicyScopeRoundTripsButNeverMatches(t *testing.T) {
-	repo := &betaPolicySettingRepoStub{values: map[string]string{}}
-	svc := NewSettingService(repo, &config.Config{})
-	settings := &BetaPolicySettings{Rules: []BetaPolicyRule{{
-		BetaToken: "legacy-bedrock-token",
-		Action:    BetaPolicyActionFilter,
-		Scope:     BetaPolicyScopeBedrock,
-	}}}
-	require.NoError(t, svc.SetBetaPolicySettings(context.Background(), settings))
-	loaded, err := svc.GetBetaPolicySettings(context.Background())
-	require.NoError(t, err)
-	require.Equal(t, BetaPolicyScopeBedrock, loaded.Rules[0].Scope)
-	require.False(t, betaPolicyScopeMatches(BetaPolicyScopeBedrock))
-}
-
-func TestRetiredOAuthScopeAndDefaultPassthroughTokensFilteredOnLoad(t *testing.T) {
-	ctx := context.Background()
-	repo := &betaPolicySettingRepoStub{values: map[string]string{
-		SettingKeyBetaPolicySettings:       `{"rules":[{"scope":"oauth","beta_token":"old","action":"block"},{"scope":"all","beta_token":"context-1m-2025-08-07","action":"filter"},{"scope":"all","beta_token":"fast-mode-2026-02-01","action":"filter"},{"scope":"apikey","beta_token":"new","action":"filter"}]}`,
-	}}
-	svc := NewSettingService(repo, &config.Config{})
-	beta, err := svc.GetBetaPolicySettings(ctx)
-	require.NoError(t, err)
-	require.Len(t, beta.Rules, 1)
-	require.Equal(t, BetaPolicyScopeAPIKey, beta.Rules[0].Scope, "存量 context-1m / fast-mode 规则应被剔除")
-	require.False(t, betaPolicyScopeMatches("oauth"))
-	beta.Rules[0].Scope = "oauth"
-	require.ErrorContains(t, svc.SetBetaPolicySettings(ctx, beta), "invalid scope")
 }

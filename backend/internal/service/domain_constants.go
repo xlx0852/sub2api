@@ -238,13 +238,6 @@ const (
 	SettingKeyRectifierSettings = "rectifier_settings"
 
 	// =========================
-	// Beta Policy Settings
-	// =========================
-
-	// SettingKeyBetaPolicySettings stores JSON config for beta policy rules.
-	SettingKeyBetaPolicySettings = "beta_policy_settings"
-
-	// =========================
 	// Claude Code Version Check
 	// =========================
 

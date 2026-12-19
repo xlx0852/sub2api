@@ -57,7 +57,7 @@ func (e *MirasimThinkingConfigError) Error() string {
 	return e.Message
 }
 
-// StatusCode 让 handler 侧统一按 400 处理（与 BetaBlockedError 同一模式）。
+// StatusCode 让 handler 侧统一按 400 处理。
 func (e *MirasimThinkingConfigError) StatusCode() int { return http.StatusBadRequest }
 
 // mirasimThinkingConfig 是请求体里已有的 thinking 控制（归一后的中间表示）。

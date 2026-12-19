@@ -101,19 +101,10 @@
             v-model:rectifierForm="rectifierFormModel"
             :rectifierLoading="rectifierLoading"
             :rectifierSaving="rectifierSaving"
-            :betaPolicyForm="betaPolicyForm"
-            :betaPolicyLoading="betaPolicyLoading"
-            :betaPolicySaving="betaPolicySaving"
-            :betaPolicyActionOptions="betaPolicyActionOptions"
-            :betaPolicyScopeOptions="betaPolicyScopeOptions"
-            :commonModelPatterns="commonModelPatterns"
             :saveOverloadCooldownSettings="saveOverloadCooldownSettings"
             :saveRateLimit429CooldownSettings="saveRateLimit429CooldownSettings"
             :saveStreamTimeoutSettings="saveStreamTimeoutSettings"
             :saveRectifierSettings="saveRectifierSettings"
-            :saveBetaPolicySettings="saveBetaPolicySettings"
-            :addQuickPattern="addQuickPattern"
-            :getBetaDisplayName="getBetaDisplayName"
           />
         </div>
         <!-- /Tab: Gateway (extracted) -->
@@ -307,7 +298,6 @@ import type {
   SystemSettings,
   UpdateSettingsRequest,
   DefaultPlatformQuotasMap,
-  BetaPolicyRule,
 } from "@/api/admin/settings";
 import type {
   LoginAgreementDocument,
@@ -502,18 +492,6 @@ const rectifierForm = reactive({
 const rectifierFormModel = computed({
   get: () => rectifierForm,
   set: (next) => Object.assign(rectifierForm, next),
-});
-
-// 不把已下线的规则范围回填到表单或扩大到全部账号。
-function hasSupportedScope(rule: BetaPolicyRule) {
-  return ["all", "apikey", "bedrock"].includes(rule.scope);
-}
-
-// Beta Policy 状态
-const betaPolicyLoading = ref(true);
-const betaPolicySaving = ref(false);
-const betaPolicyForm = reactive({
-  rules: [] as BetaPolicyRule[],
 });
 
 const tablePageSizeMin = 5;
@@ -1438,92 +1416,6 @@ async function saveRectifierSettings() {
   }
 }
 
-const betaPolicyActionOptions = computed(() => [
-  { value: "pass", label: t("admin.settings.betaPolicy.actionPass") },
-  { value: "filter", label: t("admin.settings.betaPolicy.actionFilter") },
-  { value: "block", label: t("admin.settings.betaPolicy.actionBlock") },
-]);
-
-const betaPolicyScopeOptions = computed(() => [
-  { value: "all", label: t("admin.settings.betaPolicy.scopeAll") },
-  { value: "apikey", label: t("admin.settings.betaPolicy.scopeAPIKey") },
-  { value: "bedrock", label: t("admin.settings.betaPolicy.scopeBedrock") },
-]);
-
-// Beta Policy 方法
-const betaDisplayNames: Record<string, string> = {
-};
-
-// 常用模型模式（具体 ID + 通配符示例）
-const commonModelPatterns = [
-  "claude-opus-4-6",
-  "claude-sonnet-4-6",
-  "claude-opus-*",
-  "claude-sonnet-*",
-];
-
-function getBetaDisplayName(token: string): string {
-  return betaDisplayNames[token] || token;
-}
-
-function addQuickPattern(
-  rule: (typeof betaPolicyForm.rules)[number],
-  pattern: string,
-) {
-  if (!rule.model_whitelist) rule.model_whitelist = [];
-  if (!rule.model_whitelist.includes(pattern)) {
-    rule.model_whitelist.push(pattern);
-  }
-}
-
-async function loadBetaPolicySettings() {
-  betaPolicyLoading.value = true;
-  try {
-    const settings = await adminAPI.settings.getBetaPolicySettings();
-    betaPolicyForm.rules = settings.rules.filter(hasSupportedScope);
-  } catch (_error: unknown) {
-    // Silent fail - settings will use defaults
-  } finally {
-    betaPolicyLoading.value = false;
-  }
-}
-
-async function saveBetaPolicySettings() {
-  betaPolicySaving.value = true;
-  try {
-    // Clean up empty patterns before saving
-    const cleanedRules = betaPolicyForm.rules.map((rule) => {
-      const whitelist = rule.model_whitelist?.filter((p) => p.trim() !== "");
-      const hasWhitelist = whitelist && whitelist.length > 0;
-      return {
-        beta_token: rule.beta_token,
-        action: rule.action,
-        scope: rule.scope,
-        error_message: rule.error_message,
-        model_whitelist: hasWhitelist ? whitelist : undefined,
-        fallback_action: hasWhitelist
-          ? rule.fallback_action || "pass"
-          : undefined,
-        fallback_error_message:
-          hasWhitelist && rule.fallback_action === "block"
-            ? rule.fallback_error_message
-            : undefined,
-      };
-    });
-    const updated = await adminAPI.settings.updateBetaPolicySettings({
-      rules: cleanedRules,
-    });
-    betaPolicyForm.rules = updated.rules.filter(hasSupportedScope);
-    appStore.showSuccess(t("admin.settings.betaPolicy.saved"));
-  } catch (error: unknown) {
-    appStore.showError(
-      extractApiErrorMessage(error, t("admin.settings.betaPolicy.saveFailed")),
-    );
-  } finally {
-    betaPolicySaving.value = false;
-  }
-}
-
 // ==================== Provider Management ====================
 
 const allPaymentTypes = computed(() => [
@@ -1891,7 +1783,6 @@ onMounted(() => {
   loadRateLimit429CooldownSettings();
   loadStreamTimeoutSettings();
   loadRectifierSettings();
-  loadBetaPolicySettings();
   loadProviders();
 });
 

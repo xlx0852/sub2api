@@ -13,7 +13,6 @@ const {
   updateRateLimit429CooldownSettings,
   getStreamTimeoutSettings,
   getRectifierSettings,
-  getBetaPolicySettings,
   getGroups,
   listProxies,
   getProviders,
@@ -33,7 +32,6 @@ const {
   updateRateLimit429CooldownSettings: vi.fn(),
   getStreamTimeoutSettings: vi.fn(),
   getRectifierSettings: vi.fn(),
-  getBetaPolicySettings: vi.fn(),
   getGroups: vi.fn(),
   listProxies: vi.fn(),
   getProviders: vi.fn(),
@@ -59,7 +57,6 @@ vi.mock("@/api", () => ({
       updateRateLimit429CooldownSettings,
       getStreamTimeoutSettings,
       getRectifierSettings,
-      getBetaPolicySettings,
     },
     groups: {
       getAll: getGroups,
@@ -441,7 +438,6 @@ describe("admin SettingsView payment visible method controls", () => {
     updateRateLimit429CooldownSettings.mockReset();
     getStreamTimeoutSettings.mockReset();
     getRectifierSettings.mockReset();
-    getBetaPolicySettings.mockReset();
     getGroups.mockReset();
     listProxies.mockReset();
     getProviders.mockReset();
@@ -485,9 +481,6 @@ describe("admin SettingsView payment visible method controls", () => {
       thinking_budget_enabled: true,
       apikey_signature_enabled: false,
       apikey_signature_patterns: [],
-    });
-    getBetaPolicySettings.mockResolvedValue({
-      rules: [],
     });
     getGroups.mockResolvedValue([]);
     listProxies.mockResolvedValue({
@@ -715,7 +708,6 @@ describe("admin SettingsView platform quota matrix", () => {
     updateRateLimit429CooldownSettings.mockReset();
     getStreamTimeoutSettings.mockReset();
     getRectifierSettings.mockReset();
-    getBetaPolicySettings.mockReset();
     getGroups.mockReset();
     listProxies.mockReset();
     getProviders.mockReset();
@@ -739,7 +731,6 @@ describe("admin SettingsView platform quota matrix", () => {
     updateRateLimit429CooldownSettings.mockResolvedValue({});
     getStreamTimeoutSettings.mockResolvedValue({});
     getRectifierSettings.mockResolvedValue({});
-    getBetaPolicySettings.mockResolvedValue({});
     getGroups.mockResolvedValue([]);
     listProxies.mockResolvedValue({ items: [] });
     getProviders.mockResolvedValue({ data: [] });
