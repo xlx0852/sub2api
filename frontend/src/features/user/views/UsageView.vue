@@ -69,15 +69,15 @@
         </div>
       </div>
 
-      <div class="card p-6">
-        <div class="flex flex-wrap items-end justify-between gap-4">
-          <div v-if="activeTab === 'errors'" class="flex flex-1 flex-wrap items-end gap-4">
-            <div class="w-full sm:w-auto sm:min-w-[220px]">
-              <label class="input-label">{{ t('usage.errors.keyName') }}</label>
+      <div class="card p-4">
+        <div class="flex flex-wrap items-center gap-2.5">
+          <div v-if="activeTab === 'errors'" class="contents">
+            <div class="usage-filter-select relative min-w-[170px] basis-[185px] flex-1 max-w-[250px]">
+              <span class="pointer-events-none absolute left-3 top-1/2 z-10 max-w-[4.25rem] -translate-y-1/2 truncate text-xs font-medium text-gray-500 dark:text-gray-400" :title="t('usage.errors.keyName')">{{ t('usage.errors.keyName') }}</span>
               <Select v-model="errorFilter.api_key_id" :options="errorKeyOptions" @change="applyErrorFilters" />
             </div>
-            <div class="w-full sm:w-auto sm:min-w-[220px]">
-              <label class="input-label">{{ t('usage.errors.model') }}</label>
+            <div class="usage-filter-select relative min-w-[170px] basis-[185px] flex-1 max-w-[250px]">
+              <span class="pointer-events-none absolute left-3 top-1/2 z-10 max-w-[4.25rem] -translate-y-1/2 truncate text-xs font-medium text-gray-500 dark:text-gray-400" :title="t('usage.errors.model')">{{ t('usage.errors.model') }}</span>
               <Select
                 v-model="errorFilter.model"
                 :options="errorModelOptions"
@@ -88,43 +88,43 @@
                 @change="applyErrorFilters"
               />
             </div>
-            <div class="w-full sm:w-auto sm:min-w-[200px]">
-              <label class="input-label">{{ t('usage.errors.category') }}</label>
+            <div class="usage-filter-select relative min-w-[160px] basis-[175px] flex-1 max-w-[235px]">
+              <span class="pointer-events-none absolute left-3 top-1/2 z-10 max-w-[4.25rem] -translate-y-1/2 truncate text-xs font-medium text-gray-500 dark:text-gray-400" :title="t('usage.errors.category')">{{ t('usage.errors.category') }}</span>
               <Select v-model="errorFilter.category" :options="errorCategoryOptions" @change="applyErrorFilters" />
             </div>
-            <div class="w-full sm:w-auto sm:min-w-[180px]">
-              <label class="input-label">{{ t('usage.errors.status') }}</label>
+            <div class="usage-filter-select relative min-w-[160px] basis-[175px] flex-1 max-w-[235px]">
+              <span class="pointer-events-none absolute left-3 top-1/2 z-10 max-w-[4.25rem] -translate-y-1/2 truncate text-xs font-medium text-gray-500 dark:text-gray-400" :title="t('usage.errors.status')">{{ t('usage.errors.status') }}</span>
               <Select v-model="errorFilter.status_code" :options="errorStatusOptions" @change="applyErrorFilters" />
             </div>
           </div>
-          <div v-else class="flex flex-1 flex-wrap items-end gap-4">
-            <div class="w-full sm:w-auto sm:min-w-[220px]">
-              <label class="input-label">{{ t('usage.apiKeyFilter') }}</label>
+          <div v-else class="contents">
+            <div class="usage-filter-select relative min-w-[170px] basis-[185px] flex-1 max-w-[250px]">
+              <span class="pointer-events-none absolute left-3 top-1/2 z-10 max-w-[4.25rem] -translate-y-1/2 truncate text-xs font-medium text-gray-500 dark:text-gray-400" :title="t('usage.apiKeyFilter')">{{ t('usage.apiKeyFilter') }}</span>
               <Select v-model="filters.api_key_id" :options="apiKeyOptions" @change="applyFilters" />
             </div>
-            <div class="w-full sm:w-auto sm:min-w-[220px]">
-              <label class="input-label">{{ t('usage.model') }}</label>
+            <div class="usage-filter-select relative min-w-[170px] basis-[185px] flex-1 max-w-[250px]">
+              <span class="pointer-events-none absolute left-3 top-1/2 z-10 max-w-[4.25rem] -translate-y-1/2 truncate text-xs font-medium text-gray-500 dark:text-gray-400" :title="t('usage.model')">{{ t('usage.model') }}</span>
               <Select v-model="filters.model" :options="modelOptions" searchable @change="applyFilters" />
             </div>
-            <div class="w-full sm:w-auto sm:min-w-[200px]">
-              <label class="input-label">{{ t('admin.usage.group') }}</label>
+            <div class="usage-filter-select relative min-w-[160px] basis-[175px] flex-1 max-w-[235px]">
+              <span class="pointer-events-none absolute left-3 top-1/2 z-10 max-w-[4.25rem] -translate-y-1/2 truncate text-xs font-medium text-gray-500 dark:text-gray-400" :title="t('admin.usage.group')">{{ t('admin.usage.group') }}</span>
               <Select v-model="filters.group_id" :options="groupOptions" searchable @change="applyFilters" />
             </div>
-            <div class="w-full sm:w-auto sm:min-w-[180px]">
-              <label class="input-label">{{ t('usage.type') }}</label>
+            <div class="usage-filter-select relative min-w-[160px] basis-[175px] flex-1 max-w-[235px]">
+              <span class="pointer-events-none absolute left-3 top-1/2 z-10 max-w-[4.25rem] -translate-y-1/2 truncate text-xs font-medium text-gray-500 dark:text-gray-400" :title="t('usage.type')">{{ t('usage.type') }}</span>
               <Select v-model="filters.request_type" :options="requestTypeOptions" @change="applyFilters" />
             </div>
-            <div class="w-full sm:w-auto sm:min-w-[200px]">
-              <label class="input-label">{{ t('admin.usage.billingType') }}</label>
+            <div class="usage-filter-select relative min-w-[160px] basis-[175px] flex-1 max-w-[235px]">
+              <span class="pointer-events-none absolute left-3 top-1/2 z-10 max-w-[4.25rem] -translate-y-1/2 truncate text-xs font-medium text-gray-500 dark:text-gray-400" :title="t('admin.usage.billingType')">{{ t('admin.usage.billingType') }}</span>
               <Select v-model="filters.billing_type" :options="billingTypeOptions" @change="applyFilters" />
             </div>
-            <div class="w-full sm:w-auto sm:min-w-[200px]">
-              <label class="input-label">{{ t('admin.usage.billingMode') }}</label>
+            <div class="usage-filter-select relative min-w-[160px] basis-[175px] flex-1 max-w-[235px]">
+              <span class="pointer-events-none absolute left-3 top-1/2 z-10 max-w-[4.25rem] -translate-y-1/2 truncate text-xs font-medium text-gray-500 dark:text-gray-400" :title="t('admin.usage.billingMode')">{{ t('admin.usage.billingMode') }}</span>
               <Select v-model="filters.billing_mode" :options="billingModeOptions" @change="applyFilters" />
             </div>
           </div>
 
-          <div class="flex w-full flex-wrap items-center justify-end gap-3 sm:w-auto">
+          <div class="ml-auto flex shrink-0 flex-wrap items-center gap-2.5">
             <button type="button" @click="refreshData" :disabled="activeTab === 'errors' ? errorLoading : loading" class="btn btn-secondary">
               {{ t('common.refresh') }}
             </button>
@@ -910,3 +910,9 @@ watch(endpointDistributionSource, () => {
   // Endpoint source switching is handled by the chart component using already loaded stats.
 })
 </script>
+
+<style scoped>
+.usage-filter-select :deep(.select-trigger) {
+  padding-left: 5.25rem;
+}
+</style>
