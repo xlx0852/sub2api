@@ -1,5 +1,7 @@
 <template>
+  <BrainIcon v-if="name === 'brain'" :class="['shrink-0', sizeClass]" :style="strokeStyle" aria-hidden="true" />
   <component
+    v-else
     :is="iconComponent"
     :class="['shrink-0', sizeClass]"
     :style="strokeStyle"
@@ -8,9 +10,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, type Component } from 'vue'
+import { computed, defineComponent, h, type Component } from 'vue'
 import {
-  AcademicCapIcon,
   ArchiveBoxIcon,
   ArrowsPointingOutIcon,
   ArrowDownIcon,
@@ -97,6 +98,34 @@ import {
   XMarkIcon,
 } from '@heroicons/vue/24/outline'
 
+// Heroicons 没有脑子图标；用 Lucide 风格的双半球脑形路径补齐（24x24、描边同其它图标）。
+const BrainIcon = defineComponent({
+  name: 'BrainIcon',
+  setup(_, { attrs }) {
+    const brainPaths = [
+      'M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 0 0 12 18Z',
+      'M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 0 1 12 18Z',
+      'M15 13a4.5 4.5 0 0 1-3-4 4.5 4.5 0 0 1-3 4',
+      'M17.599 6.5a3 3 0 1 0 .399-5.5',
+      'M6.003 5.5a3 3 0 1 0-.399-5.5',
+      'M6.5 13.5a2.5 2.5 0 1 1 1.98-2.97',
+      'M17.5 13.5a2.5 2.5 0 1 0-1.98-2.97',
+    ]
+    return () => h('svg', {
+      xmlns: 'http://www.w3.org/2000/svg',
+      fill: 'none',
+      viewBox: '0 0 24 24',
+      stroke: 'currentColor',
+      'stroke-width': attrs['stroke-width'] ?? 1.5,
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round',
+      class: attrs.class,
+      style: attrs.style,
+      'aria-hidden': 'true',
+    }, brainPaths.map((d) => h('path', { d })))
+  },
+})
+
 const iconMap = {
   play: PlayIcon,
   refresh: ArrowPathIcon,
@@ -178,7 +207,8 @@ const iconMap = {
   calculator: CalculatorIcon,
   fire: FireIcon,
   badge: CheckBadgeIcon,
-  brain: AcademicCapIcon,
+  // brain 走上方 BrainIcon 自定义组件（Heroicons 无此图标）
+  brain: BrainIcon,
   logout: ArrowLeftEndOnRectangleIcon,
   archive: ArchiveBoxIcon,
   expand: ArrowsPointingOutIcon,
