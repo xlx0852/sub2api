@@ -1,6 +1,6 @@
 <template>
-  <div :class="compact ? 'card p-3' : 'card flex h-full flex-col p-4'">
-    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between" :class="compact ? 'mb-3' : 'mb-4 shrink-0'">
+  <div :class="compact ? 'card p-3' : 'card p-4'">
+    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between" :class="compact ? 'mb-3' : 'mb-4'">
       <h3 class="whitespace-nowrap text-sm font-semibold text-gray-900 dark:text-white">
         {{ t('admin.dashboard.groupDistribution') }}
       </h3>
@@ -30,10 +30,10 @@
         </button>
       </div>
     </div>
-    <div v-if="loading" class="flex items-center justify-center" :class="compact ? 'h-24' : 'min-h-32 flex-1'">
+    <div v-if="loading" class="flex items-center justify-center" :class="compact ? 'h-24' : 'h-32'">
       <LoadingSpinner />
     </div>
-    <div v-else-if="displayGroupStats.length > 0" class="w-full min-w-0 overflow-auto" :class="compact ? 'max-h-40' : 'min-h-0 flex-1'">
+    <div v-else-if="displayGroupStats.length > 0" class="w-full min-w-0 overflow-auto" :class="compact ? 'max-h-40' : 'max-h-56'">
         <table class="w-full text-xs">
           <thead>
             <tr class="text-gray-500 dark:text-gray-400">
@@ -96,7 +96,7 @@
     <div
       v-else
       class="flex items-center justify-center text-sm text-gray-500 dark:text-gray-400"
-      :class="compact ? 'h-24' : 'min-h-32 flex-1'"
+      :class="compact ? 'h-24' : 'h-32'"
     >
       {{ t('admin.dashboard.noDataAvailable') }}
     </div>

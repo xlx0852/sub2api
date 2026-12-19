@@ -118,17 +118,15 @@ describe('TokenUsageTrend', () => {
     expect(hitRateDataset.data[0]).toBe(50)
   })
 
-  it('non-compact card fills parent height with flexible chart body', () => {
+  it('non-compact card uses fixed h-48 chart body (matches distribution card height)', () => {
     const wrapper = mount(TokenUsageTrend, {
       props: { trendData: [], loading: false },
       global: { stubs: { LoadingSpinner: true } },
     })
     const rootEl = wrapper.find('div')
-    expect(rootEl.classes()).toContain('h-full')
-    expect(rootEl.classes()).toContain('flex-col')
+    expect(rootEl.classes()).not.toContain('h-full')
     const body = wrapper.findAll('div')[1]
-    expect(body.classes()).toContain('flex-1')
-    expect(body.classes()).toContain('min-h-0')
+    expect(body.classes()).toContain('h-48')
   })
 
   it('compact card keeps fixed body height regardless of parent', () => {

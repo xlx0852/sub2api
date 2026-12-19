@@ -104,18 +104,19 @@ describe('GroupDistributionChart', () => {
     expect(wrapper.findAll('tbody tr')[0].findAll('td')).toHaveLength(5)
   })
 
-  it('non-compact card fills height and body flexes; compact stays fixed', async () => {
+  it('non-compact list uses fixed max height with internal scroll; compact uses max-h-40', async () => {
     const full = mount(GroupDistributionChart, {
-      props: { groupStats: [] },
+      props: { groupStats },
       global: { stubs: { LoadingSpinner: true } },
     })
-    expect(full.find('div').classes()).toContain('h-full')
-    expect(full.find('div').classes()).toContain('flex-col')
+    expect(full.find('div').classes()).not.toContain('h-full')
+    const scroller = full.findAll('div').find((d) => d.classes().includes('max-h-56'))
+    expect(scroller).toBeTruthy()
 
     const compactWrapper = mount(GroupDistributionChart, {
-      props: { groupStats: [], compact: true },
+      props: { groupStats, compact: true },
       global: { stubs: { LoadingSpinner: true } },
     })
-    expect(compactWrapper.find('div').classes()).not.toContain('h-full')
+    expect(compactWrapper.findAll('div').some((d) => d.classes().includes('max-h-40'))).toBe(true)
   })
 })
