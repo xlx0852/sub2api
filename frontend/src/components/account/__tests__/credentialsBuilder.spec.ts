@@ -73,12 +73,20 @@ describe('applyOpenAIPassthrough', () => {
 
 describe('OpenAI endpoint capabilities', () => {
   it('normalizes unknown/empty values and omits the all-capabilities override', () => {
-    expect(normalizeOpenAIEndpointCapabilities([])).toEqual(['chat_completions', 'embeddings'])
+    expect(normalizeOpenAIEndpointCapabilities([])).toEqual(['chat_completions', 'embeddings', 'alpha_search'])
     expect(normalizeOpenAIEndpointCapabilities(['embeddings'])).toEqual(['embeddings'])
 
     const credentials: Record<string, unknown> = { openai_capabilities: ['embeddings'] }
-    applyOpenAIEndpointCapabilities(credentials, ['chat_completions', 'embeddings'])
-    expect(credentials).toEqual({})
+    applyOpenAIEndpointCapabilities(credentials, ['chat_completions', 'embeddings', 'alpha_search'])
+    expect(credentials).toEqual({
+      openai_capabilities: ['chat_completions', 'embeddings', 'alpha_search']
+    })
+
+    const alphaOff: Record<string, unknown> = {}
+    applyOpenAIEndpointCapabilities(alphaOff, ['chat_completions', 'embeddings'])
+    expect(alphaOff).toEqual({
+      openai_capabilities: { chat_completions: true, embeddings: true, alpha_search: false }
+    })
   })
 })
 

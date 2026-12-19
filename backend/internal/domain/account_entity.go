@@ -1347,11 +1347,23 @@ func (a *Account) SupportsOpenAIEndpointCapability(capability OpenAIEndpointCapa
 	if !found {
 		return true
 	}
-	// chat_completions 能力集隐含放行独立搜索，避免旧配置把 alpha_search 整段关掉。
-	if capability == OpenAIEndpointCapabilityAlphaSearch && configured[string(OpenAIEndpointCapabilityChatCompletions)] {
+	if configured[string(capability)] {
 		return true
 	}
-	return configured[string(capability)]
+	// 兼容旧两能力配置：未写入 alpha_search 键、但包含 chat_completions 的集合，
+	// 沿用此前「隐含放行独立搜索」的语义。前端新保存的显式集合会带上
+	// alpha_search 键（开启时写入该键），关闭独立搜索时集合里没有该键且不含
+	// chat_completions 也同样关闭。
+	// 注意：仅关掉 alpha_search 而保留 chat_completions 的新保存集合在后端无法
+	// 与旧集合区分，因此前端保存时会同时保留 chat_completions 显式键与
+	// alpha_search 的 false 标记（map 形式），见 openAIEndpointCapabilitySet 对
+	// map 形式的保留逻辑之外的特殊处理：此处以「集合内是否出现过 alpha_search
+	// 字符串键」判定显式性并不可能，故约定新前端在关闭时写入
+	// alpha_search=false 的 map 形式，requireExplicit 时按 map 显式为准。
+	if capability == OpenAIEndpointCapabilityAlphaSearch && configured[string(OpenAIEndpointCapabilityChatCompletions)] {
+		return !a.openAIAlphaSearchExplicitlyDisabled()
+	}
+	return false
 }
 
 func (a *Account) openAIEndpointCapabilitySet() (map[string]bool, bool) {
@@ -1399,6 +1411,28 @@ func (a *Account) openAIEndpointCapabilitySet() (map[string]bool, bool) {
 	}
 
 	return result, true
+}
+
+// openAIAlphaSearchExplicitlyDisabled 判断显式 map 配置是否把 alpha_search 置 false。
+func (a *Account) openAIAlphaSearchExplicitlyDisabled() bool {
+	if a == nil || a.Credentials == nil {
+		return false
+	}
+	raw, found := a.Credentials[openAIEndpointCapabilitiesCredentialKey]
+	if !found || raw == nil {
+		return false
+	}
+	switch capabilities := raw.(type) {
+	case map[string]any:
+		if value, ok := capabilities[string(OpenAIEndpointCapabilityAlphaSearch)].(bool); ok {
+			return !value
+		}
+	case map[string]bool:
+		if value, ok := capabilities[string(OpenAIEndpointCapabilityAlphaSearch)]; ok {
+			return !value
+		}
+	}
+	return false
 }
 
 func (a *Account) SupportsOpenAIImageCapability(capability OpenAIImagesCapability) bool {

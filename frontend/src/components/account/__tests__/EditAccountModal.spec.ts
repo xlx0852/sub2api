@@ -373,7 +373,8 @@ describe('EditAccountModal', () => {
 
     expect(updateAccountMock).toHaveBeenCalledTimes(1)
     expect(updateAccountMock.mock.calls[0]?.[1]?.credentials?.openai_capabilities).toEqual([
-      'chat_completions'
+      'chat_completions',
+      'alpha_search'
     ])
   })
 
@@ -392,26 +393,38 @@ describe('EditAccountModal', () => {
     const embeddingsCheckbox = wrapper.get<HTMLInputElement>(
       '[data-testid="openai-endpoint-capability-embeddings"]'
     )
+    const alphaSearchCheckbox = wrapper.get<HTMLInputElement>(
+      '[data-testid="openai-endpoint-capability-alpha_search"]'
+    )
 
     expect(chatCheckbox.element.checked).toBe(true)
     expect(embeddingsCheckbox.element.checked).toBe(true)
+    expect(alphaSearchCheckbox.element.checked).toBe(true)
 
     await embeddingsCheckbox.setValue(false)
 
     expect(chatCheckbox.element.checked).toBe(true)
     expect(embeddingsCheckbox.element.checked).toBe(false)
+    expect(alphaSearchCheckbox.element.checked).toBe(true)
 
     await chatCheckbox.setValue(false)
 
-    expect(chatCheckbox.element.checked).toBe(true)
+    // alpha_search 仍开启，所以允许关闭 chat_completions
+    expect(chatCheckbox.element.checked).toBe(false)
     expect(embeddingsCheckbox.element.checked).toBe(false)
+    expect(alphaSearchCheckbox.element.checked).toBe(true)
+
+    await alphaSearchCheckbox.setValue(false)
+
+    // 至少保留一个：最后一个勾选不允许取消
+    expect(alphaSearchCheckbox.element.checked).toBe(true)
 
     await wrapper.get('form#edit-account-form').trigger('submit.prevent')
     await flushPromises()
 
     expect(updateAccountMock).toHaveBeenCalledTimes(1)
     expect(updateAccountMock.mock.calls[0]?.[1]?.credentials?.openai_capabilities).toEqual([
-      'chat_completions'
+      'alpha_search'
     ])
   })
 

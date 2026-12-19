@@ -118,7 +118,7 @@ export function removeRetiredOpenAIExtras(extra: Record<string, unknown>): void 
 export function normalizeOpenAIEndpointCapabilities(
   values: OpenAIEndpointCapability[]
 ): OpenAIEndpointCapability[] {
-  const allowed: OpenAIEndpointCapability[] = ['chat_completions', 'embeddings']
+  const allowed: OpenAIEndpointCapability[] = ['chat_completions', 'embeddings', 'alpha_search']
   const selected = allowed.filter((value) => values.includes(value))
   return selected.length > 0 ? selected : allowed
 }
@@ -128,8 +128,17 @@ export function applyOpenAIEndpointCapabilities(
   values: OpenAIEndpointCapability[]
 ): void {
   const capabilities = normalizeOpenAIEndpointCapabilities(values)
-  if (capabilities.length === 2) {
-    delete credentials.openai_capabilities
+  // Always store the explicit set: omitting the key meant "all on" under the
+  // old two-capability model, which would silently re-enable alpha_search.
+  // Legacy backend implied alpha_search from chat_completions for old sets
+  // without an alpha_search key, so an explicit false marker is required to
+  // turn Alpha Search off while keeping chat_completions on.
+  if (!capabilities.includes('alpha_search') && capabilities.includes('chat_completions')) {
+    credentials.openai_capabilities = {
+      chat_completions: true,
+      embeddings: capabilities.includes('embeddings'),
+      alpha_search: false,
+    }
   } else {
     credentials.openai_capabilities = capabilities
   }
