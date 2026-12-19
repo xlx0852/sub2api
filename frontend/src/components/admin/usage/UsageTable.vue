@@ -966,7 +966,7 @@ const formatDuration = (ms: number | null | undefined): string => {
   return `${(ms / 1000).toFixed(2)}s`
 }
 
-/** output_tokens / (duration_ms - first_token_ms) → tok/s；忽略连接/首字等待，仅按生成阶段时长 */
+/** (output_tokens - 1) / (duration_ms - first_token_ms) → tok/s；首个 token 在首字时刻产生，之后每个 token 对应一个解码间隔；忽略连接/首字等待，仅按生成阶段时长 */
 const calcOutputRate = (row: AdminUsageLog): number | null => {
   if (isImageUsage(row)) return null
   const durationMs = row.duration_ms
@@ -978,14 +978,14 @@ const calcOutputRate = (row: AdminUsageLog): number | null => {
     firstTokenMs == null ||
     firstTokenMs < 0 ||
     outputTokens == null ||
-    outputTokens <= 0
+    outputTokens <= 1
   ) {
     return null
   }
-  // 生成时长 = 总耗时 - 首字延迟（连接/排队/预填充等待）
+  // 生成时长 = 总耗时 - 首字延迟（连接/排队/预填充等待）；解码间隔数 = output_tokens - 1
   const generationMs = durationMs - firstTokenMs
   if (generationMs <= 0) return null
-  return (outputTokens * 1000) / generationMs
+  return ((outputTokens - 1) * 1000) / generationMs
 }
 
 const formatOutputRate = (row: AdminUsageLog): string => {

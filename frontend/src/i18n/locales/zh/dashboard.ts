@@ -420,7 +420,7 @@ export default {
     },
     outputRate: '速率',
     outputRateShort: '输出 TPS',
-    outputRateHint: '输出 Token 速率 = output_tokens / (总耗时 - 首字延迟)，仅统计生成阶段',
+    outputRateHint: '输出 Token 速率 = (output_tokens - 1) / (总耗时 - 首字延迟)，仅统计生成阶段（解码间隔数）',
     firstToken: '首 Token',
     duration: '耗时',
     time: '时间',

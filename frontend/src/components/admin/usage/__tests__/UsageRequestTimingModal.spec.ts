@@ -42,6 +42,8 @@ describe('UsageRequestTimingModal', () => {
     expect(wrapper.text()).toContain('44.20s')
     expect(wrapper.text()).toContain('50.81s')
     expect(wrapper.text()).toContain('4,096')
+    // (20 - 1) / ((50810 - 44200) / 1000) ≈ 2.87 tok/s
+    expect(wrapper.text()).toContain('2.87 tok/s')
   })
 
   it('shows dash for missing historical timing stages', () => {
@@ -95,5 +97,14 @@ describe('UsageRequestTimingModal', () => {
     expect(text).toContain('usage.timingDetail.yes')
     // 未采集的行仍然渲染（安全审核、大请求排队）
     expect(text).toContain('usage.timingDetail.notCollected')
+  })
+
+  it('hides output rate for single-token output (no decode interval)', () => {
+    const wrapper = mount(UsageRequestTimingModal, {
+      props: { modelValue: true, log: { ...usageLog, output_tokens: 1 } },
+      global: { stubs: { Icon: true, Teleport: true } },
+    })
+
+    expect(wrapper.text()).not.toMatch(/\d+(\.\d+)? tok\/s/)
   })
 })

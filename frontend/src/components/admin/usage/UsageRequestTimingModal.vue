@@ -166,10 +166,10 @@ const cacheHit = computed(() => {
   return props.log.cache_read_tokens > 0 ? formatTokens(props.log.cache_read_tokens) : t('usage.timingDetail.noCacheHit')
 })
 const outputRate = computed(() => {
-  if (!props.log || props.log.duration_ms == null || props.log.first_token_ms == null || props.log.output_tokens <= 0) return '-'
+  if (!props.log || props.log.duration_ms == null || props.log.first_token_ms == null || props.log.output_tokens <= 1) return '-'
   const generationMs = props.log.duration_ms - props.log.first_token_ms
   if (generationMs <= 0) return '-'
-  return `${((props.log.output_tokens * 1000) / generationMs).toFixed(2)} tok/s`
+  return `${(((props.log.output_tokens - 1) * 1000) / generationMs).toFixed(2)} tok/s`
 })
 
 function close() {

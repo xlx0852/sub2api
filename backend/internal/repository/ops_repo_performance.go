@@ -39,9 +39,9 @@ SELECT
   percentile_cont(0.50) WITHIN GROUP (ORDER BY first_token_ms) FILTER (WHERE first_token_ms IS NOT NULL),
   percentile_cont(0.90) WITHIN GROUP (ORDER BY first_token_ms) FILTER (WHERE first_token_ms IS NOT NULL),
   COUNT(first_token_ms),
-  percentile_cont(0.50) WITHIN GROUP (ORDER BY CASE WHEN output_tokens > 0 AND duration_ms > COALESCE(first_token_ms, 0) THEN output_tokens * 1000.0 / (duration_ms - first_token_ms) END) FILTER (WHERE output_tokens > 0 AND duration_ms > COALESCE(first_token_ms, 0)),
-  percentile_cont(0.90) WITHIN GROUP (ORDER BY CASE WHEN output_tokens > 0 AND duration_ms > COALESCE(first_token_ms, 0) THEN output_tokens * 1000.0 / (duration_ms - first_token_ms) END) FILTER (WHERE output_tokens > 0 AND duration_ms > COALESCE(first_token_ms, 0)),
-  COUNT(*) FILTER (WHERE output_tokens > 0 AND duration_ms > COALESCE(first_token_ms, 0)),
+  percentile_cont(0.50) WITHIN GROUP (ORDER BY CASE WHEN output_tokens > 1 AND duration_ms > COALESCE(first_token_ms, 0) THEN (output_tokens - 1) * 1000.0 / (duration_ms - first_token_ms) END) FILTER (WHERE output_tokens > 1 AND duration_ms > COALESCE(first_token_ms, 0)),
+  percentile_cont(0.90) WITHIN GROUP (ORDER BY CASE WHEN output_tokens > 1 AND duration_ms > COALESCE(first_token_ms, 0) THEN (output_tokens - 1) * 1000.0 / (duration_ms - first_token_ms) END) FILTER (WHERE output_tokens > 1 AND duration_ms > COALESCE(first_token_ms, 0)),
+  COUNT(*) FILTER (WHERE output_tokens > 1 AND duration_ms > COALESCE(first_token_ms, 0)),
   percentile_cont(0.50) WITHIN GROUP (ORDER BY duration_ms) FILTER (WHERE duration_ms IS NOT NULL),
   percentile_cont(0.90) WITHIN GROUP (ORDER BY duration_ms) FILTER (WHERE duration_ms IS NOT NULL),
   COUNT(duration_ms),
@@ -137,7 +137,7 @@ func (r *opsRepository) queryPerformancePoints(ctx context.Context, filter *doma
 			v := input.Int64
 			p.InputTokens = &v
 		}
-		if output.Valid && output.Int64 > 0 && duration.Valid && duration.Float64 > func() float64 {
+		if output.Valid && output.Int64 > 1 && duration.Valid && duration.Float64 > func() float64 {
 			if first.Valid {
 				return first.Float64
 			}
@@ -147,7 +147,7 @@ func (r *opsRepository) queryPerformancePoints(ctx context.Context, filter *doma
 			if first.Valid {
 				firstValue = first.Float64
 			}
-			v := float64(output.Int64) * 1000 / (duration.Float64 - firstValue)
+			v := float64(output.Int64-1) * 1000 / (duration.Float64 - firstValue)
 			p.GenerationTPS = &v
 		}
 		points = append(points, p)

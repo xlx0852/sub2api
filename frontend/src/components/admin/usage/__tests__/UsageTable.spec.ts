@@ -36,7 +36,7 @@ const messages: Record<string, string> = {
   'usage.latencyFirstToken': 'First',
   'usage.latencyTotal': 'Total',
   'usage.outputRate': 'Rate',
-  'usage.outputRateHint': 'Output token rate = output_tokens / (total duration - first token latency), generation phase only',
+  'usage.outputRateHint': 'Output token rate = (output_tokens - 1) / (total duration - first token latency), generation phase only (decode intervals)',
   'usage.imageUnit': ' images',
   'usage.imageCount': 'Image count',
   'usage.imageBillingSize': 'Billing size',
@@ -545,11 +545,11 @@ describe('admin UsageTable latency', () => {
       },
     })
 
-    // 17136 / ((310073 - 10073) / 1000) ≈ 57.1 tok/s
+    // (17136 - 1) / ((310073 - 10073) / 1000) ≈ 57.1 tok/s（解码间隔数）
     expect(wrapper.text()).toContain('57.1 tok/s')
   })
 
-  it('hides output rate when first_token_ms is missing or covers full duration', () => {
+  it('hides output rate when first_token_ms is missing, covers full duration, or output is a single token', () => {
     const wrapper = mount(UsageTable, {
       props: {
         data: [
@@ -562,6 +562,16 @@ describe('admin UsageTable latency', () => {
             output_tokens: 17136,
             duration_ms: 310073,
             first_token_ms: null,
+          },
+          {
+            ...baseImageRow,
+            request_id: 'req-rate-single-token',
+            billing_mode: 'token',
+            image_count: 0,
+            image_size: null,
+            output_tokens: 1,
+            duration_ms: 310073,
+            first_token_ms: 10073,
           },
           {
             ...baseImageRow,

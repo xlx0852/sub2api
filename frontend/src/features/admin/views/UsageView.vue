@@ -483,11 +483,18 @@ const getRequestTypeLabel = (log: AdminUsageLog): string => {
   return t('usage.unknown')
 }
 
+// 与页面输出 TPS 同口径：(output_tokens - 1) / (总耗时 - 首字延迟)，仅生成阶段
 const formatExportOutputRate = (log: AdminUsageLog): string => {
-  if (log.duration_ms == null || log.duration_ms <= 0 || log.output_tokens == null || log.output_tokens <= 0) {
+  if (
+    log.duration_ms == null || log.duration_ms <= 0 ||
+    log.first_token_ms == null || log.first_token_ms < 0 ||
+    log.output_tokens == null || log.output_tokens <= 1
+  ) {
     return ''
   }
-  const rate = (log.output_tokens * 1000) / log.duration_ms
+  const generationMs = log.duration_ms - log.first_token_ms
+  if (generationMs <= 0) return ''
+  const rate = ((log.output_tokens - 1) * 1000) / generationMs
   return rate >= 100 ? String(Math.round(rate)) : rate.toFixed(1)
 }
 

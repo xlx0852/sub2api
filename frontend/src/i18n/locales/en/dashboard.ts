@@ -416,7 +416,7 @@ export default {
     },
     outputRate: 'Rate',
     outputRateShort: 'Output TPS',
-    outputRateHint: 'Output token rate = output_tokens / (total duration - first token latency), generation phase only',
+    outputRateHint: 'Output token rate = (output_tokens - 1) / (total duration - first token latency), generation phase only (decode intervals)',
     firstToken: 'First Token',
     duration: 'Duration',
     time: 'Time',
