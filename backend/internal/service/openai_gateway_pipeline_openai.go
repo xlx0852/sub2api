@@ -90,28 +90,15 @@ func (s *OpenAIGatewayService) forwardOpenAIRewrite(ex *pipeline.Exchange) error
 	}
 	st.upstreamModel = st.billingModel
 	st.isCompactRequest = isOpenAICompactUpstreamRequest(c)
-	compactMapped := false
-	if st.isCompactRequest {
-		compactMappedModel := resolveOpenAICompactForwardModel(account, st.billingModel)
-		if compactMappedModel != "" && compactMappedModel != st.billingModel {
-			compactMapped = true
-			st.upstreamModel = compactMappedModel
-			st.reqModel = compactMappedModel
-			st.markPatchSet("model", compactMappedModel)
-			logger.LegacyPrintf("service.openai_gateway", "[OpenAI] Compact model mapping applied: %s -> %s (account: %s, isCodexCLI: %v)", st.billingModel, compactMappedModel, account.Name, st.isCodexCLI)
-		}
+	modelForNormalize := st.reqModel
+	if modelForNormalize == "" {
+		modelForNormalize = st.requestView.Model
 	}
-	if !compactMapped {
-		modelForNormalize := st.reqModel
-		if modelForNormalize == "" {
-			modelForNormalize = st.requestView.Model
-		}
-		st.upstreamModel = normalizeOpenAIModelForUpstream(account, modelForNormalize)
-		if st.upstreamModel != "" && st.upstreamModel != modelForNormalize {
-			logger.LegacyPrintf("service.openai_gateway", "[OpenAI] Upstream model resolved: %s -> %s (account: %s, type: %s, isCodexCLI: %v)", modelForNormalize, st.upstreamModel, account.Name, account.Type, st.isCodexCLI)
-			st.reqModel = st.upstreamModel
-			st.markPatchSet("model", st.upstreamModel)
-		}
+	st.upstreamModel = normalizeOpenAIModelForUpstream(account, modelForNormalize)
+	if st.upstreamModel != "" && st.upstreamModel != modelForNormalize {
+		logger.LegacyPrintf("service.openai_gateway", "[OpenAI] Upstream model resolved: %s -> %s (account: %s, type: %s, isCodexCLI: %v)", modelForNormalize, st.upstreamModel, account.Name, account.Type, st.isCodexCLI)
+		st.reqModel = st.upstreamModel
+		st.markPatchSet("model", st.upstreamModel)
 	}
 	// Responses-Lite is a (slug, header, body) pair. Mapping a Lite model onto a
 	// non-Lite upstream (e.g. sol → gpt-5.5) requires demoting body shape and

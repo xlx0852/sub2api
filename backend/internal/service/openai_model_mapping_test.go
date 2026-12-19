@@ -154,71 +154,23 @@ func TestResolveOpenAIForwardModel(t *testing.T) {
 	}
 }
 
-func TestResolveOpenAICompactForwardModel(t *testing.T) {
-	tests := []struct {
-		name          string
-		account       *Account
-		model         string
-		expectedModel string
-	}{
-		{
-			name:          "nil account keeps original model",
-			account:       nil,
-			model:         "gpt-5.4",
-			expectedModel: "gpt-5.4",
-		},
-		{
-			name: "missing compact mapping keeps original model",
-			account: &Account{
-				Credentials: map[string]any{},
+func TestOpenAICompactRequests_IgnoreLegacyCompactModelMappingCredential(t *testing.T) {
+	account := &Account{
+		Credentials: map[string]any{
+			"model_mapping": map[string]any{
+				"gpt-5.4": "gpt-5.4-normal",
 			},
-			model:         "gpt-5.4",
-			expectedModel: "gpt-5.4",
-		},
-		{
-			name: "exact compact mapping overrides model",
-			account: &Account{
-				Credentials: map[string]any{
-					"compact_model_mapping": map[string]any{
-						"gpt-5.4": "gpt-5.4-openai-compact",
-					},
-				},
+			"compact_model_mapping": map[string]any{
+				"gpt-5.4": "gpt-5.4-openai-compact",
+				"gpt-5.*": "gpt-5-openai-compact",
 			},
-			model:         "gpt-5.4",
-			expectedModel: "gpt-5.4-openai-compact",
-		},
-		{
-			name: "wildcard compact mapping overrides model",
-			account: &Account{
-				Credentials: map[string]any{
-					"compact_model_mapping": map[string]any{
-						"gpt-5.*": "gpt-5-openai-compact",
-					},
-				},
-			},
-			model:         "gpt-5.4",
-			expectedModel: "gpt-5-openai-compact",
-		},
-		{
-			name: "passthrough compact mapping remains unchanged",
-			account: &Account{
-				Credentials: map[string]any{
-					"compact_model_mapping": map[string]any{
-						"gpt-5.4": "gpt-5.4",
-					},
-				},
-			},
-			model:         "gpt-5.4",
-			expectedModel: "gpt-5.4",
 		},
 	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := resolveOpenAICompactForwardModel(tt.account, tt.model); got != tt.expectedModel {
-				t.Fatalf("resolveOpenAICompactForwardModel(...) = %q, want %q", got, tt.expectedModel)
-			}
-		})
+	if got := resolveOpenAIAccountUpstreamModelForRequest(account, "gpt-5.4", true); got != "gpt-5.4-normal" {
+		t.Fatalf("compact upstream model = %q, want normal mapping result %q", got, "gpt-5.4-normal")
+	}
+	if got := resolveOpenAIAccountUpstreamModelForRequest(nil, "gpt-5.4", true); got != "gpt-5.4" {
+		t.Fatalf("nil account compact upstream model = %q, want %q", got, "gpt-5.4")
 	}
 }
 

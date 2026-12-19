@@ -60,25 +60,6 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthrough(
 		}
 	}
 
-	if isOpenAIResponsesCompactPath(c) {
-		compactBase := upstreamPassthroughModel
-		if compactBase == "" {
-			compactBase = billingModel
-		}
-		if compactBase == "" {
-			compactBase = originalReqModel
-		}
-		compactMappedModel := resolveOpenAICompactForwardModel(account, compactBase)
-		if compactMappedModel != "" && compactMappedModel != compactBase {
-			nextBody, setErr := sjson.SetBytes(body, "model", compactMappedModel)
-			if setErr != nil {
-				return nil, fmt.Errorf("set compact passthrough model: %w", setErr)
-			}
-			body = nextBody
-			upstreamPassthroughModel = compactMappedModel
-		}
-	}
-
 	liteUpstreamModel := upstreamPassthroughModel
 	if liteUpstreamModel == "" {
 		liteUpstreamModel = strings.TrimSpace(gjson.GetBytes(body, "model").String())
@@ -131,7 +112,7 @@ func (s *OpenAIGatewayService) forwardOpenAIPassthrough(
 	}
 
 	// Apply OpenAI fast policy to the passthrough body (filter/block by service_tier).
-	// 以应用完 compact 映射的上游 model 匹配策略。
+	// 以应用完账号模型映射的上游 model 匹配策略。
 	// 这样可以与 chat-completions / messages / native /responses 入口的
 	// upstreamModel 保持一致，避免 whitelist 命中差异。当 body 中没有
 	// model 字段时退回 reqModel。
@@ -1480,7 +1461,7 @@ func (s *OpenAIGatewayService) handleNonStreamingResponsePassthrough(
 
 // handlePassthroughSSEToJSON converts an SSE response body into a JSON
 // response for the passthrough path. It mirrors handleSSEToJSON while
-// preserving passthrough payloads, except compact-only model remapping may
+// preserving passthrough payloads, except account model remapping may
 // rewrite model fields back to the original requested model.
 func (s *OpenAIGatewayService) handlePassthroughSSEToJSON(resp *http.Response, c *gin.Context, body []byte, originalModel string, mappedModel string) (*openaiNonStreamingResultPassthrough, error) {
 	bodyText := string(body)

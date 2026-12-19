@@ -293,13 +293,12 @@ func (r *channelRepository) ModelRegistryReferences(ctx context.Context, modelID
 	}
 	var refs []domain.ModelReference
 
-	// 账号 model_mapping / compact_model_mapping：key 是请求模型，value 是上游模型。
+	// 账号 model_mapping：key 是请求模型，value 是上游模型。
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT id, name FROM accounts
 		WHERE deleted_at IS NULL
 		  AND (
 		    EXISTS (SELECT 1 FROM jsonb_each_text(coalesce(credentials->'model_mapping','{}'::jsonb)) e WHERE e.key = $1 OR e.value = $1)
-		    OR EXISTS (SELECT 1 FROM jsonb_each_text(coalesce(credentials->'compact_model_mapping','{}'::jsonb)) e WHERE e.key = $1 OR e.value = $1)
 		  )
 		ORDER BY id`, modelID)
 	if err != nil {

@@ -272,17 +272,10 @@ func isOpenAICompatibleAccountEligibleForRequest(ctx context.Context, account *A
 }
 
 // resolveOpenAIAccountUpstreamModelForRequest resolves the upstream model that
-// would be sent for a given request, honouring compact-only mappings when the
-// caller is on the /responses/compact path.
+// would be sent for a given request. Compact requests use the same account
+// model mapping as ordinary requests (no compact-only remapping).
 func resolveOpenAIAccountUpstreamModelForRequest(account *Account, requestedModel string, requireCompact bool) string {
-	upstreamModel := resolveOpenAIForwardModel(account, requestedModel, "")
-	if upstreamModel == "" {
-		return ""
-	}
-	if requireCompact {
-		return resolveOpenAICompactForwardModel(account, upstreamModel)
-	}
-	return upstreamModel
+	return resolveOpenAIForwardModel(account, requestedModel, "")
 }
 
 // SelectAccountWithLoadAwareness selects an account with load-awareness and wait plan.

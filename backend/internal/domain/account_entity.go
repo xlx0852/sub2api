@@ -874,29 +874,6 @@ func (a *Account) AllowsOpenAICompact() bool {
 	return supported
 }
 
-// GetCompactModelMapping returns compact-only model remapping configuration.
-// This mapping is intended for /responses/compact only and does not affect
-// normal /responses traffic.
-func (a *Account) GetCompactModelMapping() map[string]string {
-	if a == nil || a.Credentials == nil {
-		return nil
-	}
-	return stringMappingFromRaw(a.Credentials["compact_model_mapping"])
-}
-
-// ResolveCompactMappedModel resolves compact-only model remapping and reports
-// whether a compact-specific mapping rule matched.
-func (a *Account) ResolveCompactMappedModel(requestedModel string) (mappedModel string, matched bool) {
-	mapping := a.GetCompactModelMapping()
-	if len(mapping) == 0 {
-		return requestedModel, false
-	}
-	if mappedModel, matched := resolveRequestedModelInMapping(mapping, requestedModel); matched {
-		return mappedModel, true
-	}
-	return requestedModel, false
-}
-
 func (a *Account) GetBaseURL() string {
 	if a.Type != AccountTypeAPIKey {
 		return ""
