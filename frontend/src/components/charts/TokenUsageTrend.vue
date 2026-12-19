@@ -1,18 +1,18 @@
 <template>
-  <div :class="embedded ? 'flex h-full min-h-0 flex-col' : (compact ? 'card p-3' : 'card p-4')">
-    <h3 v-if="!embedded" class="text-sm font-semibold text-gray-900 dark:text-white" :class="compact ? 'mb-3' : 'mb-4'">
+  <div :class="embedded ? 'flex h-full min-h-0 flex-col' : (compact ? 'card p-3' : 'card flex h-full flex-col p-4')">
+    <h3 v-if="!embedded" class="text-sm font-semibold text-gray-900 dark:text-white" :class="compact ? 'mb-3' : 'mb-4 shrink-0'">
       {{ t('admin.dashboard.tokenUsageTrend') }}
     </h3>
-    <div v-if="loading" class="flex items-center justify-center" :class="embedded ? 'min-h-0 flex-1' : (compact ? 'h-32 sm:h-36' : 'h-48')">
+    <div v-if="loading" class="flex items-center justify-center" :class="embedded || !compact ? 'min-h-0 flex-1' : 'h-40'">
       <LoadingSpinner />
     </div>
-    <div v-else-if="trendData.length > 0 && chartData" :class="embedded ? 'min-h-0 flex-1' : (compact ? 'h-32 sm:h-36' : 'h-48')">
+    <div v-else-if="trendData.length > 0 && chartData" :class="embedded || !compact ? 'min-h-0 flex-1' : 'h-40'">
       <Line :data="chartData" :options="lineOptions" />
     </div>
     <div
       v-else
       class="flex items-center justify-center text-sm text-gray-500 dark:text-gray-400"
-      :class="embedded ? 'min-h-0 flex-1' : (compact ? 'h-32 sm:h-36' : 'h-48')"
+      :class="embedded || !compact ? 'min-h-0 flex-1' : 'h-40'"
     >
       {{ t('admin.dashboard.noDataAvailable') }}
     </div>

@@ -445,7 +445,7 @@
         </div>
 
         <!-- Model Distribution -->
-        <ModelDistributionChart :model-stats="stats.models" :loading="false" />
+        <div class="h-80"><ModelDistributionChart class="h-full" :model-stats="stats.models" :loading="false" /></div>
 
         <EndpointDistributionChart
           :endpoint-stats="stats.endpoints || []"

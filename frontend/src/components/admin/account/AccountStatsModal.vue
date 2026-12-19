@@ -176,7 +176,7 @@
       </section>
 
       <div class="space-y-4">
-        <ModelDistributionChart :model-stats="stats.models" :loading="false" />
+        <div class="h-80"><ModelDistributionChart class="h-full" :model-stats="stats.models" :loading="false" /></div>
         <EndpointDistributionChart
           :endpoint-stats="stats.endpoints || []"
           :loading="false"

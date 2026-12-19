@@ -149,4 +149,19 @@ describe('ModelDistributionChart', () => {
     expect(rows[2].text()).toContain('400')
     expect(rows[2].text()).toContain('$10.00')
   })
+
+  it('non-compact card fills height and body flexes; compact stays fixed', async () => {
+    const full = mount(ModelDistributionChart, {
+      props: { modelStats: [] },
+      global: { stubs: { LoadingSpinner: true } },
+    })
+    expect(full.find('div').classes()).toContain('h-full')
+    expect(full.find('div').classes()).toContain('flex-col')
+
+    const compactWrapper = mount(ModelDistributionChart, {
+      props: { modelStats: [], compact: true },
+      global: { stubs: { LoadingSpinner: true } },
+    })
+    expect(compactWrapper.find('div').classes()).not.toContain('h-full')
+  })
 })

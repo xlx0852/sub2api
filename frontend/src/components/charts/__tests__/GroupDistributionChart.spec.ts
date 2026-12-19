@@ -103,4 +103,19 @@ describe('GroupDistributionChart', () => {
     expect(wrapper.findAll('thead th')).toHaveLength(5)
     expect(wrapper.findAll('tbody tr')[0].findAll('td')).toHaveLength(5)
   })
+
+  it('non-compact card fills height and body flexes; compact stays fixed', async () => {
+    const full = mount(GroupDistributionChart, {
+      props: { groupStats: [] },
+      global: { stubs: { LoadingSpinner: true } },
+    })
+    expect(full.find('div').classes()).toContain('h-full')
+    expect(full.find('div').classes()).toContain('flex-col')
+
+    const compactWrapper = mount(GroupDistributionChart, {
+      props: { groupStats: [], compact: true },
+      global: { stubs: { LoadingSpinner: true } },
+    })
+    expect(compactWrapper.find('div').classes()).not.toContain('h-full')
+  })
 })
