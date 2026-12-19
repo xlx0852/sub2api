@@ -47,33 +47,28 @@ func (s *OpenAIGatewayService) forwardOpenAIRewrite(ex *pipeline.Exchange) error
 	c := st.c
 	ctx := ex.Ctx
 
-	apiKey := getAPIKeyFromContext(c)
-	st.imageGenerationAllowed = GroupAllowsImageGeneration(nil)
-	if apiKey != nil {
-		st.imageGenerationAllowed = GroupAllowsImageGeneration(apiKey.Group)
-	}
-	st.codexImageGenerationBridgeEnabled = st.isCodexCLI &&
-		!isOpenAIResponsesLiteHeader(c.GetHeader(responsesLiteHeader)) &&
-		st.imageGenerationAllowed &&
-		st.codexImageGenerationExplicitToolPolicy != codexImageGenerationExplicitToolPolicyStrip &&
-		s.isCodexImageGenerationBridgeEnabled(ctx, account, apiKey)
-	if st.isCodexCLI && st.codexImageGenerationExplicitToolPolicy == codexImageGenerationExplicitToolPolicyStrip {
+	// /responses 不再提供 image_generation 工具生图能力：无条件剥离工具声明
+	// 与指向它的 tool_choice，请求继续按文本模型执行；纯图片模型必须走独立
+	// 图片接口（/v1/images/*）。剥离在模型映射前完成，剥离后命中纯图片模型
+	// 本地拒绝。
+	modelAfterMap := account.GetMappedModel(st.reqModel)
+	if openAIRequestBodyHasImageGenerationDeclaration(st.body) || isOpenAIImageGenerationModel(st.requestView.Model) || isOpenAIImageGenerationModel(modelAfterMap) {
 		decoded, decodeErr := st.ensureReqBody()
 		if decodeErr != nil {
 			return decodeErr
 		}
 		if stripOpenAIImageGenerationTools(decoded) {
 			st.markDecodedModified()
-			logger.LegacyPrintf("service.openai_gateway", "[OpenAI] Stripped /responses image_generation tool for Codex client by account policy")
+			logger.LegacyPrintf("service.openai_gateway", "[OpenAI] Stripped /responses image_generation tool (tool generation disabled)")
 		}
-		st.imageIntent = IsImageGenerationIntentMap(openAIResponsesEndpoint, st.reqModel, decoded)
-	} else {
-		st.imageIntent = IsImageGenerationIntent(openAIResponsesEndpoint, st.reqModel, st.body)
 	}
-	if st.imageIntent && !st.imageGenerationAllowed {
-		MarkOpsClientBusinessLimited(c, OpsClientBusinessLimitedReasonLocalFeatureGate)
-		c.JSON(http.StatusForbidden, gin.H{"error": gin.H{"type": "permission_error", "message": ImageGenerationPermissionMessage()}})
-		return errors.New("image generation disabled for group")
+	// 纯图片模型走 /responses 无法按文本响应返回，本地拒绝（镜像 validate/
+	// normalize 旧路径产出的 400 口径）；映射到文本模型则按文本执行。
+	if isOpenAIImageGenerationModel(modelAfterMap) {
+		err := fmt.Errorf("/v1/responses image_generation requests require a Responses-capable text model; image-only model %q is not allowed", modelAfterMap)
+		setOpsUpstreamError(c, http.StatusBadRequest, err.Error(), "")
+		c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"type": "invalid_request_error", "message": err.Error(), "param": "model"}})
+		return err
 	}
 
 	instructions := gjson.GetBytes(st.body, "instructions")
@@ -137,53 +132,7 @@ func (s *OpenAIGatewayService) forwardOpenAIRewrite(ex *pipeline.Exchange) error
 		}
 	}
 
-	st.imageIntent = st.imageIntent || IsImageGenerationIntent(openAIResponsesEndpoint, st.reqModel, nil) || isOpenAIImageGenerationModel(st.upstreamModel)
-	if st.imageIntent && !st.imageGenerationAllowed {
-		MarkOpsClientBusinessLimited(c, OpsClientBusinessLimitedReasonLocalFeatureGate)
-		c.JSON(http.StatusForbidden, gin.H{"error": gin.H{"type": "permission_error", "message": ImageGenerationPermissionMessage()}})
-		return errors.New("image generation disabled for group")
-	}
-
-	if st.imageGenerationAllowed && !st.isCompactRequest && (st.codexImageGenerationBridgeEnabled || isOpenAIImageGenerationModel(st.requestView.Model) || openAIRequestBodyImageGenerationToolNeedsNormalization(st.body) || isOpenAIImageGenerationModel(st.upstreamModel)) {
-		decoded, decodeErr := st.ensureReqBody()
-		if decodeErr != nil {
-			return decodeErr
-		}
-		if st.codexImageGenerationBridgeEnabled && ensureOpenAIResponsesImageGenerationTool(decoded) {
-			st.markDecodedModified()
-			logger.LegacyPrintf("service.openai_gateway", "[OpenAI] Injected /responses image_generation tool for Codex client")
-		}
-		if st.codexImageGenerationBridgeEnabled && ensureOpenAIResponsesImageGenerationToolChoiceAuto(decoded) {
-			st.markDecodedModified()
-			logger.LegacyPrintf("service.openai_gateway", "[OpenAI] Set /responses image_generation tool_choice=auto for Codex client")
-		}
-		if normalizeOpenAIResponsesImageGenerationTools(decoded) {
-			st.markDecodedModified()
-			logger.LegacyPrintf("service.openai_gateway", "[OpenAI] Normalized /responses image_generation tool payload")
-		}
-		if normalizeOpenAIResponsesImageOnlyModel(decoded) {
-			st.markDecodedModified()
-			if model, ok := decoded["model"].(string); ok {
-				st.upstreamModel = strings.TrimSpace(model)
-			}
-			logger.LegacyPrintf("service.openai_gateway", "[OpenAI] Normalized /responses image-only model request inbound_model=%s image_model=%s upstream_model=%s", st.requestView.Model, st.billingModel, st.upstreamModel)
-		}
-		if err := validateOpenAIResponsesImageModel(decoded, st.upstreamModel); err != nil {
-			setOpsUpstreamError(c, http.StatusBadRequest, err.Error(), "")
-			c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"type": "invalid_request_error", "message": err.Error(), "param": "model"}})
-			return err
-		}
-		if hasOpenAIImageGenerationTool(decoded) {
-			st.imageIntent = true
-			logger.LegacyPrintf("service.openai_gateway", "[OpenAI] /responses image_generation request inbound_model=%s mapped_model=%s account_type=%s", st.requestView.Model, st.upstreamModel, account.Type)
-		}
-		if st.codexImageGenerationBridgeEnabled && applyCodexImageGenerationBridgeInstructions(decoded) {
-			st.markDecodedModified()
-			logger.LegacyPrintf("service.openai_gateway", "[OpenAI] Added Codex image_generation bridge instructions")
-		}
-	} else if st.imageGenerationAllowed && st.imageIntent && openAIRequestBodyHasImageGenerationDeclaration(st.body) {
-		logger.LegacyPrintf("service.openai_gateway", "[OpenAI] /responses image_generation request inbound_model=%s mapped_model=%s account_type=%s", st.requestView.Model, st.upstreamModel, account.Type)
-	}
+	// 工具已在上方剥离，纯图片模型已拒绝。
 
 	if isCodexSparkModel(st.upstreamModel) && openAIRequestBodyMayContainImageInput(st.body) {
 		decoded, decodeErr := st.ensureReqBody()
@@ -294,23 +243,7 @@ func (s *OpenAIGatewayService) forwardOpenAIRewrite(ex *pipeline.Exchange) error
 			st.requestView = newOpenAIRequestView(st.body)
 		}
 	}
-	if st.imageIntent {
-		var imageCfg OpenAIResponsesImageBillingConfig
-		var imageCfgErr error
-		if st.reqBody != nil {
-			imageCfg, imageCfgErr = resolveOpenAIResponsesImageBillingConfigDetailed(st.reqBody, st.billingModel)
-		} else {
-			imageCfg, imageCfgErr = resolveOpenAIResponsesImageBillingConfigDetailedFromBody(st.body, st.billingModel)
-		}
-		if imageCfgErr != nil {
-			setOpsUpstreamError(c, http.StatusBadRequest, imageCfgErr.Error(), "")
-			c.JSON(http.StatusBadRequest, gin.H{"error": gin.H{"type": "invalid_request_error", "message": imageCfgErr.Error(), "param": "size"}})
-			return imageCfgErr
-		}
-		st.imageBillingModel = imageCfg.Model
-		st.imageSizeTier = imageCfg.SizeTier
-		st.imageInputSize = imageCfg.InputSize
-	}
+	// 工具已剥离：不再按图片意图解析图片计费配置（独立图片接口不受影响）。
 
 	ex.UpstreamModel = st.upstreamModel
 	ex.Inbound = st.body
@@ -667,11 +600,9 @@ func (s *OpenAIGatewayService) forwardOpenAITransport(ex *pipeline.Exchange) err
 			forwardResult.CompactClientCanceled = st.c != nil && st.c.Request != nil && st.c.Request.Context().Err() != nil
 		}
 		if st.imageCount > 0 {
+			// 图片输出仅作观测（上游异常返回时），不再改写计费模型与尺寸档。
 			forwardResult.ImageCount = st.imageCount
-			forwardResult.ImageSize = st.imageSizeTier
-			forwardResult.ImageInputSize = st.imageInputSize
 			forwardResult.ImageOutputSizes = st.imageOutputSizes
-			forwardResult.BillingModel = st.imageBillingModel
 		}
 		st.result = forwardResult
 		return nil

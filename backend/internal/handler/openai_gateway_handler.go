@@ -282,23 +282,8 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 	setOpsRequestContext(c, reqModel, reqStream)
 	setOpsEndpointContext(c, "", int16(requestType))
 
-	imageIntent := service.IsImageGenerationIntent("/v1/responses", reqModel, body)
-	markRequestTimingStage(c, "image_intent_done")
-	if imageIntent && !service.GroupAllowsImageGeneration(apiKey.Group) {
-		h.errorResponse(c, http.StatusForbidden, "permission_error", service.ImageGenerationPermissionMessage())
-		return
-	}
-	var imageReleaseFunc func()
-	if imageIntent {
-		var imageAcquired bool
-		imageReleaseFunc, imageAcquired = h.acquireImageGenerationSlot(c, streamStarted)
-		if !imageAcquired {
-			return
-		}
-		if imageReleaseFunc != nil {
-			defer imageReleaseFunc()
-		}
-	}
+	// /responses 不再提供 image_generation 工具生图能力（service 层剥离工具并拒绝
+	// 纯图片模型），handler 不再按图片意图占用图片并发槽位。
 
 	forwardBody := body
 	markRequestTimingStage(c, "model_mapped")
@@ -352,9 +337,6 @@ func (h *OpenAIGatewayHandler) Responses(c *gin.Context) {
 	sameAccountRetryCount := make(map[int64]int)
 	var lastFailoverErr *service.UpstreamFailoverError
 	grokRetry := newGrokSameAccountRetryState(h.cfg)
-	if imageIntent {
-		grokRetry.cfg.Enabled = false
-	}
 
 	for {
 		// Streaming Forward detaches upstream so usage can drain after disconnect.

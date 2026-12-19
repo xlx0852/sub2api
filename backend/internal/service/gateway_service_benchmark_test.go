@@ -146,25 +146,6 @@ func BenchmarkOpenAIResponses_LargeInputRawPatch(b *testing.B) {
 	}
 }
 
-func BenchmarkOpenAIResponses_LargeInputImageBillingRaw(b *testing.B) {
-	for _, size := range benchmarkBodySizes() {
-		b.Run(size.name, func(b *testing.B) {
-			body := buildLargeOpenAIResponsesImageToolBody(size.bytes)
-
-			b.SetBytes(int64(len(body)))
-			b.ReportAllocs()
-			b.ResetTimer()
-			for i := 0; i < b.N; i++ {
-				cfg, err := resolveOpenAIResponsesImageBillingConfigDetailedFromBody(body, "gpt-5.4")
-				if err != nil {
-					b.Fatalf("解析 OpenAI 图片计费配置失败: %v", err)
-				}
-				benchmarkStringSink = cfg.Model + cfg.SizeTier + cfg.InputSize
-			}
-		})
-	}
-}
-
 func BenchmarkOpenAIResponses_LargeInputEmptyBase64Guard(b *testing.B) {
 	for _, size := range benchmarkBodySizes() {
 		b.Run(size.name, func(b *testing.B) {
@@ -323,19 +304,3 @@ func buildLargeOpenAIResponsesToolContinuationBody(targetBytes int) []byte {
 	return []byte(builder.String())
 }
 
-func buildLargeOpenAIResponsesImageToolBody(targetBytes int) []byte {
-	var builder strings.Builder
-	builder.Grow(targetBytes + 1024)
-	_, _ = builder.WriteString(`{"model":"gpt-5.4","stream":false,"tools":[{"type":"image_generation","model":"gpt-image-2","size":"2048x1152"}],"input":[`)
-	for i := 0; builder.Len() < targetBytes; i++ {
-		if i > 0 {
-			_ = builder.WriteByte(',')
-		}
-		_, _ = builder.WriteString(`{"type":"message","role":"user","content":[{"type":"input_text","text":"`)
-		_, _ = builder.WriteString(strings.Repeat("openai image billing payload ", 48))
-		_, _ = builder.WriteString(strconv.Itoa(i))
-		_, _ = builder.WriteString(`"}]}`)
-	}
-	_, _ = builder.WriteString(`]}`)
-	return []byte(builder.String())
-}

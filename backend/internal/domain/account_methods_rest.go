@@ -19,10 +19,6 @@ const (
 
 	OpenAIAuthModeAgentIdentity = "agentIdentity"
 
-	featureKeyCodexImageGenerationBridge             = "codex_image_generation_bridge"
-	featureKeyCodexImageGenerationExplicitToolPolicy = "codex_image_generation_explicit_tool_policy"
-	codexImageGenerationExplicitToolPolicyAllow      = "allow"
-	codexImageGenerationExplicitToolPolicyStrip      = "strip"
 )
 
 func NormalizeAccountNotes(value *string) *string {
@@ -38,66 +34,6 @@ func (a *Account) GetAnthropicAPIKeyAuthScheme() string {
 		return AnthropicAPIKeyAuthSchemeAuthorizationBearer
 	default:
 		return AnthropicAPIKeyAuthSchemeXAPIKey
-	}
-}
-
-func (a *Account) CodexImageGenerationBridgeOverride() *bool {
-	if a == nil || a.Platform != PlatformOpenAI || a.Extra == nil {
-		return nil
-	}
-	if override := boolOverrideFromMap(a.Extra, featureKeyCodexImageGenerationBridge, "codex_image_generation_bridge_enabled"); override != nil {
-		return override
-	}
-	openaiConfig, _ := a.Extra[PlatformOpenAI].(map[string]any)
-	return boolOverrideFromMap(openaiConfig, featureKeyCodexImageGenerationBridge, "codex_image_generation_bridge_enabled")
-}
-
-func (a *Account) CodexImageGenerationExplicitToolPolicy() string {
-	if a == nil || a.Platform != PlatformOpenAI || a.Extra == nil {
-		return codexImageGenerationExplicitToolPolicyAllow
-	}
-	if policy, ok := stringOverrideFromMap(a.Extra, featureKeyCodexImageGenerationExplicitToolPolicy); ok {
-		return normalizeCodexImageGenerationExplicitToolPolicy(policy)
-	}
-	openaiConfig, _ := a.Extra[PlatformOpenAI].(map[string]any)
-	if policy, ok := stringOverrideFromMap(openaiConfig, featureKeyCodexImageGenerationExplicitToolPolicy); ok {
-		return normalizeCodexImageGenerationExplicitToolPolicy(policy)
-	}
-	return codexImageGenerationExplicitToolPolicyAllow
-}
-
-func boolOverridePtr(v bool) *bool { return &v }
-
-func boolOverrideFromMap(values map[string]any, keys ...string) *bool {
-	if values == nil {
-		return nil
-	}
-	for _, key := range keys {
-		if v, ok := values[key].(bool); ok {
-			return boolOverridePtr(v)
-		}
-	}
-	return nil
-}
-
-func stringOverrideFromMap(values map[string]any, keys ...string) (string, bool) {
-	if values == nil {
-		return "", false
-	}
-	for _, key := range keys {
-		if v, ok := values[key].(string); ok {
-			return v, true
-		}
-	}
-	return "", false
-}
-
-func normalizeCodexImageGenerationExplicitToolPolicy(value string) string {
-	switch strings.ToLower(strings.TrimSpace(value)) {
-	case codexImageGenerationExplicitToolPolicyStrip, "remove", "drop":
-		return codexImageGenerationExplicitToolPolicyStrip
-	default:
-		return codexImageGenerationExplicitToolPolicyAllow
 	}
 }
 

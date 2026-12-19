@@ -138,30 +138,6 @@ type grokVersion struct {
 	minor int
 }
 
-// grok-4.6 introduced xAI's native Responses image_generation tool and
-// grok-4.7 carries it forward. grok-4.20-* is an older product line whose
-// dotted minor is not comparable to grok-4.6, so it stays on the strip path.
-var grokImageGenerationMinVersion = grokVersion{major: 4, minor: 6}
-
-func grokSupportsNativeImageGeneration(model string) bool {
-	name := strings.ToLower(strings.TrimSpace(model))
-	if slash := strings.LastIndex(name, "/"); slash >= 0 {
-		name = strings.TrimSpace(name[slash+1:])
-	}
-	if name == "" || !strings.HasPrefix(name, "grok-") {
-		return false
-	}
-	rest := strings.TrimPrefix(name, "grok-")
-	if rest == "4.20" || strings.HasPrefix(rest, "4.20-") {
-		return false
-	}
-	ver, ok := grokParseVersionPrefix(rest)
-	if !ok {
-		return false
-	}
-	return grokCompareVersion(ver, grokImageGenerationMinVersion) >= 0
-}
-
 func grokParseVersionPrefix(rest string) (grokVersion, bool) {
 	i := 0
 	for i < len(rest) && rest[i] >= '0' && rest[i] <= '9' {
@@ -901,14 +877,12 @@ var grokResponsesSupportedToolTypes = map[string]struct{}{
 	"shell":                     {},
 	"web_search":                {},
 	"x_search":                  {},
-	grokImageGenerationToolType: {},
 }
 
 func sanitizeGrokResponsesTools(body []byte, translation *grokCodexTranslation, upstreamModel string) ([]byte, error) {
 	tools := gjson.GetBytes(body, "tools")
 	filteredTools := make([]json.RawMessage, 0)
 	var err error
-	keepImageGeneration := grokSupportsNativeImageGeneration(upstreamModel)
 
 	if tools.Exists() && tools.IsArray() {
 		rawTools := tools.Array()
@@ -922,7 +896,7 @@ func sanitizeGrokResponsesTools(body []byte, translation *grokCodexTranslation, 
 					nestedTools = tool.Get("children")
 				}
 				for _, nested := range nestedTools.Array() {
-					normalized, keep, err := normalizeGrokResponsesTool(nested, namespaceName, translation, keepImageGeneration)
+					normalized, keep, err := normalizeGrokResponsesTool(nested, namespaceName, translation)
 					if err != nil {
 						return nil, err
 					}
@@ -932,7 +906,7 @@ func sanitizeGrokResponsesTools(body []byte, translation *grokCodexTranslation, 
 				}
 				continue
 			}
-			normalized, keep, err := normalizeGrokResponsesTool(tool, "", translation, keepImageGeneration)
+			normalized, keep, err := normalizeGrokResponsesTool(tool, "", translation)
 			if err != nil {
 				return nil, err
 			}
@@ -982,10 +956,6 @@ func sanitizeGrokResponsesTools(body []byte, translation *grokCodexTranslation, 
 		}
 		toolChoice = gjson.GetBytes(body, "tool_choice")
 	}
-	body, err = normalizeGrokForcedImageGenerationToolChoice(body)
-	if err != nil {
-		return nil, err
-	}
 	filteredTools = grokResponsesToolMessages(body)
 	toolChoice = gjson.GetBytes(body, "tool_choice")
 	if toolChoice.Exists() && shouldDropGrokToolChoice(toolChoice, filteredTools) {
@@ -1003,7 +973,7 @@ func sanitizeGrokResponsesTools(body []byte, translation *grokCodexTranslation, 
 	return body, nil
 }
 
-func normalizeGrokResponsesTool(tool gjson.Result, namespaceName string, translation *grokCodexTranslation, keepImageGeneration bool) (json.RawMessage, bool, error) {
+func normalizeGrokResponsesTool(tool gjson.Result, namespaceName string, translation *grokCodexTranslation) (json.RawMessage, bool, error) {
 	var item map[string]any
 	if err := decodeGrokJSON([]byte(tool.Raw), &item); err != nil {
 		return nil, false, err
@@ -1013,9 +983,8 @@ func normalizeGrokResponsesTool(tool gjson.Result, namespaceName string, transla
 	case "tool_search":
 		return nil, false, nil
 	case grokImageGenerationToolType:
-		if !keepImageGeneration {
-			return nil, false, nil
-		}
+		// /responses 不再提供 image_generation 工具生图能力，一律剥离。
+		return nil, false, nil
 	case "custom":
 		name := strings.TrimSpace(tool.Get("name").String())
 		if name != "" && translation != nil {
@@ -1310,83 +1279,6 @@ func grokResponsesToolsContainType(tools []json.RawMessage, toolType string) boo
 		}
 	}
 	return false
-}
-
-func normalizeGrokForcedImageGenerationToolChoice(body []byte) ([]byte, error) {
-	choice := gjson.GetBytes(body, "tool_choice")
-	if !choice.IsObject() {
-		return body, nil
-	}
-	choiceType := strings.TrimSpace(choice.Get("type").String())
-	if choiceType == grokImageGenerationToolType {
-		if !grokBodyHasImageGenerationTool(body) {
-			return sjson.DeleteBytes(body, "tool_choice")
-		}
-		reduced, err := grokKeepOnlyImageGenerationTools(body)
-		if err != nil {
-			return nil, err
-		}
-		return sjson.SetBytes(reduced, "tool_choice", "required")
-	}
-	if choiceType != "allowed_tools" {
-		return body, nil
-	}
-	allowed := choice.Get("tools")
-	if !allowed.IsArray() {
-		return body, nil
-	}
-	filtered := make([]json.RawMessage, 0, len(allowed.Array()))
-	stripped := false
-	for _, tool := range allowed.Array() {
-		if strings.TrimSpace(tool.Get("type").String()) == grokImageGenerationToolType {
-			stripped = true
-			continue
-		}
-		filtered = append(filtered, json.RawMessage(tool.Raw))
-	}
-	if !stripped {
-		return body, nil
-	}
-	if len(filtered) == 0 {
-		if !grokBodyHasImageGenerationTool(body) {
-			return sjson.DeleteBytes(body, "tool_choice")
-		}
-		mode := strings.TrimSpace(choice.Get("mode").String())
-		if mode != "auto" {
-			mode = "required"
-		}
-		reduced, err := grokKeepOnlyImageGenerationTools(body)
-		if err != nil {
-			return nil, err
-		}
-		return sjson.SetBytes(reduced, "tool_choice", mode)
-	}
-	encoded, err := json.Marshal(filtered)
-	if err != nil {
-		return nil, err
-	}
-	return sjson.SetRawBytes(body, "tool_choice.tools", encoded)
-}
-
-func grokKeepOnlyImageGenerationTools(body []byte) ([]byte, error) {
-	tools := gjson.GetBytes(body, "tools")
-	if !tools.IsArray() {
-		return body, nil
-	}
-	kept := make([]json.RawMessage, 0, 1)
-	for _, tool := range tools.Array() {
-		if strings.TrimSpace(tool.Get("type").String()) == grokImageGenerationToolType {
-			kept = append(kept, json.RawMessage(tool.Raw))
-		}
-	}
-	if len(kept) == 0 || len(kept) == len(tools.Array()) {
-		return body, nil
-	}
-	encoded, err := json.Marshal(kept)
-	if err != nil {
-		return nil, err
-	}
-	return sjson.SetRawBytes(body, "tools", encoded)
 }
 
 func (s *OpenAIGatewayService) bridgeGrokComposerImageInputs(

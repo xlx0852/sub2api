@@ -37,13 +37,14 @@ func ResponsesToAnthropicRequest(req *ResponsesRequest) (*AnthropicRequest, erro
 		out.MaxTokens = 8192
 	}
 
-	// Convert tools
+	// Convert tools（/responses 不再提供 image_generation 工具生图能力）
 	if len(req.Tools) > 0 {
 		out.Tools = convertResponsesToAnthropicTools(req.Tools)
 	}
 
 	// Convert tool_choice (reverse of convertAnthropicToolChoiceToResponses)
-	if len(req.ToolChoice) > 0 {
+	// 指向已剥离图片工具的 tool_choice 一并丢弃，避免上游 400。
+	if len(req.ToolChoice) > 0 && !responsesToolChoiceSelectsImageGeneration(req.ToolChoice) {
 		tc, err := convertResponsesToAnthropicToolChoice(req.ToolChoice)
 		if err != nil {
 			return nil, fmt.Errorf("convert tool_choice: %w", err)
@@ -569,6 +570,9 @@ func convertResponsesToAnthropicTools(tools []ResponsesTool) []AnthropicTool {
 	var out []AnthropicTool
 	for _, t := range tools {
 		switch t.Type {
+		case "image_generation":
+			// /responses 不再提供 image_generation 工具生图能力：跳过不透传。
+			continue
 		case "web_search", "google_search", "web_search_20250305":
 			out = append(out, AnthropicTool{
 				Type: "web_search_20250305",
@@ -632,6 +636,22 @@ func normalizeAnthropicInputSchema(schema json.RawMessage) json.RawMessage {
 		return json.RawMessage(emptyObjectSchema)
 	}
 	return out
+}
+
+// responsesToolChoiceSelectsImageGeneration 报告 tool_choice 是否指向已被剥离的
+// image_generation 工具（字符串或对象形式）。
+func responsesToolChoiceSelectsImageGeneration(raw json.RawMessage) bool {
+	var s string
+	if err := json.Unmarshal(raw, &s); err == nil {
+		return s == "image_generation"
+	}
+	var tc struct {
+		Type string `json:"type"`
+	}
+	if err := json.Unmarshal(raw, &tc); err == nil {
+		return tc.Type == "image_generation"
+	}
+	return false
 }
 
 // convertResponsesToAnthropicToolChoice maps Responses tool_choice to Anthropic format.

@@ -131,17 +131,10 @@ type openaiForwardState struct {
 	billingModel                           string
 	upstreamModel                          string
 	isCodexCLI                             bool
-	codexImageGenerationExplicitToolPolicy string
 	bodySignalCompactV2                    bool
 	compatMessagesBridge                   bool
 	bodyModified                           bool
 	reqBody                                map[string]any
-	imageGenerationAllowed                 bool
-	codexImageGenerationBridgeEnabled      bool
-	imageIntent                            bool
-	imageBillingModel                      string
-	imageSizeTier                          string
-	imageInputSize                         string
 	token                                  string
 	resp                                   *http.Response
 	pendingCompactCancel                   context.CancelFunc

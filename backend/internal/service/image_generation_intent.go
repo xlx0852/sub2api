@@ -13,7 +13,6 @@ const (
 	responsesLiteHeader              = "X-OpenAI-Internal-Codex-Responses-Lite"
 	responsesLiteHeaderKey           = "x-openai-internal-codex-responses-lite"
 	responsesLiteWSMetadataKey       = "ws_request_header_x_openai_internal_codex_responses_lite"
-	imageGenerationPermissionMessage = "Image generation is not enabled for this group"
 )
 
 func isOpenAIResponsesLiteHeader(value string) bool {
@@ -25,16 +24,6 @@ func isOpenAIResponsesLitePayload(body []byte) bool {
 		return false
 	}
 	return isOpenAIResponsesLiteHeader(gjson.GetBytes(body, "client_metadata."+responsesLiteWSMetadataKey).String())
-}
-
-// ImageGenerationPermissionMessage returns the stable end-user error text for disabled groups.
-func ImageGenerationPermissionMessage() string {
-	return imageGenerationPermissionMessage
-}
-
-// GroupAllowsImageGeneration keeps the legacy gate semantics: image generation is always allowed.
-func GroupAllowsImageGeneration(group *Group) bool {
-	return true
 }
 
 // IsImageGenerationIntent classifies requests that can produce generated images.
@@ -181,37 +170,6 @@ func openAIRequestBodyHasImageGenerationDeclaration(body []byte) bool {
 		openAIJSONToolChoiceSelectsImageGeneration(gjson.GetBytes(body, "tool_choice"))
 }
 
-func openAIRequestBodyImageGenerationToolNeedsNormalization(body []byte) bool {
-	if len(body) == 0 {
-		return false
-	}
-	// 快速否决：任何图像生成声明（扁平 image_generation 工具、Codex 的 image_gen
-	// 命名空间、tool_choice 选中它们）都必然包含 image_gen 字面量；不含时直接返回，
-	// 避免为 42MiB 级请求做整包 JSON 校验与多次 gjson 查找（实测该步约 650ms）。
-	if !bytes.Contains(body, []byte("image_gen")) {
-		return false
-	}
-	// 不再重复做整包 JSON 校验：入口（≤4MiB）或调用方已完成校验，且 gjson 对非法
-	// JSON 只会返回不存在的值、不会 panic；此处重复校验在大包上纯属浪费。
-	tools := gjson.GetBytes(body, "tools")
-	if !tools.IsArray() {
-		return false
-	}
-	needsNormalization := false
-	tools.ForEach(func(_, item gjson.Result) bool {
-		if openAIJSONString(item.Get("type")) != "image_generation" {
-			return true
-		}
-		// 只有旧字段需要迁移时才进入 map 修改，纯计费读取保持 raw 路径。
-		if item.Get("format").Exists() || item.Get("compression").Exists() {
-			needsNormalization = true
-			return false
-		}
-		return true
-	})
-	return needsNormalization
-}
-
 func openAIJSONToolChoiceSelectsImageGeneration(choice gjson.Result) bool {
 	if !choice.Exists() {
 		return false
@@ -286,108 +244,6 @@ func apiKeyGroup(apiKey *APIKey) *Group {
 		return nil
 	}
 	return apiKey.Group
-}
-
-type OpenAIResponsesImageBillingConfig struct {
-	Model     string
-	SizeTier  string
-	InputSize string
-}
-
-func resolveOpenAIResponsesImageBillingConfigDetailed(reqBody map[string]any, fallbackModel string) (OpenAIResponsesImageBillingConfig, error) {
-	imageModel := ""
-	imageSize := ""
-	hasImageTool := false
-	if reqBody != nil {
-		rawTools, _ := reqBody["tools"].([]any)
-		for _, rawTool := range rawTools {
-			toolMap, ok := rawTool.(map[string]any)
-			if !ok || strings.TrimSpace(firstNonEmptyString(toolMap["type"])) != "image_generation" {
-				continue
-			}
-			hasImageTool = true
-			imageModel = strings.TrimSpace(firstNonEmptyString(toolMap["model"]))
-			imageSize = strings.TrimSpace(firstNonEmptyString(toolMap["size"]))
-			break
-		}
-		if imageSize == "" {
-			imageSize = strings.TrimSpace(firstNonEmptyString(reqBody["size"]))
-		}
-	}
-	if imageModel == "" && reqBody != nil {
-		bodyModel := strings.TrimSpace(firstNonEmptyString(reqBody["model"]))
-		if isOpenAIImageBillingModelAlias(bodyModel) || !hasImageTool {
-			imageModel = bodyModel
-		}
-	}
-	if imageModel == "" && hasImageTool {
-		imageModel = "gpt-image-2"
-	}
-	if imageModel == "" {
-		imageModel = strings.TrimSpace(fallbackModel)
-	}
-	sizeTier := normalizeOpenAIImageSizeTier(imageSize)
-	return OpenAIResponsesImageBillingConfig{
-		Model:     imageModel,
-		SizeTier:  sizeTier,
-		InputSize: imageSize,
-	}, nil
-}
-
-func resolveOpenAIResponsesImageBillingConfigFromBody(body []byte, fallbackModel string) (string, string, error) {
-	cfg, err := resolveOpenAIResponsesImageBillingConfigDetailedFromBody(body, fallbackModel)
-	if err != nil {
-		return "", "", err
-	}
-	return cfg.Model, cfg.SizeTier, nil
-}
-
-func resolveOpenAIResponsesImageBillingConfigDetailedFromBody(body []byte, fallbackModel string) (OpenAIResponsesImageBillingConfig, error) {
-	imageModel := ""
-	imageSize := ""
-	hasImageTool := false
-	if len(body) > 0 && gjson.ValidBytes(body) {
-		tools := gjson.GetBytes(body, "tools")
-		if tools.IsArray() {
-			tools.ForEach(func(_, item gjson.Result) bool {
-				if openAIJSONString(item.Get("type")) != "image_generation" {
-					return true
-				}
-				hasImageTool = true
-				imageModel = openAIJSONString(item.Get("model"))
-				imageSize = openAIJSONString(item.Get("size"))
-				return false
-			})
-		}
-		if imageSize == "" {
-			imageSize = openAIJSONString(gjson.GetBytes(body, "size"))
-		}
-		if imageModel == "" {
-			bodyModel := openAIJSONString(gjson.GetBytes(body, "model"))
-			if isOpenAIImageBillingModelAlias(bodyModel) || !hasImageTool {
-				imageModel = bodyModel
-			}
-		}
-	}
-	if imageModel == "" && hasImageTool {
-		imageModel = "gpt-image-2"
-	}
-	if imageModel == "" {
-		imageModel = strings.TrimSpace(fallbackModel)
-	}
-	return OpenAIResponsesImageBillingConfig{
-		Model:     imageModel,
-		SizeTier:  normalizeOpenAIImageSizeTier(imageSize),
-		InputSize: imageSize,
-	}, nil
-}
-
-func isOpenAIImageBillingModelAlias(model string) bool {
-	normalized := strings.ToLower(strings.TrimSpace(model))
-	if normalized == "" {
-		return false
-	}
-	return isOpenAIImageGenerationModel(normalized) || strings.Contains(normalized, "image")
 }
 
 func openAIJSONString(value gjson.Result) string {

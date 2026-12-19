@@ -124,6 +124,31 @@ func TestResponsesToAnthropic_MixedToolsProduceValidAnthropicTools(t *testing.T)
 	assert.Empty(t, tools[2].InputSchema)
 }
 
+// /responses 不再提供 image_generation 工具生图能力：转换层过滤且丢弃其 tool_choice。
+func TestResponsesToAnthropic_ImageGenerationToolStripped(t *testing.T) {
+	body := []byte(`{
+		"model": "claude-sonnet-4-5",
+		"input": "draw",
+		"tools": [
+			{"type": "image_generation"},
+			{"type": "function", "name": "get_weather", "parameters": {"type": "object", "properties": {"city": {"type": "string"}}}}
+		],
+		"tool_choice": {"type": "image_generation"}
+	}`)
+
+	var req ResponsesRequest
+	require.NoError(t, json.Unmarshal(body, &req))
+
+	anthropicReq, err := ResponsesToAnthropicRequest(&req)
+	require.NoError(t, err)
+	require.Len(t, anthropicReq.Tools, 1)
+	assert.Equal(t, "get_weather", anthropicReq.Tools[0].Name)
+	assert.Empty(t, anthropicReq.ToolChoice)
+
+	tools := convertResponsesToAnthropicTools([]ResponsesTool{{Type: "image_generation"}})
+	assert.Empty(t, tools)
+}
+
 func TestResponsesToAnthropic_DefaultToolNormalizesInputSchema(t *testing.T) {
 	tools := convertResponsesToAnthropicTools([]ResponsesTool{{
 		Type: "local_shell",

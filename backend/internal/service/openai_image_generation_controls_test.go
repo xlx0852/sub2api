@@ -41,60 +41,6 @@ func TestOpenAIGatewayServiceForward_AllowsTextOnlyResponses(t *testing.T) {
 	require.NotNil(t, upstream.lastReq)
 }
 
-func TestOpenAIGatewayServiceForward_CodexImageInjectionRespectsGroupCapability(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-
-	tests := []struct {
-		name          string
-		bridgeEnabled bool
-		responsesLite bool
-		wantInjected  bool
-	}{
-		{name: "enabled group skips injection by default", bridgeEnabled: false, wantInjected: false},
-		{name: "enabled group injects image tool when bridge enabled", bridgeEnabled: true, wantInjected: true},
-		{name: "responses lite skips hosted image bridge", bridgeEnabled: true, responsesLite: true, wantInjected: false},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			upstream := &httpUpstreamRecorder{
-				resp: &http.Response{
-					StatusCode: http.StatusOK,
-					Header:     http.Header{"Content-Type": []string{"application/json"}},
-					Body:       io.NopCloser(strings.NewReader(`{"id":"resp_codex","model":"gpt-5.6-sol","usage":{"input_tokens":1,"output_tokens":1}}`)),
-				},
-			}
-			svc := newOpenAIImageGenerationControlTestService(upstream)
-			svc.cfg.Gateway.CodexImageGenerationBridgeEnabled = tt.bridgeEnabled
-			c, _ := newOpenAIImageGenerationControlTestContext(true, "codex_cli_rs/0.98.0")
-			if tt.responsesLite {
-				c.Request.Header.Set(responsesLiteHeader, "true")
-			}
-			account := newOpenAIImageGenerationControlTestAccount()
-
-			result, err := svc.Forward(context.Background(), c, account, []byte(`{"model":"gpt-5.6-sol","input":"write code","stream":false}`))
-
-			require.NoError(t, err)
-			require.NotNil(t, result)
-			require.NotNil(t, upstream.lastReq)
-			hasImageTool := gjson.GetBytes(upstream.lastBody, `tools.#(type=="image_generation")`).Exists()
-			require.Equal(t, tt.wantInjected, hasImageTool)
-			expectedLiteHeader := ""
-			if tt.responsesLite {
-				expectedLiteHeader = "true"
-			}
-			require.Equal(t, expectedLiteHeader, upstream.lastReq.Header.Get(responsesLiteHeader))
-			instructions := gjson.GetBytes(upstream.lastBody, "instructions").String()
-			require.Equal(t, tt.wantInjected, strings.Contains(instructions, "image_generation"))
-			toolChoice := gjson.GetBytes(upstream.lastBody, "tool_choice")
-			require.Equal(t, tt.wantInjected, toolChoice.Exists())
-			if tt.wantInjected {
-				require.Equal(t, "auto", toolChoice.String())
-			}
-		})
-	}
-}
-
 func TestOpenAIBuildUpstreamRequestOpenAIPassthroughForwardsResponsesLiteHeader(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	c, _ := newOpenAIImageGenerationControlTestContext(true, "codex_cli_rs/0.98.0")
@@ -113,34 +59,7 @@ func TestOpenAIBuildUpstreamRequestOpenAIPassthroughForwardsResponsesLiteHeader(
 	require.Equal(t, "true", req.Header.Get(responsesLiteHeader))
 }
 
-func TestOpenAIGatewayServiceForward_ExplicitImageToolWorksWithBridgeDisabled(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-
-	upstream := &httpUpstreamRecorder{
-		resp: &http.Response{
-			StatusCode: http.StatusOK,
-			Header:     http.Header{"Content-Type": []string{"application/json"}},
-			Body:       io.NopCloser(strings.NewReader(`{"id":"resp_explicit_image","model":"gpt-5.4","usage":{"input_tokens":2,"output_tokens":1}}`)),
-		},
-	}
-	svc := newOpenAIImageGenerationControlTestService(upstream)
-	c, _ := newOpenAIImageGenerationControlTestContext(true, "codex_cli_rs/0.98.0")
-	account := newOpenAIImageGenerationControlTestAccount()
-	body := []byte(`{"model":"gpt-5.4","input":"draw","stream":false,"tools":[{"type":"image_generation","format":"jpeg"}]}`)
-
-	result, err := svc.Forward(context.Background(), c, account, body)
-
-	require.NoError(t, err)
-	require.NotNil(t, result)
-	require.NotNil(t, upstream.lastReq)
-	require.True(t, gjson.GetBytes(upstream.lastBody, `tools.#(type=="image_generation")`).Exists())
-	require.Equal(t, "jpeg", gjson.GetBytes(upstream.lastBody, `tools.#(type=="image_generation").output_format`).String())
-	require.False(t, gjson.GetBytes(upstream.lastBody, `tools.#(type=="image_generation").format`).Exists())
-	instructions := gjson.GetBytes(upstream.lastBody, "instructions").String()
-	require.NotContains(t, instructions, "image_generation")
-}
-
-func TestOpenAIGatewayServiceForward_AccountPolicyStripsExplicitImageTool(t *testing.T) {
+func TestOpenAIGatewayServiceForward_StripsExplicitImageToolByDefault(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
 	upstream := &httpUpstreamRecorder{
@@ -153,9 +72,6 @@ func TestOpenAIGatewayServiceForward_AccountPolicyStripsExplicitImageTool(t *tes
 	svc := newOpenAIImageGenerationControlTestService(upstream)
 	c, _ := newOpenAIImageGenerationControlTestContext(true, "codex_cli_rs/0.98.0")
 	account := newOpenAIImageGenerationControlTestAccount()
-	account.Extra = map[string]any{
-		featureKeyCodexImageGenerationExplicitToolPolicy: codexImageGenerationExplicitToolPolicyStrip,
-	}
 	body := []byte(`{
 		"model":"gpt-5.4",
 		"input":"draw",
@@ -179,7 +95,7 @@ func TestOpenAIGatewayServiceForward_AccountPolicyStripsExplicitImageTool(t *tes
 	require.NotContains(t, instructions, "image_generation")
 }
 
-func TestOpenAIGatewayServiceForward_AccountPolicyStripsImageNamespaceTools(t *testing.T) {
+func TestOpenAIGatewayServiceForward_StripsImageNamespaceToolsByDefault(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
 	tests := []struct {
@@ -203,7 +119,6 @@ func TestOpenAIGatewayServiceForward_AccountPolicyStripsImageNamespaceTools(t *t
 			c, _ := newOpenAIImageGenerationControlTestContext(false, "codex_cli_rs/0.144.1")
 			account := newOpenAIImageGenerationControlTestAccount()
 			account.Extra = map[string]any{
-				featureKeyCodexImageGenerationExplicitToolPolicy: codexImageGenerationExplicitToolPolicyStrip,
 				"openai_passthrough":                             tt.passthrough,
 			}
 			body := []byte(`{
@@ -237,181 +152,51 @@ func TestOpenAIGatewayServiceForward_AccountPolicyStripsImageNamespaceTools(t *t
 	}
 }
 
-func TestOpenAIGatewayServiceForward_GlobalBridgeEnablesCodexInjection(t *testing.T) {
+// /responses 不再提供工具生图：纯图片模型走 /responses 本地拒绝，不打上游。
+func TestOpenAIGatewayServiceForward_RejectsImageOnlyModelOnResponses(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
 	upstream := &httpUpstreamRecorder{
 		resp: &http.Response{
 			StatusCode: http.StatusOK,
 			Header:     http.Header{"Content-Type": []string{"application/json"}},
-			Body:       io.NopCloser(strings.NewReader(`{"id":"resp_channel_bridge","model":"gpt-5.4","usage":{"input_tokens":1,"output_tokens":1}}`)),
+			Body:       io.NopCloser(strings.NewReader(`{"id":"resp_should_not_happen","model":"gpt-image-2","usage":{"input_tokens":1,"output_tokens":1}}`)),
 		},
 	}
 	svc := newOpenAIImageGenerationControlTestService(upstream)
-	svc.cfg.Gateway.CodexImageGenerationBridgeEnabled = true
-	c, _ := newOpenAIImageGenerationControlTestContext(true, "codex_cli_rs/0.98.0")
+	c, recorder := newOpenAIImageGenerationControlTestContext(false, "unit-test-agent/1.0")
 	account := newOpenAIImageGenerationControlTestAccount()
 
-	result, err := svc.Forward(context.Background(), c, account, []byte(`{"model":"gpt-5.4","input":"write code","stream":false}`))
+	_, err := svc.Forward(context.Background(), c, account, []byte(`{"model":"gpt-image-2","input":"draw","stream":false}`))
 
-	require.NoError(t, err)
-	require.NotNil(t, result)
-	require.NotNil(t, upstream.lastReq)
-	require.True(t, gjson.GetBytes(upstream.lastBody, `tools.#(type=="image_generation")`).Exists())
-	require.Equal(t, "auto", gjson.GetBytes(upstream.lastBody, "tool_choice").String())
-	instructions := gjson.GetBytes(upstream.lastBody, "instructions").String()
-	require.Contains(t, instructions, "image_generation")
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "image-only model")
+	require.Equal(t, http.StatusBadRequest, recorder.Code)
+	require.Nil(t, upstream.lastReq, "拒绝后不应打到上游")
 }
 
-func TestOpenAIGatewayServiceForward_CodexBridgeDoesNotInjectHostedToolAlongsideImageGenNamespace(t *testing.T) {
+// 账号映射到文本模型时，图片模型名按文本执行（剥离后放行）。
+func TestOpenAIGatewayServiceForward_ImageModelMappedToTextProceeds(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
 	upstream := &httpUpstreamRecorder{
 		resp: &http.Response{
 			StatusCode: http.StatusOK,
 			Header:     http.Header{"Content-Type": []string{"application/json"}},
-			Body:       io.NopCloser(strings.NewReader(`{"id":"resp_namespace_image","model":"gpt-5.5","usage":{"input_tokens":1,"output_tokens":1}}`)),
+			Body:       io.NopCloser(strings.NewReader(`{"id":"resp_mapped_text","model":"gpt-5.4","usage":{"input_tokens":2,"output_tokens":1}}`)),
 		},
 	}
 	svc := newOpenAIImageGenerationControlTestService(upstream)
-	svc.cfg.Gateway.CodexImageGenerationBridgeEnabled = true
-	c, _ := newOpenAIImageGenerationControlTestContext(true, "codex_cli_rs/0.144.1")
+	c, recorder := newOpenAIImageGenerationControlTestContext(false, "unit-test-agent/1.0")
 	account := newOpenAIImageGenerationControlTestAccount()
-	body := []byte(`{
-		"model":"gpt-5.5",
-		"stream":false,
-		"tools":[
-			{"type":"function","name":"shell","parameters":{"type":"object"}},
-			{"type":"namespace","name":"image_gen","tools":[{"type":"function","name":"imagegen"}]}
-		],
-		"input":[
-			{"type":"message","role":"user","content":[{"type":"input_text","text":"draw a cat"}]},
-			{"type":"additional_tools","tools":[{"type":"namespace","name":"image_gen","tools":[{"type":"function","name":"imagegen"}]}]}
-		],
-		"tool_choice":"auto"
-	}`)
+	account.Credentials["model_mapping"] = map[string]any{"gpt-image-2": "gpt-5.4"}
 
-	result, err := svc.Forward(context.Background(), c, account, body)
+	result, err := svc.Forward(context.Background(), c, account, []byte(`{"model":"gpt-image-2","input":"draw","stream":false}`))
 
 	require.NoError(t, err)
 	require.NotNil(t, result)
+	require.Equal(t, http.StatusOK, recorder.Code)
 	require.NotNil(t, upstream.lastReq)
-	require.False(t, gjson.GetBytes(upstream.lastBody, `tools.#(type=="image_generation")`).Exists())
-	require.Equal(t, "namespace", gjson.GetBytes(upstream.lastBody, `tools.#(name=="image_gen").type`).String())
-	require.Equal(t, "namespace", gjson.GetBytes(upstream.lastBody, `input.#(type=="additional_tools").tools.#(name=="image_gen").type`).String())
-}
-
-func TestOpenAIGatewayServiceForward_CodexBridgePreservesExistingToolChoice(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-
-	upstream := &httpUpstreamRecorder{
-		resp: &http.Response{
-			StatusCode: http.StatusOK,
-			Header:     http.Header{"Content-Type": []string{"application/json"}},
-			Body:       io.NopCloser(strings.NewReader(`{"id":"resp_codex_tool_choice","model":"gpt-5.4","usage":{"input_tokens":1,"output_tokens":1}}`)),
-		},
-	}
-	svc := newOpenAIImageGenerationControlTestService(upstream)
-	svc.cfg.Gateway.CodexImageGenerationBridgeEnabled = true
-	c, _ := newOpenAIImageGenerationControlTestContext(true, "codex_cli_rs/0.98.0")
-	account := newOpenAIImageGenerationControlTestAccount()
-
-	result, err := svc.Forward(context.Background(), c, account, []byte(`{"model":"gpt-5.4","input":"draw","stream":false,"tools":[{"type":"image_generation"}],"tool_choice":{"type":"image_generation"}}`))
-
-	require.NoError(t, err)
-	require.NotNil(t, result)
-	require.NotNil(t, upstream.lastReq)
-	require.Equal(t, "image_generation", gjson.GetBytes(upstream.lastBody, "tool_choice.type").String())
-}
-
-func TestOpenAIGatewayServiceForward_CodexBridgeSkipsCompactRequests(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-
-	upstream := &httpUpstreamRecorder{
-		resp: &http.Response{
-			StatusCode: http.StatusOK,
-			Header:     http.Header{"Content-Type": []string{"application/json"}},
-			Body:       io.NopCloser(strings.NewReader(`{"id":"resp_codex_compact","model":"gpt-5.4","usage":{"input_tokens":1,"output_tokens":1}}`)),
-		},
-	}
-	svc := newOpenAIImageGenerationControlTestService(upstream)
-	svc.cfg.Gateway.CodexImageGenerationBridgeEnabled = true
-	c, _ := newOpenAIImageGenerationControlTestContext(true, "codex_cli_rs/0.98.0")
-	c.Request = httptest.NewRequest(http.MethodPost, "/openai/v1/responses/compact", nil)
-	c.Request.Header.Set("User-Agent", "codex_cli_rs/0.98.0")
-	account := newOpenAIImageGenerationControlTestAccount()
-
-	// /responses/compact 上游不接受 tool_choice，bridge 注入必须整体豁免 compact 请求。
-	result, err := svc.Forward(context.Background(), c, account, []byte(`{"model":"gpt-5.4","input":"summarize the conversation","stream":false}`))
-
-	require.NoError(t, err)
-	require.NotNil(t, result)
-	require.NotNil(t, upstream.lastReq)
-	require.False(t, gjson.GetBytes(upstream.lastBody, "tool_choice").Exists())
-	require.False(t, gjson.GetBytes(upstream.lastBody, `tools.#(type=="image_generation")`).Exists())
-	instructions := gjson.GetBytes(upstream.lastBody, "instructions").String()
-	require.NotContains(t, instructions, "image_generation")
-}
-
-func TestOpenAIGatewayService_CodexImageGenerationBridgeOverridePrecedence(t *testing.T) {
-	groupID := int64(4242)
-
-	tests := []struct {
-		name    string
-		global  bool
-		account *Account
-		want    bool
-	}{
-		{
-			name:   "global default enables bridge",
-			global: true,
-			account: &Account{
-				Platform: PlatformOpenAI,
-			},
-			want: true,
-		},
-		{
-			name:   "account false overrides enabled global",
-			global: true,
-			account: &Account{
-				Platform: PlatformOpenAI,
-				Extra:    map[string]any{featureKeyCodexImageGenerationBridge: false},
-			},
-			want: false,
-		},
-		{
-			name:   "nested account true overrides disabled global",
-			global: false,
-			account: &Account{
-				Platform: PlatformOpenAI,
-				Extra: map[string]any{
-					PlatformOpenAI: map[string]any{"codex_image_generation_bridge_enabled": true},
-				},
-			},
-			want: true,
-		},
-		{
-			name:   "non openai account extra is ignored",
-			global: false,
-			account: &Account{
-				Platform: PlatformAnthropic,
-				Extra:    map[string]any{featureKeyCodexImageGenerationBridge: true},
-			},
-			want: false,
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			svc := newOpenAIImageGenerationControlTestService(&httpUpstreamRecorder{})
-			svc.cfg.Gateway.CodexImageGenerationBridgeEnabled = tt.global
-			apiKey := &APIKey{GroupID: &groupID}
-
-			got := svc.isCodexImageGenerationBridgeEnabled(context.Background(), tt.account, apiKey)
-
-			require.Equal(t, tt.want, got)
-		})
-	}
 }
 
 func TestOpenAIGatewayServiceHandleResponsesImageOutputs_NonStreaming(t *testing.T) {

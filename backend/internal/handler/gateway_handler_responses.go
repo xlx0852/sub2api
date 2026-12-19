@@ -91,10 +91,8 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 
 	setOpsRequestContext(c, reqModel, reqStream)
 	setOpsEndpointContext(c, "", int16(service.RequestTypeFromLegacy(reqStream, false)))
+	// /responses 不再提供 image_generation 工具生图能力，不再按图片意图标记上下文。
 	requestCtx := c.Request.Context()
-	if service.IsImageGenerationIntent("/v1/responses", reqModel, body) {
-		requestCtx = service.WithOpenAIImageGenerationIntent(requestCtx)
-	}
 
 	// Error passthrough binding
 	if h.errorPassthroughService != nil {

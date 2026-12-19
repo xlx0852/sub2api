@@ -95,26 +95,21 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 	setOpenAICompatMessagesBridgeContext(c, compatMessagesBridge)
 
 	isCodexCLI := openai.IsCodexOfficialClientByHeaders(c.GetHeader("User-Agent"), c.GetHeader("originator"))
-	codexImageGenerationExplicitToolPolicy := codexImageGenerationExplicitToolPolicyAllow
-	if isCodexCLI {
-		codexImageGenerationExplicitToolPolicy = account.CodexImageGenerationExplicitToolPolicy()
-	}
 	bodySignalCompactV2 := IsOpenAIBodySignalCompactV2(c)
 	// External bridge 仅在明确支持 Responses 时强制透传：bridge 本身就是 OpenAI 兼容上游，
 	// 再走 普通 pipeline 既无收益，也会因 private host / 协议改写丢掉 usage。
 	passthroughEnabled := account.IsOpenAIPassthroughEnabled() || externalBridgeResponses
 	// Body-signal v2 needs the compact SSE bridge; skip generic passthrough.
 	if passthroughEnabled && !bodySignalCompactV2 {
-		if isCodexCLI && codexImageGenerationExplicitToolPolicy == codexImageGenerationExplicitToolPolicyStrip {
-			strippedBody, changed, stripErr := stripOpenAIImageGenerationToolsFromRawPayload(body)
-			if stripErr != nil {
-				return nil, stripErr
-			}
-			if changed {
-				body = strippedBody
-				originalBody = strippedBody
-				logger.LegacyPrintf("service.openai_gateway", "[OpenAI] Stripped /responses image_generation tool for Codex client by account policy")
-			}
+		// /responses 不再提供 image_generation 工具生图能力（全站默认，见 pipeline）。
+		strippedBody, changed, stripErr := stripOpenAIImageGenerationToolsFromRawPayload(body)
+		if stripErr != nil {
+			return nil, stripErr
+		}
+		if changed {
+			body = strippedBody
+			originalBody = strippedBody
+			logger.LegacyPrintf("service.openai_gateway", "[OpenAI] Stripped /responses image_generation tool (tool generation disabled)")
 		}
 		// 透传分支只需要轻量提取字段，避免热路径全量 Unmarshal。
 		mappedModel := account.GetMappedModel(reqModel)
@@ -150,7 +145,6 @@ func (s *OpenAIGatewayService) Forward(ctx context.Context, c *gin.Context, acco
 		promptCacheKey:                         promptCacheKey,
 		originalModel:                          originalModel,
 		isCodexCLI:                             isCodexCLI,
-		codexImageGenerationExplicitToolPolicy: codexImageGenerationExplicitToolPolicy,
 
 		bodySignalCompactV2:  bodySignalCompactV2,
 		compatMessagesBridge: compatMessagesBridge,
