@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 import Toggle from '@/ui/Toggle.vue'
+import Select from '@/ui/Select.vue'
 
 defineProps<{
   overloadCooldownLoading: boolean
@@ -288,22 +289,16 @@ const { t } = useI18n()
                     >
                       {{ t("admin.settings.streamTimeout.action") }}
                     </label>
-                    <select
-                      v-model="streamTimeoutForm.action"
-                      class="input w-64"
-                    >
-                      <option value="temp_unsched">
-                        {{
-                          t("admin.settings.streamTimeout.actionTempUnsched")
-                        }}
-                      </option>
-                      <option value="error">
-                        {{ t("admin.settings.streamTimeout.actionError") }}
-                      </option>
-                      <option value="none">
-                        {{ t("admin.settings.streamTimeout.actionNone") }}
-                      </option>
-                    </select>
+                    <div class="w-64">
+                      <Select
+                        v-model="streamTimeoutForm.action"
+                        :options="[
+                          { value: 'temp_unsched', label: t('admin.settings.streamTimeout.actionTempUnsched') },
+                          { value: 'error', label: t('admin.settings.streamTimeout.actionError') },
+                          { value: 'none', label: t('admin.settings.streamTimeout.actionNone') },
+                        ]"
+                      />
+                    </div>
                     <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
                       {{ t("admin.settings.streamTimeout.actionHint") }}
                     </p>

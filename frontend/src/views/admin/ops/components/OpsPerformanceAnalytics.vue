@@ -148,7 +148,7 @@ onBeforeUnmount(destroyChart)
       </div>
       <div class="flex flex-wrap items-center gap-2">
         <label class="sr-only" for="ops-performance-model">{{ t('admin.ops.performance.model') }}</label>
-        <input id="ops-performance-model" v-model="model" type="text" class="h-9 w-44 rounded-lg border border-gray-200 bg-white px-3 text-xs text-gray-900 outline-none ring-primary-500 placeholder:text-gray-400 focus:ring-2 dark:border-dark-700 dark:bg-dark-900 dark:text-white" :placeholder="t('admin.ops.performance.modelPlaceholder')" />
+        <input id="ops-performance-model" v-model="model" type="text" class="input h-9 w-44 text-xs" :placeholder="t('admin.ops.performance.modelPlaceholder')" />
         <label class="flex items-center gap-2 text-xs text-gray-600 dark:text-gray-300">
           <input v-model="compare" type="checkbox" class="h-4 w-4 rounded border-gray-300 text-primary-600" />
           {{ t('admin.ops.performance.compare') }}

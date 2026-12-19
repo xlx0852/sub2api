@@ -208,10 +208,13 @@
         <!-- Gemini API Key tier selection -->
         <div v-if="isFieldVisible('geminiAdvanced', { platform: form.platform })">
           <label class="input-label">{{ t('admin.accounts.gemini.tier.label') }}</label>
-          <select v-model="geminiTierAIStudio" class="input">
-            <option value="aistudio_free">{{ t('admin.accounts.gemini.tier.aiStudio.free') }}</option>
-            <option value="aistudio_paid">{{ t('admin.accounts.gemini.tier.aiStudio.paid') }}</option>
-          </select>
+          <Select
+            v-model="geminiTierAIStudio"
+            :options="[
+              { value: 'aistudio_free', label: t('admin.accounts.gemini.tier.aiStudio.free') },
+              { value: 'aistudio_paid', label: t('admin.accounts.gemini.tier.aiStudio.paid') },
+            ]"
+          />
           <p class="input-hint">{{ t('admin.accounts.gemini.tier.aiStudioHint') }}</p>
         </div>
 
@@ -901,10 +904,15 @@
               {{ t('admin.accounts.anthropic.apiKeyAuthSchemeDesc') }}
             </p>
           </div>
-          <select v-model="anthropicAPIKeyAuthScheme" class="input w-52 text-sm">
-            <option value="x_api_key">{{ t('admin.accounts.anthropic.apiKeyAuthSchemeXApiKey') }}</option>
-            <option value="authorization_bearer">{{ t('admin.accounts.anthropic.apiKeyAuthSchemeBearer') }}</option>
-          </select>
+          <div class="w-52 shrink-0">
+            <Select
+              v-model="anthropicAPIKeyAuthScheme"
+              :options="[
+                { value: 'x_api_key', label: t('admin.accounts.anthropic.apiKeyAuthSchemeXApiKey') },
+                { value: 'authorization_bearer', label: t('admin.accounts.anthropic.apiKeyAuthSchemeBearer') },
+              ]"
+            />
+          </div>
         </div>
       </div>
 
