@@ -1,172 +1,168 @@
 <template>
-  <div class="card p-6">
-    <!-- Toolbar: left filters (multi-line) + right actions -->
-    <div class="flex flex-wrap items-end justify-between gap-4">
-      <!-- Left: filters (allowed to wrap to multiple rows) -->
-      <div class="flex flex-1 flex-wrap items-end gap-4">
-        <!-- User Search -->
-        <div ref="userSearchRef" class="usage-filter-dropdown relative w-full sm:w-auto sm:min-w-[240px]">
-          <label class="input-label">{{ t('admin.usage.userFilter') }}</label>
-          <input
-            v-model="userKeyword"
-            type="text"
-            class="input pr-8"
-            :placeholder="t('admin.usage.searchUserPlaceholder')"
-            @input="debounceUserSearch"
-            @focus="showUserDropdown = true"
-          />
+  <div class="card p-4">
+    <!-- Toolbar: filters + actions in one wrapping row (labels folded into placeholders / inline prefixes) -->
+    <div class="flex flex-wrap items-center gap-2.5">
+      <!-- User Search -->
+      <div ref="userSearchRef" class="usage-filter-dropdown relative min-w-[170px] basis-[200px] flex-1 max-w-[260px]">
+        <input
+          v-model="userKeyword"
+          type="text"
+          class="input pr-8"
+          :aria-label="t('admin.usage.userFilter')"
+          :placeholder="t('admin.usage.searchUserPlaceholder')"
+          @input="debounceUserSearch"
+          @focus="showUserDropdown = true"
+        />
+        <button
+          v-if="filters.user_id"
+          type="button"
+          @click="clearUser"
+          class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400"
+          aria-label="Clear user filter"
+        >
+          ✕
+        </button>
+        <div
+          v-if="showUserDropdown && (userResults.length > 0 || userKeyword)"
+          class="absolute left-0 right-0 top-full z-50 mt-1 max-h-60 overflow-auto rounded-lg border bg-white shadow-lg dark:bg-gray-800"
+        >
           <button
-            v-if="filters.user_id"
+            v-for="u in userResults"
+            :key="u.id"
             type="button"
-            @click="clearUser"
-            class="absolute right-2 top-9 text-gray-400"
-            aria-label="Clear user filter"
+            @click="selectUser(u)"
+            class="w-full px-4 py-2 text-left hover:bg-gray-100 dark:hover:bg-gray-700"
           >
-            ✕
+            <span>{{ u.email }}<span v-if="u.deleted" class="ml-1 text-xs text-gray-400">（{{ t('admin.usage.userDeletedBadge') }}）</span></span>
+            <span class="ml-2 text-xs text-gray-400">#{{ u.id }}</span>
           </button>
-          <div
-            v-if="showUserDropdown && (userResults.length > 0 || userKeyword)"
-            class="absolute z-50 mt-1 max-h-60 w-full overflow-auto rounded-lg border bg-white shadow-lg dark:bg-gray-800"
-          >
-            <button
-              v-for="u in userResults"
-              :key="u.id"
-              type="button"
-              @click="selectUser(u)"
-              class="w-full px-4 py-2 text-left hover:bg-gray-100 dark:hover:bg-gray-700"
-            >
-              <span>{{ u.email }}<span v-if="u.deleted" class="ml-1 text-xs text-gray-400">（{{ t('admin.usage.userDeletedBadge') }}）</span></span>
-              <span class="ml-2 text-xs text-gray-400">#{{ u.id }}</span>
-            </button>
-          </div>
         </div>
-
-        <!-- API Key Search -->
-        <div ref="apiKeySearchRef" class="usage-filter-dropdown relative w-full sm:w-auto sm:min-w-[240px]">
-          <label class="input-label">{{ t('usage.apiKeyFilter') }}</label>
-          <input
-            v-model="apiKeyKeyword"
-            type="text"
-            class="input pr-8"
-            :placeholder="t('admin.usage.searchApiKeyPlaceholder')"
-            @input="debounceApiKeySearch"
-            @focus="onApiKeyFocus"
-          />
-          <button
-            v-if="filters.api_key_id"
-            type="button"
-            @click="onClearApiKey"
-            class="absolute right-2 top-9 text-gray-400"
-            aria-label="Clear API key filter"
-          >
-            ✕
-          </button>
-          <div
-            v-if="showApiKeyDropdown && apiKeyResults.length > 0"
-            class="absolute z-50 mt-1 max-h-60 w-full overflow-auto rounded-lg border bg-white shadow-lg dark:bg-gray-800"
-          >
-            <button
-              v-for="k in apiKeyResults"
-              :key="k.id"
-              type="button"
-              @click="selectApiKey(k)"
-              class="w-full px-4 py-2 text-left hover:bg-gray-100 dark:hover:bg-gray-700"
-            >
-              <span class="truncate">{{ k.name || `#${k.id}` }}</span>
-              <span class="ml-2 text-xs text-gray-400">#{{ k.id }}</span>
-            </button>
-          </div>
-        </div>
-
-        <!-- Model Filter -->
-        <div class="w-full sm:w-auto sm:min-w-[220px]">
-          <label class="input-label">{{ t('usage.model') }}</label>
-          <Select v-model="filters.model" :options="modelOptions" searchable @change="emitChange" />
-        </div>
-
-        <!-- Account Filter -->
-        <div ref="accountSearchRef" class="usage-filter-dropdown relative w-full sm:w-auto sm:min-w-[220px]">
-          <label class="input-label">{{ t('admin.usage.account') }}</label>
-          <input
-            v-model="accountKeyword"
-            type="text"
-            class="input pr-8"
-            :placeholder="t('admin.usage.searchAccountPlaceholder')"
-            @input="debounceAccountSearch"
-            @focus="showAccountDropdown = true"
-          />
-          <button
-            v-if="filters.account_id"
-            type="button"
-            @click="clearAccount"
-            class="absolute right-2 top-9 text-gray-400"
-            aria-label="Clear account filter"
-          >
-            ✕
-          </button>
-          <div
-            v-if="showAccountDropdown && (accountResults.length > 0 || accountKeyword)"
-            class="absolute z-50 mt-1 max-h-60 w-full overflow-auto rounded-lg border bg-white shadow-lg dark:bg-gray-800"
-          >
-            <button
-              v-for="a in accountResults"
-              :key="a.id"
-              type="button"
-              @click="selectAccount(a)"
-              class="w-full px-4 py-2 text-left hover:bg-gray-100 dark:hover:bg-gray-700"
-            >
-              <span class="truncate">{{ a.name }}</span>
-              <span class="ml-2 text-xs text-gray-400">#{{ a.id }}</span>
-            </button>
-          </div>
-        </div>
-
-        <!-- Request Type Filter (usage only) -->
-        <div v-if="mode !== 'errors'" class="w-full sm:w-auto sm:min-w-[180px]">
-          <label class="input-label">{{ t('usage.type') }}</label>
-          <Select v-model="filters.request_type" :options="requestTypeOptions" @change="emitChange" />
-        </div>
-
-        <!-- Billing Type Filter (usage only) -->
-        <div v-if="mode !== 'errors'" class="w-full sm:w-auto sm:min-w-[200px]">
-          <label class="input-label">{{ t('admin.usage.billingType') }}</label>
-          <Select v-model="filters.billing_type" :options="billingTypeOptions" @change="emitChange" />
-        </div>
-
-        <!-- Billing Mode Filter (usage only) -->
-        <div v-if="mode !== 'errors'" class="w-full sm:w-auto sm:min-w-[200px]">
-          <label class="input-label">{{ t('admin.usage.billingMode') }}</label>
-          <Select v-model="filters.billing_mode" :options="billingModeOptions" @change="emitChange" />
-        </div>
-
-        <!-- Error Phase Filter (errors only) -->
-        <div v-if="mode === 'errors'" class="w-full sm:w-auto sm:min-w-[180px]">
-          <label class="input-label">{{ t('admin.ops.errorLog.type') }}</label>
-          <Select v-model="filters.error_phase" :options="errorPhaseOptions" @change="emitChange" />
-        </div>
-
-        <!-- Error Category Filter (errors only) -->
-        <div v-if="mode === 'errors'" class="w-full sm:w-auto sm:min-w-[180px]">
-          <label class="input-label">{{ t('usage.errors.category') }}</label>
-          <Select v-model="filters.error_category" :options="errorCategoryOptions" @change="emitChange" />
-        </div>
-
-        <!-- Status Code Filter (errors only) -->
-        <div v-if="mode === 'errors'" class="w-full sm:w-auto sm:min-w-[180px]">
-          <label class="input-label">{{ t('admin.ops.errorLog.status') }}</label>
-          <Select v-model="filters.status_code" :options="statusCodeOptions" @change="emitChange" />
-        </div>
-
-        <!-- Group Filter -->
-        <div class="w-full sm:w-auto sm:min-w-[200px]">
-          <label class="input-label">{{ t('admin.usage.group') }}</label>
-          <Select v-model="filters.group_id" :options="groupOptions" searchable @change="emitChange" />
-        </div>
-
       </div>
 
-      <!-- Right: actions -->
-      <div v-if="showActions" class="flex w-full flex-wrap items-center justify-end gap-3 sm:w-auto">
+      <!-- API Key Search -->
+      <div ref="apiKeySearchRef" class="usage-filter-dropdown relative min-w-[170px] basis-[200px] flex-1 max-w-[260px]">
+        <input
+          v-model="apiKeyKeyword"
+          type="text"
+          class="input pr-8"
+          :aria-label="t('usage.apiKeyFilter')"
+          :placeholder="t('admin.usage.searchApiKeyPlaceholder')"
+          @input="debounceApiKeySearch"
+          @focus="onApiKeyFocus"
+        />
+        <button
+          v-if="filters.api_key_id"
+          type="button"
+          @click="onClearApiKey"
+          class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400"
+          aria-label="Clear API key filter"
+        >
+          ✕
+        </button>
+        <div
+          v-if="showApiKeyDropdown && apiKeyResults.length > 0"
+          class="absolute left-0 right-0 top-full z-50 mt-1 max-h-60 overflow-auto rounded-lg border bg-white shadow-lg dark:bg-gray-800"
+        >
+          <button
+            v-for="k in apiKeyResults"
+            :key="k.id"
+            type="button"
+            @click="selectApiKey(k)"
+            class="w-full px-4 py-2 text-left hover:bg-gray-100 dark:hover:bg-gray-700"
+          >
+            <span class="truncate">{{ k.name || `#${k.id}` }}</span>
+            <span class="ml-2 text-xs text-gray-400">#{{ k.id }}</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Model Filter -->
+      <div class="usage-filter-select relative min-w-[160px] basis-[175px] flex-1 max-w-[235px]">
+        <span class="pointer-events-none absolute left-3 top-1/2 z-10 max-w-[4.25rem] -translate-y-1/2 truncate text-xs font-medium text-gray-500 dark:text-gray-400" :title="t('usage.model')">{{ t('usage.model') }}</span>
+        <Select v-model="filters.model" :options="modelOptions" searchable @change="emitChange" />
+      </div>
+
+      <!-- Account Filter -->
+      <div ref="accountSearchRef" class="usage-filter-dropdown relative min-w-[170px] basis-[200px] flex-1 max-w-[260px]">
+        <input
+          v-model="accountKeyword"
+          type="text"
+          class="input pr-8"
+          :aria-label="t('admin.usage.account')"
+          :placeholder="t('admin.usage.searchAccountPlaceholder')"
+          @input="debounceAccountSearch"
+          @focus="showAccountDropdown = true"
+        />
+        <button
+          v-if="filters.account_id"
+          type="button"
+          @click="clearAccount"
+          class="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400"
+          aria-label="Clear account filter"
+        >
+          ✕
+        </button>
+        <div
+          v-if="showAccountDropdown && (accountResults.length > 0 || accountKeyword)"
+          class="absolute left-0 right-0 top-full z-50 mt-1 max-h-60 overflow-auto rounded-lg border bg-white shadow-lg dark:bg-gray-800"
+        >
+          <button
+            v-for="a in accountResults"
+            :key="a.id"
+            type="button"
+            @click="selectAccount(a)"
+            class="w-full px-4 py-2 text-left hover:bg-gray-100 dark:hover:bg-gray-700"
+          >
+            <span class="truncate">{{ a.name }}</span>
+            <span class="ml-2 text-xs text-gray-400">#{{ a.id }}</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Request Type Filter (usage only) -->
+      <div v-if="mode !== 'errors'" class="usage-filter-select relative min-w-[160px] basis-[175px] flex-1 max-w-[235px]">
+        <span class="pointer-events-none absolute left-3 top-1/2 z-10 max-w-[4.25rem] -translate-y-1/2 truncate text-xs font-medium text-gray-500 dark:text-gray-400" :title="t('usage.type')">{{ t('usage.type') }}</span>
+        <Select v-model="filters.request_type" :options="requestTypeOptions" @change="emitChange" />
+      </div>
+
+      <!-- Billing Type Filter (usage only) -->
+      <div v-if="mode !== 'errors'" class="usage-filter-select relative min-w-[160px] basis-[175px] flex-1 max-w-[235px]">
+        <span class="pointer-events-none absolute left-3 top-1/2 z-10 max-w-[4.25rem] -translate-y-1/2 truncate text-xs font-medium text-gray-500 dark:text-gray-400" :title="t('admin.usage.billingType')">{{ t('admin.usage.billingType') }}</span>
+        <Select v-model="filters.billing_type" :options="billingTypeOptions" @change="emitChange" />
+      </div>
+
+      <!-- Billing Mode Filter (usage only) -->
+      <div v-if="mode !== 'errors'" class="usage-filter-select relative min-w-[160px] basis-[175px] flex-1 max-w-[235px]">
+        <span class="pointer-events-none absolute left-3 top-1/2 z-10 max-w-[4.25rem] -translate-y-1/2 truncate text-xs font-medium text-gray-500 dark:text-gray-400" :title="t('admin.usage.billingMode')">{{ t('admin.usage.billingMode') }}</span>
+        <Select v-model="filters.billing_mode" :options="billingModeOptions" @change="emitChange" />
+      </div>
+
+      <!-- Error Phase Filter (errors only) -->
+      <div v-if="mode === 'errors'" class="usage-filter-select relative min-w-[160px] basis-[175px] flex-1 max-w-[235px]">
+        <span class="pointer-events-none absolute left-3 top-1/2 z-10 max-w-[4.25rem] -translate-y-1/2 truncate text-xs font-medium text-gray-500 dark:text-gray-400" :title="t('admin.ops.errorLog.type')">{{ t('admin.ops.errorLog.type') }}</span>
+        <Select v-model="filters.error_phase" :options="errorPhaseOptions" @change="emitChange" />
+      </div>
+
+      <!-- Error Category Filter (errors only) -->
+      <div v-if="mode === 'errors'" class="usage-filter-select relative min-w-[160px] basis-[175px] flex-1 max-w-[235px]">
+        <span class="pointer-events-none absolute left-3 top-1/2 z-10 max-w-[4.25rem] -translate-y-1/2 truncate text-xs font-medium text-gray-500 dark:text-gray-400" :title="t('usage.errors.category')">{{ t('usage.errors.category') }}</span>
+        <Select v-model="filters.error_category" :options="errorCategoryOptions" @change="emitChange" />
+      </div>
+
+      <!-- Status Code Filter (errors only) -->
+      <div v-if="mode === 'errors'" class="usage-filter-select relative min-w-[160px] basis-[175px] flex-1 max-w-[235px]">
+        <span class="pointer-events-none absolute left-3 top-1/2 z-10 max-w-[4.25rem] -translate-y-1/2 truncate text-xs font-medium text-gray-500 dark:text-gray-400" :title="t('admin.ops.errorLog.status')">{{ t('admin.ops.errorLog.status') }}</span>
+        <Select v-model="filters.status_code" :options="statusCodeOptions" @change="emitChange" />
+      </div>
+
+      <!-- Group Filter -->
+      <div class="usage-filter-select relative min-w-[160px] basis-[175px] flex-1 max-w-[235px]">
+        <span class="pointer-events-none absolute left-3 top-1/2 z-10 max-w-[4.25rem] -translate-y-1/2 truncate text-xs font-medium text-gray-500 dark:text-gray-400" :title="t('admin.usage.group')">{{ t('admin.usage.group') }}</span>
+        <Select v-model="filters.group_id" :options="groupOptions" searchable @change="emitChange" />
+      </div>
+
+      <!-- Actions -->
+      <div v-if="showActions" class="ml-auto flex shrink-0 flex-wrap items-center gap-2.5">
         <button type="button" @click="$emit('refresh')" class="btn btn-secondary">
           {{ t('common.refresh') }}
         </button>
@@ -186,6 +182,12 @@
     </div>
   </div>
 </template>
+
+<style scoped>
+.usage-filter-select :deep(.select-trigger) {
+  padding-left: 5.25rem;
+}
+</style>
 
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, toRef, watch, computed } from 'vue'
