@@ -570,9 +570,6 @@ export default {
         fallbackAction: 'Fallback Action',
         fallbackActionHint: 'Action for models not matching the whitelist',
         fallbackErrorMessagePlaceholder: 'Custom error message when non-whitelisted models are blocked',
-        quickPresets: 'Quick Presets',
-        presetOpusOnly: 'Opus only for 1M',
-        presetOpusOnlyDesc: 'Pass for Opus, filter others',
         commonPatterns: 'Common patterns'
       },
       openaiFastPolicy: {

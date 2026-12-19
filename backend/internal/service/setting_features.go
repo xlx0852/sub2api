@@ -581,7 +581,10 @@ func (s *SettingService) GetBetaPolicySettings(ctx context.Context) (*BetaPolicy
 		return DefaultBetaPolicySettings(), nil
 	}
 
-	settings.Rules = slices.DeleteFunc(settings.Rules, func(r BetaPolicyRule) bool { return r.Scope == "oauth" })
+	settings.Rules = slices.DeleteFunc(settings.Rules, func(r BetaPolicyRule) bool {
+		// oauth-scope 为已退役作用域；context-1m 默认全透传，历史存量规则一并失效。
+		return r.Scope == "oauth" || r.BetaToken == "context-1m-2025-08-07"
+	})
 	return &settings, nil
 }
 

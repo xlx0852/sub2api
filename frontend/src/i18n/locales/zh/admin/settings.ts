@@ -570,9 +570,6 @@ export default {
         fallbackAction: '未匹配模型处理方式',
         fallbackActionHint: '当请求模型不在白名单中时的处理方式',
         fallbackErrorMessagePlaceholder: '未匹配模型被拦截时返回的自定义错误消息',
-        quickPresets: '快捷预设',
-        presetOpusOnly: '仅 Opus 允许 1M',
-        presetOpusOnlyDesc: 'Opus 透传，其他模型过滤',
         commonPatterns: '常用模式'
       },
       openaiFastPolicy: {

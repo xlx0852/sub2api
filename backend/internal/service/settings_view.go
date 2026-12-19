@@ -285,20 +285,8 @@ func DefaultRateLimit429CooldownSettings() *RateLimit429CooldownSettings {
 
 // DefaultBetaPolicySettings 返回默认的 Beta 策略配置
 //
-// context-1m-2025-08-07 的默认策略：
-//   - 仅 claude-sonnet-5 及后续版本（如 claude-sonnet-5-*）在上游默认支持 1M 上下文。
-//   - Sonnet 4.x 及以下、Opus、Haiku 上游都不支持该 beta，透传上去会被上游 400 或降级。
-//   - 因此默认对 sonnet-5* 放行、其余全部过滤，与上游能力保持一致。
-//
-// 白名单需要覆盖每个上游路径的模型 ID 变形：
-//   - 直连 Anthropic API（OAuth / API Key / SetupToken）：模型保持客户端原样
-//     （如 "claude-sonnet-5"、"claude-sonnet-5-YYYYMMDD"、"claude-sonnet-5-thinking"）。
-//   - 历史 Vertex 路径曾把 "-YYYYMMDD" 转成 "@YYYYMMDD"；该供应已退役，
-//     白名单仍保留 "@*" 以免存量 beta-policy 规则失效。
-//
-// 白名单只用后缀通配符（matchModelPattern 语义），因此每个路径都需要显式列出前缀。
-// 精确匹配 "claude-sonnet-5" + 后缀 "-*" 与 "@*"，同时避免误伤
-// 未来可能出现的 "claude-sonnet-50" 或 "claude-sonnet-5.x" 之类的意外命名。
+// context-1m-2025-08-07 不再设默认规则：Claude 默认支持 1M 上下文，该 token
+// 走系统默认透传（无规则命中即不处理），无需白名单/过滤。
 func DefaultBetaPolicySettings() *BetaPolicySettings {
 	return &BetaPolicySettings{
 		Rules: []BetaPolicyRule{
@@ -306,19 +294,6 @@ func DefaultBetaPolicySettings() *BetaPolicySettings {
 				BetaToken: "fast-mode-2026-02-01",
 				Action:    BetaPolicyActionFilter,
 				Scope:     BetaPolicyScopeAll,
-			},
-			{
-				BetaToken: "context-1m-2025-08-07",
-				Action:    BetaPolicyActionPass,
-				Scope:     BetaPolicyScopeAll,
-				ModelWhitelist: []string{
-					// 直连 Anthropic API（客户端请求 model 原样）
-					"claude-sonnet-5",
-					"claude-sonnet-5-*",
-					// 历史 Vertex 模型 ID 形态，保留以免存量规则失效
-					"claude-sonnet-5@*",
-				},
-				FallbackAction: BetaPolicyActionFilter,
 			},
 		},
 	}

@@ -106,7 +106,6 @@
             :betaPolicySaving="betaPolicySaving"
             :betaPolicyActionOptions="betaPolicyActionOptions"
             :betaPolicyScopeOptions="betaPolicyScopeOptions"
-            :betaPresets="betaPresets"
             :openaiFastPolicyForm="openaiFastPolicyForm"
             :openaiFastPolicyActionOptions="openaiFastPolicyActionOptions"
             :openaiFastPolicyScopeOptions="openaiFastPolicyScopeOptions"
@@ -117,7 +116,6 @@
             :saveStreamTimeoutSettings="saveStreamTimeoutSettings"
             :saveRectifierSettings="saveRectifierSettings"
             :saveBetaPolicySettings="saveBetaPolicySettings"
-            :applyBetaPreset="applyBetaPreset"
             :addQuickPattern="addQuickPattern"
             :getBetaDisplayName="getBetaDisplayName"
             :addOpenAIFastPolicyRule="addOpenAIFastPolicyRule"
@@ -1530,29 +1528,6 @@ const betaPolicyScopeOptions = computed(() => [
 // Beta Policy 方法
 const betaDisplayNames: Record<string, string> = {
   "fast-mode-2026-02-01": "Fast Mode",
-  "context-1m-2025-08-07": "Context 1M",
-};
-
-// 快捷预设：按 beta_token 定义预设方案
-const betaPresets: Record<
-  string,
-  Array<{
-    label: string;
-    description: string;
-    action: "pass" | "filter" | "block";
-    model_whitelist: string[];
-    fallback_action: "pass" | "filter" | "block";
-  }>
-> = {
-  "context-1m-2025-08-07": [
-    {
-      label: t("admin.settings.betaPolicy.presetOpusOnly"),
-      description: t("admin.settings.betaPolicy.presetOpusOnlyDesc"),
-      action: "pass",
-      model_whitelist: ["claude-opus-4-6"],
-      fallback_action: "filter",
-    },
-  ],
 };
 
 // 常用模型模式（具体 ID + 通配符示例）
@@ -1565,19 +1540,6 @@ const commonModelPatterns = [
 
 function getBetaDisplayName(token: string): string {
   return betaDisplayNames[token] || token;
-}
-
-function applyBetaPreset(
-  rule: (typeof betaPolicyForm.rules)[number],
-  preset: {
-    action: "pass" | "filter" | "block";
-    model_whitelist: string[];
-    fallback_action: "pass" | "filter" | "block";
-  },
-) {
-  rule.action = preset.action;
-  rule.model_whitelist = [...preset.model_whitelist];
-  rule.fallback_action = preset.fallback_action;
 }
 
 function addQuickPattern(

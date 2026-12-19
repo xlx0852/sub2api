@@ -17,7 +17,6 @@ defineProps<{
   betaPolicySaving: boolean
   betaPolicyActionOptions: { value: string; label: string }[]
   betaPolicyScopeOptions: { value: string; label: string }[]
-  betaPresets: Record<string, any>
   openaiFastPolicyForm: Record<string, any>
   openaiFastPolicyActionOptions: { value: string; label: string }[]
   openaiFastPolicyScopeOptions: { value: string; label: string }[]
@@ -28,7 +27,6 @@ defineProps<{
   saveStreamTimeoutSettings: () => void
   saveRectifierSettings: () => void
   saveBetaPolicySettings: () => void
-  applyBetaPreset: (...args: any[]) => void
   addQuickPattern: (...args: any[]) => void
   getBetaDisplayName: (token: string) => string
   addOpenAIFastPolicyRule: () => void
@@ -729,27 +727,6 @@ const { t } = useI18n()
                     <p class="mt-1 text-xs text-gray-400 dark:text-gray-500">
                       {{ t("admin.settings.betaPolicy.errorMessageHint") }}
                     </p>
-                  </div>
-
-                  <!-- Quick Presets (only for tokens with presets) -->
-                  <div v-if="betaPresets[rule.beta_token]?.length" class="mt-3">
-                    <label
-                      class="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-400"
-                    >
-                      {{ t("admin.settings.betaPolicy.quickPresets") }}
-                    </label>
-                    <div class="flex flex-wrap gap-2">
-                      <button
-                        v-for="preset in betaPresets[rule.beta_token]"
-                        :key="preset.label"
-                        type="button"
-                        class="inline-flex items-center gap-1 rounded-md border border-primary-200 bg-primary-50 px-2.5 py-1 text-xs font-medium text-primary-700 transition-colors hover:bg-primary-100 dark:border-primary-800 dark:bg-primary-900/30 dark:text-primary-300 dark:hover:bg-primary-900/50"
-                        @click="applyBetaPreset(rule, preset)"
-                        :title="preset.description"
-                      >
-                        {{ preset.label }}
-                      </button>
-                    </div>
                   </div>
 
                   <!-- Model Whitelist -->

@@ -227,57 +227,12 @@ func TestIsCountTokensUnsupported404(t *testing.T) {
 	}
 }
 
-// TestDefaultBetaPolicy_Context1M_Sonnet5Whitelist 验证默认策略下 context-1m-2025-08-07 的分模型行为：
-//   - claude-sonnet-5 及后续版本：pass（放行），保留 1M 上下文能力
-//   - 其他 sonnet 版本（4.x 及以下）、opus、haiku：filter（过滤），因为上游不支持
-func TestDefaultBetaPolicy_Context1M_Sonnet5Whitelist(t *testing.T) {
+// TestDefaultBetaPolicy_NoContext1MRule 验证默认策略不再包含 context-1m-2025-08-07：
+// Claude 默认支持 1M 上下文，该 token 走系统默认透传。
+func TestDefaultBetaPolicy_NoContext1MRule(t *testing.T) {
 	settings := DefaultBetaPolicySettings()
-
-	// 找到 context-1m-2025-08-07 规则
-	var rule *BetaPolicyRule
-	for i := range settings.Rules {
-		if settings.Rules[i].BetaToken == "context-1m-2025-08-07" {
-			rule = &settings.Rules[i]
-			break
-		}
-	}
-	require.NotNil(t, rule, "default policy must include context-1m-2025-08-07 rule")
-	require.Equal(t, BetaPolicyActionPass, rule.Action, "primary action for whitelisted models is pass")
-	require.Equal(t, BetaPolicyActionFilter, rule.FallbackAction, "non-whitelisted models must be filtered")
-	require.NotEmpty(t, rule.ModelWhitelist, "context-1m must be scoped to sonnet-5+ via whitelist")
-
-	// 表驱动：模型 → 期望 action
-	// 覆盖直连 Anthropic API 与 Vertex AI（"@YYYYMMDD" 后缀）的模型 ID 变形。
-	cases := []struct {
-		model      string
-		wantAction string
-		desc       string
-	}{
-		// —— 直连 Anthropic API —— sonnet-5 系列应放行
-		{"claude-sonnet-5", BetaPolicyActionPass, "sonnet-5 canonical"},
-		{"claude-sonnet-5-20260701", BetaPolicyActionPass, "sonnet-5 dated variant matches wildcard"},
-		{"claude-sonnet-5-thinking", BetaPolicyActionPass, "sonnet-5 thinking variant matches wildcard"},
-		// —— Vertex AI 归一化后的 sonnet-5 —— 也应放行
-		{"claude-sonnet-5@20260701", BetaPolicyActionPass, "sonnet-5 Vertex-normalized dated form"},
-		// —— sonnet-4.x 及以下必须过滤 ——
-		{"claude-sonnet-4-6", BetaPolicyActionFilter, "sonnet-4.6 must be filtered"},
-		{"claude-sonnet-4-5-20250929", BetaPolicyActionFilter, "sonnet-4.5 dated must be filtered"},
-		{"claude-sonnet-4", BetaPolicyActionFilter, "sonnet-4 must be filtered"},
-		{"claude-sonnet-4-5@20250929", BetaPolicyActionFilter, "sonnet-4.5 Vertex format must be filtered"},
-		// —— Opus / Haiku 必须过滤（无 1M） ——
-		{"claude-opus-4-8", BetaPolicyActionFilter, "opus must be filtered"},
-		{"claude-opus-4-7", BetaPolicyActionFilter, "opus 4.7 must be filtered"},
-		{"claude-haiku-4-5", BetaPolicyActionFilter, "haiku must be filtered"},
-		{"claude-3-5-sonnet-20241022", BetaPolicyActionFilter, "legacy sonnet 3.5 must be filtered"},
-		// —— 特殊边界：不应把 "claude-sonnet-50" / "claude-sonnet-5.1" 之类意外命名误放行 ——
-		{"claude-sonnet-50", BetaPolicyActionFilter, "must not over-match a hypothetical sonnet-50"},
-	}
-
-	for _, tc := range cases {
-		t.Run(tc.model, func(t *testing.T) {
-			action, _ := resolveRuleAction(*rule, tc.model)
-			require.Equal(t, tc.wantAction, action, tc.desc)
-		})
+	for _, rule := range settings.Rules {
+		require.NotEqual(t, "context-1m-2025-08-07", rule.BetaToken, "context-1m must not have a default filtering rule")
 	}
 }
 
@@ -296,17 +251,17 @@ func TestRetiredBedrockPolicyScopeRoundTripsButNeverMatches(t *testing.T) {
 	require.False(t, betaPolicyScopeMatches(BetaPolicyScopeBedrock))
 }
 
-func TestRetiredOAuthPolicyScopeDoesNotApplyToAPIKeys(t *testing.T) {
+func TestRetiredOAuthScopeAndContext1MRuleFilteredOnLoad(t *testing.T) {
 	ctx := context.Background()
 	repo := &betaPolicySettingRepoStub{values: map[string]string{
-		SettingKeyBetaPolicySettings:       `{"rules":[{"scope":"oauth","beta_token":"old","action":"block"},{"scope":"apikey","beta_token":"new","action":"filter"}]}`,
+		SettingKeyBetaPolicySettings:       `{"rules":[{"scope":"oauth","beta_token":"old","action":"block"},{"scope":"all","beta_token":"context-1m-2025-08-07","action":"filter"},{"scope":"apikey","beta_token":"new","action":"filter"}]}`,
 		SettingKeyOpenAIFastPolicySettings: `{"rules":[{"scope":"oauth","service_tier":"priority","action":"block"},{"scope":"all","service_tier":"flex","action":"pass"}]}`,
 	}}
 	svc := NewSettingService(repo, &config.Config{})
 	beta, err := svc.GetBetaPolicySettings(ctx)
 	require.NoError(t, err)
 	require.Len(t, beta.Rules, 1)
-	require.Equal(t, BetaPolicyScopeAPIKey, beta.Rules[0].Scope)
+	require.Equal(t, BetaPolicyScopeAPIKey, beta.Rules[0].Scope, "存量 context-1m 规则应被剔除")
 	fast, err := svc.GetOpenAIFastPolicySettings(ctx)
 	require.NoError(t, err)
 	require.Len(t, fast.Rules, 1)
