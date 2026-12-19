@@ -190,7 +190,7 @@
           </span>
           <span v-if="editing.platform" class="badge badge-gray">{{ editing.platform }}</span>
           <span v-if="editing.context_window" class="badge badge-gray">{{ t('admin.models.colContext') }} {{ formatContext(editing.context_window) }}</span>
-          <span v-if="editing.max_context_window" class="badge badge-gray">{{ t('admin.models.maxContext') }} {{ formatContext(editing.max_context_window) }}</span>
+          <span v-if="editing.max_context_window && editing.max_context_window !== editing.context_window" class="badge badge-gray" :title="t('admin.models.maxContext')">{{ t('admin.models.maxContext') }} {{ formatContext(editing.max_context_window) }}</span>
         </div>
 
         <!-- 身份与能力 -->
@@ -219,12 +219,11 @@
               <input v-model="editing.display_name" class="input text-sm" />
             </label>
             <label class="text-xs md:col-span-3">
-              <span class="mb-1.5 block font-medium text-gray-600 dark:text-gray-300">{{ t('admin.models.colContext') }}</span>
+              <span class="mb-1.5 block font-medium text-gray-600 dark:text-gray-300">{{ t('admin.models.colContextWindow') }}</span>
               <input v-model.number="editing.context_window" type="number" class="input text-sm" />
-            </label>
-            <label class="text-xs md:col-span-3">
-              <span class="mb-1.5 block font-medium text-gray-600 dark:text-gray-300">{{ t('admin.models.maxContext') }}</span>
-              <input v-model.number="editing.max_context_window" type="number" class="input text-sm" />
+              <p v-if="editing.context_window && editing.max_context_window && editing.max_context_window !== editing.context_window" class="mt-1 text-[11px] text-gray-400">
+                {{ t('admin.models.maxContext') }} {{ editing.max_context_window }}
+              </p>
             </label>
             <label class="text-xs md:col-span-3">
               <span class="mb-1.5 block font-medium text-gray-600 dark:text-gray-300">{{ t('admin.models.colMaxOutput') }}</span>
@@ -992,6 +991,10 @@ async function saveModel() {
   saving.value = true
   try {
     editing.value.official_price = buildOfficialPrice()
+    // 上下文与最大上下文合并编辑：未单独放大时保持相等（后端按 PUT 全量字段保存）
+    if (!editing.value.max_context_window || editing.value.max_context_window < (editing.value.context_window || 0)) {
+      editing.value.max_context_window = editing.value.context_window
+    }
     await adminAPI.models.upsertModel(editing.value)
     if (isExisting.value) {
       await adminAPI.models.replaceModelAliases(editing.value.id, aliases.value.filter((a) => a.alias.trim()))
