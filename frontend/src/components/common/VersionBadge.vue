@@ -42,7 +42,7 @@
             <button
               @click="handleRestart"
               :disabled="restarting"
-              class="flex w-full items-center justify-center gap-2 rounded-lg bg-green-500 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-green-600 disabled:cursor-not-allowed disabled:opacity-50"
+              class="flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-green-500 px-4 text-sm font-medium text-white transition-colors hover:bg-green-600 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <svg
                 v-if="restarting"

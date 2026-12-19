@@ -178,7 +178,7 @@
         >
           <span>{{ t('admin.accounts.listPendingSyncHint') }}</span>
           <button
-            class="btn btn-secondary px-2 py-1 text-xs"
+            class="btn btn-secondary btn-sm"
             @click="syncPendingListChanges"
           >
             {{ t('admin.accounts.listPendingSyncAction') }}

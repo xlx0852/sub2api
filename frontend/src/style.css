@@ -84,8 +84,8 @@
 @layer components {
   /* ============ 按钮样式 ============ */
   .btn {
-    @apply inline-flex items-center justify-center gap-2;
-    @apply rounded-lg px-4 py-2.5 text-sm font-medium;
+    @apply inline-flex h-10 items-center justify-center gap-2;
+    @apply rounded-lg px-4 text-sm font-medium;
     @apply transition-all duration-200 ease-out;
     @apply focus:outline-none focus:ring-2 focus:ring-primary-500/50 focus:ring-offset-2;
     @apply disabled:transform-none disabled:cursor-not-allowed disabled:opacity-50;
@@ -177,24 +177,24 @@
   }
 
   .btn-sm {
-    @apply rounded-lg px-3 py-1.5 text-xs;
+    @apply h-8 rounded-lg px-3 text-xs;
   }
 
   .btn-md {
-    @apply rounded-xl px-4 py-2 text-sm;
+    @apply h-10 rounded-xl px-4 text-sm;
   }
 
   .btn-lg {
-    @apply rounded-2xl px-6 py-3 text-base;
+    @apply h-11 rounded-2xl px-6 text-base;
   }
 
   .btn-icon {
-    @apply inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg p-0;
+    @apply inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg p-0;
   }
 
   /* ============ 输入框样式 ============ */
   .input {
-    @apply w-full rounded-lg px-4 py-2.5 text-sm;
+    @apply h-10 w-full rounded-lg px-4 text-sm;
     @apply bg-white dark:bg-dark-800;
     @apply border border-gray-200 dark:border-dark-600;
     @apply text-gray-900 dark:text-gray-100;
@@ -206,6 +206,11 @@
 
   .input-error {
     @apply border-red-500 focus:border-red-500 focus:ring-red-500/30;
+  }
+
+  /* textarea 共用 .input 外观但按 rows/min-h 撑高，不受 h-10 约束 */
+  textarea.input {
+    @apply h-auto;
   }
 
   .input-label {

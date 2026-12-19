@@ -323,7 +323,7 @@ onUnmounted(() => {
 <style scoped>
 .date-picker-trigger {
   @apply flex w-full items-center justify-between gap-2;
-  @apply rounded-lg px-3 py-2 text-sm;
+  @apply h-10 rounded-lg px-4 text-sm;
   @apply bg-white dark:bg-dark-800;
   @apply border border-gray-200 dark:border-dark-600;
   @apply text-gray-700 dark:text-gray-300;

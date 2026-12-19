@@ -2164,11 +2164,11 @@ watch(
 }
 
 .default-sub-group-select :deep(.select-trigger) {
-  @apply h-[42px];
+  @apply h-10;
 }
 
 .default-sub-delete-btn {
-  @apply h-[42px];
+  @apply h-10;
 }
 
 /* ============ 系统设置 Tab 导航 ============ */

@@ -14,7 +14,7 @@
             <Select :model-value="granularity" :options="[{value:'day', label:t('dashboard.day')}, {value:'hour', label:t('dashboard.hour')}]" @update:model-value="$emit('update:granularity', $event)" @change="$emit('granularityChange')" />
           </div>
         </div>
-        <button @click="$emit('refresh')" :disabled="loading" class="btn btn-secondary !px-3 !py-1.5 text-xs">
+        <button @click="$emit('refresh')" :disabled="loading" class="btn btn-secondary btn-sm">
           {{ t('common.refresh') }}
         </button>
       </div>
