@@ -531,10 +531,9 @@ export default {
         cny_native: 'cny_native —— 人民币价，按原生汇率计费',
       },
       aliasKinds: {
-        alias: 'alias —— 别名，解析为另一模型',
-        id_override: 'id_override —— 上报上游时改写模型 ID',
-        id_reverse: 'id_reverse —— 把上游长 ID 还原成短名',
-        retired: 'retired —— 已下线，拒绝请求',
+        alias: '别名 —— 客户端用小名请求，实际按主模型处理',
+        id_override: '上游改名 —— 仅 Anthropic OAuth：发上游时换成长 ID',
+        id_reverse: '上游名还原 —— 仅 Anthropic OAuth：上游长 ID 显示为短名',
       },
       fxRate: '汇率',
       identity: '身份与能力',

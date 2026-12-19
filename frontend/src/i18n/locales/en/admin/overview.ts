@@ -476,10 +476,9 @@ export default {
         cny_native: 'cny_native — prices in RMB, billed natively',
       },
       aliasKinds: {
-        alias: 'alias — an alias for another model',
-        id_override: 'id_override — rewrite the model id sent upstream',
-        id_reverse: 'id_reverse — map an upstream long id back to a short name',
-        retired: 'retired — retired, requests are rejected',
+        alias: 'Alias — clients use the nickname, the main model handles it',
+        id_override: 'Upstream rename — Anthropic OAuth only: send a long ID upstream',
+        id_reverse: 'Upstream restore — Anthropic OAuth only: show upstream long ID as a short name',
       },
       fxRate: 'FX rate',
       identity: 'Identity & capabilities',

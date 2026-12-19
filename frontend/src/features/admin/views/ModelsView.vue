@@ -657,7 +657,7 @@ type MutableModel = Omit<ModelRegistryEntry, 'media' | 'price_row_count'> & {
 }
 
 const aliasKindOptions = computed(() =>
-  ['alias', 'id_override', 'id_reverse', 'retired'].map((kind) => ({
+  ['alias', 'id_override', 'id_reverse'].map((kind) => ({
     value: kind,
     label: t('admin.models.aliasKinds.' + kind)
   }))
@@ -973,7 +973,9 @@ async function openEdit(m: ModelRegistryEntry) {
   editorOpen.value = true
   try {
     aliases.value = (await adminAPI.models.listModelAliases(m.id)).map((a) => ({
-      alias: a.alias, platform: a.platform, kind: a.kind
+      alias: a.alias, platform: a.platform,
+      // 历史 retired 行已无实际作用（下线看 models.retired），回显归并为 alias 避免选不中
+      kind: a.kind === 'retired' ? 'alias' : a.kind
     }))
     prices.value = await adminAPI.models.listModelPrices(m.id)
   } catch (error) {
