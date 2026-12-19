@@ -219,7 +219,7 @@
               <input v-model="editing.display_name" class="input text-sm" />
             </label>
             <label class="text-xs md:col-span-3">
-              <span class="mb-1.5 block font-medium text-gray-600 dark:text-gray-300">{{ t('admin.models.colContextWindow') }}</span>
+              <span class="mb-1.5 block font-medium text-gray-600 dark:text-gray-300">{{ t('admin.models.colContext') }}</span>
               <input v-model.number="editing.context_window" type="number" class="input text-sm" />
               <p v-if="editing.context_window && editing.max_context_window && editing.max_context_window !== editing.context_window" class="mt-1 text-[11px] text-gray-400">
                 {{ t('admin.models.maxContext') }} {{ editing.max_context_window }}
